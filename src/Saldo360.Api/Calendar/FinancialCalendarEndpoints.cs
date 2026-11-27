@@ -240,7 +240,8 @@ public sealed record FinancialCalendarBalancesResponse(
     bool CreditCardProjectionComplete = true,
     string? CreditCardOutstanding = null,
     bool DebtProjectionComplete = true,
-    string? DebtInstallmentOutstanding = null)
+    string? DebtInstallmentOutstanding = null,
+    IReadOnlyList<PendingBankDebitResponse>? PendingBankDebits = null)
 {
     public static FinancialCalendarBalancesResponse Create(FinancialCalendarBalances balances) => new(
         balances.From,
@@ -253,10 +254,14 @@ public sealed record FinancialCalendarBalancesResponse(
         balances.CreditCardProjectionComplete,
         Format(balances.CreditCardOutstanding),
         balances.DebtProjectionComplete,
-        Format(balances.DebtInstallmentOutstanding));
+        Format(balances.DebtInstallmentOutstanding),
+        (balances.PendingBankDebits ?? []).Select(debit => new PendingBankDebitResponse(
+            debit.Id, debit.AccountId, debit.Date, Money.Format(debit.Amount), debit.Description)).ToList());
 
     internal static string? Format(decimal? amount) => amount is { } value ? Money.Format(value) : null;
 }
+
+public sealed record PendingBankDebitResponse(Guid Id, Guid AccountId, DateOnly Date, string Amount, string Description);
 
 public sealed record FinancialCalendarBalanceDayResponse(
     DateOnly Date,

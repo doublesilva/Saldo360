@@ -7,6 +7,7 @@ import { addCalendarMonths } from '../../dates'
 import { OverviewResult, OverviewComposition } from './OverviewResult'
 import { OverviewBalanceCard } from './OverviewBalanceCard'
 import { OverviewSummary } from './OverviewSummary'
+import { OverviewMonthlyCash } from './OverviewMonthlyCash'
 import { OverviewAlerts } from './OverviewAlerts'
 import { OverviewEvolutionSection } from './OverviewEvolution'
 import { OverviewBudgetProgress } from './OverviewBudgetProgress'
@@ -56,7 +57,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
   const overviewBlock = { loading: overview.load.state === 'loading', error: overview.load.state === 'error' ? overview.load.error : null, retry: overview.retry }
   // A API é a fonte da verdade do escopo: guarda-se a última lista de contas para o seletor não esvaziar durante a recarga.
   const choices = planData?.scope ?? plan.previous?.scope ?? null
-  const reloadAll = () => { plan.retry(); overview.retry(); queue.retry() }
+  const reloadAll = () => { plan.retry(); overview.retry(); queue.retry(); sixMonths.retry() }
 
   const scopeText = data
     ? data.scopeKind === 'all' || !data.scopeAccountId ? 'Todas as contas'
@@ -92,6 +93,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
       </div>
     </header>
 
+    <OverviewMonthlyCash competence={competence} plan={sixMonths} />
     <OverviewAlerts items={items} state={{ loading: planBlock.loading || overviewBlock.loading || queue.load.state === 'loading', failed: Boolean(planBlock.error || overviewBlock.error || queue.load.state === 'error' || queueData?.failedSources.length) }} onNavigate={onNavigate} onReload={reloadAll} />
     <OverviewSetupGuide workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey} plan={sixMonths} onNavigate={onNavigate} />
     {planData && <OverviewSyncHealth sync={planData.sync} onOpenAutomation={ids => onNavigate('automation', { automationTab: 'connections', connectionIds: ids })} />}

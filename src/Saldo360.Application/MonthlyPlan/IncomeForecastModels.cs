@@ -48,9 +48,13 @@ public sealed record IntegratedPfDto(
 public sealed record IntegratedOverdraftDto(
     string? Limit, string UsedStart, string UsedEnd, string? Available, string Excess, string Recovery, string? Target, string TargetState, string? AchievementPercent);
 
+public sealed record IntegratedMonthlyCashDto(
+    string PjIncome, string PjExpenses, string PfIncome, string PfTransfersIn, string PfTransfersOut,
+    string PfEntries, string PfExpenses, string PfResult);
+
 public sealed record IntegratedMonthDto(
     string Competence, string PeriodKind, IntegratedIncomeDto Income, IntegratedPjDto Pj, IntegratedTransfersDto Transfers, IntegratedPfDto Pf, IntegratedOverdraftDto? Overdraft, CardTargetDto Cards,
-    bool Complete, IReadOnlyList<string> Quality);
+    bool Complete, IReadOnlyList<string> Quality, IntegratedMonthlyCashDto? MonthlyCash = null);
 
 /// <summary><c>RecoveryOverPeriod</c> = limite usado na abertura do primeiro mês − limite usado no fechamento projetado do último (negativo = piora); nulo sem saldos.</summary>
 public sealed record IntegratedProjectionDto(

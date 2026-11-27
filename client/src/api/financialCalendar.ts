@@ -2,7 +2,7 @@ import type { BalanceUnavailableReason, FinancialAccount } from './accounts'
 import type { CategoryType } from './categories'
 import type { TransactionReference } from './transactions'
 
-export type FinancialCalendarSource = 'Transaction' | 'PlannedTransaction' | 'DebtInstallment' | 'Transfer' | 'RecurrenceOccurrence'
+export type FinancialCalendarSource = 'Transaction' | 'PlannedTransaction' | 'DebtInstallment' | 'Transfer' | 'RecurrenceOccurrence' | 'PendingBankDebit'
 export type FinancialCalendarStatus = 'Realized' | 'Pending' | 'Overdue' | 'NeedsReview'
 
 export interface FinancialCalendarItem {
@@ -93,7 +93,16 @@ export interface FinancialCalendarBalanceRisk {
   endingProjectedBalance: string | null
 }
 
+export interface PendingBankDebit {
+  id: string
+  accountId: string
+  date: string
+  amount: string
+  description: string
+}
+
 export interface FinancialCalendarBalanceResponse {
+  pendingBankDebits?: PendingBankDebit[]
   creditCardProjectionComplete?: boolean
   debtProjectionComplete?: boolean
   from: string

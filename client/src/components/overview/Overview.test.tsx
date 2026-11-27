@@ -8,6 +8,7 @@ import type { SyncHealthState } from '../../api/syncHealth'
 import type { SixMonthPlan } from '../../api/monthlyPlan'
 import { planActual } from '../planActualFixtures'
 import { sixMonths } from '../monthlyPlanFixtures'
+import { projectionMonth } from '../projectionFixtures'
 import { overview as baseOverview, monthlyResult } from './overviewFixtures'
 import { decision } from './decisionFixtures'
 import { budgetControl, group } from './budgetControlFixtures'
@@ -123,9 +124,9 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     await loaded()
     expect(screen.getByRole('heading', { level: 2 }).textContent).toContain('Outubro de 2026')
     expect(screen.getAllByRole('heading', { level: 3 }).map(title)).toEqual([
-      'Próximas ações', 'Configure seu orçamento', 'Resumo do mês', 'Resultado do mês', 'Composição do fluxo de caixa', 'Orçamento mensal', 'Evolução financeira', 'Últimos lançamentos', 'Contas', 'Próximos compromissos', 'Metas',
+      'Fluxo de caixa PF e PJ', 'Próximas ações', 'Configure seu orçamento', 'Resumo do mês', 'Resultado do mês', 'Composição do fluxo de caixa', 'Orçamento mensal', 'Evolução financeira', 'Últimos lançamentos', 'Contas', 'Próximos compromissos', 'Metas',
     ])
-    const order = ['Próximas ações', 'Resumo do mês', 'Resultado do mês', 'Composição do fluxo de caixa', 'Saldo e cheque especial', 'Orçamento mensal', 'Evolução financeira'].map(name => document.body.innerHTML.indexOf(name))
+    const order = ['Fluxo de caixa PF e PJ', 'Próximas ações', 'Resumo do mês', 'Resultado do mês', 'Composição do fluxo de caixa', 'Saldo e cheque especial', 'Orçamento mensal', 'Evolução financeira'].map(name => document.body.innerHTML.indexOf(name))
     expect(order.every((index, position) => index > 0 && (position === 0 || index > order[position - 1]))).toBe(true)
     expect(within(screen.getByRole('complementary', { name: 'Contas, compromissos e metas' })).getAllByRole('heading').map(title)).toEqual(['Contas', 'Próximos compromissos', 'Metas'])
   })
@@ -990,4 +991,33 @@ describe('Visão Geral — saúde da automação bancária', () => {
     await loaded()
     expect(healthLine()).toBeNull()
   })
+})
+
+it('mostra o fluxo PF e PJ da competência escolhida com o repasse incluído nas entradas PF', async () => {
+  const fixture = projectionMonth('2026-12', 'Current')
+  mockApi({ evolution: { ...sixMonths, integrated: {
+    incomeForecastActive: true, pjAccountId: 'pj', pjAccountName: 'Itaú PJ',
+    pfAccountId: 'pf', pfAccountName: 'Itaú PF', recoveryOverPeriod: null,
+    months: [{
+      competence: '2026-12', periodKind: 'Future', income: fixture.income, pj: fixture.pj,
+      transfers: fixture.transfers, cards: planActual.cards, complete: true, quality: [],
+      pf: { opening: '-13726.12', closing: '-15676.53', entries: '1900.00', exits: '13167.54', result: '-11267.54',
+        fixedPending: '3187.67', cardsOutstanding: '5779.87', otherPending: '4200.00', transfersIn: '9317.13' },
+      overdraft: { limit: '16100.00', usedStart: '13726.12', usedEnd: '15676.53', available: '423.47',
+        excess: '0.00', recovery: '-1950.41', target: null, targetState: 'None', achievementPercent: null },
+      monthlyCash: { pjIncome: '16800.00', pjExpenses: '2260.00', pfIncome: '1900.00', pfTransfersIn: '9317.13',
+        pfTransfersOut: '0.00', pfEntries: '11217.13', pfExpenses: '13167.54', pfResult: '-1950.41' },
+    }],
+  } } })
+  renderPage('2026-12')
+
+  const cash = await findCard('Fluxo de caixa PF e PJ')
+  const metric = async (name: string) => text(await within(cash).findByRole('article', { name }))
+  expect(await metric('Recebimentos PJ previstos')).toContain('R$ 16.800,00')
+  expect(await metric('Entradas PF para pagar despesas')).toContain('R$ 11.217,13')
+  expect(await metric('Entradas PF para pagar despesas')).toContain('R$ 9.317,13')
+  expect(await metric('Despesas PF')).toContain('R$ 13.167,54')
+  expect(await metric('Despesas PJ')).toContain('R$ 2.260,00')
+  expect(await metric('Recuperação do cheque especial PF')).toContain('-R$ 1.950,41')
+  expect(await metric('Resultado de caixa PF do mês')).toContain('-R$ 15.676,53')
 })

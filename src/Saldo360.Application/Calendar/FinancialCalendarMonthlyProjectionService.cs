@@ -83,7 +83,9 @@ public sealed class FinancialCalendarMonthlyProjectionService(
                 budget?.Targets.Sum(x => x.Realized + x.Committed + x.CreditCardCommitted), budgetStatus,
                 monthThrough < today ? "Historical" : month <= today ? "Current" : "Future", balances.DebtProjectionComplete,
                 PendingBankSum(snapshot, PendingBankCoverageState.Uncovered, month, monthThrough),
-                PendingBankSum(snapshot, PendingBankCoverageState.Ambiguous, month, monthThrough)));
+                PendingBankSum(snapshot, PendingBankCoverageState.Ambiguous, month, monthThrough),
+                realizedTotals.TransferIn + pendingTotals.TransferIn,
+                realizedTotals.TransferOut + pendingTotals.TransferOut));
         }
 
         return new FinancialCalendarMonthlyProjectionResult(
@@ -93,7 +95,8 @@ public sealed class FinancialCalendarMonthlyProjectionService(
     private static decimal PendingBankSum(FinancialCalendarBalanceSnapshot snapshot, PendingBankCoverageState state, DateOnly from, DateOnly through) =>
         (snapshot.PendingBank ?? []).Where(c => c.State == state && c.Debit.Date >= from && c.Debit.Date <= through).Sum(c => c.Debit.Amount);
 
-    private static (decimal Income, decimal Expense) Sum(IEnumerable<FinancialCalendarDailyTotals> rows) =>
-        rows.Aggregate((Income: 0m, Expense: 0m), (total, row) =>
-            (total.Income + row.Income, total.Expense + row.Expense));
+    private static (decimal Income, decimal Expense, decimal TransferIn, decimal TransferOut) Sum(IEnumerable<FinancialCalendarDailyTotals> rows) =>
+        rows.Aggregate((Income: 0m, Expense: 0m, TransferIn: 0m, TransferOut: 0m), (total, row) =>
+            (total.Income + row.Income, total.Expense + row.Expense,
+                total.TransferIn + row.TransferIn, total.TransferOut + row.TransferOut));
 }

@@ -140,8 +140,27 @@ function FinancialCalendarPageContent({ workspaceId, onChanged, initialMonth, on
     setSelectedDate(preferredDate ?? nextMonth)
   }
 
-  const selectedItems =
-    calendar.kind === 'loaded' ? calendar.data.items.filter((item) => item.date === selectedDate) : []
+  const balance = useCalendarBalance(workspaceId, from, through, accountId, refreshKey, view === 'month' && accounts.kind !== 'loading')
+  const bankDebits: FinancialCalendarItem[] = balance.kind === 'loaded' && type !== 'Income'
+    ? (balance.data.pendingBankDebits ?? []).map((debit) => {
+        const account = accounts.kind === 'loaded' ? accounts.data.find((item) => item.id === debit.accountId) : undefined
+        return {
+          id: debit.id,
+          source: 'PendingBankDebit',
+          type: 'Expense',
+          status: debit.date < today ? 'Overdue' : 'Pending',
+          date: debit.date,
+          amount: debit.amount,
+          description: debit.description || 'Débito bancário pendente',
+          account: account ? { id: account.id, name: account.name, isActive: account.isActive } : null,
+          category: null,
+          currency: 'BRL',
+          plannedTransactionId: null,
+        }
+      })
+    : []
+  const calendarItems = calendar.kind === 'loaded' ? [...calendar.data.items, ...bankDebits] : []
+  const selectedItems = calendarItems.filter((item) => item.date === selectedDate)
 
   return (
     <section className="financial-calendar" aria-labelledby="financial-calendar-title">
@@ -187,7 +206,7 @@ function FinancialCalendarPageContent({ workspaceId, onChanged, initialMonth, on
               month={month}
               today={today}
               selectedDate={selectedDate}
-              items={calendar.data.items}
+              items={calendarItems}
               onSelect={setSelectedDate}
             />
             <FinancialCalendarEvents
@@ -202,14 +221,12 @@ function FinancialCalendarPageContent({ workspaceId, onChanged, initialMonth, on
       )}
       {accounts.kind === 'loading' ? null : view === 'month' ? (
         <FinancialCalendarBalanceEvolution
-          workspaceId={workspaceId}
+          balance={balance}
           from={from}
-          through={through}
           accountId={accountId}
           accountLabel={agendaAccountLabel(accountId, accounts)}
           selectedDate={selectedDate}
           onSelectDate={setSelectedDate}
-          refreshKey={refreshKey}
         />
       ) : (
         <FinancialCalendarMonthlyPlanning
@@ -360,25 +377,7 @@ function MonthlyValue({ label, value, negative = false }: { label: string; value
   )
 }
 
-export function FinancialCalendarBalanceEvolution({
-  workspaceId,
-  from,
-  through,
-  accountId,
-  accountLabel,
-  selectedDate,
-  onSelectDate,
-  refreshKey = 0,
-}: {
-  workspaceId: string
-  from: string
-  through: string
-  accountId: string
-  accountLabel?: string
-  selectedDate: string
-  onSelectDate?: (date: string) => void
-  refreshKey?: number
-}) {
+function useCalendarBalance(workspaceId: string, from: string, through: string, accountId: string, refreshKey: number, enabled: boolean) {
   const requestVersion = useRef(0)
   const requestKey = `${workspaceId}|${from}|${through}|${accountId}|${refreshKey}`
   const [balanceState, setBalanceState] = useState<RequestLoad<FinancialCalendarBalanceResponse>>({
@@ -389,6 +388,7 @@ export function FinancialCalendarBalanceEvolution({
     balanceState.requestKey === requestKey ? balanceState : { kind: 'loading', requestKey }
 
   useEffect(() => {
+    if (!enabled) return
     const controller = new AbortController()
     const version = ++requestVersion.current
     getFinancialCalendarBalances(workspaceId, from, through, accountId || undefined, controller.signal)
@@ -401,8 +401,19 @@ export function FinancialCalendarBalanceEvolution({
         }
       })
     return () => controller.abort()
-  }, [workspaceId, from, through, accountId, requestKey, refreshKey])
+  }, [workspaceId, from, through, accountId, requestKey, refreshKey, enabled])
 
+  return balance
+}
+
+function FinancialCalendarBalanceEvolution({ balance, from, accountId, accountLabel, selectedDate, onSelectDate }: {
+  balance: RequestLoad<FinancialCalendarBalanceResponse>
+  from: string
+  accountId: string
+  accountLabel?: string
+  selectedDate: string
+  onSelectDate?: (date: string) => void
+}) {
   return (
     <section className="balance-evolution" aria-labelledby="balance-evolution-title">
       <div className="balance-evolution__heading">
@@ -788,13 +799,14 @@ export function FinancialCalendarEvents({
               <div className="calendar-event__meta">
                 <span>{item.source === 'Transfer' ? (item.type === 'Income' ? 'Transferência recebida' : 'Transferência enviada') : typeLabels[item.type]}</span>
                 <span>{item.account?.name ?? 'Sem conta atribuída'}{item.account && !item.account.isActive ? ' (inativa)' : ''}</span>
+                {item.source === 'PendingBankDebit' && <span>Débito bancário incluído na projeção do saldo</span>}
                 {item.category && <span>{item.category.name}{item.category.isActive ? '' : ' (inativa)'}</span>}
               </div>
               <span className={`badge badge--calendar-${item.status.toLowerCase()}`}>{statusLabels[item.status]}</span>
               {item.source === 'Transfer' && item.plannedTransferId && item.allowedActions?.includes('CancelPlannedTransfer') && onCancelPlannedTransfer && (
                 <button type="button" onClick={() => onCancelPlannedTransfer(item.plannedTransferId!)}>Cancelar previsão de transferência</button>
               )}
-              {item.source !== 'Transfer' && <button
+              {item.source !== 'Transfer' && item.source !== 'PendingBankDebit' && <button
                 type="button"
                 className="button--link calendar-event__details"
                 onClick={(event) => onOpen(item, event.currentTarget)}

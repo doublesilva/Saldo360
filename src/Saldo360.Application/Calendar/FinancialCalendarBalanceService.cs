@@ -191,7 +191,8 @@ public sealed class FinancialCalendarBalanceService(
             !snapshot.HasUnallocatedCreditCardObligations && !snapshot.HasUnallocatedDebtObligations,
             (snapshot.CreditCardObligations ?? []).Sum(row => row.Expense),
             !snapshot.HasUnallocatedDebtObligations,
-            (snapshot.DebtObligations ?? []).Sum(row => row.Expense));
+            (snapshot.DebtObligations ?? []).Sum(row => row.Expense),
+            PendingBankDebits(snapshot, query));
     }
 
     private static FinancialCalendarBalances Unavailable(
@@ -238,8 +239,19 @@ public sealed class FinancialCalendarBalanceService(
             !snapshot.HasUnallocatedCreditCardObligations && !snapshot.HasUnallocatedDebtObligations,
             (snapshot.CreditCardObligations ?? []).Sum(row => row.Expense),
             !snapshot.HasUnallocatedDebtObligations,
-            (snapshot.DebtObligations ?? []).Sum(row => row.Expense));
+            (snapshot.DebtObligations ?? []).Sum(row => row.Expense),
+            PendingBankDebits(snapshot, query));
     }
+
+    private static IReadOnlyList<PendingBankDebit> PendingBankDebits(
+        FinancialCalendarBalanceSnapshot snapshot, FinancialCalendarBalanceQuery query) =>
+        (snapshot.PendingBank ?? [])
+            .Where(item => item.State == PendingBankCoverageState.Uncovered
+                && item.Debit.Date >= query.From && item.Debit.Date <= query.Through)
+            .Select(item => item.Debit)
+            .OrderBy(debit => debit.Date)
+            .ThenBy(debit => debit.Id)
+            .ToList();
 
     private static List<FinancialCalendarDailyTotals> AggregatePending(FinancialCalendarBalanceSnapshot snapshot) =>
         (snapshot.Pending ?? []).Concat(snapshot.CreditCardObligations ?? []).Concat(snapshot.DebtObligations ?? [])

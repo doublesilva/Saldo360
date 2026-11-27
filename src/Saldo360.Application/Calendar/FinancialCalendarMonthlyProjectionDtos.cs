@@ -24,7 +24,9 @@ public sealed record FinancialCalendarMonthlyProjectionMonth(
     string PeriodKind = "Future",
     bool DebtProjectionComplete = true,
     decimal PendingBankUncovered = 0m,
-    decimal PendingBankAmbiguous = 0m)
+    decimal PendingBankAmbiguous = 0m,
+    decimal TotalTransferIn = 0m,
+    decimal TotalTransferOut = 0m)
 {
     public decimal TotalIncome => RealizedIncome + PendingIncome;
     public decimal TotalExpense => RealizedExpense + PendingExpense;

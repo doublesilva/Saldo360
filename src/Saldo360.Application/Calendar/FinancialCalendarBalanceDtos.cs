@@ -76,7 +76,8 @@ public sealed record FinancialCalendarBalances(
     bool CreditCardProjectionComplete = true,
     decimal? CreditCardOutstanding = null,
     bool DebtProjectionComplete = true,
-    decimal? DebtInstallmentOutstanding = null);
+    decimal? DebtInstallmentOutstanding = null,
+    IReadOnlyList<PendingBankDebit>? PendingBankDebits = null);
 
 public sealed record FinancialCalendarBalanceQuery(
     DateOnly From,

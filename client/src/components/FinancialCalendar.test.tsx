@@ -651,3 +651,18 @@ describe('FinancialCalendarPage — conta principal como seleção inicial (T09.
     expect((screen.getByLabelText('Conta') as HTMLSelectElement).value).toBe('')
   })
 })
+
+it('exibe na Agenda o débito pendente que compõe a projeção bancária', async () => {
+  mockApi(undefined, () => Response.json(balanceResponse({
+    pendingBankDebits: [
+      { id: 'bank-1', accountId: itau.id, date: '2026-12-14', amount: '4200.00', description: 'Débito importado' },
+    ],
+  })))
+  render(<FinancialCalendarPage workspaceId="family-1" />)
+
+  fireEvent.click(await screen.findByRole('gridcell', { name: /14\/12\/2026: 1 acontecimento/ }))
+  const events = screen.getByRole('region', { name: 'Compromissos de 14/12/2026' })
+  expect(within(events).getByText('Débito importado')).toBeTruthy()
+  expect(within(events).getByText(/4\.200,00/)).toBeTruthy()
+  expect(within(events).queryByRole('button')).toBeNull()
+})
