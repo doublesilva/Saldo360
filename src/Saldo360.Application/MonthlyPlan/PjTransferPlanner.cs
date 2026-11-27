@@ -49,11 +49,13 @@ public static class IncomeInference
 }
 
 /// <summary>Repasse projetado: data, valor e se depende de receita inferida (nunca apresentada como garantida).</summary>
-public sealed record ProjectedPjTransfer(DateOnly Date, decimal Amount, bool DependsOnInferredIncome);
+public sealed record PjTransferCalculation(DateOnly WindowEnd, DateOnly MinimumBalanceDate, decimal MinimumBalance, decimal TaxReserve, decimal OperationalReserve);
+
+public sealed record ProjectedPjTransfer(DateOnly Date, decimal Amount, bool DependsOnInferredIncome, PjTransferCalculation? Calculation = null);
 
 /// <summary>
 /// Repasse PJ → PF projetado. Gatilho financeiro: cada recebimento previsto que ainda projeta caixa (nunca "hoje" só porque a consulta o inclui). No dia do recebimento, transfere o que a
-/// PJ pode ceder: o MENOR saldo projetado da PJ na JANELA DE PROTEÇÃO, menos a reserva de tributos (do mês e do anterior, quando não há obrigação tributária cadastrada) e a reserva
+/// PJ pode ceder: o MENOR saldo projetado da PJ na JANELA DE PROTEÇÃO, menos a reserva tributária do mês, calculada sobre os recebimentos do mês anterior e a reserva
 /// operacional. O saldo já reflete recebimentos, despesas pendentes, repasses previstos e repasses projetados anteriores, então nada é subtraído duas vezes.
 ///
 /// Janela de proteção (determinística, independente do horizonte consultado): do recebimento até a véspera do próximo recebimento esperado (o seguinte cobre as obrigações dali em
@@ -63,7 +65,7 @@ public sealed record ProjectedPjTransfer(DateOnly Date, decimal Amount, bool Dep
 public static class PjTransferPlanner
 {
     public static IReadOnlyList<ProjectedPjTransfer> Plan(DateOnly today, DateOnly through, IReadOnlyDictionary<DateOnly, decimal> pjClosingByDate,
-        IReadOnlyList<IncomeForecastOccurrence> occurrences, decimal operationalReserve, IReadOnlySet<DateOnly> taxObligationMonths, bool incomeInferred)
+        IReadOnlyList<IncomeForecastOccurrence> occurrences, decimal operationalReserve, IReadOnlyDictionary<DateOnly, decimal>? taxReservesByMonth, bool incomeInferred)
     {
         var triggers = occurrences.Where(o => o.ProjectsCash && o.PaymentDate >= today && o.PaymentDate <= through).Select(o => o.PaymentDate).Distinct().Order().ToList();
         var expected = occurrences.Where(o => o.Status != IncomeForecastStatus.Dismissed && o.GrossAmount > 0m).Select(o => o.PaymentDate).Distinct().Order().ToList();
@@ -74,15 +76,22 @@ public static class PjTransferPlanner
         {
             var windowEnd = WindowEnd(date, expected);
             decimal? minimum = null;
+            var minimumDate = date;
             for (var day = date; day <= windowEnd; day = day.AddDays(1))
             {
                 if (!pjClosingByDate.TryGetValue(day, out var closing)) { minimum = null; break; }
-                minimum = Math.Min(minimum ?? decimal.MaxValue, closing - cumulative);
+                var afterPriorTransfers = closing - cumulative;
+                if (minimum is null || afterPriorTransfers < minimum)
+                {
+                    minimum = afterPriorTransfers;
+                    minimumDate = day;
+                }
             }
             if (minimum is not { } floor) continue;
-            var transferable = decimal.Round(floor - TaxReserveAt(occurrences, taxObligationMonths, date) - operationalReserve, Money.MaxScale, MidpointRounding.ToZero);
+            var taxReserve = taxReservesByMonth?.GetValueOrDefault(new DateOnly(date.Year, date.Month, 1)) ?? 0m;
+            var transferable = decimal.Round(floor - taxReserve - operationalReserve, Money.MaxScale, MidpointRounding.ToZero);
             if (transferable <= 0m) continue;
-            result.Add(new(date, transferable, incomeInferred));
+            result.Add(new(date, transferable, incomeInferred, new(windowEnd, minimumDate, floor, taxReserve, operationalReserve)));
             cumulative += transferable;
         }
         return result;
@@ -93,13 +102,5 @@ public static class PjTransferPlanner
     {
         var next = expectedPayments.Where(p => p > date).Select(p => (DateOnly?)p).FirstOrDefault();
         return next is { } n ? n.AddDays(-1) : new DateOnly(date.Year, date.Month, 1).AddMonths(2).AddDays(-1);
-    }
-
-    private static decimal TaxReserveAt(IReadOnlyList<IncomeForecastOccurrence> occurrences, IReadOnlySet<DateOnly> taxObligationMonths, DateOnly date)
-    {
-        var month = new DateOnly(date.Year, date.Month, 1); var previous = month.AddMonths(-1);
-        return occurrences.Where(o => o.Status != IncomeForecastStatus.Dismissed && o.PaymentDate <= date)
-            .Where(o => { var m = new DateOnly(o.PaymentDate.Year, o.PaymentDate.Month, 1); return (m == month || m == previous) && !taxObligationMonths.Contains(m); })
-            .Sum(o => o.TaxReserve);
     }
 }

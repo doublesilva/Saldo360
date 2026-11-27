@@ -67,7 +67,17 @@ export interface IntegratedMonthlyCash {
   pfResult: string
 }
 
-export interface IntegratedMonth { competence: string; periodKind: 'Past' | 'Current' | 'Future'; income: IntegratedIncome; pj: IntegratedPj; transfers: { plannedPjToPf: string; realizedPjToPf: string; autoProjectedPjToPf?: string; dependsOnInferredIncome?: boolean }; pf: IntegratedPf; overdraft: IntegratedOverdraft | null; cards: PlanCards; complete: boolean; quality: string[]; monthlyCash?: IntegratedMonthlyCash | null }
+export interface IntegratedAutoTransfer {
+  date: string
+  amount: string
+  windowEnd: string | null
+  minimumBalanceDate: string | null
+  minimumBalance: string | null
+  taxReserve: string | null
+  operationalReserve: string | null
+}
+
+export interface IntegratedMonth { competence: string; periodKind: 'Past' | 'Current' | 'Future'; income: IntegratedIncome; pj: IntegratedPj; transfers: { plannedPjToPf: string; realizedPjToPf: string; autoProjectedPjToPf?: string; dependsOnInferredIncome?: boolean; otherPfTransfersIn?: string | null; automaticTransfers?: IntegratedAutoTransfer[] | null; registeredTransfers?: { id: string; date: string; amount: string; realized: boolean }[] | null }; pf: IntegratedPf; overdraft: IntegratedOverdraft | null; cards: PlanCards; complete: boolean; quality: string[]; monthlyCash?: IntegratedMonthlyCash | null }
 export interface IntegratedProjection { incomeForecastActive: boolean; pjAccountId: string | null; pjAccountName: string | null; pfAccountId: string | null; pfAccountName: string | null; recoveryOverPeriod: string | null; months: IntegratedMonth[]; incomeInferred?: boolean }
 export interface SixMonthPlan {
   from: string; through: string; asOf: string; scope: PlanActualScope; months: PlanMonth[]

@@ -62,4 +62,5 @@ public interface IMonthlyPlanRepository
     Task<IReadOnlyDictionary<DateOnly, decimal>> PendingFixedByMonthAsync(Guid workspaceId, Guid accountId, DateOnly from, DateOnly through, DateOnly today, CancellationToken cancellationToken);
 }
 
-public sealed record TransferMonthFlow(DateOnly Month, decimal PlannedPending, decimal Realized);
+public sealed record TransferMonthFlow(DateOnly Month, decimal PlannedPending, decimal Realized, IReadOnlyList<TransferFlowEntry>? Entries = null);
+public sealed record TransferFlowEntry(Guid Id, DateOnly Date, decimal Amount, bool Realized);

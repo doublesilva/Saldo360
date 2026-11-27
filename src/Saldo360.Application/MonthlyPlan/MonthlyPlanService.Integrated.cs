@@ -39,7 +39,7 @@ public sealed partial class MonthlyPlanService
             var income = IncomeFor(forecast, occurrences, p.RealizedIncome);
 
             var taxObligation = forecast.TaxObligationMonths.Contains(f.Month);
-            var tax = forecast.Effective && !taxObligation ? occurrences.Sum(o => o.TaxReserve) : 0m;
+            var tax = forecast.TaxReserveFor(f.Month);
             var operational = forecast.Settings?.OperationalReserve ?? 0m;
             var available = p.ClosingBalance is { } pjClosing ? PjAvailability.Available(pjClosing, tax, operational) : (decimal?)null;
             flows.TryGetValue(f.Month, out var flow);
@@ -82,7 +82,12 @@ public sealed partial class MonthlyPlanService
                 new(MonthlyPlanCalculator.CentsOrNull(p.OpeningBalance), MonthlyPlanCalculator.Cents(p.PendingIncome), MonthlyPlanCalculator.Cents(p.PendingExpense), MonthlyPlanCalculator.Cents(tax), taxObligation,
                     MonthlyPlanCalculator.Cents(operational), MonthlyPlanCalculator.CentsOrNull(p.ClosingBalance), MonthlyPlanCalculator.CentsOrNull(available),
                     available is { } a ? MonthlyPlanCalculator.Cents(PjAvailability.Suggested(a)) : null),
-                new(MonthlyPlanCalculator.Cents(plannedTransfer), MonthlyPlanCalculator.Cents(realizedTransfer), MonthlyPlanCalculator.Cents(autoTransfer), dependsOnInferred),
+                new(MonthlyPlanCalculator.Cents(plannedTransfer), MonthlyPlanCalculator.Cents(realizedTransfer), MonthlyPlanCalculator.Cents(autoTransfer), dependsOnInferred,
+                    MonthlyPlanCalculator.Cents(f.TotalTransferIn - plannedTransfer - realizedTransfer - autoTransfer),
+                    monthAuto.Select(t => new IntegratedAutoTransferDto(t.Date, MonthlyPlanCalculator.Cents(t.Amount),
+                        t.Calculation?.WindowEnd, t.Calculation?.MinimumBalanceDate, MonthlyPlanCalculator.CentsOrNull(t.Calculation?.MinimumBalance),
+                        MonthlyPlanCalculator.CentsOrNull(t.Calculation?.TaxReserve), MonthlyPlanCalculator.CentsOrNull(t.Calculation?.OperationalReserve))).ToList(),
+                    (flow?.Entries ?? []).Select(t => new IntegratedTransferEntryDto(t.Id, t.Date, MonthlyPlanCalculator.Cents(t.Amount), t.Realized)).ToList()),
                 new(MonthlyPlanCalculator.CentsOrNull(f.OpeningBalance), MonthlyPlanCalculator.CentsOrNull(f.ClosingBalance), MonthlyPlanCalculator.Cents(entries), MonthlyPlanCalculator.Cents(exits),
                     MonthlyPlanCalculator.Cents(entries - exits), MonthlyPlanCalculator.Cents(fixedAmount), MonthlyPlanCalculator.Cents(cards), MonthlyPlanCalculator.Cents(other),
                     MonthlyPlanCalculator.Cents(plannedTransfer + realizedTransfer + autoTransfer), MonthlyPlanCalculator.Cents(f.PendingBankUncovered), MonthlyPlanCalculator.Cents(f.PendingBankAmbiguous)),

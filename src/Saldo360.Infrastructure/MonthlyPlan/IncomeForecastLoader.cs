@@ -74,7 +74,11 @@ internal static class IncomeForecastLoader
             occurrences.Add(competing && pool.Linked > 0m ? occurrence with { Ambiguous = true } : occurrence);
             pools[paymentMonth] = new(Math.Max(0m, pool.Linked - occurrence.GrossAmount), 0m);
         }
-        return new(settings, occurrences, await TaxObligationMonthsAsync(db, workspaceId, settings.AccountId, new DateOnly(from.Year, from.Month, 1), through, ct), inferred is not null, inferred?.MonthsUsed ?? 0);
+        var taxObligationMonths = await TaxObligationMonthsAsync(db, workspaceId, settings.AccountId, new DateOnly(from.Year, from.Month, 1), through, ct);
+        var taxReserves = settings.IsActive && settings.TaxReservePercent > 0m
+            ? IncomeForecastCalculator.TaxReservesByReceiptMonth(receiptRows, settings.TaxReservePercent, today, taxObligationMonths)
+            : null;
+        return new(settings, occurrences, taxObligationMonths, inferred is not null, inferred?.MonthsUsed ?? 0, taxReserves);
     }
 
     /// <summary>

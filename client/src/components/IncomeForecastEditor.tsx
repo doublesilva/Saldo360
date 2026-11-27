@@ -62,10 +62,10 @@ function ForecastForm({ settings, saving, onSave }: { settings: IncomeForecastSe
     <label>Dia esperado de pagamento<input type="number" min={1} max={31} value={form.paymentDay} onChange={set('paymentDay')} required /></label>
     <label>Recebimento em quantos meses após o mês trabalhado
       <select value={form.paymentOffsetMonths} onChange={set('paymentOffsetMonths')}><option value="0">No mesmo mês</option><option value="1">No mês seguinte</option><option value="2">Dois meses depois</option><option value="3">Três meses depois</option></select></label>
-    <label>Reserva de tributos (% do faturamento bruto)<input inputMode="decimal" value={form.taxReservePercent} onChange={set('taxReservePercent')} required /></label>
+    <label>Reserva de tributos (% do recebido no mês anterior)<input inputMode="decimal" value={form.taxReservePercent} onChange={set('taxReservePercent')} required /></label>
     <label>Reserva operacional (R$)<input inputMode="decimal" value={form.operationalReserve} onChange={set('operationalReserve')} /></label>
     <label className="monthly-plan__check"><input type="checkbox" checked={form.isActive} onChange={set('isActive')} /> Aprovar esta previsão para a projeção</label>
-    <p className="meta">A reserva de tributos reduz o valor disponível para repasse, mas não é debitada do saldo bancário. Nenhum lançamento é criado.</p>
+    <p className="meta">A reserva do mês usa o faturamento PJ recebido no mês anterior e reduz o valor disponível para repasse. Nenhum lançamento é criado.</p>
     <button type="submit" className="button--primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar previsão'}</button>
   </form>
 }
@@ -78,7 +78,7 @@ function ForecastMonths({ months, saving, onAdjust, onRestore }: {
   if (months.length === 0) return <p className="meta">Nenhum recebimento previsto nos próximos seis meses.</p>
   return <div className="monthly-plan__table-wrap"><table className="monthly-plan__table">
     <caption className="sr-only">Recebimentos previstos por competência trabalhada</caption>
-    <thead><tr><th scope="col">Competência trabalhada</th><th scope="col">Recebimento</th><th scope="col">Dias faturáveis</th><th scope="col">Valor bruto</th><th scope="col">Reserva de tributos</th><th scope="col">Situação</th><th scope="col">Ajuste</th></tr></thead>
+    <thead><tr><th scope="col">Competência trabalhada</th><th scope="col">Recebimento</th><th scope="col">Dias faturáveis</th><th scope="col">Valor bruto</th><th scope="col">Tributos estimados sobre o recebimento</th><th scope="col">Situação</th><th scope="col">Ajuste</th></tr></thead>
     <tbody>{months.map(month => <MonthRow key={month.workedCompetence} month={month} saving={saving} onAdjust={onAdjust} onRestore={onRestore} />)}</tbody>
   </table></div>
 }

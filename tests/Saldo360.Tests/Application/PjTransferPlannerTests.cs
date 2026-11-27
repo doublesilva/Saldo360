@@ -59,7 +59,7 @@ public sealed class PjTransferPlannerTests
         new(new DateOnly(payment.Year, payment.Month, 1).AddMonths(-1), payment, 20, 20, 0m, 0m, gross, tax, status, 0m, false, false, false,
             status == IncomeForecastStatus.Forecast ? gross : 0m, 0m, overdue);
 
-    private static readonly IReadOnlySet<DateOnly> NoTaxMonths = new HashSet<DateOnly>();
+    private static readonly IReadOnlyDictionary<DateOnly, decimal> NoTaxReserves = new Dictionary<DateOnly, decimal>();
     private static readonly DateOnly Nov10 = new(2026, 11, 10);
     private static readonly DateOnly Dec10 = new(2026, 12, 10);
 
@@ -69,7 +69,7 @@ public sealed class PjTransferPlannerTests
         // PJ com R$ 2.000 hoje; receita de R$ 15.000 no dia 10 (tributo 1.650); despesa PJ pendente de 2.260 no dia 20; reserva operacional 500.
         var closing = Closing(d => d < Nov10 ? 2000m : d < new DateOnly(2026, 11, 20) ? 17000m : 14740m);
 
-        var plan = PjTransferPlanner.Plan(Today, Through, closing, [Receipt(Nov10, 15000m, 1650m)], operationalReserve: 500m, NoTaxMonths, incomeInferred: false);
+        var plan = PjTransferPlanner.Plan(Today, Through, closing, [Receipt(Nov10, 15000m, 1650m)], operationalReserve: 500m, new Dictionary<DateOnly, decimal> { [new(2026, 11, 1)] = 1650m }, incomeInferred: false);
 
         var transfer = Assert.Single(plan); // nada em "hoje": não há gatilho financeiro
         Assert.Equal((Nov10, 14740m - 1650m - 500m), (transfer.Date, transfer.Amount)); // menor saldo da janela − tributos − reserva: a despesa de 2.260 já está no saldo
@@ -81,8 +81,8 @@ public sealed class PjTransferPlannerTests
     {
         var closing = Closing(d => d < new DateOnly(2026, 11, 25) ? 3000m : -200m); // compromisso conhecido deixaria a PJ negativa (sem limite contratado)
 
-        Assert.Empty(PjTransferPlanner.Plan(Today, Through, closing, [Receipt(Nov10, 0.01m)], 0m, NoTaxMonths, false));
-        Assert.Empty(PjTransferPlanner.Plan(Today, Through, Closing(d => 5000m), [], 0m, NoTaxMonths, false)); // sem recebimento, sem repasse (hoje não é gatilho)
+        Assert.Empty(PjTransferPlanner.Plan(Today, Through, closing, [Receipt(Nov10, 0.01m)], 0m, NoTaxReserves, false));
+        Assert.Empty(PjTransferPlanner.Plan(Today, Through, Closing(d => 5000m), [], 0m, NoTaxReserves, false)); // sem recebimento, sem repasse (hoje não é gatilho)
     }
 
     [Fact]
@@ -92,8 +92,8 @@ public sealed class PjTransferPlannerTests
         Func<DateOnly, decimal> balance = d => d < Dec10 ? 9000m : d < new DateOnly(2026, 12, 20) ? 20000m : 1000m;
         var occurrences = new[] { Receipt(Nov10, 8000m), Receipt(Dec10, 11000m) };
 
-        var shortHorizon = PjTransferPlanner.Plan(Today, new DateOnly(2026, 11, 30), Closing(balance, new DateOnly(2027, 1, 31)), occurrences, 0m, NoTaxMonths, false);
-        var longHorizon = PjTransferPlanner.Plan(Today, new DateOnly(2027, 4, 30), Closing(balance, new DateOnly(2027, 5, 31)), occurrences, 0m, NoTaxMonths, false);
+        var shortHorizon = PjTransferPlanner.Plan(Today, new DateOnly(2026, 11, 30), Closing(balance, new DateOnly(2027, 1, 31)), occurrences, 0m, NoTaxReserves, false);
+        var longHorizon = PjTransferPlanner.Plan(Today, new DateOnly(2027, 4, 30), Closing(balance, new DateOnly(2027, 5, 31)), occurrences, 0m, NoTaxReserves, false);
 
         Assert.Equal(9000m, shortHorizon.Single(t => t.Date == Nov10).Amount);
         Assert.Equal(shortHorizon.Single(t => t.Date == Nov10), longHorizon.Single(t => t.Date == Nov10)); // mesma competência, mesmo resultado em 6 ou 13 meses
@@ -105,7 +105,7 @@ public sealed class PjTransferPlannerTests
     {
         var closing = Closing(d => d < Dec10 ? 9000m : 20000m);
 
-        var plan = PjTransferPlanner.Plan(Today, Through, closing, [Receipt(Nov10, 8000m), Receipt(Dec10, 11000m)], 0m, NoTaxMonths, false);
+        var plan = PjTransferPlanner.Plan(Today, Through, closing, [Receipt(Nov10, 8000m), Receipt(Dec10, 11000m)], 0m, NoTaxReserves, false);
 
         Assert.Equal([(Nov10, 9000m), (Dec10, 11000m)], plan.Select(t => (t.Date, t.Amount)));
     }
@@ -114,8 +114,11 @@ public sealed class PjTransferPlannerTests
     public void ARegisteredTaxObligationSuppressesTheTaxReserve()
     {
         var closing = Closing(d => 10000m);
-        var withReserve = PjTransferPlanner.Plan(Today, Through, closing, [Receipt(Nov10, 15000m, 1650m)], 0m, NoTaxMonths, false);
-        var registered = PjTransferPlanner.Plan(Today, Through, closing, [Receipt(Nov10, 15000m, 1650m)], 0m, new HashSet<DateOnly> { new(2026, 11, 1) }, false);
+        var receipts = new[] { new IncomeReceipt(new(2026, 10, 10), 15000m, "Cliente") };
+        var reserves = IncomeForecastCalculator.TaxReservesByReceiptMonth(receipts, 11m, Today, new HashSet<DateOnly>());
+        var withObligation = IncomeForecastCalculator.TaxReservesByReceiptMonth(receipts, 11m, Today, new HashSet<DateOnly> { new(2026, 11, 1) });
+        var withReserve = PjTransferPlanner.Plan(Today, Through, closing, [Receipt(Nov10, 18000m, 1980m)], 0m, reserves, false);
+        var registered = PjTransferPlanner.Plan(Today, Through, closing, [Receipt(Nov10, 18000m, 1980m)], 0m, withObligation, false);
 
         Assert.Equal(10000m - 1650m, withReserve.Single().Amount);
         Assert.Equal(10000m, registered.Single().Amount);
@@ -126,7 +129,7 @@ public sealed class PjTransferPlannerTests
     {
         var closing = Closing(d => 5000m).Where(p => p.Key != new DateOnly(2026, 12, 25)).ToDictionary(p => p.Key, p => p.Value);
 
-        Assert.Empty(PjTransferPlanner.Plan(Today, Through, closing, [Receipt(Nov10, 1000m)], 0m, NoTaxMonths, false)); // janela de 10/11 a 31/12 inclui 25/12
+        Assert.Empty(PjTransferPlanner.Plan(Today, Through, closing, [Receipt(Nov10, 1000m)], 0m, NoTaxReserves, false)); // janela de 10/11 a 31/12 inclui 25/12
     }
 
     [Fact]
@@ -136,8 +139,8 @@ public sealed class PjTransferPlannerTests
         var overdue = Receipt(new DateOnly(2026, 11, 1), 15000m, 0m, overdue: true) with { Residual = 7000m };
         var dismissed = Receipt(new DateOnly(2027, 1, 10), 15000m, 0m, IncomeForecastStatus.Dismissed);
 
-        Assert.Empty(PjTransferPlanner.Plan(Today, Through, closing, [overdue, dismissed], 0m, NoTaxMonths, true));
-        Assert.True(PjTransferPlanner.Plan(Today, Through, closing, [Receipt(Nov10, 15000m)], 0m, NoTaxMonths, true).Single().DependsOnInferredIncome);
+        Assert.Empty(PjTransferPlanner.Plan(Today, Through, closing, [overdue, dismissed], 0m, NoTaxReserves, true));
+        Assert.True(PjTransferPlanner.Plan(Today, Through, closing, [Receipt(Nov10, 15000m)], 0m, NoTaxReserves, true).Single().DependsOnInferredIncome);
     }
 
     [Fact]
@@ -146,6 +149,6 @@ public sealed class PjTransferPlannerTests
         var closing = Closing(d => 7000m);
         var occurrences = new[] { Receipt(Dec10, 15000m, 1650m) };
 
-        Assert.Equal(PjTransferPlanner.Plan(Today, Through, closing, occurrences, 100m, NoTaxMonths, true), PjTransferPlanner.Plan(Today, Through, closing, occurrences, 100m, NoTaxMonths, true));
+        Assert.Equal(PjTransferPlanner.Plan(Today, Through, closing, occurrences, 100m, NoTaxReserves, true), PjTransferPlanner.Plan(Today, Through, closing, occurrences, 100m, NoTaxReserves, true));
     }
 }

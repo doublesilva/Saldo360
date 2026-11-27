@@ -187,15 +187,15 @@ internal sealed class MonthlyPlanRepository(Saldo360DbContext db) : IMonthlyPlan
         var planned = await db.FinancialPlannedTransfers.AsNoTracking()
             .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && t.RealizedTransferId == null && t.SourceAccountId == sourceAccountId && t.DestinationAccountId == destinationAccountId
                 && t.DueDate >= from && t.DueDate <= through)
-            .Select(t => new { t.DueDate, t.Amount }).ToListAsync(ct);
+            .Select(t => new TransferFlowEntry(t.Id, t.DueDate, t.Amount, false)).ToListAsync(ct);
         var realized = await db.FinancialTransfers.AsNoTracking()
             .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && t.SourceAccountId == sourceAccountId && t.DestinationAccountId == destinationAccountId
                 && t.TransferDate >= from && t.TransferDate <= through)
-            .Select(t => new { t.TransferDate, t.Amount }).ToListAsync(ct);
-        var months = planned.Select(p => new DateOnly(p.DueDate.Year, p.DueDate.Month, 1)).Concat(realized.Select(r => new DateOnly(r.TransferDate.Year, r.TransferDate.Month, 1))).Distinct();
-        return months.Select(m => new TransferMonthFlow(m,
-            planned.Where(p => p.DueDate.Year == m.Year && p.DueDate.Month == m.Month).Sum(p => p.Amount),
-            realized.Where(r => r.TransferDate.Year == m.Year && r.TransferDate.Month == m.Month).Sum(r => r.Amount))).ToList();
+            .Select(t => new TransferFlowEntry(t.Id, t.TransferDate, t.Amount, true)).ToListAsync(ct);
+        return planned.Concat(realized).GroupBy(t => new DateOnly(t.Date.Year, t.Date.Month, 1))
+            .Select(month => new TransferMonthFlow(month.Key, month.Where(t => !t.Realized).Sum(t => t.Amount),
+                month.Where(t => t.Realized).Sum(t => t.Amount), month.OrderBy(t => t.Date).ThenBy(t => t.Id).ToList()))
+            .ToList();
     }
 
     public async Task<IReadOnlyDictionary<DateOnly, decimal>> PendingFixedByMonthAsync(Guid workspaceId, Guid accountId, DateOnly from, DateOnly through, DateOnly today, CancellationToken ct) =>

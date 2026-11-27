@@ -43,7 +43,7 @@ internal static class PjTransferProjection
         var balances = FinancialCalendarBalanceService.CalculateBalances(new(today, dataThrough, pjId), today, snapshot);
         if (balances.UnavailableReason is not null) return new(pjId, pfId.Value, [], forecast);
         var closing = balances.Days.Where(d => d.ClosingBalance is not null).ToDictionary(d => d.Date, d => d.ClosingBalance!.Value);
-        var transfers = PjTransferPlanner.Plan(today, horizon, closing, forecast.Occurrences, forecast.Settings.OperationalReserve, forecast.TaxObligationMonths, forecast.Inferred);
+        var transfers = PjTransferPlanner.Plan(today, horizon, closing, forecast.Occurrences, forecast.Settings.OperationalReserve, forecast.TaxReservesByMonth, forecast.Inferred);
         return new(pjId, pfId.Value, transfers, forecast);
     }
 }

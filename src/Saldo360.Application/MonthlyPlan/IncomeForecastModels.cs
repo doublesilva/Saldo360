@@ -39,7 +39,14 @@ public sealed record IntegratedPjDto(
     string? SuggestedTransfer);
 
 /// <summary><c>AutoProjectedPjToPf</c> é o repasse PJ → PF PROJETADO pela automação (só planejamento; nenhuma transferência real). <c>DependsOnInferredIncome</c> indica que ele se apoia em receita inferida.
-public sealed record IntegratedTransfersDto(string PlannedPjToPf, string RealizedPjToPf, string AutoProjectedPjToPf = "0.00", bool DependsOnInferredIncome = false);
+public sealed record IntegratedTransfersDto(string PlannedPjToPf, string RealizedPjToPf, string AutoProjectedPjToPf = "0.00", bool DependsOnInferredIncome = false,
+    string? OtherPfTransfersIn = null, IReadOnlyList<IntegratedAutoTransferDto>? AutomaticTransfers = null,
+    IReadOnlyList<IntegratedTransferEntryDto>? RegisteredTransfers = null);
+
+public sealed record IntegratedTransferEntryDto(Guid Id, DateOnly Date, string Amount, bool Realized);
+
+public sealed record IntegratedAutoTransferDto(DateOnly Date, string Amount, DateOnly? WindowEnd, DateOnly? MinimumBalanceDate,
+    string? MinimumBalance, string? TaxReserve, string? OperationalReserve);
 
 public sealed record IntegratedPfDto(
     string? Opening, string? Closing, string Entries, string Exits, string Result, string FixedPending, string CardsOutstanding, string OtherPending, string TransfersIn, string PendingBankUncovered = "0.00", string PendingBankAmbiguous = "0.00");

@@ -999,13 +999,17 @@ it('mostra o fluxo PF e PJ da competência escolhida com o repasse incluído nas
     incomeForecastActive: true, pjAccountId: 'pj', pjAccountName: 'Itaú PJ',
     pfAccountId: 'pf', pfAccountName: 'Itaú PF', recoveryOverPeriod: null,
     months: [{
-      competence: '2026-12', periodKind: 'Future', income: fixture.income, pj: fixture.pj,
-      transfers: fixture.transfers, cards: planActual.cards, complete: true, quality: [],
+      competence: '2026-12', periodKind: 'Future', pj: { ...fixture.pj, pendingIncome: '15200.00' },
+      income: { ...fixture.income, workedCompetence: '2026-11', billableDays: 19, expectedGross: '15200.00' },
+      transfers: { ...fixture.transfers, autoProjectedPjToPf: '9317.13', otherPfTransfersIn: '0.00',
+        automaticTransfers: [{ date: '2026-12-10', amount: '9317.13', windowEnd: '2027-01-09',
+          minimumBalanceDate: '2026-12-31', minimumBalance: '10989.13', taxReserve: '1672.00', operationalReserve: '0.00' }] },
+      cards: planActual.cards, complete: true, quality: [],
       pf: { opening: '-13726.12', closing: '-15676.53', entries: '1900.00', exits: '13167.54', result: '-11267.54',
         fixedPending: '3187.67', cardsOutstanding: '5779.87', otherPending: '4200.00', transfersIn: '9317.13' },
       overdraft: { limit: '16100.00', usedStart: '13726.12', usedEnd: '15676.53', available: '423.47',
         excess: '0.00', recovery: '-1950.41', target: null, targetState: 'None', achievementPercent: null },
-      monthlyCash: { pjIncome: '16800.00', pjExpenses: '2260.00', pfIncome: '1900.00', pfTransfersIn: '9317.13',
+      monthlyCash: { pjIncome: '15200.00', pjExpenses: '2260.00', pfIncome: '1900.00', pfTransfersIn: '9317.13',
         pfTransfersOut: '0.00', pfEntries: '11217.13', pfExpenses: '13167.54', pfResult: '-1950.41' },
     }],
   } } })
@@ -1013,7 +1017,16 @@ it('mostra o fluxo PF e PJ da competência escolhida com o repasse incluído nas
 
   const cash = await findCard('Fluxo de caixa PF e PJ')
   const metric = async (name: string) => text(await within(cash).findByRole('article', { name }))
-  expect(await metric('Recebimentos PJ previstos')).toContain('R$ 16.800,00')
+  expect(await metric('Recebimentos PJ previstos')).toContain('R$ 15.200,00')
+  expect(await metric('Recebimentos PJ previstos')).toContain('Novembro de 2026 trabalhado')
+  expect(await metric('Recebimentos PJ previstos')).toContain('19 dias faturáveis × 8 h/dia × R$ 100,00/h')
+  const entries = await within(cash).findByRole('article', { name: 'Entradas PF para pagar despesas' })
+  const breakdown = within(entries).getByText(/Transferências recebidas PF/)
+  fireEvent.click(breakdown)
+  expect(breakdown.closest('details')?.open).toBe(true)
+  expect(text(entries)).toContain('Repasses PJ → PF projetados automaticamente: R$ 9.317,13')
+  expect(text(entries)).toContain('Menor saldo PJ: R$ 10.989,13')
+  expect(text(entries)).toContain('Reserva tributária sobre o recebido no mês anterior: R$ 1.672,00')
   expect(await metric('Entradas PF para pagar despesas')).toContain('R$ 11.217,13')
   expect(await metric('Entradas PF para pagar despesas')).toContain('R$ 9.317,13')
   expect(await metric('Despesas PF')).toContain('R$ 13.167,54')
