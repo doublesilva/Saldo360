@@ -215,12 +215,13 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
     public async Task TaxReserve_ReducesAvailability_ButIsNeverDebitedFromTheBankBalance()
     {
         var s = await ArrangeAsync();
+        await TransactionAsync(s, s.Pj, "Income", "12000.00", ThisMonth.AddDays(-5));
         await JsonAsync(await SaveForecastAsync(s, tax: "0.00"));
         var noTax = Integrated(await SixMonthsAsync(s), 0);
         await JsonAsync(await SaveForecastAsync(s, tax: "11.00", reserve: "1000.00"));
         var withTax = Integrated(await SixMonthsAsync(s), 0);
 
-        var expectedTax = Math.Round(Num(withTax, "income", "expectedGross") * 0.11m, 2);
+        const decimal expectedTax = 1320m; // 11% do recebimento efetivo no mês anterior
         Assert.Equal(expectedTax, Num(withTax, "pj", "taxReserve"));
         // Reserva não é débito: o saldo bancário ANTES do repasse projetado é igual; o repasse automático só deixa de levar o valor reservado (PROJ-06).
         Assert.Equal(Num(noTax, "pj", "closing") + Num(noTax, "transfers", "autoProjectedPjToPf"), Num(withTax, "pj", "closing") + Num(withTax, "transfers", "autoProjectedPjToPf"));
@@ -233,6 +234,7 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
     public async Task ExistingPjExpenses_AreReused_AndAPendingTaxObligationSuppressesTheReserve()
     {
         var s = await ArrangeAsync();
+        await TransactionAsync(s, s.Pj, "Income", "12000.00", ThisMonth.AddDays(-5));
         await JsonAsync(await SaveForecastAsync(s));
         var due = new DateOnly(Today.Year, Today.Month, 28);
         if (due < Today) due = Today;
@@ -240,7 +242,7 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
         var plain = Integrated(await SixMonthsAsync(s), 0);
         Assert.Equal(1900m, Num(plain, "pj", "pendingExpense")); // a despesa já cadastrada é reaproveitada, sem duplicar
         Assert.False(plain.GetProperty("pj").GetProperty("taxObligationRegistered").GetBoolean());
-        Assert.True(Num(plain, "pj", "taxReserve") > 0m);
+        Assert.Equal(1320m, Num(plain, "pj", "taxReserve"));
 
         await PlannedAsync(s, s.Pj, "Expense", "1500.00", due, "DAS Simples Nacional");
         var withTax = Integrated(await SixMonthsAsync(s), 0);
