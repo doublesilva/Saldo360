@@ -105,7 +105,7 @@ public sealed partial class DashboardOverviewService
             }
             // A soma das pontas das transferências (mesmo snapshot das contas) tem de bater com a perspectiva: senão algo mudou durante a leitura.
             var snapshotConsistent = set.Sum(p => p.Totals.TransferIn) - set.Sum(p => p.Totals.TransferOut) == received - sent;
-            var state = set.Count > 0 && missing.Count == 0 ? "Complete" : "Partial";
+            var state = set.Count > 0 && missing.Count == 0 && identity == true && snapshotConsistent ? "Complete" : "Partial";
             var bank = await BuildBankPositionAndReconciliationAsync(workspaceId, set, ct);
             // Recuperação do cheque especial: só para UMA conta (um conjunto não compensa saldos de contas diferentes) que abre a competência negativa.
             var recovery = set.Count == 1 && accountId is not null && missing.Count == 0 ? await BuildRecoveryAsync(workspaceId, userId, month, accountId, first, last, today, set[0], ct) : null;

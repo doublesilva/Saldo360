@@ -2,10 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import '../InternalPages.css'
 
 const navigationGroups = [
-  { id: 'overview', label: 'Visão Geral', items: [['overview', 'Visão Geral']] },
+  { id: 'overview', label: 'Início', items: [['overview', 'Visão Geral']] },
+  { id: 'agenda', label: 'Agenda', items: [['calendar', 'Agenda']] },
   { id: 'movement', label: 'Movimentações', items: [['transactions', 'Lançamentos'], ['accounts', 'Contas'], ['cards', 'Cartões'], ['transfers', 'Transferências']] },
-  { id: 'planning', label: 'Planejamento', items: [['budgets', 'Orçamento'], ['calendar', 'Agenda'], ['goals', 'Metas'], ['planning', 'Plano mensal'], ['planned', 'Previsões'], ['recurrences', 'Recorrências'], ['debts', 'Dívidas']] },
-  { id: 'settings', label: 'Configurações', items: [['categories', 'Categorias'], ['settings', 'Configurações']] },
+  { id: 'planning', label: 'Planejamento', items: [['planning', 'Plano mensal'], ['budgets', 'Orçamento'], ['goals', 'Metas'], ['planned', 'Previsões'], ['recurrences', 'Recorrências'], ['debts', 'Dívidas']] },
+  { id: 'settings', label: 'Mais', items: [['categories', 'Categorias'], ['settings', 'Configurações']] },
 ] as const
 
 type NavigationGroup = { id: string; label: string; items: readonly (readonly [string, string])[] }
@@ -21,12 +22,13 @@ export function AppShell({ section, onNavigate, workspaceName, subtitle, control
   const [mobile, setMobile] = useState(() => window.matchMedia?.('(max-width: 60rem)').matches ?? false)
   const [expandedGroup, setExpandedGroup] = useState(activeGroup.id)
   const toggle = useRef<HTMLButtonElement>(null)
+  const menuTrigger = useRef<HTMLButtonElement | null>(null)
   const sidebar = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   // Abertura da tela (link direto, recarga ou volta do login): o foco vai ao título, a menos que algo já tenha recebido foco.
   useEffect(() => { if (!document.activeElement || document.activeElement === document.body) heading.current?.focus() }, [])
   const title = groups.flatMap(group => [...group.items]).find(([id]) => id === section)?.[1] ?? 'Visão Geral'
-  const close = () => { setOpen(false); requestAnimationFrame(() => toggle.current?.focus()) }
+  const close = () => { setOpen(false); requestAnimationFrame(() => (menuTrigger.current?.isConnected ? menuTrigger.current : toggle.current)?.focus()) }
   useEffect(() => { setExpandedGroup(activeGroup.id) }, [activeGroup.id])
   useEffect(() => {
     if (!window.matchMedia) return
@@ -39,7 +41,9 @@ export function AppShell({ section, onNavigate, workspaceName, subtitle, control
     if (!open) return
     const previous = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    sidebar.current?.querySelector<HTMLButtonElement>('[aria-current="page"]')?.focus()
+    const target = sidebar.current?.querySelector<HTMLButtonElement>('[aria-current="page"]')
+      ?? sidebar.current?.querySelector<HTMLButtonElement>('.app-sidebar__close')
+    target?.focus()
     return () => { document.body.style.overflow = previous }
   }, [open])
   return <div className="app-shell">
@@ -76,6 +80,18 @@ export function AppShell({ section, onNavigate, workspaceName, subtitle, control
     <div className="app-shell__main" inert={open}>
       <header className="app-topbar"><div className="app-topbar__title"><button ref={toggle} className="app-menu-toggle" type="button" aria-label="Abrir menu lateral" aria-controls="finance-sidebar" aria-expanded={open} onClick={() => { setExpandedGroup(activeGroup.id); setOpen(true) }}>☰</button><div><h1 ref={heading} tabIndex={-1}>{title}</h1>{subtitle && <p>{subtitle}</p>}</div></div><div className="app-topbar__user">{actions && <div className="app-topbar__actions">{actions}</div>}{userArea}</div><div className="app-topbar__controls">{controls}</div></header>
       <div id="finance-content" tabIndex={-1} className={section === 'overview' ? 'app-content' : 'app-content internal-page'}>{children}</div>
+      {mobile && <nav className="app-bottom-nav" aria-label="Atalhos da navegação" aria-hidden={open || undefined}>{groups.map(group => <button key={group.id} type="button"
+        aria-current={group.id === activeGroup.id ? 'location' : undefined}
+        onClick={event => {
+          if (group.items.length === 1) {
+            onNavigate(group.items[0][0])
+            requestAnimationFrame(() => heading.current?.focus())
+          } else {
+            menuTrigger.current = event.currentTarget
+            setExpandedGroup(group.id)
+            setOpen(true)
+          }
+        }}>{group.label}</button>)}</nav>}
     </div>
   </div>
 }

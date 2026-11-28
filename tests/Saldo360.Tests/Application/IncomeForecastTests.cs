@@ -31,6 +31,23 @@ public sealed class IncomeForecastTests
         Assert.Equal(expected, IncomeForecastCalculator.BusinessDays(new DateOnly(year, month, 1), []));
 
     [Fact]
+    public void DecemberReserveUsesNovemberCashWhileNovemberWorkIsPaidInDecember()
+    {
+        var november = new DateOnly(2026, 11, 1);
+        var december = november.AddMonths(1);
+        var forecast = Occur(november, today: december);
+        var reserves = IncomeForecastCalculator.TaxReservesByReceiptMonth(
+            [new(november.AddDays(9), 12000m, "CLIENTE"), new(december.AddDays(9), forecast.GrossAmount, "CLIENTE")],
+            11m, december, new HashSet<DateOnly>());
+
+        Assert.Equal(november, forecast.WorkedMonth);
+        Assert.Equal(december.AddDays(9), forecast.PaymentDate);
+        Assert.Equal(15200m, forecast.GrossAmount);
+        Assert.Equal(1320m, reserves[december]);
+        Assert.Single(reserves);
+    }
+
+    [Fact]
     public void GoodFriday_IsCalculatedFromEaster()
     {
         Assert.Contains(new DateOnly(2026, 4, 3), SaoPauloHolidays.For(2026).Keys);

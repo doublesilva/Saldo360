@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Saldo360.Application.Accounts;
 using Saldo360.Application.CreditCards.Projection;
 using Saldo360.Application.Dashboard.Overview;
+using Saldo360.Application.Dashboard.PlanActual;
 using Saldo360.Domain.Budgets;
 using Saldo360.Domain.Common;
 using Saldo360.Tests.Support;
@@ -96,6 +97,15 @@ public sealed class AccountReadsSharingEquivalenceTests(PostgresFixture postgres
     }
 
     private static string Serialize<T>(T value) => JsonSerializer.Serialize(value);
+
+    private static string Serialize(PlanActualResult<DashboardOverviewDto> result)
+    {
+        if (result.Value is not { } overview) return JsonSerializer.Serialize(result);
+        Assert.NotNull(overview.Quality);
+        Assert.NotEqual(default, overview.Quality.CalculatedAt);
+        // O instante de cálculo varia entre as duas leituras do mesmo banco.
+        return JsonSerializer.Serialize(result with { Value = overview with { Quality = overview.Quality with { CalculatedAt = default } } });
+    }
 
     [Fact]
     public async Task SharedAndOriginalPathsKeepAllDashboardResultsAndAccessDecisionsEqual()

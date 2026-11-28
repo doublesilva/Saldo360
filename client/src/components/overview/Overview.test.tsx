@@ -160,6 +160,13 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     expect(calls.filter(url => url.includes('/six-months'))[0]).toContain('from=2026-07')
     expect(calls.some(url => url.includes('overdraft-recovery') || url.includes('/monthly-plan/projection'))).toBe(false)
   })
+
+  it('usa o Plano × Realizado da própria Visão Geral quando o servidor o inclui', async () => {
+    mockApi({ overview: { ...overview, planActual } }); renderPage()
+    await loaded()
+    expect(calls.filter(url => url.includes('/financial-dashboard/overview'))).toHaveLength(1)
+    expect(calls.some(url => url.includes('/financial-dashboard/plan-actual'))).toBe(false)
+  })
 })
 
 describe('Visão Geral — resultado do mês', () => {
@@ -174,7 +181,8 @@ describe('Visão Geral — resultado do mês', () => {
     expect(text(article('Entradas de caixa'))).toBe('Entradas de caixaRealizadoR$ 450,00A receberR$ 2.000,00Previsto no mêsR$ 2.450,00')
     expect(text(article('Saídas de caixa'))).toBe('Saídas de caixaRealizadoR$ 900,00A pagarR$ 600,00Previsto no mêsR$ 1.500,00')
     expect(text(article('Saldo bancário observado'))).toContain('-R$ 1.000,00'); expect(text(article('Saldo bancário observado'))).toContain('Posição do banco em 04/11/2026'); expect(text(article('Saldo bancário observado'))).toContain('Saldo negativo')
-    expect(text(article('Saldo projetado no fechamento'))).toContain('R$ 1.200,00'); expect(text(article('Saldo projetado no fechamento'))).toContain('Projeção: não é o saldo do banco')
+    await waitFor(() => expect(text(article('Saldo projetado no fechamento'))).toContain('R$ 1.200,00'))
+    expect(text(article('Saldo projetado no fechamento'))).toContain('Projeção: não é o saldo do banco')
   })
 
   it('o resultado orçamentário é outro número, com rótulo próprio, e não se confunde com o de caixa', async () => {
@@ -424,9 +432,11 @@ describe('Visão Geral — orçamento mensal', () => {
   it('o orçamento PF não depende da conta escolhida: mesma meta e mesmos valores com a conta PJ ou o consolidado, enquanto as categorias acompanham a conta', async () => {
     mockApi(); renderPage()
     await waitFor(() => expect(summary(row('Meta total'))).toContain('R$ 12.500,00'))
+    await waitFor(() => expect(screen.getByLabelText('Conta ou consolidado').querySelector('option[value="account:pj"]')).not.toBeNull())
     fireEvent.change(screen.getByLabelText('Conta ou consolidado'), { target: { value: 'account:pj' } })
     await waitFor(() => expect(calls.some(url => url.includes('accountId=pj'))).toBe(true))
-    expect(text(card('Orçamento mensal'))).toContain('Todas as contas PF'); expect(summary(row('Meta total'))).toContain('R$ 12.500,00')
+    await waitFor(() => expect(text(card('Orçamento mensal'))).toContain('Todas as contas PF'))
+    expect(summary(row('Meta total'))).toContain('R$ 12.500,00')
   })
 
   it('meta total ausente: a meta de cartões continua comparável e nada é inventado para o resto', async () => {
@@ -665,10 +675,11 @@ describe('Visão Geral — alertas do orçamento PF', () => {
     const cards = () => within(screen.getByRole('region', { name: 'Próximas ações' })).getAllByText(/Cartões acima da meta mensal/)
     expect(cards()).toHaveLength(1)
     expect(text(cards()[0].closest('li'))).toContain('Excesso de R$ 400,00 sobre a meta.')
+    await waitFor(() => expect(screen.getByLabelText('Conta ou consolidado').querySelector('option[value="account:pj"]')).not.toBeNull())
     for (const choice of ['account:pj', 'all']) {
       fireEvent.change(screen.getByLabelText('Conta ou consolidado'), { target: { value: choice } })
       await waitFor(() => expect(calls.some(url => url.includes(choice === 'all' ? 'scope=all' : 'accountId=pj'))).toBe(true))
-      expect(text(within(screen.getByRole('region', { name: 'Próximas ações' })).getByText(/Cartões acima da meta mensal/).closest('li'))).toContain('Excesso de R$ 400,00')
+      await waitFor(() => expect(text(cards()[0].closest('li'))).toContain('Excesso de R$ 400,00'))
     }
   })
 })
@@ -756,7 +767,7 @@ describe('Visão Geral — estados e falhas', () => {
   it('falha da visão geral: o saldo cai para o calculado, com esse nome, e a recarga é só dela', async () => {
     mockApi({ overview: new Response('{}', { status: 500 }) }); renderPage()
     const retry = await screen.findByRole('button', { name: 'Recarregar a Visão Geral' })
-    expect(text(card('Saldo e cheque especial'))).toContain('Saldo calculado')
+    await waitFor(() => expect(text(card('Saldo e cheque especial'))).toContain('Saldo calculado'))
     const before = calls.length
     fireEvent.click(retry)
     await waitFor(() => expect(calls.length).toBe(before + 1))
@@ -822,7 +833,8 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
     await loaded()
     const top = summary()
     expect(text(within(top).getByRole('article', { name: 'Saldo bancário observado' }))).toContain('-R$ 1.000,00'); expect(text(top)).toContain('Posição bancária de 04/11/2026')
-    expect(text(within(top).getByRole('article', { name: 'Saldo projetado no fim do mês' }))).toContain('R$ 1.200,00'); expect(text(top)).toContain('Conta A · Fechamento de Outubro de 2026 · Projeção')
+    await waitFor(() => expect(text(within(top).getByRole('article', { name: 'Saldo projetado no fim do mês' }))).toContain('R$ 1.200,00'))
+    expect(text(top)).toContain('Conta A · Fechamento de Outubro de 2026 · Projeção')
     expect(text(within(top).getByRole('article', { name: 'Receitas recebidas' }))).toContain('R$ 450,00')
     expect(text(within(top).getByRole('article', { name: 'Consumo realizado' }))).toContain('R$ 1.200,00'); expect(text(top)).toContain('Conta A · Outubro de 2026 · Realizado, inclui compras no cartão'); expect(text(top)).toContain('Conta A · Posição bancária de 04/11/2026')
     const budget = within(top).getByRole('group', { name: 'Orçamento PF do mês' })

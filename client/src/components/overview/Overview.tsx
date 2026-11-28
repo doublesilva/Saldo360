@@ -44,20 +44,22 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
   const { competence, scope } = selection
   const key = `${workspaceId}|${competence}|${scope.kind}:${scope.accountId ?? ''}|${refreshKey}`
 
-  const plan = useLoad(key, useCallback((signal: AbortSignal) => getPlanActual(workspaceId, competence, scope, signal), [workspaceId, competence, scope]))
   const overview = useLoad(key, useCallback((signal: AbortSignal) => getDashboardOverview(workspaceId, competence, scope, signal), [workspaceId, competence, scope]))
+  const data = overview.load.state === 'loaded' ? overview.load.data : null
+  const needsSeparatePlan = overview.load.state === 'error' || (data !== null && data.planActual === undefined && data.quality === undefined)
+  const plan = useLoad(key, useCallback((signal: AbortSignal) => getPlanActual(workspaceId, competence, scope, signal), [workspaceId, competence, scope]), needsSeparatePlan)
 
   // Fila "Requer sua decisão": mesma fonte da Central de Automação (somente leitura), recarregada junto com a tela depois de qualquer resolução.
   const sixMonths = useSixMonthPlan(workspaceId, competence, scope, refreshKey)
   const queue = useLoad(key, useCallback((signal: AbortSignal) => loadDecisionSummary(workspaceId, signal), [workspaceId]))
   const queueData = queue.load.state === 'loaded' ? queue.load.data : null
-  const planData = plan.load.state === 'loaded' ? plan.load.data : null
-  const data = overview.load.state === 'loaded' ? overview.load.data : null
-  const planBlock: BlockLoad<PlanActualDashboard> = { data: planData, loading: plan.load.state === 'loading', error: plan.load.state === 'error' ? plan.load.error : null, retry: plan.retry }
+  const planData = needsSeparatePlan ? (plan.load.state === 'loaded' ? plan.load.data : null) : data?.planActual ?? null
+  const reconciliation = data?.quality?.blocks.reconciliation
+  const planBlock: BlockLoad<PlanActualDashboard> = { data: planData, loading: needsSeparatePlan ? plan.load.state === 'loading' : overview.load.state === 'loading', error: needsSeparatePlan && plan.load.state === 'error' ? plan.load.error : null, retry: needsSeparatePlan ? plan.retry : overview.retry }
   const overviewBlock = { loading: overview.load.state === 'loading', error: overview.load.state === 'error' ? overview.load.error : null, retry: overview.retry }
   // A API é a fonte da verdade do escopo: guarda-se a última lista de contas para o seletor não esvaziar durante a recarga.
-  const choices = planData?.scope ?? plan.previous?.scope ?? null
-  const reloadAll = () => { plan.retry(); overview.retry(); queue.retry(); sixMonths.retry() }
+  const choices = planData?.scope ?? overview.previous?.planActual?.scope ?? plan.previous?.scope ?? null
+  const reloadAll = () => { if (needsSeparatePlan) plan.retry(); overview.retry(); queue.retry(); sixMonths.retry() }
 
   const scopeText = data
     ? data.scopeKind === 'all' || !data.scopeAccountId ? 'Todas as contas'
@@ -100,7 +102,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
     <OverviewSummary queriedAt={overview.loadedAt} competence={competence} result={data?.monthlyResult ?? null} decision={data?.decision ?? null} plan={planData} control={data?.pfBudgetControl ?? null} block={overviewBlock} onNavigate={onNavigate} />
 
     <details className="ov-details ov-more">
-      <summary>Resultado de caixa, composição e cheque especial</summary>
+      <summary>Resultado de caixa, composição e cheque especial{reconciliation?.state === 'Partial' ? ' · Conciliação com divergência' : reconciliation?.state === 'Unavailable' ? ' · Conciliação indisponível' : ''}</summary>
     <div className="ov-top">
       <div className="ov-top__result"><OverviewResult competence={competence} result={data?.monthlyResult ?? null} decision={data?.decision ?? null} plan={planData} block={overviewBlock}>
         {planData && <OverviewSyncLine workspaceId={workspaceId} sync={planData.sync} onSynced={reloadAll} />}

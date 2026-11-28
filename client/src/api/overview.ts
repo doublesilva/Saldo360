@@ -1,5 +1,5 @@
 import { requestJson } from './apiErrors'
-import type { PlanActualScopeChoice } from './planActual'
+import type { PlanActualDashboard, PlanActualScopeChoice } from './planActual'
 
 /**
  * R01: blocos da Visão Geral que o servidor compõe (contas com saldo, compromissos da Agenda, metas, orçamento do mês, últimos lançamentos e fila de
@@ -196,6 +196,8 @@ export interface DashboardOverview {
   pfBudgetControl?: BudgetControl | null
   /** Aditivo (T14.3): resultado de caixa × resultado orçamentário e ponte do saldo (null quando indisponível). */
   monthlyResult?: MonthlyResult | null
+  planActual?: PlanActualDashboard | null
+  quality?: { competence: string; scopeKind: DashboardOverview['scopeKind']; scopeAccountId: string | null; asOf: string; calculatedAt: string; blocks: Record<string, { state: BlockState; reasons: string[] }> } | null
 }
 
 /**

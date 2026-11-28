@@ -161,7 +161,12 @@ public sealed class IncomeForecastSharingEquivalenceTests(PostgresFixture postgr
             var month = Month.ToString("yyyy-MM");
             var summary = await service.GetBudgetSummaryAsync(setup.Workspace.Id, setup.Workspace.OwnerUserId, month, default);
             var overview = await service.GetAsync(setup.Workspace.Id, setup.Workspace.OwnerUserId, month, "all", null, default);
-            return (JsonSerializer.Serialize(summary), JsonSerializer.Serialize(overview));
+            Assert.NotNull(overview.Value);
+            Assert.NotNull(overview.Value.Quality);
+            Assert.NotEqual(default, overview.Value.Quality.CalculatedAt);
+            // As duas leituras ocorrem em instantes distintos. Compare todos os dados exceto o carimbo de cálculo.
+            var comparable = overview with { Value = overview.Value with { Quality = overview.Value.Quality with { CalculatedAt = default } } };
+            return (JsonSerializer.Serialize(summary), JsonSerializer.Serialize(comparable));
         }
 
         Assert.Equal(await ReadAsync(false), await ReadAsync(true));

@@ -78,9 +78,15 @@ public sealed record OverviewTransfersDto(string State, string Received, string 
     string? ExternalIncome = null, string? ExternalExpenses = null, string? TotalInflows = null, string? TotalOutflows = null, string? Available = null, string? InternalMoved = null,
     string? Refunds = null, string? CashExpenses = null);
 
+public sealed record OverviewQualityBlockDto(string State, IReadOnlyList<string> Reasons);
+
+public sealed record OverviewQualityDto(string Competence, string ScopeKind, Guid? ScopeAccountId, DateOnly AsOf, DateTimeOffset CalculatedAt,
+    IReadOnlyDictionary<string, OverviewQualityBlockDto> Blocks);
+
 public sealed record DashboardOverviewDto(string Competence, DateOnly AsOf, string ScopeKind, Guid? ScopeAccountId, OverviewAccountsDto Accounts, OverviewCommitmentsDto Commitments, OverviewGoalsDto Goals,
     OverviewBudgetDto Budget, OverviewRecentDto Recent, OverviewClassificationDto Classification, OverviewTransfersDto? Transfers = null, OverviewCashFlowDto? CashFlow = null,
-    FinancialDecisionDto? Decision = null, BudgetControlDto? BudgetControl = null, ExpenseDistributionDto? ExpenseDistribution = null, BudgetControlDto? PfBudgetControl = null, OverviewMonthlyResultDto? MonthlyResult = null);
+    FinancialDecisionDto? Decision = null, BudgetControlDto? BudgetControl = null, ExpenseDistributionDto? ExpenseDistribution = null, BudgetControlDto? PfBudgetControl = null, OverviewMonthlyResultDto? MonthlyResult = null,
+    OverviewQualityDto? Quality = null, PlanActualDashboardDto? PlanActual = null);
 
 public sealed partial class DashboardOverviewService(
     IFinancialWorkspaceRepository workspaces,
@@ -186,21 +192,61 @@ public sealed partial class DashboardOverviewService(
         // Orçamento PF: independe da conta bancária escolhida (todas as contas PF pelo FinancialScope, inclusive as inativas que têm histórico), nunca o consolidado, que também tem PJ.
         var pfBudgetControl = await BuildBudgetControlAsync(workspaceId, userId, month, PlanActualScopes.All, null, "pf", today, budget, classification, null, ct, (await accountService.ListAsync(workspaceId, userId, includeInactive: true, ct) ?? all).Where(a => a.FinancialScope == Saldo360.Domain.Accounts.FinancialScope.PF).ToList());
         var distribution = await BuildExpenseDistributionAsync(workspaceId, userId, month, requested, selected?.Id, ExpenseDistributionCalculator.OverviewTop, ct);
-        var monthlyResult = await BuildMonthlyResultAsync(workspaceId, userId, month, requested, selected?.Id, transfers, decision, ct);
-        return PlanActualResult<DashboardOverviewDto>.Ok(new(month, today, kind, selected?.Id, accounts, commitments, goals, budget, recent, classification, transfers, cashFlow, decision, budgetControl, distribution, pfBudgetControl, monthlyResult));
+        var (monthlyResult, sharedPlan) = await BuildMonthlyResultAsync(workspaceId, userId, month, requested, selected?.Id, transfers, decision, ct);
+        var quality = new OverviewQualityDto(month, kind, selected?.Id, today, time.GetUtcNow(), new Dictionary<string, OverviewQualityBlockDto>
+        {
+            ["accounts"] = DescribeQuality(accounts.State, "AccountBalanceCoverage"),
+            ["commitments"] = DescribeQuality(commitments.State, "AgendaCoverage"),
+            ["cardPayments"] = DescribeQuality(commitments.CardPayments?.State, "CardPaymentCoverage"),
+            ["goals"] = DescribeQuality(goals.State, "GoalCoverage"),
+            ["budget"] = DescribeQuality(budget.State, "BudgetCoverage"),
+            ["recent"] = DescribeQuality(recent.State, "TransactionCoverage"),
+            ["classification"] = DescribeQuality(classification.State, "ClassificationCoverage"),
+            ["transfers"] = DescribeQuality(transfers.State, "TransferCoverage"),
+            ["cashFlow"] = DescribeQuality(cashFlow?.State, "CashFlowCoverage", CashFlowQualityReasons(cashFlow)),
+            ["reconciliation"] = DescribeQuality(cashFlow?.Reconciliation.Status switch
+            {
+                "Verified" => "Complete",
+                null or "NotVerifiable" => "Unavailable",
+                _ => "Partial",
+            }, "ReconciliationCoverage", cashFlow?.Reconciliation.Reasons),
+            ["monthlyResult"] = DescribeQuality(monthlyResult?.State, "MonthlyResultCoverage", monthlyResult?.Reasons),
+            ["balanceBridge"] = DescribeQuality(monthlyResult?.Bridge.State, "BalanceBridgeCoverage", monthlyResult?.Bridge.Reasons),
+        });
+        return PlanActualResult<DashboardOverviewDto>.Ok(new(month, today, kind, selected?.Id, accounts, commitments, goals, budget, recent, classification, transfers, cashFlow, decision, budgetControl, distribution, pfBudgetControl, monthlyResult, quality, sharedPlan));
+    }
+
+    private static OverviewQualityBlockDto DescribeQuality(string? state, string reason, IReadOnlyList<string>? reasons = null) => state switch
+    {
+        "Complete" => new("Complete", []),
+        "Partial" => new("Partial", reasons is { Count: > 0 } ? reasons : [reason]),
+        _ => new("Unavailable", reasons is { Count: > 0 } ? reasons : [reason]),
+    };
+
+    private static IReadOnlyList<string> CashFlowQualityReasons(OverviewCashFlowDto? cashFlow)
+    {
+        if (cashFlow is null) return [];
+        var reasons = new List<string>();
+        if (cashFlow.AccountCount == 0) reasons.Add("NoAccountsInScope");
+        if (cashFlow.OpeningMissing.Count > 0) reasons.Add("OpeningBalanceUnavailable");
+        if (cashFlow.IdentityHolds == false) reasons.Add("CashFlowIdentityMismatch");
+        if (!cashFlow.SnapshotConsistent) reasons.Add("TransferSnapshotMismatch");
+        return reasons;
     }
 
     /// <summary>Resultado mensal (caixa × orçamento) a partir do plan-actual do mesmo escopo; indisponível (nulo) se a leitura falhar, nunca zerado.</summary>
-    private async Task<OverviewMonthlyResultDto?> BuildMonthlyResultAsync(Guid workspaceId, Guid userId, string month, string requestedScope, Guid? accountId, OverviewTransfersDto transfers, FinancialDecisionDto? decision, CancellationToken ct)
+    private async Task<(OverviewMonthlyResultDto? Result, PlanActualDashboardDto? Plan)> BuildMonthlyResultAsync(Guid workspaceId, Guid userId, string month, string requestedScope, Guid? accountId, OverviewTransfersDto transfers, FinancialDecisionDto? decision, CancellationToken ct)
     {
+        PlanActualDashboardDto? dashboard = null;
         try
         {
             var plan = await PlanOnceAsync(workspaceId, userId, month, requestedScope, accountId, ct);
-            return plan.Value is { } dashboard ? MonthlyResultCalculator.Build(dashboard, transfers, decision) : null;
+            dashboard = plan.Value;
+            return (dashboard is null ? null : MonthlyResultCalculator.Build(dashboard, transfers, decision), dashboard);
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {
-            return null;
+            return (null, dashboard);
         }
     }
 
