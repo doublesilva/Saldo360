@@ -34,3 +34,41 @@ Não existe no modelo (verificado). Quando for criada, deve ser uma natureza/fin
 ## 5. Transferências previstas
 
 Em andamento (ver `docs/T16-transferencias-previstas.md`).
+
+## FINUX — Financial Intelligence & User Experience
+
+Revisão de 28/11/2026. A documentação histórica registra entregas de fundação, autenticação, família e movimentações (T01–T05), agenda e projeção (T06), planejamento de seis meses (T07), cartões (T09), recorrências (T11), cenários e recuperação (T12) e objetivos (T14). Dívidas e financiamentos (T13) têm implementação parcial segundo a avaliação. Pluggy, projeções PF/PJ e conciliação seguem em refinamento. O histórico local inclui débitos pendentes na Agenda (6387bee) e automações para pagamento de fatura (2eb74e8) e IPTU (3fa13f3). A avaliação tem cobertura parcial e não estima percentual de conclusão.
+
+P0 cobre confiabilidade financeira e precede a liberação dos novos indicadores. P1 cobre arquitetura da informação, mobile e saúde. P2 cobre simulações, automação proativa e PWA. P3 cobre evolução patrimonial. Os vínculos abaixo reaproveitam entregas e itens abertos. As tarefas registram o trabalho residual de cada frente e não indicam homologação.
+
+| ID | Tarefa | Prioridade | Referência ou escopo residual |
+| --- | --- | --- | --- |
+| FINUX-01 | Auditoria integral das projeções PF/PJ | P0 | Reproduzir divergências de dezembro e confirmar a classificação da conta Nubank PJ com evidência. |
+| FINUX-02 | Unificar os motores de cálculo da Visão Geral | P0 | Reutilizar T10.1 e PROJ-01. Comparar eventos, escopos e snapshots antes de consolidar. |
+| FINUX-03 | Validar recebimentos PJ por competência trabalhada | P0 | PROJ-06 e 883485f cobrem a previsão. Validar regressão de novembro trabalhado com pagamento em dezembro. |
+| FINUX-04 | Validar reserva tributária sobre recebimentos efetivos do mês anterior | P0 | 24f1647 registra validação local no histórico. Reproduzir o valor zerado observado e verificar cobertura da tela. |
+| FINUX-05 | Integrar repasses automáticos ao motor de projeção | P0 | Consolidar com PROJ-06 e item 5. Verificar inclusão nas projeções individuais e neutralização no consolidado. |
+| FINUX-06 | Eliminar diferenças de saldo não explicadas | P0 | Amarrar conciliação, caixa e cheque especial à auditoria 01. Documentar diferenças legítimas de escopo ou referência. |
+| FINUX-07 | Criar contrato unificado de qualidade financeira | P0 | Expor cobertura, data de cálculo e diagnóstico. Reaproveitar a cobertura do item 2. |
+| FINUX-08 | Definir nova arquitetura da informação | P1 | Partir de R01 e da navegação móvel agrupada. Organizar Entender, Decidir e Investigar. |
+| FINUX-09 | Criar design system financeiro | P1 | Reusar componentes e padronizar valores, estados, alertas e acessibilidade. |
+| FINUX-10 | Redesenhar dashboard desktop | P1 | Evoluir T12.3 utilizando o contrato unificado e divulgação progressiva. |
+| FINUX-11 | Implementar dashboard mobile dedicado | P1 | Compartilhar o contrato do desktop e validar consulta rápida. |
+| FINUX-12 | Implementar navegação inferior mobile | P1 | Aplicar os cinco destinos definidos em 08. |
+| FINUX-13 | Criar central de saúde financeira | P1 | Cobrir as cinco dimensões e sinalizar dados insuficientes. |
+| FINUX-14 | Calcular disponibilidade segura para gastos | P1 | Considerar saldo próprio, compromissos e cobertura dos dados. |
+| FINUX-15 | Centralizar projeção de recuperação do cheque especial | P1 | Reusar T10.4 e apresentar data, premissas e trajetória no contrato comum. |
+| FINUX-16 | Criar previsão de risco de insuficiência financeira | P1 | Usar menor saldo projetado e compromissos da Agenda. |
+| FINUX-17 | Implementar detalhamento rastreável dos indicadores | P1 | Expor composição, origem, referência e escopo sob demanda. |
+| FINUX-18 | Simulador de compras e parcelamentos | P2 | Reusar cenários e projeção de cartões. Demonstrar impacto em orçamento, caixa e recuperação. |
+| FINUX-19 | Simulador de redução de despesas | P2 | Reusar cenários para comparar impacto com a projeção base. |
+| FINUX-20 | Simulador de renegociação de dívidas | P2 | Partir de T13 e explicitar premissas, encargos e fluxo. |
+| FINUX-21 | Comparação entre planejamento e realização | P2 | Evoluir T10.1 e T10.2 usando as mesmas bases. Integrar a distinção de caixa e consumo do item 1. |
+| FINUX-22 | Recomendações financeiras contextualizadas | P2 | Mostrar causa, impacto e alternativas sustentadas pelos dados. |
+| FINUX-23 | Resumo financeiro automático via Telegram | P2 | Planejar envio a partir de indicadores validados e definir consentimento. |
+| FINUX-24 | Otimizar experiência PWA e instalação mobile | P2 | Verificar instalação e desempenho em condições representativas. |
+| FINUX-25 | Evolução do patrimônio líquido | P3 | Definir cobertura de ativos, passivos e referências de avaliação. |
+| FINUX-26 | Planejamento de reserva de emergência | P3 | Evoluir os objetivos de T14 para cobertura de despesas essenciais. |
+| FINUX-27 | Indicadores de liberdade financeira | P3 | Definir premissas e critérios com base em patrimônio, reserva e fluxo. |
+
+O plano de 12 semanas em ciclos quinzenais é indicativo e depende da auditoria. A sequência proposta é integridade, UX e design, mobile, saúde, simulação e alertas, com validação ao longo dos ciclos. Ver [diretrizes e critérios de aceite](DIRETRIZ-UX-INTELIGENCIA-FINANCEIRA.md).
