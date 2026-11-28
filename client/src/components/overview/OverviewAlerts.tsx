@@ -15,7 +15,7 @@ export function OverviewAlerts({ items, state, onNavigate, onReload }: { items: 
   const run = (action: PriorityAction) => { if (action.reload) onReload(); else if (action.to) onNavigate(action.to.section, action.to.context) }
   return <section className="ov-alerts" aria-labelledby="ov-alerts-title" aria-busy={state.loading || undefined}>
     <h3 id="ov-alerts-title" className="ov-alerts__title">Próximas ações</h3>
-    {items.length > 0 && <ul className="ov-alerts__list">{shown.map(item => <li key={item.key} className={`ov-alert ov-alert--${item.rank}`}>
+    {items.length > 0 && <ul id="ov-alerts-list" className="ov-alerts__list">{shown.map(item => <li key={item.key} className={`ov-alert ov-alert--${item.rank}`}>
       <p className="ov-alert__head"><span className="ov-alert__severity">{severityText[item.rank]}</span> <strong>{item.title}</strong></p>
       <p className="ov-alert__evidence">{item.impact}</p>
       {item.action && <button type="button" className={item.rank === 1 ? 'button--primary' : 'ov-link'} onClick={() => run(item.action as PriorityAction)}>{item.action.label}{item.rank === 1 ? '' : ' ›'}</button>}
@@ -25,7 +25,7 @@ export function OverviewAlerts({ items, state, onNavigate, onReload }: { items: 
       : <p className="ov-meta" role="status">Carregando mais sinais…</p>)}
     {state.failed && !state.loading && <p className="ov-meta ov-alerts__failed" role="alert">Não foi possível carregar todos os sinais, então esta lista pode estar incompleta. <button type="button" className="ov-link" onClick={onReload}>Tentar novamente</button></p>}
     {!state.loading && !state.failed && items.length === 0 && <p className="ov-empty ov-alerts__empty">Nenhuma ação prioritária identificada com os dados atuais.</p>}
-    {(hidden > 0 || expanded) && <button type="button" className="ov-link ov-alerts__more" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+    {items.length > 0 && (hidden > 0 || expanded) && <button type="button" className="ov-link ov-alerts__more" aria-controls="ov-alerts-list" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
       {expanded ? 'Mostrar menos' : `Ver todas as ${items.length} ações`}</button>}
   </section>
 }

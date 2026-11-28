@@ -88,7 +88,7 @@ const accountOverdraft = {
   projectedRecoveryFromNow: null, projectedBalanceAtEnd: '-1800.00', exceedsLimit: false, reasons: [],
 }
 
-it('mostra o cheque especial entre as ações, antes do resumo, e abre a recuperação na mesma conta e competência', async () => {
+it('mostra o cheque especial entre as ações ao lado do resumo e abre a recuperação no mesmo recorte', async () => {
   mockApi({ plan: overdraftPlan({ accounts: [accountOverdraft] }) })
   renderPage()
   const actions = await screen.findByRole('region', { name: 'Próximas ações' })
@@ -96,7 +96,7 @@ it('mostra o cheque especial entre as ações, antes do resumo, e abre a recuper
   const item = first.closest('li')!
   expect(text(item)).toContain('R$ 1.200,00 utilizados na posição de 12/10/2026')
   expect(text(item)).toContain('Prioridade alta')
-  expect(actions.compareDocumentPosition(card('Resumo do mês')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(actions.parentElement).toBe(card('Resumo do mês').parentElement)
   expect(screen.queryByRole('region', { name: 'Situação do cheque especial' })).toBeNull() // um único ponto de entrada
   fireEvent.click(within(item).getByRole('button', { name: 'Ver recuperação' }))
   expect(navigations.at(-1)).toEqual({
@@ -119,14 +119,14 @@ it('distingue risco projetado de uso observado e preserva ausência de observaç
 })
 
 describe('Visão Geral — composição do dashboard Folio', () => {
-  it('segue a ordem da T14.3: resultado, composição, saldo e cheque especial, orçamento, próximas ações, evolução, lançamentos e, na coluna de apoio, contas, compromissos e metas', async () => {
+  it('prioriza resumo e ações, depois fluxo, detalhe, orçamento e evolução', async () => {
     mockApi(); renderPage()
     await loaded()
     expect(screen.getByRole('heading', { level: 2 }).textContent).toContain('Outubro de 2026')
     expect(screen.getAllByRole('heading', { level: 3 }).map(title)).toEqual([
-      'Fluxo de caixa PF e PJ', 'Próximas ações', 'Configure seu orçamento', 'Resumo do mês', 'Resultado do mês', 'Composição do fluxo de caixa', 'Orçamento mensal', 'Evolução financeira', 'Últimos lançamentos', 'Contas', 'Próximos compromissos', 'Metas',
+      'Resumo do mês', 'Próximas ações', 'Fluxo de caixa PF e PJ', 'Configure seu orçamento', 'Resultado do mês', 'Composição do fluxo de caixa', 'Orçamento mensal', 'Evolução financeira', 'Últimos lançamentos', 'Contas', 'Próximos compromissos', 'Metas',
     ])
-    const order = ['Fluxo de caixa PF e PJ', 'Próximas ações', 'Resumo do mês', 'Resultado do mês', 'Composição do fluxo de caixa', 'Saldo e cheque especial', 'Orçamento mensal', 'Evolução financeira'].map(name => document.body.innerHTML.indexOf(name))
+    const order = ['Resumo do mês', 'Próximas ações', 'Fluxo de caixa PF e PJ', 'Resultado do mês', 'Composição do fluxo de caixa', 'Saldo e cheque especial', 'Orçamento mensal', 'Evolução financeira'].map(name => document.body.innerHTML.indexOf(name))
     expect(order.every((index, position) => index > 0 && (position === 0 || index > order[position - 1]))).toBe(true)
     expect(within(screen.getByRole('complementary', { name: 'Contas, compromissos e metas' })).getAllByRole('heading').map(title)).toEqual(['Contas', 'Próximos compromissos', 'Metas'])
   })
@@ -166,6 +166,20 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     await loaded()
     expect(calls.filter(url => url.includes('/financial-dashboard/overview'))).toHaveLength(1)
     expect(calls.some(url => url.includes('/financial-dashboard/plan-actual'))).toBe(false)
+  })
+
+  it('expõe o diagnóstico parcial sob demanda e sinaliza projeção indisponível', async () => {
+    mockApi({ overview: { ...overview, planActual: null, quality: {
+      competence: '2026-10', scopeKind: 'primary', scopeAccountId: 'a', asOf: '2026-11-04', calculatedAt: '2026-11-04T12:00:00Z',
+      blocks: { cashFlow: { state: 'Partial', reasons: ['OpeningBalanceUnavailable'] } },
+    } } }); renderPage()
+    await loaded()
+    const projected = screen.getByRole('article', { name: 'Saldo projetado no fim do mês' })
+    expect(within(projected).getByText('Indisponível')).toBeTruthy()
+    const disclosure = screen.getByText('Resultado de caixa, composição e cheque especial').closest('details')!
+    expect(disclosure.open).toBe(false)
+    disclosure.open = true
+    expect(within(disclosure).getByText('Falta saldo inicial em pelo menos uma conta.')).toBeTruthy()
   })
 })
 

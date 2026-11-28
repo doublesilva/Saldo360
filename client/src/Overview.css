@@ -406,3 +406,14 @@
 @container ov (max-width: 26rem) { .ov-summary__balances, .ov-summary__flows { grid-template-columns: minmax(0, 1fr); } }
 @container ov (min-width: 40rem) { .ov-alerts__list { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); } }
 @container ov (min-width: 62rem) { .ov-alerts__list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+.ov-dashboard-lead { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
+.ov-dashboard-lead > * { min-width: 0; }
+.ov-dashboard-lead .ov-summary h4 { margin: 0; }
+.ov-quality { margin-bottom: 1rem; }
+.ov-quality ul { display: grid; gap: .75rem; }
+.ov :is(button, select, input, summary):focus-visible { outline: 2px solid var(--ov-primary); outline-offset: 3px; }
+@container ov (min-width: 62rem) {
+  .ov-dashboard-lead { grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr); }
+  .ov-dashboard-lead .ov-alerts__list { grid-template-columns: minmax(0, 1fr); }
+}

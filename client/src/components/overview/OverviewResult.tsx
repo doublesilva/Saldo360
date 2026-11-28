@@ -5,6 +5,7 @@ import { formatDate } from '../../money'
 import { OperationalError } from '../OperationalFeedback'
 import type { Go } from './Overview'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
+import { FinancialAmount } from './FinancialAmount'
 import { bridgeReasonText, componentText, explain, isNegative, isPositiveAmount, money, periodLabels, resultReasonText, resultStatusText } from './overviewText'
 
 // T14.3 — Seções A (Resultado do mês) e B (Composição do fluxo de caixa). Nada é calculado aqui: o servidor entrega entradas, saídas, resultados de caixa e orçamentário e a ponte do
@@ -50,7 +51,7 @@ function ResultBody({ result, decision, plan }: { result: MonthlyResult; decisio
   return <>
     <div className={`ov-result__main ov-result__main--${statusTone[result.status]}`}>
       <p className="ov-label">{highlightLabel[result.periodKind]}</p>
-      <p className={`ov-result__value${isNegative(main) ? ' ov-negative' : ''}`} data-unavailable={main === null || undefined}>{main === null ? 'Indisponível' : money(main)}</p>
+      <FinancialAmount className="ov-result__value" value={main} />
       <p className="ov-result__status"><span className={`ov-status ov-status--${statusTone[result.status]}`}><span aria-hidden="true">{statusSymbol[result.status]}</span> {resultStatusText[result.status]}</span>
         {result.state === 'Partial' && <span className="ov-tag ov-tag--warning">Parcial</span>}</p>
       {result.periodKind === 'Current' && <dl className="ov-result__split">
@@ -65,14 +66,14 @@ function ResultBody({ result, decision, plan }: { result: MonthlyResult; decisio
       <Flow title="Saídas de caixa" amounts={result.outflows} pendingLabel="A pagar" past={past} future={future} />
       <article className="ov-kpi" aria-label="Saldo bancário observado">
         <h4 className="ov-label">Saldo bancário observado</h4>
-        <p className={`ov-kpi__value${isNegative(bank) ? ' ov-negative' : ''}`} data-unavailable={bank === null || undefined}>{bank === null ? 'Indisponível' : money(bank)}</p>
+        <FinancialAmount className="ov-kpi__value" value={bank} />
         <p className="ov-kpi__caption">{bank === null ? 'O banco ainda não informou o saldo.' : decision?.context.bankPositionDate ? `Posição do banco em ${formatDate(decision.context.bankPositionDate)}` : 'Informado pelo banco'}
           {isNegative(bank) && <> · <span className="ov-tag ov-tag--danger">Saldo negativo</span></>}</p>
       </article>
       <article className="ov-kpi" aria-label={past ? 'Saldo no fechamento' : 'Saldo projetado no fechamento'}>
         <h4 className="ov-label">{past ? 'Saldo no fechamento' : 'Saldo projetado no fechamento'}</h4>
         {closing === undefined ? <Skeleton width="70%" height="1.4rem" />
-          : <p className={`ov-kpi__value${isNegative(closing) ? ' ov-negative' : ''}`} data-unavailable={closing === null || undefined}>{closing === null ? 'Indisponível' : money(closing)}</p>}
+          : <FinancialAmount className="ov-kpi__value" value={closing} />}
         <p className="ov-kpi__caption">{closing === null && plan ? explain(plan.situation.reasons)[0] ?? 'Ainda não é possível calcular.' : past ? 'Saldo realizado no último dia do mês' : 'Projeção: não é o saldo do banco'}
           {isNegative(closing) && <> · <span className="ov-tag ov-tag--danger">Saldo negativo</span></>}</p>
       </article>

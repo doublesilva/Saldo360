@@ -51,8 +51,8 @@ P0 cobre confiabilidade financeira e precede a liberação dos novos indicadores
 | FINUX-06 | Eliminar diferenças de saldo não explicadas | P0 | Amarrar conciliação, caixa e cheque especial à auditoria 01. Documentar diferenças legítimas de escopo ou referência. |
 | FINUX-07 | Criar contrato unificado de qualidade financeira | P0 | Expor cobertura, data de cálculo e diagnóstico. Reaproveitar a cobertura do item 2. |
 | FINUX-08 | Definir nova arquitetura da informação | P1 | Partir de R01 e da navegação móvel agrupada. Organizar Entender, Decidir e Investigar. |
-| FINUX-09 | Criar design system financeiro | P1 | Reusar componentes e padronizar valores, estados, alertas e acessibilidade. |
-| FINUX-10 | Redesenhar dashboard desktop | P1 | Evoluir T12.3 utilizando o contrato unificado e divulgação progressiva. |
+| FINUX-09 | Criar design system financeiro | P1 | Aplicado à Visão Geral. O componente de valores preserva centavos e distingue zero de indisponível. Estados e gravidade têm rótulo textual, e controles têm foco visível. |
+| FINUX-10 | Redesenhar dashboard desktop | P1 | Resumo e próximas ações dividem a primeira faixa em telas largas. Diagnóstico, composição e cheque especial ficam sob demanda. O mobile mantém leitura em uma coluna. |
 | FINUX-11 | Implementar dashboard mobile dedicado | P1 | Compartilhar o contrato do desktop e validar consulta rápida. |
 | FINUX-12 | Implementar navegação inferior mobile | P1 | Aplicar os cinco destinos definidos em 08. |
 | FINUX-13 | Criar central de saúde financeira | P1 | Cobrir as cinco dimensões e sinalizar dados insuficientes. |

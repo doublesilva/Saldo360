@@ -61,9 +61,9 @@ describe('Responsividade da Visão Geral', () => {
 })
 
 describe('Composição Folio', () => {
-  it('a página segue a ordem: ações prioritárias logo abaixo dos filtros, depois resumo, resultado, composição, saldo, orçamento e evolução e não monta os painéis antigos', () => {
+  it('coloca resumo e ações antes do fluxo e mantém o detalhe financeiro sob demanda', () => {
     const page = src('components/overview/Overview.tsx')
-    const order = ['<OverviewAlerts', '<OverviewSummary', '<OverviewResult', '<OverviewComposition', '<OverviewBalanceCard', '<OverviewBudgetProgress', '<OverviewEvolutionSection', '<OverviewRecent', '<OverviewAccounts', '<OverviewUpcoming', '<OverviewGoals'].map(tag => page.indexOf(tag))
+    const order = ['<OverviewSummary', '<OverviewAlerts', '<OverviewMonthlyCash', '<OverviewDataQuality', '<OverviewResult', '<OverviewComposition', '<OverviewBalanceCard', '<OverviewBudgetProgress', '<OverviewEvolutionSection', '<OverviewRecent', '<OverviewAccounts', '<OverviewUpcoming', '<OverviewGoals'].map(tag => page.indexOf(tag))
     expect(order.every(index => index > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     for (const legacy of ['Disclosure', 'OverviewDecision', 'OverviewBudgetControl', 'OverviewCashFlow', 'OverviewRecovery', 'OverviewProjectedRecovery', 'OverviewActions', 'OverviewIndicators', 'OverviewAside']) {

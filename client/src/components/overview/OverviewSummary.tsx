@@ -7,12 +7,13 @@ import { LoadingNote, Skeleton } from './OverviewSkeleton'
 import type { ResultBlock } from './OverviewResult'
 import { barWidth, effectiveScopeLabel, explain, isNegative, isZeroAmount, money, monthTitle, percentNow, percentText, periodLabels } from './overviewText'
 import { CoverageLine, SourceLine } from './OverviewProvenance'
+import { FinancialAmount } from './FinancialAmount'
 
 // T14.3 — topo da Visão Geral: os dois saldos em destaque, o que entrou como receita e o consumo do mês, e o orçamento PF com a barra. É só leitura: todo valor, percentual e
 // "restam" vem do servidor. O consumo é a perspectiva orçamentária (inclui compras no cartão) e por isso não é chamado de saída de caixa.
 
-export function OverviewSummary({ competence, result, decision, plan, control, block, queriedAt, onNavigate }: {
-  queriedAt: number | null; competence: string; result: MonthlyResult | null; decision: FinancialDecision | null; plan: PlanActualDashboard | null; control: BudgetControl | null; block: ResultBlock; onNavigate: Go
+export function OverviewSummary({ competence, result, decision, plan, planLoading, control, block, queriedAt, onNavigate }: {
+  queriedAt: number | null; competence: string; result: MonthlyResult | null; decision: FinancialDecision | null; plan: PlanActualDashboard | null; planLoading: boolean; control: BudgetControl | null; block: ResultBlock; onNavigate: Go
 }) {
   const kind = result?.periodKind ?? plan?.periodKind ?? null
   const past = kind === 'Past'
@@ -33,8 +34,8 @@ export function OverviewSummary({ competence, result, decision, plan, control, b
       <div className="ov-summary__balances">
         <Figure label="Saldo bancário observado" loading={loading} value={bank} negativeTag
           caption={bank === null ? at(scope, 'O banco ainda não informou o saldo') : at(scope, ctx?.bankPositionDate ? `Posição bancária de ${formatDate(ctx.bankPositionDate)}` : 'Saldo bancário · data da posição indisponível', partial && 'Cobertura parcial')} />
-        <Figure label={past ? 'Saldo no fechamento' : 'Saldo projetado no fim do mês'} loading={loading || closing === undefined} value={closing ?? null} negativeTag
-          caption={closing === null && plan ? at(scope, `Fechamento de ${month}`, explain(plan.situation.reasons)[0] ?? 'Ainda não é possível calcular') : at(scope, `Fechamento de ${month}`, past ? 'Realizado' : 'Projeção', partial && 'Cobertura parcial')} />
+        <Figure label={past ? 'Saldo no fechamento' : 'Saldo projetado no fim do mês'} loading={loading || planLoading} value={closing ?? null} negativeTag
+          caption={closing == null && !planLoading ? at(scope, `Fechamento de ${month}`, explain(plan?.situation.reasons ?? [])[0] ?? 'Ainda não é possível calcular') : at(scope, `Fechamento de ${month}`, past ? 'Realizado' : 'Projeção', partial && 'Cobertura parcial')} />
       </div>
       <div className="ov-summary__flows">
         <Figure label="Receitas recebidas" loading={loading} value={result ? result.budget.income : null} tone="income" boxed caption={at(scope, month, 'Lançamentos realizados', partial && 'Parcial')} />
@@ -53,7 +54,7 @@ function Figure({ label, value, caption, loading, tone, boxed, negativeTag }: { 
     <h4 className="ov-label">{label}</h4>
     {loading ? <><LoadingNote>{`Carregando ${label.toLowerCase()}`}</LoadingNote><Skeleton width="min(11rem, 80%)" height="2rem" /><Skeleton width="60%" height=".8rem" /></>
       : <>
-        <p className={`ov-figure__value${isNegative(value) ? ' ov-negative' : tone ? ' ov-positive' : ''}`} data-unavailable={value === null || undefined}>{value === null ? 'Indisponível' : money(value)}</p>
+        <FinancialAmount className="ov-figure__value" value={value} tone={tone} />
         <p className="ov-figure__caption">{caption}{negativeTag && isNegative(value) && <> · <span className="ov-tag ov-tag--danger">Saldo negativo</span></>}</p>
       </>}
   </article>
