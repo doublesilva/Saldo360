@@ -175,3 +175,12 @@ O harness é descartável e não está versionado (fica no scratchpad da sessão
 ## Correções aplicadas após a medição
 
 Corrigidos no mesmo commit (sem nova captura; a repetição visual fica para a próxima homologação): **D4** (cartão «Situação do orçamento» da Agenda no tema escuro, `AppShell.css`), **D2** (`scroll-padding-bottom` e `scroll-margin-bottom` para a barra inferior não cobrir o foco), **D1** (botões de ordenação do cabeçalho oculto de Movimentações ≤ 48 rem saem do foco), **D5** (região rolável da tabela da Agenda focável e nomeada) e **D8** («Outubro de 2026» sem maiúscula em «de»). **Pendentes:** D3 (título sobre o nome do usuário no mobile), D6, D7, D9 e D10; D6 e D7 são de severidade baixa, e D10 depende de teste com pessoas.
+
+## Segunda rodada de correções
+
+Aplicadas em CSS, sem nova captura (a conferência visual continua pendente): **D3** (abaixo de 30 rem o cabeçalho empilha título e usuário e o `h1` quebra palavras longas), **D6** (botões de ordenação de Movimentações e nome da meta na Visão Geral com altura mínima de 1,5 rem) e **D7** (células de Movimentações quebram só entre palavras; a mensagem de saldo indisponível no cartão Contas tem largura máxima e não esmaga o nome).
+
+**Não alterados, por decisão:**
+* **D6, pontos do gráfico da Agenda:** a tabela equivalente logo abaixo atende ao critério 2.5.8 por alternativa.
+* **D9:** trocar os níveis de título exigiria mexer em CSS que depende de `h3`/`h5` e em testes que consultam `h2` (nome do orçamento) e `h4` (Orçamento). Deve ser feito como mudança própria, com revisão visual. Os landmarks `banner` e `complementary` também ficam: o `main` externo envolve o shell por causa dos estados de carregamento.
+* **D10:** observação de produto; depende de teste de compreensão com pessoas.

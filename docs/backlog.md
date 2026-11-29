@@ -92,7 +92,7 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 - **29.** Tokens semânticos de superfície, texto, borda, foco, ação, estado e séries, com escalas de espaçamento, raio e tipografia. Contraste WCAG validado por teste nos três temas.
 - **30.** `FinancialAmount`, `FinancialKind`, `FinancialMetric` e estados de dado parcial e indisponível, com vitrine executável em teste.
 - **31.** Composição desktop e mobile da Visão Geral documentada e coberta pelos testes de layout existentes.
-- **32.** Capturas e medições com dados sintéticos em `docs/finux-capturas/`, com os defeitos D1, D2, D4, D5 e D8 corrigidos; D3, D6, D7, D9 e D10 pendentes. Compreensão em 10 s e leitor de tela real ficam pendentes.
+- **32.** Capturas e medições com dados sintéticos em `docs/finux-capturas/`, com os defeitos D1 a D8 corrigidos (em D6 ficou de fora o gráfico da Agenda, que tem tabela equivalente); D9 e D10 pendentes. Compreensão em 10 s e leitor de tela real ficam pendentes.
 - **33.** Movimentações, Agenda (detalhe), Orçamento e Planejamento (competência) reutilizam os componentes. Migração completa das demais telas fica para uma próxima rodada.
 
 ### Entrega FINUX-21 a FINUX-27

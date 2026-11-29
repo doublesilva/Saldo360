@@ -55,7 +55,7 @@
 .app-shell__main { margin-left: 15.5rem; min-width: 0; }
 .app-topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.1rem; align-items: center; border-bottom: 1px solid var(--border); padding: 1.6rem clamp(1rem, 3vw, 3rem); background: #0f1725; }
 .app-topbar__title { display: flex; gap: .8rem; align-items: center; min-width: 0; }
-.app-topbar h1 { font-size: clamp(1.4rem, 2vw, 1.9rem); font-weight: 650; letter-spacing: -.04em; line-height: 1.2; margin: 0; }
+.app-topbar h1 { overflow-wrap: anywhere; font-size: clamp(1.4rem, 2vw, 1.9rem); font-weight: 650; letter-spacing: -.04em; line-height: 1.2; margin: 0; }
 .app-topbar__title p { color: var(--muted); font-size: .8rem; margin: .5rem 0 0; }
 .app-topbar__user .user-menu { margin: 0; flex-wrap: wrap; justify-content: flex-end; font-size: .85rem; }
 .app-topbar__user, .app-topbar__actions { display: flex; align-items: center; gap: .75rem; }
@@ -120,6 +120,9 @@
   .app-topbar__user .user-menu__name { max-width: 8rem; overflow-wrap: anywhere; }
 }
 @media (max-width: 30rem) {
+  /* FINUX-32 D3: título e usuário em linhas próprias, para o título não sobrepor o nome. */
+  .app-topbar { grid-template-columns: minmax(0, 1fr); gap: .6rem; }
+  .app-topbar__user { justify-content: space-between; }
   .app-shell .dashboard-summary { grid-template-columns: 1fr; }
   .monthly-summary__figure { grid-template-columns: 1fr; justify-items: center; }
   .monthly-summary__figure figcaption { width: 100%; }

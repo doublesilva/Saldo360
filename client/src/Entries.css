@@ -21,8 +21,8 @@
 .entries__table-wrap { background: var(--en-card); border: 1px solid var(--en-border); border-radius: 6px; overflow: hidden; }
 .entries__table { width: 100%; border-collapse: collapse; font-size: .875rem; }
 .entries__table th { padding: .6rem .6rem; text-align: left; color: var(--en-muted); font-size: .75rem; font-weight: 500; background: var(--en-muted-bg); white-space: nowrap; }
-.entries__table td { padding: .7rem .6rem; border-top: 1px solid var(--en-border); vertical-align: top; overflow-wrap: anywhere; }
-.entries__sort { min-height: auto !important; padding: 0 !important; border: 0 !important; background: none !important; color: inherit !important; font: inherit; cursor: pointer; }
+.entries__table td { padding: .7rem .6rem; border-top: 1px solid var(--en-border); vertical-align: top; overflow-wrap: break-word; }
+.entries__sort { min-height: 1.5rem !important; min-width: 1.5rem; padding: 0 !important; border: 0 !important; background: none !important; color: inherit !important; font: inherit; cursor: pointer; }
 .entries__num { text-align: right !important; white-space: nowrap; }
 .entries__desc strong { font-weight: 550; display: block; }
 .entries__desc small { display: block; color: var(--en-muted); font-size: .75rem; }

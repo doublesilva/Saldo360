@@ -201,6 +201,7 @@
 .ov-rows > li:first-child { border-top: 0; padding-top: 0; }
 .ov-rows > li.is-in-scope .ov-rows__main strong { color: var(--ov-primary); }
 .ov .ov-rows__button { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .75rem; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
+.ov-rows > li > .ov-meta { max-inline-size: 10rem; text-align: right; }
 .ov-rows__main { display: grid; gap: .1rem; min-width: 0; }
 .ov-rows__main strong { font-size: .875rem; font-weight: 550; overflow-wrap: anywhere; }
 .ov-rows__main small { color: var(--ov-muted); font-size: .75rem; overflow-wrap: anywhere; }
@@ -214,7 +215,7 @@
 .ov-upcoming__totals dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .2rem .75rem; }
 .ov-upcoming__totals dd { color: var(--ov-fg); }
 .ov-goals__pct { color: var(--ov-primary); font-size: .8125rem; }
-.ov .ov-goals__name { color: var(--ov-fg); font-size: .875rem; padding: 0; min-height: auto; }
+.ov .ov-goals__name { color: var(--ov-fg); font-size: .875rem; padding: 0; min-height: 1.5rem; }
 
 /* Últimos lançamentos */
 .ov-recent__table { width: 100%; border-collapse: collapse; font-size: .875rem; }
