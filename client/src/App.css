@@ -237,8 +237,9 @@ button {
 .month-navigation strong {
   min-width: 9rem;
   text-align: center;
-  text-transform: capitalize;
+  display: inline-block;
 }
+.month-navigation strong::first-letter { text-transform: uppercase; }
 
 .budget-empty {
   margin-top: 1rem;

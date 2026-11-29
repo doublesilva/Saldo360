@@ -70,6 +70,30 @@ P0 cobre confiabilidade financeira e precede a liberação dos novos indicadores
 | FINUX-25 | Evolução do patrimônio líquido | P3 | Definir cobertura de ativos, passivos e referências de avaliação. |
 | FINUX-26 | Planejamento de reserva de emergência | P3 | Evoluir os objetivos de T14 para cobertura de despesas essenciais. |
 | FINUX-27 | Indicadores de liberdade financeira | P3 | Definir premissas e critérios com base em patrimônio, reserva e fluxo. |
+| FINUX-28 | Padronizar a identidade visual | P1 | Usar a carteira branca com barras verdes sobre fundo azul de `Saldo360_OAuth_120x120.png` como referência. Versionar a marca e conferir legibilidade no cabeçalho, na barra lateral, no login e no favicon. Validar o recorte no consentimento OAuth quando aplicável e coordenar os ícones instaláveis com FINUX-24. |
+| FINUX-29 | Consolidar tokens e tipografia | P1 | Mapear as variáveis de `index.css`, `AppShell.css` e `Overview.css` para tokens semânticos compartilhados de superfície, texto, borda, foco, ação e estados. Definir escalas de espaçamento, raios e tipografia com números tabulares. Validar contraste nos temas em uso. Depende de FINUX-28. |
+| FINUX-30 | Padronizar os componentes financeiros | P1 | Reutilizar e documentar cartão de indicador, valor monetário, seletor de competência e escopo, alerta, gráfico e lista. Demonstrar carregamento, vazio, erro, dado parcial e indisponível. Exibir BRL com precisão de centavos no detalhe, distinguir zero de indisponível e identificar saldo próprio, limite, realizado e projetado com texto. Depende de FINUX-29. |
+| FINUX-31 | Documentar a composição responsiva e aplicá-la à Visão Geral | P1 | Vincular FINUX-08 e FINUX-10 a FINUX-12. No desktop, colocar resumo e próximas ações na primeira faixa, com análise e composição abaixo. No mobile, manter competência e escopo no topo, indicador principal acima da dobra, até quatro indicadores e dois alertas iniciais, navegação inferior e detalhes sob demanda. Depende de FINUX-29 e FINUX-30. |
+| FINUX-32 | Homologar layout, acessibilidade e leitura financeira | P1 | Registrar capturas com dados sintéticos em 360×800, 390×844, 768×1024, 1440×900 e 1920×1080. Verificar ausência de rolagem horizontal, leitura de valores longos e negativos, foco, teclado, leitor de tela, contraste e estados com rótulo (WCAG 2.2 AA). Medir compreensão da saúde em até 10 segundos e acesso ao Plano mensal em até duas interações. Conferir os mesmos valores por competência e escopo nos dois layouts. Depende de FINUX-31. |
+| FINUX-33 | Estender o padrão às telas financeiras | P2 | Após FINUX-32, migrar Agenda e Movimentações, depois Planejamento e Orçamento. Reusar componentes, preservar rotas, filtros e os contratos da API e validar a rastreabilidade do indicador ao lançamento com FINUX-17. |
+
+### Referências de layout e design system
+
+A [T12.3](T12.3-dashboard-folio.md) documenta a composição escura inspirada no Folio e os pontos de quebra por largura de conteúdo. As [capturas comparativas](folio-dashboard-capturas/) fornecem a referência de regressão. Hoje o shell autenticado tem uma paleta azul própria, a Visão Geral usa tokens locais do Folio e o favicon é um SVG separado. A direção proposta é aproveitar a hierarquia do Folio, usar o azul e o verde do ícone como referências de marca e reservar papéis semânticos distintos para ações, estados financeiros e séries dos gráficos.
+
+A [diretriz de UX](DIRETRIZ-UX-INTELIGENCIA-FINANCEIRA.md) orienta a hierarquia da informação e o aceite. Composição e aparência podem ser validadas com dados sintéticos. A liberação de indicadores novos segue as dependências de confiabilidade P0 e usa o contrato financeiro compartilhado entre desktop e mobile.
+
+
+### Entrega FINUX-28 a FINUX-33
+
+Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
+
+- **28.** Marca versionada (carteira azul) no favicon, manifesto, login/cabeçalho e barra lateral. Conferência do recorte no consentimento OAuth e instalação em dispositivo real continuam a verificar.
+- **29.** Tokens semânticos de superfície, texto, borda, foco, ação, estado e séries, com escalas de espaçamento, raio e tipografia. Contraste WCAG validado por teste nos três temas.
+- **30.** `FinancialAmount`, `FinancialKind`, `FinancialMetric` e estados de dado parcial e indisponível, com vitrine executável em teste.
+- **31.** Composição desktop e mobile da Visão Geral documentada e coberta pelos testes de layout existentes.
+- **32.** Capturas e medições com dados sintéticos em `docs/finux-capturas/`, com os defeitos D1, D2, D4, D5 e D8 corrigidos; D3, D6, D7, D9 e D10 pendentes. Compreensão em 10 s e leitor de tela real ficam pendentes.
+- **33.** Movimentações, Agenda (detalhe), Orçamento e Planejamento (competência) reutilizam os componentes. Migração completa das demais telas fica para uma próxima rodada.
 
 ### Entrega FINUX-21 a FINUX-27
 

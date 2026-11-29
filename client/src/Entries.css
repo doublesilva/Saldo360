@@ -57,6 +57,7 @@
 @media (max-width: 48rem) {
   .entries__table .entries__c-type { display: none; }
   .entries__table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .entries__table thead button { display: none; } /* FINUX-32: botões fora da tela não podem receber foco */
   .entries__table, .entries__table tbody, .entries__table tr { display: block; }
   .entries__table tr.entries__row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .15rem .6rem; padding: .75rem; border-top: 1px solid var(--en-border); }
   .entries__row:first-child { border-top: 0; }

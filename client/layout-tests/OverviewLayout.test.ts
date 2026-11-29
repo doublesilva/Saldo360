@@ -41,8 +41,8 @@ describe('Responsividade da Visão Geral', () => {
     expect(css).not.toMatch(/position:\s*sticky/)
   })
 
-  it('tokens do Folio (variante escura) só dentro do dashboard; números em fonte monoespaçada', () => {
-    for (const token of ['--ov-card: #1b211f', '--ov-fg: #e5eae7', '--ov-border: #303934', '--ov-primary: #82c8ad', '--ov-danger: #e28d88', '--ov-radius: 6px']) expect(css).toContain(token)
+  it('usa os papéis semânticos compartilhados e mantém números monoespaçados', () => {
+    for (const token of ['--ov-card: var(--surface)', '--ov-fg: var(--text)', '--ov-border: var(--border)', '--ov-primary: var(--accent)', '--ov-danger: var(--fail)', '--ov-radius: var(--radius-panel)']) expect(css).toContain(token)
     expect(css).toMatch(/\.ov-mono\s*\{[^}]*font-family:\s*var\(--ov-mono\)/)
     expect(css).not.toMatch(/^:root/m)
     // As etiquetas continuam globais: Orçamento e Projeção as usam fora do dashboard.

@@ -4,6 +4,7 @@ import type { PlanActualScope } from '../api/planActual'
 import { todayInSaoPaulo } from '../dates'
 import { FinancialPlanning } from './FinancialPlanning'
 import { FinancialSimulator } from './FinancialSimulator'
+import { CompetenceInput } from './CompetenceInput'
 import { FinancialProjectionView } from './FinancialProjectionView'
 import { MonthlyPlanView } from './MonthlyPlanView'
 import { SixMonthPlanView } from './SixMonthPlanView'
@@ -54,7 +55,7 @@ export function PlanningHub({ workspaceId, refreshKey = 0, onChanged, initialTab
       {tabs.map(([id, label]) => <button key={id} type="button" role="tab" id={`planning-tab-${id}`} aria-selected={tab === id} aria-controls="planning-panel" onClick={() => setTab(id)}>{label}</button>)}
     </div>
     {filters && <div className="planning-hub__filters">
-      <label>{tab === 'six' ? 'Competência inicial' : 'Competência'}<input type="month" aria-label="Competência" value={competence} onChange={event => event.target.value && setCompetence(event.target.value)} /></label>
+      <label>{tab === 'six' ? 'Competência inicial' : 'Competência'}<CompetenceInput value={competence} onChange={setCompetence} /></label>
       <label>Conta
         <select aria-label="Conta do planejamento" value={value} onChange={event => {
           const next = event.target.value
@@ -68,7 +69,7 @@ export function PlanningHub({ workspaceId, refreshKey = 0, onChanged, initialTab
       </label>
     </div>}
     {notice && <p role="status" className="meta planning-hub__notice">{notice}</p>}
-    {startOnly && <div className="planning-hub__filters"><label>{tab === 'projection' ? 'Competência inicial' : 'Competência'}<input type="month" aria-label="Competência" value={competence} onChange={event => event.target.value && setCompetence(event.target.value)} /></label></div>}
+    {startOnly && <div className="planning-hub__filters"><label>{tab === 'projection' ? 'Competência inicial' : 'Competência'}<CompetenceInput value={competence} onChange={setCompetence} /></label></div>}
     <div id="planning-panel" role="tabpanel" aria-labelledby={`planning-tab-${tab}`}>
       {tab === 'monthly' && <MonthlyPlanView workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey + version} onScope={setChoices} onChanged={changed} />}
       {tab === 'six' && <SixMonthPlanView workspaceId={workspaceId} from={competence} scope={scope} refreshKey={refreshKey + version} onScope={setChoices} showRecovery={recovery} />}

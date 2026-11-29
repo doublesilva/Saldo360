@@ -33,9 +33,12 @@ function App() {
   return (
     <main className={`page${financialArea ? ' page--authenticated' : ''}`}>
       {!financialArea && <header className="page-header">
-        <div>
+        <div className="page-header__brand">
+          <img className="saldo360-brand" src="/saldo360-brand.png" width={36} height={36} alt="" />
+          <div>
           <h1>Saldo360</h1>
           <p className="subtitle">Orçamento pessoal</p>
+          </div>
         </div>
         {onInvitePage && <UserMenu session={session} />}
         <InstallApp />

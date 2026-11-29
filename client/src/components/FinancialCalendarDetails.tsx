@@ -5,6 +5,7 @@ import type { FinancialCalendarItem } from '../api/financialCalendar'
 import { cancelPlanned, getPlanned, type PlannedTransaction } from '../api/planned'
 import { cancelTransaction, getTransaction, type FinancialTransaction } from '../api/transactions'
 import { formatBrlDecimal, formatDate, subtractMoneyDecimal } from '../money'
+import { FinancialAmount } from './FinancialAmount'
 import { PlannedForm, RealizeForm } from './Planned'
 import { TransactionForm } from './Transactions'
 import { BankLinkPanel } from './BankLinkPanel'
@@ -311,11 +312,11 @@ function AmountBreakdown({ item }: { item: FinancialCalendarItem }) {
   const difference = confirmed ? subtractMoneyDecimal(item.amount, base) : null
   return (
     <>
-      <div><dt>Projetado (valor-base)</dt><dd>{formatBrlDecimal(base)}</dd></div>
-      {item.amountSource === 'Adjustment' && <div><dt>Ajuste da competência</dt><dd>{formatBrlDecimal(item.amount)}</dd></div>}
-      {confirmed && <div><dt>Real confirmado</dt><dd>{formatBrlDecimal(item.amount)}</dd></div>}
+      <div><dt>Projetado (valor-base)</dt><FinancialAmount as="dd" value={base} /></div>
+      {item.amountSource === 'Adjustment' && <div><dt>Ajuste da competência</dt><FinancialAmount as="dd" value={item.amount} /></div>}
+      {confirmed && <div><dt>Real confirmado</dt><FinancialAmount as="dd" value={item.amount} /></div>}
       {confirmed && item.confirmationSource && <div><dt>Origem do valor</dt><dd>{confirmationLabels[item.confirmationSource]}</dd></div>}
-      {difference !== null && <div><dt>Diferença para o projetado</dt><dd>{formatBrlDecimal(difference)}</dd></div>}
+      {difference !== null && <div><dt>Diferença para o projetado</dt><FinancialAmount as="dd" value={difference} /></div>}
       <div><dt>Pagamento</dt><dd>{paid ? 'Pago' : 'Pendente de pagamento'}</dd></div>
     </>
   )

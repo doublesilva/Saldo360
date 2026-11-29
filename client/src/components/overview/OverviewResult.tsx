@@ -5,7 +5,7 @@ import { formatDate } from '../../money'
 import { OperationalError } from '../OperationalFeedback'
 import type { Go } from './Overview'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
-import { FinancialAmount } from './FinancialAmount'
+import { FinancialAmount } from '../FinancialAmount'
 import { bridgeReasonText, componentText, explain, isNegative, isPositiveAmount, money, periodLabels, resultReasonText, resultStatusText } from './overviewText'
 
 // T14.3 — Seções A (Resultado do mês) e B (Composição do fluxo de caixa). Nada é calculado aqui: o servidor entrega entradas, saídas, resultados de caixa e orçamentário e a ponte do

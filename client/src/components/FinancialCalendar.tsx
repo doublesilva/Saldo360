@@ -513,7 +513,7 @@ function FinancialCalendarBalanceContent({
         </svg>
       </div>
 
-      <div className="balance-table-wrap">
+      <div className="balance-table-wrap" role="region" aria-label="Valores diários da evolução do saldo" tabIndex={0}>
         <table className="balance-table">
           <caption className="sr-only">Valores diários da evolução do saldo</caption>
           <thead>

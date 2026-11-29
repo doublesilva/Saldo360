@@ -61,7 +61,7 @@ export function AppShell({ section, onNavigate, workspaceName, subtitle, control
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
       }
     }}>
-      <div className="app-sidebar__brand"><span className="brand-mark" aria-hidden="true">S</span><strong>Saldo360</strong><button className="app-sidebar__close" type="button" onClick={close} aria-label="Fechar navegação">×</button></div>
+      <div className="app-sidebar__brand"><img className="saldo360-brand" src="/saldo360-brand.png" width={36} height={36} alt="" /><strong>Saldo360</strong><button className="app-sidebar__close" type="button" onClick={close} aria-label="Fechar navegação">×</button></div>
       <nav aria-label="Navegação do orçamento pessoal">{groups.map(group => {
         const active = group.id === activeGroup.id
         const expanded = !mobile || expandedGroup === group.id
@@ -79,7 +79,7 @@ export function AppShell({ section, onNavigate, workspaceName, subtitle, control
       <div className="app-sidebar__workspace"><span className="meta">Orçamento pessoal</span><h2>{workspaceName}</h2><small>Privado · somente você</small></div>
     </aside>
     <div className="app-shell__main" inert={open}>
-      <header className="app-topbar"><div className="app-topbar__title"><button ref={toggle} className="app-menu-toggle" type="button" aria-label="Abrir menu lateral" aria-controls="finance-sidebar" aria-expanded={open} onClick={event => { menuTrigger.current = event.currentTarget; setExpandedGroup(activeGroup.id); setOpen(true) }}>☰</button><div><h1 ref={heading} tabIndex={-1}>{title}</h1>{subtitle && <p>{subtitle}</p>}</div></div><div className="app-topbar__user">{actions && <div className="app-topbar__actions">{actions}</div>}{userArea}</div><div className="app-topbar__controls">{controls}</div></header>
+      <header className="app-topbar"><div className="app-topbar__title"><button ref={toggle} className="app-menu-toggle" type="button" aria-label="Abrir menu lateral" aria-controls="finance-sidebar" aria-expanded={open} onClick={event => { menuTrigger.current = event.currentTarget; setExpandedGroup(activeGroup.id); setOpen(true) }}>☰</button><img className="saldo360-brand app-topbar__brand" src="/saldo360-brand.png" width={26} height={26} alt="" /><div><h1 ref={heading} tabIndex={-1}>{title}</h1>{subtitle && <p>{subtitle}</p>}</div></div><div className="app-topbar__user">{actions && <div className="app-topbar__actions">{actions}</div>}{userArea}</div><div className="app-topbar__controls">{controls}</div></header>
       <div id="finance-content" tabIndex={-1} className={section === 'overview' ? 'app-content' : 'app-content internal-page'}>{children}</div>
       {mobile && <nav className="app-bottom-nav" aria-label="Atalhos da navegação" aria-hidden={open || undefined}>{groups.map(group => <button key={group.id} type="button"
         aria-label={mobileLabels[group.id] ? `${mobileLabels[group.id]} · ${group.label}` : undefined}

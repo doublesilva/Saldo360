@@ -7,7 +7,7 @@ import { LoadingNote, Skeleton } from './OverviewSkeleton'
 import type { ResultBlock } from './OverviewResult'
 import { barWidth, effectiveScopeLabel, explain, isNegative, isZeroAmount, money, monthTitle, percentNow, percentText, periodLabels } from './overviewText'
 import { CoverageLine, SourceLine } from './OverviewProvenance'
-import { FinancialAmount } from './FinancialAmount'
+import { FinancialAmount } from '../FinancialAmount'
 
 // T14.3 — topo da Visão Geral: os dois saldos em destaque, o que entrou como receita e o consumo do mês, e o orçamento PF com a barra. É só leitura: todo valor, percentual e
 // "restam" vem do servidor. O consumo é a perspectiva orçamentária (inclui compras no cartão) e por isso não é chamado de saída de caixa.

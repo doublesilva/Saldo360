@@ -1,4 +1,4 @@
-/* Visão Geral no padrão do dashboard Folio (variante escura, a do shell autenticado). Tokens do Folio só dentro de .ov; o resto do app não muda.
+/* Visão Geral com os papéis semânticos do shell e cores próprias para as séries.
    Layout fluido por container (a largura real ao lado do menu), sem rolagem horizontal de 360 a 1920 px; nenhum valor é truncado (quebra de linha em vez de
    reticências). Estado nunca depende só da cor: há sempre texto (tags, "Vencido", "Excesso"). */
 
@@ -10,11 +10,11 @@
 .ov-tag--ok { color: var(--ok); border-color: var(--ok); }
 
 .ov {
-  --ov-card: #1b211f; --ov-fg: #e5eae7; --ov-muted: #9ca7a0; --ov-muted-bg: #242b28; --ov-border: #303934;
-  --ov-primary: #82c8ad; --ov-primary-fg: #14241d; --ov-secondary: #273c33; --ov-positive: #82c8ad; --ov-warning: #d0a563; --ov-danger: #e28d88;
-  --ov-radius: 6px; --ov-sans: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --ov-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --ov-cat-1: #26a69a; --ov-cat-2: #7d8ff0; --ov-cat-3: #d0a563; --ov-cat-4: #d891c1; --ov-cat-5: #7cc0e0; --ov-cat-6: #b4c46e; --ov-cat-7: #b9a0e8; --ov-cat-other: #9aa5ae; --ov-cat-none: #5f6a65;
+  --ov-card: var(--surface); --ov-fg: var(--text); --ov-muted: var(--muted); --ov-muted-bg: var(--surface-muted); --ov-border: var(--border);
+  --ov-primary: var(--accent); --ov-primary-fg: var(--on-accent); --ov-secondary: var(--surface-muted); --ov-positive: var(--ok); --ov-warning: var(--warning); --ov-danger: var(--fail);
+  --ov-radius: var(--radius-panel); --ov-sans: var(--font-ui);
+  --ov-mono: var(--font-number);
+  --ov-cat-1: var(--series-1); --ov-cat-2: var(--series-2); --ov-cat-3: var(--series-3); --ov-cat-4: var(--series-4); --ov-cat-5: var(--series-5); --ov-cat-6: var(--series-6); --ov-cat-7: var(--series-7); --ov-cat-other: var(--series-other); --ov-cat-none: var(--series-none);
   container: ov / inline-size;
   display: grid; gap: 1rem; min-width: 0; font-family: var(--ov-sans); color: var(--ov-fg);
 }
@@ -409,6 +409,11 @@
 
 .ov-dashboard-lead { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
 .ov-dashboard-lead > * { min-width: 0; }
+.ov-figure__value { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+@container ov (max-width: 26rem) {
+  .ov-dashboard-lead .ov-summary { gap: var(--space-3); }
+  .ov-header__title h2 { font-size: 1.25rem; }
+}
 .ov-dashboard-lead .ov-summary h4 { margin: 0; }
 .ov-quality { margin-bottom: 1rem; }
 .ov-quality ul { display: grid; gap: .75rem; }
@@ -416,7 +421,7 @@
 .ov-financial-health__dimensions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
 .ov-financial-health__dimensions article { display: grid; align-content: start; gap: .4rem; min-width: 0; padding: .8rem; border: 1px solid var(--ov-border); border-radius: var(--ov-radius); }
 .ov-financial-health__dimensions h5 { font-size: .9375rem; }
-.ov :is(button, select, input, summary):focus-visible { outline: 2px solid var(--ov-primary); outline-offset: 3px; }
+.ov :is(button, select, input, summary):focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 @container ov (min-width: 62rem) {
   .ov-dashboard-lead { grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr); }
   .ov-dashboard-lead .ov-alerts__list { grid-template-columns: minmax(0, 1fr); }

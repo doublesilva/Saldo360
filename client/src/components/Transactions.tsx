@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { FinancialAmount } from './FinancialAmount'
 import { listAccounts, type FinancialAccount } from '../api/accounts'
 import { listCategories, type CategoryType, type FinancialCategory } from '../api/categories'
 import { listCreditCards, type FinancialCreditCard } from '../api/creditCards'
@@ -407,11 +408,11 @@ function GroupHeader({ group, shown, expanded, onToggle }: { group: EntryGroupSu
         {group.invoice.bankObservedAt && <> · observado em {new Date(group.invoice.bankObservedAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}</>}
       </p>}
       <dl className="entries__group-totals">
-        <div><dt>Saídas</dt><dd className="ov-mono">{formatBrlDecimal(group.outflow)}</dd></div>
-        <div><dt>Entradas</dt><dd className="ov-mono">{formatBrlDecimal(group.inflow)}</dd></div>
-        <div><dt>Impacto líquido no orçamento</dt><dd className="ov-mono">{formatBrlDecimal(group.budgetNet)}</dd></div>
+        <div><dt>Saídas</dt><FinancialAmount as="dd" className="ov-mono" value={group.outflow} /></div>
+        <div><dt>Entradas</dt><FinancialAmount as="dd" className="ov-mono" value={group.inflow} /></div>
+        <div><dt>Impacto líquido no orçamento</dt><FinancialAmount as="dd" className="ov-mono" value={group.budgetNet} /></div>
         {financing && <div className="entries__group-financing"><dt>Financiamento de fatura (já incluído em saídas e consumo)</dt><dd className="ov-mono">{formatBrlDecimal(group.invoiceFinancing)}</dd></div>}
-        {payments && <div><dt>Pagamentos de fatura/dívida (caixa)</dt><dd className="ov-mono">{formatBrlDecimal(group.paymentsOut)}</dd></div>}
+        {payments && <div><dt>Pagamentos de fatura/dívida (caixa)</dt><FinancialAmount as="dd" className="ov-mono" value={group.paymentsOut} /></div>}
       </dl>
     </th>
   </tr>

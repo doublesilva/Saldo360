@@ -1,9 +1,10 @@
 /* Shared presentation only: financial states and amounts remain owned by each module. */
 .internal-page {
-  --page-gap: 1rem;
-  --page-radius: .75rem;
+  --page-gap: var(--space-4);
+  --page-radius: var(--radius-panel);
   --page-padding: clamp(.85rem, 2vw, 1.5rem);
   overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
 
 .internal-page > * { min-width: 0; }

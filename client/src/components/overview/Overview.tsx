@@ -21,6 +21,7 @@ import { buildPriorityItems } from './priorityItems'
 import { loadDecisionSummary } from '../decisionQueue/queueModel'
 import { monthTitle, periodLabels, scopeLabel } from './overviewText'
 import { useLoad } from './useLoad'
+import { CompetenceInput } from '../CompetenceInput'
 import '../../Overview.css'
 
 const compactMedia = '(max-width: 42rem)'
@@ -92,7 +93,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
       <div className="ov-filters">
         <div className="ov-month" role="group" aria-label="Competência analisada">
           <button type="button" className="ov-icon-button" aria-label="Mês anterior" onClick={() => step(-1)}>‹</button>
-          <input type="month" aria-label="Competência" required value={competence} onChange={event => setCompetence(event.target.value)} />
+          <CompetenceInput value={competence} onChange={setCompetence} />
           <button type="button" className="ov-icon-button" aria-label="Próximo mês" onClick={() => step(1)}>›</button>
         </div>
         <select aria-label="Conta ou consolidado" value={scope.kind === 'account' ? `account:${scope.accountId}` : scope.kind} onChange={event => {

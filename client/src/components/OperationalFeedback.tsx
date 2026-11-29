@@ -18,6 +18,16 @@ export function OperationalEmpty({ children, action }: { children: string; actio
   return <div className="operational-feedback operational-feedback--empty"><p>{children}</p>{action && <button type="button" onClick={action.onClick}>{action.label}</button>}</div>
 }
 
+/** Dado calculado com parte das fontes: mostra o valor disponível e diz, em texto, o que ficou de fora. */
+export function OperationalPartial({ children }: { children: string }) {
+  return <p className="operational-feedback operational-feedback--partial" role="note"><strong>Dado parcial.</strong> {children}</p>
+}
+
+/** Sem evidência para calcular: nunca é zero. Explica o motivo e não pede ação quando não há o que fazer. */
+export function OperationalUnavailable({ children }: { children: string }) {
+  return <p className="operational-feedback operational-feedback--unavailable" role="status"><strong>Indisponível.</strong> {children}</p>
+}
+
 export function FieldError({ id, errors }: { id: string; errors?: string[] }) {
   if (!errors?.length) return null
   return <p id={id} className="field-error" role="alert">{errors[0]}</p>

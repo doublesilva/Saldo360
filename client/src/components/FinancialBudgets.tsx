@@ -13,7 +13,7 @@ import {
   type FinancialBudgetTargetExecution,
 } from '../api/budgets'
 import { addCalendarMonths, formatMonthYear, startOfMonth, todayInSaoPaulo } from '../dates'
-import { formatBrlDecimal } from '../money'
+import { FinancialAmount } from './FinancialAmount'
 import { BudgetTargetCard } from './budget/BudgetTargetCard'
 import { BudgetTracking } from './budget/BudgetTracking'
 import { BudgetTargetForm } from './budget/BudgetTargetForm'
@@ -206,7 +206,7 @@ function CategoryGroup({ workspaceId, budget, execution, targets, runOf, openTar
       ? <div className="budget-group__empty"><p className="meta">Sem metas por categoria neste mês. {groupHints.Category}</p><button type="button" onClick={onAdd}>Definir limite</button></div>
       : <>
         <p className="budget-group__summary meta">
-          Metas por categoria somadas (não se sobrepõem): limite {formatBrlDecimal(summary.planned)} · consumido {formatBrlDecimal(summary.consumed)}
+          Metas por categoria somadas (não se sobrepõem): limite <FinancialAmount as="span" value={summary.planned} /> · consumido <FinancialAmount as="span" value={summary.consumed} />
           {summary.exceededCount > 0 ? ` · ${summary.exceededCount} excedida(s)` : ''}{summary.approachingCount + summary.reachedCount > 0 ? ` · ${summary.approachingCount + summary.reachedCount} perto do limite ou no limite` : ''}
         </p>
         <div className="budget-target-grid">

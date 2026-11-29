@@ -1,7 +1,7 @@
 import type { DashboardOverview } from '../../api/overview'
 import { formatDate } from '../../money'
 import type { Go } from './Overview'
-import { FinancialAmount } from './FinancialAmount'
+import { FinancialAmount } from '../FinancialAmount'
 import { SourceLine } from './OverviewProvenance'
 import { money } from './overviewText'
 import { FinancialPosition } from '../FinancialPosition'

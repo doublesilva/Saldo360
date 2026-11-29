@@ -127,7 +127,7 @@ function CalendarBudgetTotals({ execution }: { execution: FinancialBudgetExecuti
 }
 
 function CalendarBudgetValue({ label, value }: { label: string; value: string }) {
-  return <div><dt>{label}</dt><dd>{formatBrlDecimal(value)}</dd></div>
+  return <div><dt>{label}</dt><FinancialAmount as="dd" value={value} /></div>
 }
 
 function CalendarBudgetAlerts({ budget, execution }: { budget: FinancialBudget; execution: FinancialBudgetExecution }) {
@@ -159,3 +159,4 @@ function CalendarBudgetAlerts({ budget, execution }: { budget: FinancialBudget; 
     </section>
   )
 }
+import { FinancialAmount } from './FinancialAmount'

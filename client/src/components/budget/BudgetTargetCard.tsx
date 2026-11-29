@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { FinancialAmount } from '../FinancialAmount'
 import { archiveBudgetTarget, updateBudgetTarget, type FinancialBudgetTarget, type FinancialBudgetTargetExecution } from '../../api/budgets'
 import { decimalToInput, formatBrlDecimal, parseAmount } from '../../money'
 import { barWidth, percentNow, percentText } from '../overview/overviewText'
@@ -32,8 +33,8 @@ export function BudgetTargetCard({ workspaceId, budgetId, target, run, title, ca
         : <span className={`budget-badge budget-badge--${run.status}`}><span aria-hidden="true">{statusIcons[run.status]}</span> {statusLabels[run.status]}</span>}
     </div>
     <div className="budget-target__values">
-      <span>Consumido <strong>{formatBrlDecimal(run.consumed)}</strong></span>
-      <span>{exceeded ? 'Excedido em' : 'Disponível'} <strong>{formatBrlDecimal(exceeded ? run.exceededAmount : run.available)}</strong></span>
+      <span>Consumido <FinancialAmount as="strong" value={run.consumed} /></span>
+      <span>{exceeded ? 'Excedido em' : 'Disponível'} <FinancialAmount as="strong" value={exceeded ? run.exceededAmount : run.available} /></span>
     </div>
     <div className="budget-progress" role="progressbar" aria-label={`Consumo de ${title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentNow(run.consumptionPercentage)}
       aria-valuetext={run.consumptionPercentage === null ? 'sem referência percentual' : `${percentText(run.consumptionPercentage)} consumido`}>
