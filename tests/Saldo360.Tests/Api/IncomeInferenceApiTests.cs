@@ -17,9 +17,9 @@ namespace Saldo360.Tests.Api;
 [Trait("Category", "CORE")]
 [Trait("Area", "Planning")]
 [Trait("Dependency", "PostgreSQL")]
-public sealed class IncomeInferenceApiTests(PostgresFixture postgres) : PostgresApiTestBase(postgres)
+public sealed class IncomeInferenceApiTests(PostgresFixture postgres) : PostgresApiTestBase(postgres, Today)
 {
-    private static DateOnly Today => BusinessCalendar.Today(DateTimeOffset.UtcNow);
+    private static readonly DateOnly Today = new(2026, 10, 20);
     /// <summary>Dia do pagamento previsto: sempre depois de hoje no mês corrente (até o dia 27), para o recebimento do mês não ficar vencido conforme o dia em que a suíte roda.</summary>
     private static int PaymentDay => Math.Min(28, Today.Day + 1);
     private static DateOnly ThisMonth => new(Today.Year, Today.Month, 1);

@@ -15,9 +15,9 @@ namespace Saldo360.Tests.Api;
 [Trait("Category", "CORE")]
 [Trait("Area", "Dashboard")]
 [Trait("Dependency", "PostgreSQL")]
-public sealed class BudgetControlOverviewTests(PostgresFixture postgres) : PostgresApiTestBase(postgres)
+public sealed class BudgetControlOverviewTests(PostgresFixture postgres) : PostgresApiTestBase(postgres, Today)
 {
-    private static DateOnly Today => BusinessCalendar.Today(DateTimeOffset.UtcNow);
+    private static readonly DateOnly Today = new(2026, 10, 20);
     private static DateOnly ThisMonth => new(Today.Year, Today.Month, 1);
     private static string Month => ThisMonth.ToString("yyyy-MM");
 

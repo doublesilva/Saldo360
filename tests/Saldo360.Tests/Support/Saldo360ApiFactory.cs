@@ -52,6 +52,8 @@ public sealed class Saldo360ApiFactory(
     /// <summary>Usa o catálogo padrão de categorias real em vez do vazio. Definir antes de a API subir (a primeira requisição).</summary>
     public bool UseStandardCategoryCatalog { get; set; }
 
+    public DateTimeOffset? FixedUtcNow { get; set; }
+
     public FakeOidcProvider OidcProvider { get; } = new();
     public FakeProfileGateway ProfileGateway { get; } = new();
 
@@ -75,6 +77,11 @@ public sealed class Saldo360ApiFactory(
 
         builder.ConfigureTestServices(services =>
         {
+            if (FixedUtcNow is { } utcNow)
+            {
+                services.RemoveAll<TimeProvider>();
+                services.AddSingleton<TimeProvider>(new FixedClock(utcNow));
+            }
             services.AddHttpClient<AccessGatewayProfileClient>().ConfigurePrimaryHttpMessageHandler(() => ProfileGateway);
             services.PostConfigure<OpenIdConnectOptions>(AuthenticationSetup.OidcScheme, options =>
             {
@@ -99,6 +106,11 @@ public sealed class Saldo360ApiFactory(
                 services.AddDbContext<Saldo360DbContext>(options => options.UseInMemoryDatabase(_inMemoryDatabaseName));
             }
         });
+    }
+
+    private sealed class FixedClock(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
     }
 
     private sealed class TestSignInStartupFilter : IStartupFilter

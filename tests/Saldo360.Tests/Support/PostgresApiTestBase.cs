@@ -15,9 +15,10 @@ public abstract class PostgresApiTestBase : ApiTestBase
 
     private readonly PostgresFixture _postgres;
 
-    protected PostgresApiTestBase(PostgresFixture postgres)
+    protected PostgresApiTestBase(PostgresFixture postgres, DateOnly? businessDate = null)
         : this(postgres, postgres.NewDatabaseConnectionString())
     {
+        if (businessDate is { } date) Factory.FixedUtcNow = new DateTimeOffset(date.ToDateTime(new TimeOnly(15, 0), DateTimeKind.Utc));
     }
 
     private PostgresApiTestBase(PostgresFixture postgres, string connectionString)
