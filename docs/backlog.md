@@ -71,6 +71,12 @@ P0 cobre confiabilidade financeira e precede a liberação dos novos indicadores
 | FINUX-26 | Planejamento de reserva de emergência | P3 | Evoluir os objetivos de T14 para cobertura de despesas essenciais. |
 | FINUX-27 | Indicadores de liberdade financeira | P3 | Definir premissas e critérios com base em patrimônio, reserva e fluxo. |
 
+### Entrega FINUX-11 a FINUX-20
+
+- **11–12.** No mobile, o resumo apresenta os mesmos quatro indicadores da Visão Geral, duas prioridades iniciais e um painel recolhível para o fluxo PF/PJ. A barra inferior mantém os cinco destinos com rótulos mais curtos para Movimentações e Planejamento.
+- **13–17.** A central de saúde reúne liquidez, caixa, orçamento PF, cheque especial e a meta ativa de emergência priorizada. A disponibilidade usa o menor saldo diário sem receitas inferidas e é limitada ao saldo próprio conciliado na data de referência. Quando faltar evidência, o indicador fica indisponível. A recuperação informa a primeira data sustentada até o fechamento quando verificável, com acesso à trajetória do Planejamento. A cobertura de despesas essenciais permanece indisponível até existir base adequada.
+- **18–20.** Planejamento → Cenários configuráveis oferece simulações temporárias de compra, redução e renegociação, sobre a base de seis meses. Compra distribui centavos entre parcelas. Redução e renegociação só retiram valores comportados pela natureza de compromisso correspondente na Agenda. A proposta de renegociação compara valores nominais, incluindo juros e encargos informados nas parcelas e separando a entrada. O fluxo mostra a janela de seis meses, e os totais de compra e dívida incluem todo o prazo. As simulações de fechamento mensal não estimam CET nem data diária de saída do limite.
+
 ### Validação e projeto de FINUX-01 a FINUX-08
 
 A Visão Geral reutiliza na interface o Plano × Realizado da própria resposta. A evolução de seis meses mantém sua consulta por horizonte. O contrato de qualidade expõe divergência de identidade do caixa, diferenças entre snapshots de transferências e motivos de conciliação. A regressão sintética de novembro e dezembro cobre competência trabalhada, data de pagamento e base da reserva. A auditoria dos valores relatados e a classificação da conta Nubank PJ permanecem pendentes de evidências do caso.

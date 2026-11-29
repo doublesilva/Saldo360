@@ -8,9 +8,9 @@ import { severityText, visibleItems, type PriorityAction, type PriorityItem } fr
 
 export interface AlertsState { loading: boolean; failed: boolean }
 
-export function OverviewAlerts({ items, state, onNavigate, onReload }: { items: PriorityItem[]; state: AlertsState; onNavigate: Go; onReload: () => void }) {
+export function OverviewAlerts({ items, state, compact = false, onNavigate, onReload }: { items: PriorityItem[]; state: AlertsState; compact?: boolean; onNavigate: Go; onReload: () => void }) {
   const [expanded, setExpanded] = useState(false)
-  const shown = visibleItems(items, expanded)
+  const shown = compact && !expanded ? items.slice(0, 2) : visibleItems(items, expanded)
   const hidden = items.length - shown.length
   const run = (action: PriorityAction) => { if (action.reload) onReload(); else if (action.to) onNavigate(action.to.section, action.to.context) }
   return <section className="ov-alerts" aria-labelledby="ov-alerts-title" aria-busy={state.loading || undefined}>

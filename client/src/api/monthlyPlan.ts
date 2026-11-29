@@ -130,6 +130,19 @@ export function getSixMonthPlan(workspaceId: string, from: string, scope: PlanSc
   })
 }
 
+export type SimulationKind = 'purchase' | 'saving' | 'debt'
+export interface SimulationInput { kind: SimulationKind; amount: string; months: number; currentInstallment?: string; currentMonths?: number; upfront?: string }
+export interface FinancialSimulation {
+  kind: SimulationKind; from: string; asOf: string; scopeKind: string; accountName: string | null; newTotal: string | null; currentTotal: string | null; termMonths: number; displayedMonths: number
+  months: { competence: string; cashDelta: string; budgetDelta: string | null; baseConsumption: string | null; simulatedConsumption: string | null; budgetTarget: string | null; baseClosing: string | null; simulatedClosing: string | null; baseOverdraftUsed: string | null; simulatedOverdraftUsed: string | null; complete: boolean }[]
+}
+
+export function simulateFinancialPlan(workspaceId: string, from: string, scope: PlanScopeChoice, input: SimulationInput) {
+  const query = new URLSearchParams({ from, scope: scope.kind })
+  if (scope.kind === 'account' && scope.accountId) query.set('accountId', scope.accountId)
+  return write<FinancialSimulation>('POST', `${base(workspaceId)}/simulation?${query}`, input, 'Falha ao simular o planejamento.')
+}
+
 export const createPlanLine = (workspaceId: string, input: PlanLineInput) => write<PlanLine>('POST', `${base(workspaceId)}/lines`, input, 'Falha ao salvar a linha do planejamento.')
 export const revisePlanLine = (workspaceId: string, id: string, input: PlanLineInput) => write<PlanLine>('PUT', `${base(workspaceId)}/lines/${encodeURIComponent(id)}`, input, 'Falha ao revisar a linha do planejamento.')
 export const removePlanLine = (workspaceId: string, id: string, note?: string) =>

@@ -412,6 +412,10 @@
 .ov-dashboard-lead .ov-summary h4 { margin: 0; }
 .ov-quality { margin-bottom: 1rem; }
 .ov-quality ul { display: grid; gap: .75rem; }
+.ov-financial-health h4, .ov-financial-health h5 { margin: 0; }
+.ov-financial-health__dimensions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
+.ov-financial-health__dimensions article { display: grid; align-content: start; gap: .4rem; min-width: 0; padding: .8rem; border: 1px solid var(--ov-border); border-radius: var(--ov-radius); }
+.ov-financial-health__dimensions h5 { font-size: .9375rem; }
 .ov :is(button, select, input, summary):focus-visible { outline: 2px solid var(--ov-primary); outline-offset: 3px; }
 @container ov (min-width: 62rem) {
   .ov-dashboard-lead { grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr); }

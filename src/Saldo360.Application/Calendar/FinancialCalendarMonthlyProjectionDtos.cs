@@ -26,7 +26,9 @@ public sealed record FinancialCalendarMonthlyProjectionMonth(
     decimal PendingBankUncovered = 0m,
     decimal PendingBankAmbiguous = 0m,
     decimal TotalTransferIn = 0m,
-    decimal TotalTransferOut = 0m)
+    decimal TotalTransferOut = 0m,
+    decimal PendingDebtExpense = 0m,
+    decimal PendingOrdinaryExpense = 0m)
 {
     public decimal TotalIncome => RealizedIncome + PendingIncome;
     public decimal TotalExpense => RealizedExpense + PendingExpense;

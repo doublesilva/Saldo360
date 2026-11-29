@@ -41,10 +41,14 @@ public sealed partial class DashboardOverviewService
             var coverage = FinancialDecisionCalculator.Coverage(inputs, coverageAccounts, today, first, last, Num(commitments.Total));
 
             decimal? opening = single && cashFlow?.Opening is { } text ? Num(text) : null;
+            var verifiedOwnBalance = cashFlow is { State: "Complete", Reconciliation: { Status: "Verified", CutoffDate: { } cutoff, Bank: { } bank } }
+                && cutoff == today && commitments.Reliability == "Complete" ? Num(bank) : (decimal?)null;
             var margin = single && inputs.Count == 1
-                ? FinancialDecisionCalculator.SafeMargin(inputs[0], today, first, last, opening, cashFlow?.Recovery, coverageAccounts.Count == 1 ? MarginCaveats(coverageAccounts[0]) : [])
+                ? FinancialDecisionCalculator.SafeMargin(inputs[0], today, first, last, opening, cashFlow?.Recovery, coverageAccounts.Count == 1 ? MarginCaveats(coverageAccounts[0]) : [], verifiedOwnBalance)
                 : FinancialDecisionCalculator.SafeMargin(null, today, first, last, null, null, []);
             var recovery = FinancialDecisionCalculator.RecoverySummary(single, opening, cashFlow?.Recovery);
+            if (verifiedOwnBalance is < 0m && recovery.ProjectedRecovery is not null && inputs.Count == 1 && MarginCaveats(coverageAccounts[0]).Count == 0)
+                recovery = recovery with { ProjectedExitDate = FinancialDecisionCalculator.ProjectedExitDate(inputs[0], today, last) };
 
             var positions = cashFlow?.BankPosition.Accounts ?? [];
             var integrated = scoped.Select(a => a.Integration?.LastSyncedAt).Where(v => v is not null).Select(v => v!.Value).ToList();

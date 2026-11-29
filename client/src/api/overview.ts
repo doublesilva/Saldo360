@@ -22,7 +22,7 @@ export interface OverviewCardPayments { state: BlockState; total: string; overdu
 export interface OverviewCommitments { state: BlockState; asOf: string; horizonThrough: string; horizonDays: number; overdue: OverviewCommitmentGroup; upcoming: OverviewCommitmentGroup; cardPayments?: OverviewCardPayments | null }
 
 export interface OverviewGoal { goalId: string; name: string; priority: string; target: string; allocated: string; remaining: string; progressPercent: string; targetDate: string | null; funded: boolean }
-export interface OverviewGoals { state: BlockState; activeCount: number; completedCount: number; items: OverviewGoal[] }
+export interface OverviewGoals { state: BlockState; activeCount: number; completedCount: number; items: OverviewGoal[]; emergencyFund?: { goalId: string; name: string; allocated: string; target: string } | null }
 
 export type BudgetStatus = 'WithinBudget' | 'ApproachingLimit' | 'LimitReached' | 'Exceeded'
 /**
@@ -109,11 +109,13 @@ export interface DecisionCoverage {
 }
 export interface DecisionSafeMargin {
   state: 'Calculated' | 'Preliminary' | 'Unavailable'; amount: string | null; scope: 'CashSpend'; referenceDate: string; bindingConstraint: string | null
+  ownFundsAmount?: string | null
   constraints: { kind: string; applied: boolean; slack: string | null; binding: boolean; reason: string | null }[]; reasons: string[]; notes: string[]
 }
 export interface DecisionRecovery {
   state: 'Provisional' | 'Fixed' | 'Pending' | 'NotRegistered' | 'NotApplicable' | 'Unavailable'; reason: string | null; openingUsed: string | null; target: string | null
   targetFixedAt: string | null; legacyTarget: boolean; effectiveRecovery: string | null; projectedRecovery: string | null; gapToTarget: string | null; expectedClosingUsed: string | null; band: RecoveryBand | null
+  projectedExitDate?: string | null
 }
 export interface FinancialDecision {
   state: 'Complete' | 'Partial'; context: DecisionContext; commitments: DecisionCommitments; coverage: DecisionCoverage; safeMargin: DecisionSafeMargin; recovery: DecisionRecovery

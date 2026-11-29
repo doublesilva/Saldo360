@@ -58,6 +58,25 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
     private Task<JsonElement> GetAsync(Setup s, string path, HttpStatusCode expected = HttpStatusCode.OK) => GetAsync(s.Session, s.Plan + path, expected);
     private async Task<JsonElement> GetAsync(string session, string url, HttpStatusCode expected = HttpStatusCode.OK) => await ReadJsonAsync(await SendAsync(HttpMethod.Get, url, session), expected);
 
+    [Fact]
+    public async Task SimulationUsesTheRequestedScopeWithoutWritingAndRejectsOtherWorkspaces()
+    {
+        var s = await ArrangeAsync("simulation-owner");
+        var from = Month(ThisMonth.AddMonths(1));
+        var path = $"{s.Plan}/simulation?from={from}&scope=account&accountId={s.Pf}";
+        var input = new { kind = "purchase", amount = "100.00", months = 3 };
+        var before = await SixMonthsAsync(s, from, "account", s.Pf);
+
+        var result = await ReadJsonAsync(await SendWithCsrfAsync(HttpMethod.Post, path, s.Session, input));
+        Assert.Equal("Itaú PF", result.GetProperty("accountName").GetString());
+        Assert.Equal("100.00", result.GetProperty("newTotal").GetString());
+        Assert.Equal("-33.34", result.GetProperty("months")[0].GetProperty("cashDelta").GetString());
+        Assert.Equal(JsonSerializer.Serialize(before), JsonSerializer.Serialize(await SixMonthsAsync(s, from, "account", s.Pf)));
+
+        var foreign = await SignInAsync("simulation-foreign");
+        await ReadJsonAsync(await SendWithCsrfAsync(HttpMethod.Post, path, foreign, input), HttpStatusCode.NotFound);
+    }
+
     private Task<JsonElement> PlanAsync(Setup s, string? month = null, string? scope = null, Guid? account = null, HttpStatusCode expected = HttpStatusCode.OK)
     {
         var query = new List<string>();

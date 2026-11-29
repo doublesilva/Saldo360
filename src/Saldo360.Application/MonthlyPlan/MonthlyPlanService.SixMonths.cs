@@ -82,7 +82,8 @@ public sealed partial class MonthlyPlanService
                 totals.ReserveLines > 0 ? MonthlyPlanCalculator.Cents(totals.Reserve) : null, MonthlyPlanCalculator.CentsOrNull(plannedResult), MonthlyPlanCalculator.Cents(projectedResult),
                 MonthlyPlanCalculator.Cents(realizedResult), MonthlyPlanCalculator.Cents(m.PendingExpense), MonthlyPlanCalculator.CentsOrNull(m.ClosingBalance), MonthlyPlanCalculator.CentsOrNull(m.MinimumProjectedBalance),
                 m.FirstNegativeProjectedDate, m.Status, risk, riskReasons,
-                new(complete, MonthlyPlanCalculator.ObligationsCoverage(m.ClosingBalance, m.MinimumProjectedBalance, m.FirstNegativeProjectedDate), reasons, MonthlyPlanCalculator.Cents(m.PendingBankAmbiguous))));
+                new(complete, MonthlyPlanCalculator.ObligationsCoverage(m.ClosingBalance, m.MinimumProjectedBalance, m.FirstNegativeProjectedDate), reasons, MonthlyPlanCalculator.Cents(m.PendingBankAmbiguous)),
+                MonthlyPlanCalculator.Cents(m.PendingDebtExpense), MonthlyPlanCalculator.Cents(m.PendingOrdinaryExpense)));
         }
 
         var ranked = months.Where(x => MonthlyPlanCalculator.RiskRank(x.Risk) >= 2)

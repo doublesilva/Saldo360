@@ -78,7 +78,7 @@
   bottom: 0;
   z-index: 2;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
   background: Canvas;
   color: CanvasText;
   border-top: 1px solid;

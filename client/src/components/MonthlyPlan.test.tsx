@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MonthlyPlan, PlanHistoryEntry, SixMonthPlan, WorkingDays } from '../api/monthlyPlan'
 import { PlanningHub } from './PlanningHub'
+import { FinancialSimulator } from './FinancialSimulator'
 import { emptyMonthlyPlan, monthlyPlan, sixMonths, workingDays } from './monthlyPlanFixtures'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
@@ -459,7 +460,28 @@ describe('PlanningHub — calendário de dias úteis e cenários', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Cenários configuráveis' }))
 
     expect(await screen.findByRole('heading', { name: 'Planejamento financeiro' })).toBeTruthy()
-    expect(screen.queryByLabelText('Conta do planejamento')).toBeNull()
+    expect(screen.getByLabelText('Conta do planejamento')).toBeTruthy()
+  })
+
+  it('envia somente as premissas da renegociação para a simulação da conta', async () => {
+    const fetchMock = stub({ write: () => json({ kind: 'debt', from: '2026-12', asOf: '2026-11-28', scopeKind: 'account', accountName: 'Conta PF',
+      newTotal: '205.00', currentTotal: '200.00', termMonths: 3, displayedMonths: 1, months: [{ competence: '2026-12', cashDelta: '15.00',
+        baseClosing: '100.00', simulatedClosing: '115.00', baseOverdraftUsed: '0.00', simulatedOverdraftUsed: '0.00', complete: true }] }) })
+    render(<FinancialSimulator workspaceId="w" competence="2026-12" scope={{ kind: 'account', accountId: 'pf' }} />)
+    fireEvent.click(screen.getByText('Simular compra, redução de despesa ou renegociação'))
+    fireEvent.change(screen.getByLabelText('Tipo de simulação'), { target: { value: 'debt' } })
+    fireEvent.change(screen.getByLabelText('Nova parcela com juros e encargos recorrentes'), { target: { value: '60,00' } })
+    fireEvent.change(screen.getByLabelText('Número de novas parcelas'), { target: { value: '3' } })
+    fireEvent.change(screen.getByLabelText('Parcela atual'), { target: { value: '100,00' } })
+    fireEvent.change(screen.getByLabelText('Parcelas atuais restantes'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Entrada e encargos à vista'), { target: { value: '25,00' } })
+    fireEvent.submit(screen.getByRole('button', { name: 'Comparar com a base' }).closest('form')!)
+    expect(text(await screen.findByRole('region', { name: 'Resultado da simulação' }))).toContain('R$ 115,00')
+    const writes = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
+    expect(writes).toHaveLength(1)
+    const [[url, request]] = writes
+    expect(url).toContain('/monthly-plan/simulation?from=2026-12&scope=account&accountId=pf')
+    expect(JSON.parse(String(request?.body))).toEqual({ kind: 'debt', amount: '60.00', months: 3, currentInstallment: '100.00', currentMonths: 2, upfront: '25.00' })
   })
 })
 

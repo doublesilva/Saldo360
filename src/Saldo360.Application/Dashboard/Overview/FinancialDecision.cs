@@ -67,14 +67,14 @@ public sealed record DecisionMarginConstraintDto(string Kind, bool Applied, stri
 /// Nunca é o limite disponível, nem a margem do orçamento. Gasto no cartão tem outro impacto (no vencimento da fatura) e não é coberto: <c>Notes</c> traz CardSpendNotCovered.
 /// </summary>
 public sealed record DecisionSafeMarginDto(string State, string? Amount, string Scope, DateOnly ReferenceDate, string? BindingConstraint, IReadOnlyList<DecisionMarginConstraintDto> Constraints,
-    IReadOnlyList<string> Reasons, IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Reasons, IReadOnlyList<string> Notes, string? OwnFundsAmount = null);
 
 /// <summary>
 /// Meta de recuperação unificada (somente leitura sobre a meta já gravada). <c>State</c>: Provisional, Fixed, Pending, NotRegistered, NotApplicable (a conta não abriu negativa) ou Unavailable.
 /// <c>GapToTarget</c> = recuperação projetada (ou final, no mês encerrado) − meta; negativo = abaixo da meta.
 /// </summary>
 public sealed record DecisionRecoveryDto(string State, string? Reason, string? OpeningUsed, string? Target, DateTimeOffset? TargetFixedAt, bool LegacyTarget, string? EffectiveRecovery,
-    string? ProjectedRecovery, string? GapToTarget, string? ExpectedClosingUsed, string? Band);
+    string? ProjectedRecovery, string? GapToTarget, string? ExpectedClosingUsed, string? Band, DateOnly? ProjectedExitDate = null);
 
 public sealed record FinancialDecisionDto(string State, DecisionContextDto Context, DecisionCommitmentsDto Commitments, DecisionCoverageDto Coverage, DecisionSafeMarginDto SafeMargin,
     DecisionRecoveryDto Recovery, bool SnapshotConsistent, IReadOnlyList<string> Notes);
@@ -217,7 +217,7 @@ public static class FinancialDecisionCalculator
     /// sob o limite contratado (ou sob zero, sem limite) e (b) a meta de recuperação, quando a conta abriu negativa. Usa só entradas registradas (inferidas ficam de fora).
     /// </summary>
     public static DecisionSafeMarginDto SafeMargin(DecisionAccountInput? account, DateOnly today, DateOnly first, DateOnly last, decimal? opening, OverviewRecoveryDto? recovery,
-        IReadOnlyList<string> extraCaveats)
+        IReadOnlyList<string> extraCaveats, decimal? verifiedOwnBalance = null)
     {
         if (account is null) return NoMargin(today, "ConsolidatedScope");
         if (Period(first, last, today) != "Current") return NoMargin(today, "CompetenceNotCurrent");
@@ -247,10 +247,23 @@ public static class FinancialDecisionCalculator
         var tightest = applied.MinBy(c => c.Slack)!;
         var margin = Math.Max(0m, decimal.Floor(tightest.Slack!.Value * 100m) / 100m);
         var dtos = constraints.Select(c => new DecisionMarginConstraintDto(c.Kind, c.Slack is not null, c.Slack is { } s ? F(Cents(s)) : null, c.Slack is not null && c.Kind == tightest.Kind, c.Reason)).ToList();
-        return new(reasons.Count == 0 ? "Calculated" : "Preliminary", F(margin), "CashSpend", today, tightest.Kind, dtos, reasons.Distinct().ToList(), ["CardSpendNotCovered", "InferredIncomeExcluded"]);
+        var ownFunds = verifiedOwnBalance is { } balance && reasons.Count == 0
+            ? F(Math.Max(0m, decimal.Floor(Math.Min(balance, Math.Min(path.Minimum.Value, margin)) * 100m) / 100m))
+            : null;
+        return new(reasons.Count == 0 ? "Calculated" : "Preliminary", F(margin), "CashSpend", today, tightest.Kind, dtos, reasons.Distinct().ToList(), ["CardSpendNotCovered", "InferredIncomeExcluded"], ownFunds);
     }
 
     // ---- Meta de recuperação ---------------------------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>Primeira data em que o saldo permanece próprio até o fechamento, considerando somente entradas registradas.</summary>
+    public static DateOnly? ProjectedExitDate(DecisionAccountInput account, DateOnly today, DateOnly last)
+    {
+        var path = Evaluate(account.Snapshot.WithoutInferred(), today, last, account.Limit);
+        var days = path.Balances.Days;
+        if (path.State == Unavailable || days.LastOrDefault()?.ClosingBalance is not >= 0m) return null;
+        var lastNegative = days.LastOrDefault(day => day.ClosingBalance is < 0m);
+        return days.FirstOrDefault(day => lastNegative is null || day.Date > lastNegative.Date)?.Date;
+    }
 
     public static DecisionRecoveryDto RecoverySummary(bool singleAccount, decimal? opening, OverviewRecoveryDto? recovery)
     {

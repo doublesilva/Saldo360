@@ -35,6 +35,29 @@ public sealed class FinancialDecisionCalculatorTests
     // ---- Compromissos ----------------------------------------------------------------------------------------------------------------------------------------
 
     [Fact]
+    public void OwnFundsNeverUseCreditOrUnverifiedBalances()
+    {
+        var account = Account(Snapshot(1000m, pending: [Row(D(25), expense: 300m)]), limit: 5000m);
+        DecisionSafeMarginDto Calculate(decimal? bank, params string[] caveats) =>
+            FinancialDecisionCalculator.SafeMargin(account, Today, First, Last, 1000m, null, caveats, bank);
+
+        Assert.Equal("700.00", Calculate(900m).OwnFundsAmount);
+        Assert.Equal("600.00", Calculate(600m).OwnFundsAmount);
+        Assert.Equal("0.00", Calculate(-50m).OwnFundsAmount);
+        Assert.Null(Calculate(null).OwnFundsAmount);
+        Assert.Null(Calculate(900m, "CardCoverageIncomplete").OwnFundsAmount);
+    }
+
+    [Fact]
+    public void RecoveryExitMustLastThroughClosingAndCannotDependOnInferredIncome()
+    {
+        var pending = new[] { Row(D(22), income: 200m), Row(D(24), expense: 300m), Row(D(27), income: 250m) };
+        Assert.Equal(D(27), FinancialDecisionCalculator.ProjectedExitDate(Account(Snapshot(-100m, pending)), Today, Last));
+        var inferredOnly = Snapshot(-100m, pending.Take(2), inferred: [pending[2]]);
+        Assert.Null(FinancialDecisionCalculator.ProjectedExitDate(Account(inferredOnly), Today, Last));
+    }
+
+    [Fact]
     public void CommitmentsSumEachSourceOnceAndSeparateOverdueFromTheRestOfTheCompetence()
     {
         var snapshot = Snapshot(1000m, pending: [Row(D(15), expense: 40m), Row(D(25), expense: 100m)], cards: [Row(D(28), expense: 300m)], debts: [Row(D(22), expense: 50m)]);

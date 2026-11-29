@@ -29,6 +29,7 @@ public static class MonthlyPlanEndpoints
         });
         group.MapGet("", Get);
         group.MapGet("/six-months", SixMonths);
+        group.MapPost("/simulation", Simulate).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapGet("/projection", Projection);
         group.MapGet("/food-provision", FoodProvision);
         group.MapPut("/food-provision", SaveFoodProvision).AddEndpointFilter<ValidateCsrfTokenFilter>();
@@ -68,6 +69,14 @@ public static class MonthlyPlanEndpoints
 
     private static Task<IResult> SixMonths(Guid workspaceId, string? from, string? scope, Guid? accountId, CurrentUser user, MonthlyPlanService service, CancellationToken ct) =>
         Run(user, ct, id => service.SixMonthsAsync(workspaceId, id, from, scope, accountId, ct));
+
+    private static async Task<IResult> Simulate(Guid workspaceId, string? from, string? scope, Guid? accountId, FinancialSimulationInput input,
+        CurrentUser user, MonthlyPlanService service, CancellationToken ct)
+    {
+        if (await user.GetUserIdAsync(ct) is not { } id) return Results.Unauthorized();
+        if (!FinancialSimulation.IsValid(input)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["simulation"] = ["Informe valores e prazos válidos para a simulação."] });
+        return Respond(await service.SixMonthsAsync(workspaceId, id, from, scope, accountId, ct), plan => Results.Ok(FinancialSimulation.Compare(plan, input)));
+    }
 
     private static Task<IResult> Projection(Guid workspaceId, string? from, int? months, CurrentUser user, MonthlyPlanService service, CancellationToken ct) =>
         Run(user, ct, id => service.ProjectionAsync(workspaceId, id, from, months, ct));

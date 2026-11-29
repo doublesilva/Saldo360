@@ -156,6 +156,10 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
     if (target === 'automation') setAutomationEntry({ key: Date.now(), tab: context?.automationTab, review: context?.review, connectionIds: context?.connectionIds })
     let params: URLSearchParams | undefined
     if (target === 'calendar' && context?.month) params = new URLSearchParams({ competencia: context.month })
+    if (target === 'calendar' && context?.calendarAccount) {
+      params ??= new URLSearchParams()
+      params.set('conta', context.calendarAccount)
+    }
     if (target === 'transactions' && context?.transactions) {
       params = new URLSearchParams()
       if (context.transactions.from) params.set('competencia', context.transactions.from.slice(0, 7))
@@ -166,6 +170,7 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
     if (target === 'planning') {
       params = new URLSearchParams({ aba: planningTabParams[context?.planningTab ?? 'monthly'] })
       if (context?.competence) params.set('competencia', context.competence)
+      if (context?.planningScope) { const account = scopeParam(context.planningScope); if (account) params.set('conta', account) }
       if (context?.recoveryScope) { const account = scopeParam(context.recoveryScope); if (account) params.set('conta', account); if (context.recoveryScope.kind === 'account') params.set('recuperacao', '1') }
     }
     go(target, params)

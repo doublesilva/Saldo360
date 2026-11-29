@@ -136,9 +136,8 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     await loaded()
     for (const legacy of ['Minha situação financeira', 'Meu orçamento', 'Minha recuperação financeira', 'Onde preciso agir', 'Análises detalhadas', 'Fluxo de caixa completo',
       'Vou conseguir pagar minhas contas?', 'Margem segura para gastar à vista', 'Compromissos restantes', 'Recuperação detalhada', 'Receitas e despesas por competência']) expect(screen.queryByText(legacy)).toBeNull()
-    // As expansões são só: ponte do saldo, entradas, saídas e a tabela de valores do gráfico; todas recolhidas.
     const details = [...document.querySelectorAll('details')]
-    expect(details.map(detail => text(detail.querySelector('summary')))).toEqual(['Resultado de caixa, composição e cheque especial', 'Do saldo observado ao fechamento projetado', 'Entradas · previstas no mês' + 'R$ 2.450,00', 'Saídas · previstas no mês' + 'R$ 1.500,00', 'Ver valores em tabela'])
+    expect(details.map(detail => text(detail.querySelector('summary')))).toEqual(['Saúde financeira e disponibilidade', 'Base da disponibilidade', 'Premissas da recuperação', 'Resultado de caixa, composição e cheque especial', 'Do saldo observado ao fechamento projetado', 'Entradas · previstas no mês' + 'R$ 2.450,00', 'Saídas · previstas no mês' + 'R$ 1.500,00', 'Ver valores em tabela'])
     expect(details.every(detail => !detail.open)).toBe(true) // o resumo é o topo; o resto começa recolhido
   })
 
@@ -166,6 +165,17 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     await loaded()
     expect(calls.filter(url => url.includes('/financial-dashboard/overview'))).toHaveLength(1)
     expect(calls.some(url => url.includes('/financial-dashboard/plan-actual'))).toBe(false)
+  })
+
+  it('mostra duas prioridades no mobile e mantém o fluxo detalhado recolhido', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    mockApi(); renderPage()
+    await loaded()
+    const actions = card('Próximas ações')
+    await waitFor(() => expect(within(actions).getAllByRole('listitem')).toHaveLength(2))
+    fireEvent.click(await within(actions).findByRole('button', { name: /Ver todas as/ }))
+    expect(within(actions).getAllByRole('listitem').length).toBeGreaterThan(2)
+    expect(screen.getByText('Consultar fluxo de caixa PF e PJ').closest('details')?.open).toBe(false)
   })
 
   it('expõe o diagnóstico parcial sob demanda e sinaliza projeção indisponível', async () => {
@@ -872,7 +882,7 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
   it('o resultado de caixa, a composição e o cheque especial ficam logo abaixo, recolhidos, e abrem pelo resumo', async () => {
     mockApi(); renderPage()
     await loaded()
-    const more = document.querySelector('details.ov-more') as HTMLDetailsElement
+    const more = screen.getByText('Resultado de caixa, composição e cheque especial').closest('details')!
     expect(more.open).toBe(false); expect(text(more.querySelector('summary'))).toBe('Resultado de caixa, composição e cheque especial')
     expect(more.querySelector('.ov-result')).toBeTruthy(); expect(more.querySelector('.ov-composition')).toBeTruthy(); expect(more.querySelector('.ov-balance-card')).toBeTruthy()
   })

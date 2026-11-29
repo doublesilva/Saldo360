@@ -111,3 +111,8 @@
 .monthly-plan__summary--highlight { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
 .monthly-plan__summary h4:focus { outline: none; }
 .calendar-filters__notice, .planning-hub__notice { overflow-wrap: anywhere; margin: 0; }
+.planning-simulator { margin-bottom: 1rem; padding: 1rem; border: 1px solid var(--border); border-radius: .75rem; }
+.planning-simulator > summary { cursor: pointer; font-weight: 650; }
+.planning-simulator fieldset { display: grid; gap: .75rem; min-width: 0; margin: .75rem 0 0; border: 0; padding: 0; }
+.planning-simulator fieldset > button { justify-self: start; }
+.planning-simulator__result { display: grid; gap: .5rem; margin-top: .75rem; min-width: 0; }
