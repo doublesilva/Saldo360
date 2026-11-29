@@ -4,6 +4,7 @@ import type { Go } from './Overview'
 import { FinancialAmount } from './FinancialAmount'
 import { SourceLine } from './OverviewProvenance'
 import { money } from './overviewText'
+import { FinancialPosition } from '../FinancialPosition'
 
 export function OverviewFinancialHealth({ data, onNavigate }: { data: DashboardOverview; onNavigate: Go }) {
   const decision = data.decision
@@ -58,6 +59,7 @@ export function OverviewFinancialHealth({ data, onNavigate }: { data: DashboardO
         <button className="ov-link" type="button" onClick={() => onNavigate('goals', reserve ? { goalId: reserve.goalId } : undefined)}>Ver metas e reservas ›</button>
       </article>
     </div>
+    <FinancialPosition allocated={reserve?.allocated} asOf={data.asOf} />
     <button className="ov-link" type="button" onClick={() => onNavigate('planning', { planningTab: 'scenarios', competence: data.competence,
       planningScope: accountId ? { kind: 'account', accountId } : { kind: 'all' } })}>Simular cenários ›</button>
   </section>

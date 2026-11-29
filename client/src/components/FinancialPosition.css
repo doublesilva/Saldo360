@@ -1,0 +1,5 @@
+.financial-position { min-width: 0; margin-block: 1rem; }
+.financial-position .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); align-items: end; gap: .75rem; }
+.financial-position label { display: grid; gap: .3rem; min-width: 0; overflow-wrap: anywhere; }
+.financial-position input { width: 100%; min-width: 0; }
+.financial-position .planning-table-wrap { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }

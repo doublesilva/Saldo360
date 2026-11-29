@@ -64,6 +64,12 @@ export function buildPriorityItems({ competence, decision, control, pfControl = 
     if (coverage.state === 'Insufficient') items.push({
       key: 'coverage', rank: 1, title: coverageMessage(coverage),
       impact: (coverage.deficit !== null ? `Déficit estimado de ${money(coverage.deficit)}` : 'O valor do déficit ainda não pode ser calculado') + (coverage.firstNegativeDate ? `, a partir de ${formatDate(coverage.firstNegativeDate)}.` : '.'), action: { label: 'Ver evolução na Agenda', to: agenda },
+      causes: coverage.reliability === 'Complete' && coverage.deficit !== null && decision.context.accountId ? [
+        { key: 'known-commitments', text: `A projeção considera ${money(coverage.obligationsConsidered)} em compromissos da Agenda para este recorte.` },
+        { key: 'test-reduction', text: 'Compare uma redução de despesas futuras com a base da conta antes de alterar o plano.', action: {
+          label: 'Simular despesas', to: { section: 'planning', context: { planningTab: 'scenarios', competence, planningScope: { kind: 'account', accountId: decision.context.accountId } } },
+        } },
+      ] : undefined,
     })
     else if (coverage.state === 'CoveredWithCredit') items.push({
       key: 'coverage', rank: 1, title: coverageMessage(coverage), impact: 'Depende de crédito do banco, que não é saldo seu.', action: { label: 'Ver evolução na Agenda', to: agenda },

@@ -27,6 +27,18 @@ public sealed class MonthlyResultCalculatorTests
         new("2026-11", "2026-11", "Current", "primary", null, null, null, new(2026, 11, 11), new(2026, 11, 10), null, null, [], bank, null), null!, null!, null!, null!, true, []);
 
     [Fact]
+    public void SeparatesCardCompetenceFromCashAndDoesNotAddAmbiguousBankDebits()
+    {
+        var plan = Plan(period: "Future", cashRealized: "0.00", cashPending: "13501.47", consumptionRealized: "0.00", consumptionPending: "13973.96",
+            cashComponents: [new("PendingPlanned", "3187.67"), new("PendingCardInvoices", "6113.80"), new("PendingBank", "4200.00"), new("PendingBankAmbiguous", "120.00")]);
+        plan = plan with { Expenses = plan.Expenses with { Consumption = Indicator("0.00", "13973.96", new("PendingCardPurchases", "6586.29"), new("PendingPlanned", "3187.67"), new("PendingBank", "4200.00")) } };
+        var result = MonthlyResultCalculator.Build(plan, null, null);
+        Assert.NotNull(result.ExpenseBasis);
+        Assert.Equal(("472.49", "0.00", "120.00"), (result.ExpenseBasis.Difference, result.ExpenseBasis.RemainingDifference, result.ExpenseBasis.AmbiguousBankDebits));
+        Assert.Equal("13501.47", result.Outflows.Projected);
+    }
+
+    [Fact]
     public void CashResultIsInflowsMinusOutflowsAndIsDistinctFromTheBudgetResult()
     {
         // Fatura de R$ 2.000 paga no mês cobre compras de outubro: afeta o caixa; o consumo da competência é outro número.

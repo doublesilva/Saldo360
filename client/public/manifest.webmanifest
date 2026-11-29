@@ -1,0 +1,12 @@
+{
+  "id": "/",
+  "name": "Saldo360",
+  "short_name": "Saldo360",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#111827",
+  "theme_color": "#111827",
+  "icons": [{ "src": "/saldo360.svg", "sizes": "192x192 512x512 any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

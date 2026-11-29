@@ -36,7 +36,7 @@ public sealed record IntegratedIncomeDto(
 /// </summary>
 public sealed record IntegratedPjDto(
     string? Opening, string PendingIncome, string PendingExpense, string TaxReserve, bool TaxObligationRegistered, string OperationalReserve, string? Closing, string? Available,
-    string? SuggestedTransfer);
+    string? SuggestedTransfer, bool TaxReserveProjected = false);
 
 /// <summary><c>AutoProjectedPjToPf</c> é o repasse PJ → PF PROJETADO pela automação (só planejamento; nenhuma transferência real). <c>DependsOnInferredIncome</c> indica que ele se apoia em receita inferida.
 public sealed record IntegratedTransfersDto(string PlannedPjToPf, string RealizedPjToPf, string AutoProjectedPjToPf = "0.00", bool DependsOnInferredIncome = false,
@@ -57,7 +57,12 @@ public sealed record IntegratedOverdraftDto(
 
 public sealed record IntegratedMonthlyCashDto(
     string PjIncome, string PjExpenses, string PfIncome, string PfTransfersIn, string PfTransfersOut,
-    string PfEntries, string PfExpenses, string PfResult);
+    string PfEntries, string PfExpenses, string PfResult, IntegratedCashExpenseDetailsDto? ExpenseDetails = null);
+
+public sealed record IntegratedCashExpenseDetailsDto(string Realized, string OrdinaryPending, string DebtPending, string CardPending,
+    string BankPendingUncovered, string BankPendingAmbiguous, string OtherPending, IReadOnlyList<IntegratedDebitDiagnosticDto> BankDebits);
+
+public sealed record IntegratedDebitDiagnosticDto(Guid Id, DateOnly Date, string Amount, string Description, string State, Guid? CoveredBy, int CandidateCount);
 
 public sealed record IntegratedMonthDto(
     string Competence, string PeriodKind, IntegratedIncomeDto Income, IntegratedPjDto Pj, IntegratedTransfersDto Transfers, IntegratedPfDto Pf, IntegratedOverdraftDto? Overdraft, CardTargetDto Cards,

@@ -81,6 +81,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
   const setCompetence = (value: string) => { if (/^\d{4}-\d{2}$/.test(value)) onSelectionChange({ competence: value, scope }) }
   const step = (months: number) => setCompetence(addCalendarMonths(`${competence}-01`, months).slice(0, 7))
   const recentRange = data ? { from: data.recent.from, to: data.recent.through, accountId: data.scopeAccountId } : null
+  const monthlyCashProps = { competence, plan: sixMonths, workspaceId, scope, refreshKey, onNavigate }
 
   return <div className="ov" aria-live="polite">
     <header className="ov-header">
@@ -111,8 +112,8 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
       <OverviewAlerts items={items} compact={compact} state={{ loading: planBlock.loading || overviewBlock.loading || queue.load.state === 'loading', failed: Boolean(planBlock.error || overviewBlock.error || queue.load.state === 'error' || queueData?.failedSources.length) }} onNavigate={onNavigate} onReload={reloadAll} />
     </div>
     {data && <details className="ov-details ov-more"><summary>Saúde financeira e disponibilidade</summary><OverviewFinancialHealth data={data} onNavigate={onNavigate} /></details>}
-    {compact ? <details className="ov-details ov-more"><summary>Consultar fluxo de caixa PF e PJ</summary><OverviewMonthlyCash competence={competence} plan={sixMonths} /></details>
-      : <OverviewMonthlyCash competence={competence} plan={sixMonths} />}
+    {compact ? <details className="ov-details ov-more"><summary>Consultar fluxo de caixa PF e PJ</summary><OverviewMonthlyCash {...monthlyCashProps} /></details>
+      : <OverviewMonthlyCash {...monthlyCashProps} />}
     <OverviewSetupGuide workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey} plan={sixMonths} onNavigate={onNavigate} />
     {planData && <OverviewSyncHealth sync={planData.sync} onOpenAutomation={ids => onNavigate('automation', { automationTab: 'connections', connectionIds: ids })} />}
 

@@ -81,7 +81,7 @@ public sealed partial class MonthlyPlanService
             months.Add(new(Key(f.Month), PlanPeriodKind(f.PeriodKind), income,
                 new(MonthlyPlanCalculator.CentsOrNull(p.OpeningBalance), MonthlyPlanCalculator.Cents(p.PendingIncome), MonthlyPlanCalculator.Cents(p.PendingExpense), MonthlyPlanCalculator.Cents(tax), taxObligation,
                     MonthlyPlanCalculator.Cents(operational), MonthlyPlanCalculator.CentsOrNull(p.ClosingBalance), MonthlyPlanCalculator.CentsOrNull(available),
-                    available is { } a ? MonthlyPlanCalculator.Cents(PjAvailability.Suggested(a)) : null),
+                    available is { } a ? MonthlyPlanCalculator.Cents(PjAvailability.Suggested(a)) : null, forecast.TaxReserveIsProjected(f.Month)),
                 new(MonthlyPlanCalculator.Cents(plannedTransfer), MonthlyPlanCalculator.Cents(realizedTransfer), MonthlyPlanCalculator.Cents(autoTransfer), dependsOnInferred,
                     MonthlyPlanCalculator.Cents(f.TotalTransferIn - plannedTransfer - realizedTransfer - autoTransfer),
                     monthAuto.Select(t => new IntegratedAutoTransferDto(t.Date, MonthlyPlanCalculator.Cents(t.Amount),
@@ -96,7 +96,13 @@ public sealed partial class MonthlyPlanService
                     MonthlyPlanCalculator.Cents(f.TotalIncome), MonthlyPlanCalculator.Cents(f.TotalTransferIn),
                     MonthlyPlanCalculator.Cents(f.TotalTransferOut), MonthlyPlanCalculator.Cents(f.TotalIncome + f.TotalTransferIn),
                     MonthlyPlanCalculator.Cents(f.TotalExpense),
-                    MonthlyPlanCalculator.Cents(f.TotalIncome + f.TotalTransferIn - f.TotalExpense - f.TotalTransferOut))));
+                    MonthlyPlanCalculator.Cents(f.TotalIncome + f.TotalTransferIn - f.TotalExpense - f.TotalTransferOut),
+                    new(MonthlyPlanCalculator.Cents(f.RealizedExpense), MonthlyPlanCalculator.Cents(f.PendingOrdinaryExpense - f.PendingBankUncovered),
+                        MonthlyPlanCalculator.Cents(f.PendingDebtExpense), MonthlyPlanCalculator.Cents(cards),
+                        MonthlyPlanCalculator.Cents(f.PendingBankUncovered), MonthlyPlanCalculator.Cents(f.PendingBankAmbiguous),
+                        MonthlyPlanCalculator.Cents(f.PendingExpense - f.PendingOrdinaryExpense - f.PendingDebtExpense - cards),
+                        (f.PendingBankDiagnostics ?? []).OrderBy(d => d.Debit.Date).ThenBy(d => d.Debit.Id).Select(d => new IntegratedDebitDiagnosticDto(d.Debit.Id,
+                            d.Debit.Date, MonthlyPlanCalculator.Cents(d.Debit.Amount), d.Debit.Description, d.State.ToString(), d.CoveredBy, d.Candidates.Count)).ToList()))));
         }
 
         string? period = null;

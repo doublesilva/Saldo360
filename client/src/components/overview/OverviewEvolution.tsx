@@ -52,9 +52,10 @@ export function OverviewEvolution({ plan, competence }: { plan: SixMonthPlan; co
       {result !== null && <strong className={`ov-mono${isNegative(result) ? ' ov-negative' : ' ov-positive'}`}>{isNegative(result) ? '' : '+ '}{money(result)}</strong>}
     </footer>
     <details className="ov-details"><summary>Ver valores em tabela</summary>
-      <div className="ov-table-wrap"><table className="ov-table"><caption className="visually-hidden">Receitas e consumo orçamentário por mês, realizados e projetados</caption>
-        <thead><tr><th scope="col">Mês</th><th scope="col">Situação</th><th scope="col">Receitas realizadas</th><th scope="col">Receitas projetadas</th><th scope="col">Despesas realizadas</th><th scope="col">Despesas projetadas</th></tr></thead>
-        <tbody>{months.map(month => <tr key={month.competence}><th scope="row">{shortMonth(month.competence)}</th><td>{periodLabels[kindOf(month.periodKind)]}</td><td>{money(month.realizedIncome)}</td><td>{money(month.projectedIncome)}</td><td>{money(month.realizedExpense)}</td><td>{money(month.projectedExpense)}</td></tr>)}</tbody>
+      <p className="ov-meta">Receitas e consumo usam a base orçamentária por competência. O fluxo de caixa e o saldo bancário têm composição própria.</p>
+      <div className="ov-table-wrap" tabIndex={0} role="region" aria-label="Comparativo mensal"><table className="ov-table"><caption className="visually-hidden">Planejado, realizado e projetado por mês</caption>
+        <thead><tr><th scope="col">Mês</th><th scope="col">Situação</th><th scope="col">Receita planejada</th><th scope="col">Receita realizada</th><th scope="col">Receita projetada</th><th scope="col">Consumo planejado</th><th scope="col">Consumo realizado</th><th scope="col">Consumo projetado</th></tr></thead>
+        <tbody>{months.map(month => <tr key={month.competence}><th scope="row">{shortMonth(month.competence)}</th><td>{periodLabels[kindOf(month.periodKind)]}{!month.coverage.dataComplete && ' · Parcial'}</td><td>{month.plannedIncome === null ? 'Sem meta' : money(month.plannedIncome)}</td><td>{money(month.realizedIncome)}</td><td>{money(month.projectedIncome)}</td><td>{month.plannedExpense === null ? 'Sem meta' : money(month.plannedExpense)}</td><td>{money(month.realizedExpense)}</td><td>{money(month.projectedExpense)}</td></tr>)}</tbody>
       </table></div></details>
   </>
 }

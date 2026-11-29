@@ -212,6 +212,23 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
     // ---- Tributos, despesas PJ e disponibilidade --------------------------------------------------------------------------------------------------
 
     [Fact]
+    public async Task FutureReserveIsTheSameWhenTheReadStartsAfterItsProjectedReceipt()
+    {
+        var s = await ArrangeAsync();
+        await JsonAsync(await SaveForecastAsync(s));
+        var broad = await SixMonthsAsync(s);
+        var next = Month(ThisMonth.AddMonths(1));
+        var narrow = await JsonAsync(await SendAsync(HttpMethod.Get, $"{s.Plan}/six-months?from={next}", s.Session));
+
+        var projectedTax = Num(Integrated(broad, 1), "pj", "taxReserve");
+        Assert.True(projectedTax > 0m);
+        Assert.Equal(decimal.Round(Num(Integrated(broad, 0), "pj", "pendingIncome") * 0.11m, 2, MidpointRounding.AwayFromZero), projectedTax);
+        Assert.Equal(projectedTax, Num(Integrated(narrow, 0), "pj", "taxReserve"));
+        Assert.True(Integrated(narrow, 0).GetProperty("pj").GetProperty("taxReserveProjected").GetBoolean());
+        Assert.Equal(Num(Integrated(broad, 1), "transfers", "autoProjectedPjToPf"), Num(Integrated(narrow, 0), "transfers", "autoProjectedPjToPf"));
+    }
+
+    [Fact]
     public async Task TaxReserve_ReducesAvailability_ButIsNeverDebitedFromTheBankBalance()
     {
         var s = await ArrangeAsync();

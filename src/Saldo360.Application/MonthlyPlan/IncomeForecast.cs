@@ -47,11 +47,12 @@ public sealed record IncomeForecastOccurrence(
 
 /// <summary>Configuração e ocorrências do período, mais os meses em que já existe obrigação tributária cadastrada (a reserva não se aplica de novo).</summary>
 public sealed record IncomeForecastView(IncomeForecastSettings? Settings, IReadOnlyList<IncomeForecastOccurrence> Occurrences, IReadOnlySet<DateOnly> TaxObligationMonths, bool Inferred = false, int InferredMonths = 0,
-    IReadOnlyDictionary<DateOnly, decimal>? TaxReservesByMonth = null)
+    IReadOnlyDictionary<DateOnly, decimal>? TaxReservesByMonth = null, IReadOnlyDictionary<DateOnly, decimal>? ActualTaxReservesByMonth = null)
 {
     public static IncomeForecastView None { get; } = new(null, [], new HashSet<DateOnly>());
     public bool Effective => Settings is { IsActive: true };
     public decimal TaxReserveFor(DateOnly month) => TaxReservesByMonth?.GetValueOrDefault(month) ?? 0m;
+    public bool TaxReserveIsProjected(DateOnly month) => TaxReserveFor(month) > (ActualTaxReservesByMonth?.GetValueOrDefault(month) ?? 0m);
 }
 
 /// <summary>
@@ -102,8 +103,11 @@ public static class IncomeForecastCalculator
     }
 
     public static IReadOnlyDictionary<DateOnly, decimal> TaxReservesByReceiptMonth(
-        IEnumerable<IncomeReceipt> receipts, decimal percent, DateOnly today, IReadOnlySet<DateOnly> taxObligationMonths) =>
+        IEnumerable<IncomeReceipt> receipts, decimal percent, DateOnly today, IReadOnlySet<DateOnly> taxObligationMonths,
+        IEnumerable<IncomeForecastOccurrence>? forecasts = null) =>
         receipts.Where(receipt => receipt.Date <= today && receipt.Amount > 0m && IncomeInference.IsOperational(receipt.Description))
+            .Select(r => (r.Date, r.Amount))
+            .Concat((forecasts ?? []).Where(f => f.ProjectsCash && f.PaymentDate >= today).Select(f => (Date: f.PaymentDate, Amount: f.CashAmount)))
             .GroupBy(receipt => new DateOnly(receipt.Date.Year, receipt.Date.Month, 1).AddMonths(1))
             .Where(month => !taxObligationMonths.Contains(month.Key))
             .ToDictionary(month => month.Key, month => TaxReserve(month.Sum(receipt => receipt.Amount), percent));

@@ -48,6 +48,21 @@ public sealed class IncomeForecastTests
     }
 
     [Fact]
+    public void DecemberThroughMarchTaxReserveUsesActualReceiptsAndOnlyUnsettledForecastCash()
+    {
+        var november = new DateOnly(2026, 11, 1);
+        var today = new DateOnly(2026, 12, 10);
+        var expected = new[] { 15000m, 15340m, 16000m };
+        var forecast = expected.Select((amount, i) => {
+            var worked = november.AddMonths(i);
+            return Occur(worked, adjust: new(worked, null, amount, worked.AddMonths(1).AddDays(9), false), linked: i == 0 ? 1000m : 0m, today: today);
+        });
+        var reserves = IncomeForecastCalculator.TaxReservesByReceiptMonth(
+            [new(november.AddDays(9), 12000m, "CLIENTE"), new(today, 1000m, "CLIENTE")], 11m, today, new HashSet<DateOnly>(), forecast);
+        Assert.Equal(new[] { 1320m, 1650m, 1687.40m, 1760m }, Enumerable.Range(1, 4).Select(i => reserves[november.AddMonths(i)]));
+    }
+
+    [Fact]
     public void GoodFriday_IsCalculatedFromEaster()
     {
         Assert.Contains(new DateOnly(2026, 4, 3), SaoPauloHolidays.For(2026).Keys);

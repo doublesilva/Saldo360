@@ -34,7 +34,11 @@ public sealed record MonthlyOverdraftDto(string ContractedLimit, string Used, st
 /// <c>TransfersReceived</c>/<c>TransfersSent</c> só existem com uma conta no escopo; no consolidado as transferências internas são neutras.
 /// </summary>
 public sealed record OverviewMonthlyResultDto(string State, string PeriodKind, string Highlight, string Status, MonthlyAmountsDto Inflows, MonthlyAmountsDto Outflows, MonthlyAmountsDto Result,
-    string? TransfersReceived, string? TransfersSent, IReadOnlyList<MonthlyComponentDto> Components, MonthlyBudgetResultDto Budget, MonthlyBridgeDto Bridge, IReadOnlyList<string> Reasons, MonthlyOverdraftDto? Overdraft = null);
+    string? TransfersReceived, string? TransfersSent, IReadOnlyList<MonthlyComponentDto> Components, MonthlyBudgetResultDto Budget, MonthlyBridgeDto Bridge, IReadOnlyList<string> Reasons, MonthlyOverdraftDto? Overdraft = null,
+    ExpenseBasisBridgeDto? ExpenseBasis = null);
+
+public sealed record ExpenseBasisBridgeDto(string CashExpenses, string Consumption, string CardCash, string CardConsumption, string Difference,
+    string RemainingDifference, string AmbiguousBankDebits, bool Partial);
 
 public static class MonthlyResultCalculator
 {
@@ -90,7 +94,18 @@ public static class MonthlyResultCalculator
         var highlighted = past ? result.Realized : result.Projected;
         var status2 = highlighted is null ? "Unavailable" : Num(highlighted) > 0m ? "Positive" : Num(highlighted) < 0m ? "Negative" : "Neutral";
         return new(reasons.Count == 0 ? "Complete" : "Partial", plan.PeriodKind, past ? "Realized" : "Projected", status2, inflows, outflows, result, receivedText, sentText, components, budget,
-            Bridge(plan, decision, past), reasons, Overdraft(plan.Overdraft));
+            Bridge(plan, decision, past), reasons, Overdraft(plan.Overdraft), CompareExpenseBasis(cash, consumption));
+    }
+
+    private static ExpenseBasisBridgeDto CompareExpenseBasis(IndicatorDto cash, IndicatorDto consumption)
+    {
+        static decimal Components(IndicatorDto indicator, params string[] codes) => indicator.Components.Where(c => codes.Contains(c.Code)).Sum(c => Num(c.Amount));
+        var cardCash = Components(cash, "CardInvoicePayments", "PendingCardInvoices");
+        var cardConsumption = Components(consumption, "CardPurchases", "PendingCardPurchases", "EstimatedCardInstallments");
+        var difference = Num(consumption.Projected) - Num(cash.Projected);
+        return new(cash.Projected, consumption.Projected, Fmt(cardCash), Fmt(cardConsumption), Fmt(difference),
+            Fmt(difference - (cardConsumption - cardCash)), Fmt(Components(cash, "PendingBankAmbiguous")),
+            cash.State != PlanActualStates.Complete || consumption.State != PlanActualStates.Complete);
     }
 
     private static MonthlyOverdraftDto? Overdraft(OverdraftDto overdraft)

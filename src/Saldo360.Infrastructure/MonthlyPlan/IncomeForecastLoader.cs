@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Saldo360.Application.MonthlyPlan;
+using Saldo360.Application.Recurrences;
 using Saldo360.Domain.Categories;
 using Saldo360.Domain.Recurrences;
 using Saldo360.Infrastructure.Persistence;
@@ -35,7 +36,8 @@ internal static class IncomeForecastLoader
         }
         else settings = new IncomeForecastSettings(row.AccountId, row.HourlyRate, row.HoursPerDay, row.PaymentDay, row.PaymentOffsetMonths, row.TaxReservePercent, row.OperationalReserve, row.IsActive);
 
-        var workedFrom = from.AddMonths(-settings.PaymentOffsetMonths - 2); var workedThrough = through.AddMonths(2);
+        var taxBasisFrom = new DateOnly(from.Year, from.Month, 1).AddMonths(-1);
+        var workedFrom = taxBasisFrom.AddMonths(-settings.PaymentOffsetMonths - 2); var workedThrough = through.AddMonths(2);
         var overrides = (await db.FinancialIncomeForecastMonths.AsNoTracking().Where(m => m.WorkspaceId == workspaceId && m.Competence >= workedFrom && m.Competence <= workedThrough).ToListAsync(ct))
             .ToDictionary(m => m.Competence, m => new IncomeForecastMonthOverride(m.Competence, m.BillableDays, m.ExpectedAmount, m.PaymentDate, m.IsDismissed));
         if (inferred is not null)
@@ -48,18 +50,18 @@ internal static class IncomeForecastLoader
         var historyFrom = new DateOnly(from.Year, from.Month, 1).AddMonths(-1 - IncomeInference.WindowMonths);
         var receiptRows = await db.FinancialTransactions.AsNoTracking()
             .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && t.AccountId == settings.AccountId && t.Type == CategoryType.Income
-                && t.Origin != Saldo360.Domain.Transactions.FinancialTransactionOrigin.PluggyRefund && t.TransactionDate >= historyFrom && t.TransactionDate <= through)
+                && t.Origin != Saldo360.Domain.Transactions.FinancialTransactionOrigin.PluggyRefund && t.TransactionDate >= historyFrom && t.TransactionDate <= through && t.TransactionDate <= today)
             .Select(t => new IncomeReceipt(t.TransactionDate, t.Amount, t.Description)).ToListAsync(ct);
 
         // Cada recebimento vinculado é consumido uma única vez: competências com o mesmo mês de pagamento dividem o que entrou, da mais antiga para a mais nova. O histórico do pagador
         // diz QUEM pagou, não QUAL competência: se há mais de uma competência disputando o mesmo dinheiro (mesmo mês ou valor atrasado anterior), o vínculo é sinalizado como ambíguo.
         var pools = new Dictionary<DateOnly, IncomeReceiptEvidence>();
         var candidates = new List<(DateOnly Worked, DateOnly Payment, IncomeForecastMonthOverride? Adjust)>();
-        foreach (var worked in IncomeForecastCalculator.WorkedMonthsFor(settings, from, through))
+        foreach (var worked in IncomeForecastCalculator.WorkedMonthsFor(settings, taxBasisFrom, through))
         {
             overrides.TryGetValue(worked, out var adjust);
             var payment = adjust?.PaymentDate ?? IncomeForecastCalculator.PaymentDateFor(settings, worked);
-            if (payment >= from && payment <= through) candidates.Add((worked, payment, adjust));
+            if (payment >= taxBasisFrom && payment <= through) candidates.Add((worked, payment, adjust));
         }
         var occurrences = new List<IncomeForecastOccurrence>();
         foreach (var (worked, payment, adjust) in candidates.OrderBy(c => c.Payment).ThenBy(c => c.Worked))
@@ -75,10 +77,12 @@ internal static class IncomeForecastLoader
             pools[paymentMonth] = new(Math.Max(0m, pool.Linked - occurrence.GrossAmount), 0m);
         }
         var taxObligationMonths = await TaxObligationMonthsAsync(db, workspaceId, settings.AccountId, new DateOnly(from.Year, from.Month, 1), through, ct);
-        var taxReserves = settings.IsActive && settings.TaxReservePercent > 0m
+        var actualTaxReserves = settings.IsActive && settings.TaxReservePercent > 0m
             ? IncomeForecastCalculator.TaxReservesByReceiptMonth(receiptRows, settings.TaxReservePercent, today, taxObligationMonths)
             : null;
-        return new(settings, occurrences, taxObligationMonths, inferred is not null, inferred?.MonthsUsed ?? 0, taxReserves);
+        var taxReserves = actualTaxReserves is null ? null
+            : IncomeForecastCalculator.TaxReservesByReceiptMonth(receiptRows, settings.TaxReservePercent, today, taxObligationMonths, occurrences);
+        return new(settings, occurrences.Where(o => o.PaymentDate >= from).ToList(), taxObligationMonths, inferred is not null, inferred?.MonthsUsed ?? 0, taxReserves, actualTaxReserves);
     }
 
     /// <summary>
@@ -118,10 +122,10 @@ internal static class IncomeForecastLoader
     {
         var months = new HashSet<DateOnly>();
         var recurrences = await db.FinancialRecurrences.AsNoTracking().Where(r => r.WorkspaceId == workspaceId && r.FinancialAccountId == accountId && r.Type == CategoryType.Expense
-            && r.Status == RecurrenceStatus.Active && r.ArchivedAt == null).Select(r => new { r.Description, r.StartDate, r.EndDate }).ToListAsync(ct);
+            && r.Status == RecurrenceStatus.Active && r.ArchivedAt == null).ToListAsync(ct);
         foreach (var r in recurrences.Where(r => IsTax(r.Description)))
-            for (var month = from; month <= through; month = month.AddMonths(1))
-                if (new DateOnly(r.StartDate.Year, r.StartDate.Month, 1) <= month && (r.EndDate is not { } end || end >= month)) months.Add(month);
+            foreach (var occurrence in FinancialRecurrenceCalendar.CalculateOccurrences(r, from, through))
+                months.Add(new DateOnly(occurrence.Date.Year, occurrence.Date.Month, 1));
         var planned = await db.FinancialPlannedTransactions.AsNoTracking().Where(p => p.WorkspaceId == workspaceId && p.AccountId == accountId && p.Type == CategoryType.Expense && !p.IsCancelled
             && p.DueDate >= from && p.DueDate <= through).Select(p => new { p.Description, p.DueDate }).ToListAsync(ct);
         foreach (var p in planned.Where(p => IsTax(p.Description))) months.Add(new DateOnly(p.DueDate.Year, p.DueDate.Month, 1));

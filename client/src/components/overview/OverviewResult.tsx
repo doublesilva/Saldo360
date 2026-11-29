@@ -85,6 +85,20 @@ function ResultBody({ result, decision, plan }: { result: MonthlyResult; decisio
       <small>Não é o resultado de caixa: compras no cartão contam no mês da fatura e o pagamento da fatura não é novo consumo.</small>
     </p>
 
+    {result.expenseBasis && <details className="ov-details">
+      <summary>Conciliar consumo com despesas de caixa</summary>
+      <p className="ov-meta">Mesmo mês e conta selecionada, ou consolidado. A despesa de caixa exclui transferências. O card Orçamento PF usa todas as contas PF.</p>
+      <dl className="ov-flow">
+        <div><dt>Consumo orçamentário</dt><dd className="ov-mono">{money(result.expenseBasis.consumption)}</dd></div>
+        <div><dt>Despesas de caixa</dt><dd className="ov-mono">{money(result.expenseBasis.cashExpenses)}</dd></div>
+        <div><dt>Diferença entre as bases</dt><dd className="ov-mono">{money(result.expenseBasis.difference)}</dd></div>
+        <div><dt>Compras e parcelas no consumo</dt><dd className="ov-mono">{money(result.expenseBasis.cardConsumption)}</dd></div>
+        <div><dt>Faturas pagas ou a pagar no caixa</dt><dd className="ov-mono">{money(result.expenseBasis.cardCash)}</dd></div>
+        <div><dt>Diferença restante após separar cartões</dt><dd className="ov-mono">{money(result.expenseBasis.remainingDifference)}</dd></div>
+      </dl>
+      {!isPositiveAmount(result.expenseBasis.ambiguousBankDebits) ? null : <p className="ov-note">Débitos em análise: {money(result.expenseBasis.ambiguousBankDebits)}. Eles ficam fora dos totais para evitar dupla contagem.</p>}
+      {result.expenseBasis.partial && <p className="ov-note">Cobertura parcial. Confira os compromissos antes de concluir que houve redução.</p>}
+    </details>}
     <Bridge result={result} past={past} />
     {reasons.length > 0 && <ul className="ov-note-list">{reasons.map(text => <li key={text} className="ov-note">{text}</li>)}</ul>}
   </>

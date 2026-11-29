@@ -19,6 +19,13 @@ export function OverviewAlerts({ items, state, compact = false, onNavigate, onRe
       <p className="ov-alert__head"><span className="ov-alert__severity">{severityText[item.rank]}</span> <strong>{item.title}</strong></p>
       <p className="ov-alert__evidence">{item.impact}</p>
       {item.action && <button type="button" className={item.rank === 1 ? 'button--primary' : 'ov-link'} onClick={() => run(item.action as PriorityAction)}>{item.action.label}{item.rank === 1 ? '' : ' ›'}</button>}
+      {item.causes && item.causes.length > 1 && <details className="ov-details">
+        <summary>Evidências e alternativas</summary>
+        <ul>{item.causes.map(cause => <li key={cause.key}>
+          <p className="ov-meta">{cause.text}</p>
+          {cause.action && cause.action !== item.action && <button type="button" className="ov-link" onClick={() => { if (cause.action) run(cause.action) }}>{cause.action.label} ›</button>}
+        </li>)}</ul>
+      </details>}
     </li>)}</ul>}
     {state.loading && (items.length === 0
       ? <div className="ov-alerts__loading"><LoadingNote>Verificando pontos de atenção</LoadingNote><Skeleton width="min(22rem, 90%)" height="1rem" /><Skeleton width="min(14rem, 60%)" height=".8rem" /></div>

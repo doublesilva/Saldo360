@@ -4,6 +4,7 @@ import { PersonalFinance } from './components/PersonalFinance'
 import { InvitePage } from './components/InvitePage'
 import { UserMenu } from './components/UserMenu'
 import { SessionGate } from './components/SessionGate'
+import { InstallApp } from './components/InstallApp'
 import { INVITE_PATH } from './invite'
 import { useSession } from './session'
 import './App.css'
@@ -37,6 +38,7 @@ function App() {
           <p className="subtitle">Orçamento pessoal</p>
         </div>
         {onInvitePage && <UserMenu session={session} />}
+        <InstallApp />
       </header>}
 
       {loginFailed && (
@@ -49,7 +51,7 @@ function App() {
       {onInvitePage ? (
         <InvitePage session={session} onAccepted={handleInvitationAccepted} />
       ) : session.state.kind === 'authenticated' ? (
-        <PersonalFinance key={`${session.state.user.issuer}|${session.state.user.subject}`} userArea={<UserMenu session={session} />} />
+        <PersonalFinance key={`${session.state.user.issuer}|${session.state.user.subject}`} userArea={<><InstallApp /><UserMenu session={session} /></>} />
       ) : (
         <SessionGate session={session} />
       )}

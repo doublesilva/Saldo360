@@ -55,8 +55,8 @@ public sealed record ProjectedPjTransfer(DateOnly Date, decimal Amount, bool Dep
 
 /// <summary>
 /// Repasse PJ → PF projetado. Gatilho financeiro: cada recebimento previsto que ainda projeta caixa (nunca "hoje" só porque a consulta o inclui). No dia do recebimento, transfere o que a
-/// PJ pode ceder: o MENOR saldo projetado da PJ na JANELA DE PROTEÇÃO, menos a reserva tributária do mês, calculada sobre os recebimentos do mês anterior e a reserva
-/// operacional. O saldo já reflete recebimentos, despesas pendentes, repasses previstos e repasses projetados anteriores, então nada é subtraído duas vezes.
+/// PJ pode ceder: o menor saldo projetado já líquido da reserva tributária aplicável a cada dia da janela, menos a reserva operacional.
+/// O saldo já reflete recebimentos, despesas pendentes, repasses previstos e repasses projetados anteriores, então nada é subtraído duas vezes.
 ///
 /// Janela de proteção (determinística, independente do horizonte consultado): do recebimento até a véspera do próximo recebimento esperado (o seguinte cobre as obrigações dali em
 /// diante); sem próximo recebimento conhecido, até o fim do mês seguinte ao recebimento. Quem chama garante saldo diário até <c>dataThrough</c>, ao menos o fim do mês seguinte
@@ -77,21 +77,26 @@ public static class PjTransferPlanner
             var windowEnd = WindowEnd(date, expected);
             decimal? minimum = null;
             var minimumDate = date;
+            var bindingBalance = 0m;
+            var taxReserve = 0m;
             for (var day = date; day <= windowEnd; day = day.AddDays(1))
             {
                 if (!pjClosingByDate.TryGetValue(day, out var closing)) { minimum = null; break; }
                 var afterPriorTransfers = closing - cumulative;
-                if (minimum is null || afterPriorTransfers < minimum)
+                var dailyTaxReserve = taxReservesByMonth?.GetValueOrDefault(new DateOnly(day.Year, day.Month, 1)) ?? 0m;
+                var protectedBalance = afterPriorTransfers - dailyTaxReserve;
+                if (minimum is null || protectedBalance < minimum)
                 {
-                    minimum = afterPriorTransfers;
+                    minimum = protectedBalance;
                     minimumDate = day;
+                    bindingBalance = afterPriorTransfers;
+                    taxReserve = dailyTaxReserve;
                 }
             }
             if (minimum is not { } floor) continue;
-            var taxReserve = taxReservesByMonth?.GetValueOrDefault(new DateOnly(date.Year, date.Month, 1)) ?? 0m;
-            var transferable = decimal.Round(floor - taxReserve - operationalReserve, Money.MaxScale, MidpointRounding.ToZero);
+            var transferable = decimal.Round(floor - operationalReserve, Money.MaxScale, MidpointRounding.ToZero);
             if (transferable <= 0m) continue;
-            result.Add(new(date, transferable, incomeInferred, new(windowEnd, minimumDate, floor, taxReserve, operationalReserve)));
+            result.Add(new(date, transferable, incomeInferred, new(windowEnd, minimumDate, bindingBalance, taxReserve, operationalReserve)));
             cumulative += transferable;
         }
         return result;

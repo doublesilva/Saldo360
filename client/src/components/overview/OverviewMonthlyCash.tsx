@@ -1,18 +1,21 @@
-import type { ReactNode } from 'react'
-import type { IntegratedIncome, IntegratedMonth } from '../../api/monthlyPlan'
+import { useCallback, useState, type ReactNode } from 'react'
+import { getSixMonthPlan, type IntegratedIncome, type IntegratedMonth, type PlanScopeChoice } from '../../api/monthlyPlan'
 import { formatDate } from '../../money'
 import { OperationalError } from '../OperationalFeedback'
 import { CoverageLine } from './OverviewProvenance'
 import { isNegative, isZeroAmount, money, monthTitle, periodLabels } from './overviewText'
 import type { SixMonthLoad } from './useSixMonthPlan'
+import { useLoad } from './useLoad'
+import type { Go } from './Overview'
 
-export function OverviewMonthlyCash({ competence, plan }: { competence: string; plan: SixMonthLoad }) {
+export function OverviewMonthlyCash({ competence, plan, workspaceId, scope, refreshKey, onNavigate }: { competence: string; plan: SixMonthLoad; workspaceId: string; scope: PlanScopeChoice; refreshKey: number; onNavigate: Go }) {
   const { load, retry } = plan
   const projection = load.state === 'loaded' ? load.data.integrated : null
   const month = projection?.months.find(item => item.competence === competence)
   const cash = month?.monthlyCash
   const limit = month?.overdraft
   const past = month?.periodKind === 'Past'
+  const taxConfigured = projection?.incomeForecastActive && !projection.incomeInferred
 
   return <section className="ov-card ov-summary" aria-labelledby="ov-monthly-cash-title" aria-busy={load.state === 'loading' || undefined}>
     <header className="ov-card__head">
@@ -37,14 +40,52 @@ export function OverviewMonthlyCash({ competence, plan }: { competence: string; 
           </Metric>
           <Metric label="Despesas PF" value={cash.pfExpenses} detail="Inclui faturas e demais compromissos atribuídos à conta PF." />
           <Metric label="Despesas PJ" value={cash.pjExpenses} detail="Inclui compromissos atribuídos à conta PJ." />
+          <Metric label="Reserva tributária PJ" value={taxConfigured || month.pj.taxObligationRegistered ? month.pj.taxReserve : null}
+            detail={month.pj.taxObligationRegistered ? 'A obrigação tributária cadastrada já entra no caixa da PJ.' : !taxConfigured ? 'Previsão tributária indisponível neste recorte.'
+              : month.pj.taxReserveProjected ? 'Inclui recebimentos projetados do mês anterior.' : 'Baseada nos recebimentos efetivos do mês anterior.'} />
           <Metric label="Recuperação do cheque especial PF" value={limit?.recovery}
             detail={limit ? `Limite usado: ${money(limit.usedStart)} → ${money(limit.usedEnd)}${limit.available === null ? '' : ` · Disponível ao fim: ${money(limit.available)}`}` : undefined} />
           <Metric label="Resultado de caixa PF do mês" value={cash.pfResult}
             detail={`Após despesas e ${money(cash.pfTransfersOut)} em transferências enviadas. Saldo ao fim: ${month.pf.closing === null ? 'indisponível' : money(month.pf.closing)}.`} />
         </div>
+        {cash.expenseDetails && <CommitmentComparison competence={competence} workspaceId={workspaceId} scope={scope} refreshKey={refreshKey} onNavigate={onNavigate} />}
+        {Boolean(cash.expenseDetails?.bankDebits?.length) && <details className="ov-details">
+          <summary>Conferir débitos bancários pendentes</summary>
+          <ul className="ov-figure__caption">{cash.expenseDetails?.bankDebits?.map(debit => <li key={debit.id}>
+            {formatDate(debit.date)} · {debit.description} · {money(debit.amount)} · {debit.state === 'Covered' ? 'Já coberto por compromisso' : debit.state === 'Ambiguous' ? `Em análise, fora do total (${debit.candidateCount} vínculo(s) possível(is))` : 'Incluído uma vez no caixa'}
+          </li>)}</ul>
+        </details>}
         <CoverageLine partial={!month.complete} reasons={month.quality} />
       </>}
   </section>
+}
+
+function CommitmentComparison({ competence, workspaceId, scope, refreshKey, onNavigate }: { competence: string; workspaceId: string; scope: PlanScopeChoice; refreshKey: number; onNavigate: Go }) {
+  const [open, setOpen] = useState(false)
+  const { load, retry } = useLoad(`${workspaceId}|${competence}|${scope.kind}:${scope.accountId ?? ''}|${refreshKey}`,
+    useCallback((signal: AbortSignal) => getSixMonthPlan(workspaceId, competence, scope, signal), [workspaceId, competence, scope]), open)
+  const view = load.state === 'loaded' ? load.data.integrated : null
+  const months = view?.months ?? []
+  const pfAccountId = view?.pfAccountId
+  return <details className="ov-details" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>Comparar compromissos PF por mês</summary>
+    {open && <>
+      <p className="ov-meta">Compare as obrigações antes de interpretar uma queda projetada como economia. A coluna em análise fica fora das saídas até haver evidência de que o débito é distinto.</p>
+      {load.state === 'loading' ? <p role="status">Carregando os próximos meses…</p>
+        : load.state === 'error' ? <OperationalError error={load.error} onRetry={retry} />
+          : months.length === 0 ? <p>Comparação indisponível para este recorte.</p>
+            : <div className="ov-table-wrap" tabIndex={0} role="region" aria-label="Compromissos PF por mês"><table className="ov-table">
+              <thead><tr><th>Mês</th><th>Despesas realizadas</th><th>Recorrências e outras pendências</th><th>Parcelas de dívidas</th><th>Faturas a pagar</th><th>Débitos sem obrigação correspondente</th><th>Outras saídas</th><th>Em análise</th><th>Cobertura</th></tr></thead>
+              <tbody>{months.map(item => {
+                const detail = item.monthlyCash?.expenseDetails
+                return <tr key={item.competence}><th scope="row">{pfAccountId ? <button type="button" className="ov-link" onClick={() => onNavigate('calendar', { month: item.competence, calendarAccount: pfAccountId })}>{item.competence}</button> : item.competence}</th>{detail ? <>
+                  <td>{money(detail.realized)}</td><td>{money(detail.ordinaryPending)}</td><td>{money(detail.debtPending)}</td><td>{money(detail.cardPending)}</td>
+                  <td>{money(detail.bankPendingUncovered)}</td><td>{money(detail.otherPending)}</td><td>{money(detail.bankPendingAmbiguous)}</td><td>{item.complete ? 'Completa' : 'Parcial'}</td>
+                </> : <td colSpan={8}>Indisponível</td>}</tr>
+              })}</tbody>
+            </table></div>}
+    </>}
+  </details>
 }
 
 function TransferBreakdown({ total, transfers }: { total: string; transfers: IntegratedMonth['transfers'] }) {
@@ -63,8 +104,8 @@ function TransferBreakdown({ total, transfers }: { total: string; transfers: Int
     {transfers.automaticTransfers?.map(transfer => <div key={transfer.date} className="ov-figure__caption">
       <p>{formatDate(transfer.date)} · Repasse automático de {money(transfer.amount)}</p>
       {transfer.minimumBalance !== null && transfer.minimumBalanceDate && transfer.windowEnd &&
-        <p>Janela até {formatDate(transfer.windowEnd)}. Menor saldo PJ: {money(transfer.minimumBalance)} em {formatDate(transfer.minimumBalanceDate)}.
-          Reserva tributária sobre o recebido no mês anterior: {money(transfer.taxReserve)}. Reserva operacional: {money(transfer.operationalReserve)}.</p>}
+        <p>Janela até {formatDate(transfer.windowEnd)}. Dia que limita o repasse: {formatDate(transfer.minimumBalanceDate)}. Saldo PJ nesse dia: {money(transfer.minimumBalance)}.
+          Reserva tributária aplicável: {money(transfer.taxReserve)}. Reserva operacional: {money(transfer.operationalReserve)}.</p>}
     </div>)}
   </details>
 }

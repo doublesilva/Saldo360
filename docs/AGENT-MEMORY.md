@@ -19,7 +19,7 @@ Metas técnicas propostas: resposta da Visão Geral com p95 abaixo de 1,5 s, LCP
 ## Regras financeiras
 
 - Comparar indicadores somente com a mesma competência, data de referência, escopo PF/PJ/consolidado, conjunto de eventos e definição. Distinguir caixa de consumo orçamentário e renda econômica de créditos de caixa.
-- Identificar competência trabalhada e mês de pagamento PJ separadamente. Basear a reserva tributária no recebimento efetivo do mês anterior conforme a regra documentada. Ver [PROJ-06](PROJ-06-previsao-receita-pj-repasse.md).
+- Identificar competência trabalhada e mês de pagamento PJ separadamente. A reserva usa recebimentos efetivos do mês anterior. Para o caixa projetado, acrescentar apenas o residual que ainda projeta recebimento e sinalizar a estimativa. Proteger a reserva aplicável a cada dia da janela de repasse. Ver [PROJ-06](PROJ-06-previsao-receita-pj-repasse.md).
 - Registrar repasses PJ → PF como transferência. Afetam os saldos individuais e são neutralizados no consolidado quando as duas contas pertencem ao escopo. Estornos e devoluções entram no caixa sem virar receita econômica.
 - Distinguir saldo próprio, limite bancário e limite utilizado. Usar precisão decimal e explicitar arredondamentos. Sinalizar projeção parcial e preservar competência, origem e evidência dos valores.
 - Preservar idempotência, decisões manuais, deduplicação e rastreabilidade. Confirmar pagamentos e atualizar valores somente com evidência suficiente. Ver [Diretriz de automação](DIRETRIZ-AUTOMACAO.md).

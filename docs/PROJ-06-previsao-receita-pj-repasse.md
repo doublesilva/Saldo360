@@ -54,3 +54,11 @@ Residual com data de recebimento anterior a hoje fica `Overdue`: continua identi
 **Repasse.** O gatilho é só o recebimento previsto que ainda projeta caixa (o antigo gatilho "hoje" foi removido). A janela de proteção vai do recebimento até a véspera do próximo recebimento esperado (sem próximo, até o fim do mês seguinte); o resultado de uma data não depende da extensão da consulta, e a leitura de dados passa um mês do horizonte para cobrir a janela do último repasse. A PJ nunca fica negativa nem consome reservas. Sem schema novo nem migration.
 
 **Limitações.** O vínculo por pagador exige histórico (sem ele, nada é vinculado e a entrada é sinalizada). Tributo de receita inferida continua não configurado (sinalizado, não inventado).
+
+## Revisão FINUX — reserva e conciliação por competência
+
+- A partir do mês anterior à janela pedida, considerar recebimentos efetivos e, na projeção, o residual não liquidado que ainda tem entrada prevista. A soma é base para a reserva do mês seguinte. O contrato distingue a reserva estimada da baseada em recebimentos efetivos. Uma obrigação tributária existente para a competência evita a segunda retenção. Recorrências tributárias respeitam a frequência e o fim registrados.
+- Projetar repasse na data de recebimento. Em cada dia da janela de proteção, reduzir do saldo PJ, já líquido de despesas e repasses, a reserva tributária daquele mês. O menor valor líquido determina a folga, da qual ainda se deduz a reserva operacional.
+- A ponte em Visão Geral compara as bases do mesmo recorte, separa a diferença entre compras por competência e faturas por vencimento e expõe o residual. O total do Orçamento PF pode abranger mais contas que o caixa da conta principal.
+- A comparação de compromissos no fluxo integrado abre uma nova janela de seis meses a partir do mês escolhido. Ela separa recorrências e demais pendências, dívidas, faturas e débitos pendentes. Cada mês abre o recorte PF correspondente na Agenda. Um débito coberto não é somado outra vez. Uma candidata ambígua fica fora do total e é sinalizada.
+- A explicação de uma queda fora dos cartões e a classificação de cada débito exigem os registros do recorte auditado. Os testes usam dados sintéticos.

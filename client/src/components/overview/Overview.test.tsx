@@ -137,7 +137,7 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     for (const legacy of ['Minha situação financeira', 'Meu orçamento', 'Minha recuperação financeira', 'Onde preciso agir', 'Análises detalhadas', 'Fluxo de caixa completo',
       'Vou conseguir pagar minhas contas?', 'Margem segura para gastar à vista', 'Compromissos restantes', 'Recuperação detalhada', 'Receitas e despesas por competência']) expect(screen.queryByText(legacy)).toBeNull()
     const details = [...document.querySelectorAll('details')]
-    expect(details.map(detail => text(detail.querySelector('summary')))).toEqual(['Saúde financeira e disponibilidade', 'Base da disponibilidade', 'Premissas da recuperação', 'Resultado de caixa, composição e cheque especial', 'Do saldo observado ao fechamento projetado', 'Entradas · previstas no mês' + 'R$ 2.450,00', 'Saídas · previstas no mês' + 'R$ 1.500,00', 'Ver valores em tabela'])
+    expect(details.map(detail => text(detail.querySelector('summary')))).toEqual(['Saúde financeira e disponibilidade', 'Base da disponibilidade', 'Premissas da recuperação', 'Planejar patrimônio, reserva e renda independente', 'Resultado de caixa, composição e cheque especial', 'Do saldo observado ao fechamento projetado', 'Entradas · previstas no mês' + 'R$ 2.450,00', 'Saídas · previstas no mês' + 'R$ 1.500,00', 'Ver valores em tabela'])
     expect(details.every(detail => !detail.open)).toBe(true) // o resumo é o topo; o resto começa recolhido
   })
 
@@ -600,12 +600,13 @@ describe('Visão Geral — pontos de atenção', () => {
   it('risco de caixa ou da meta fica visível e objetivo; secundários levam à tela onde se resolvem', async () => {
     mockApi(); renderPage()
     const alerts = await screen.findByRole('region', { name: 'Próximas ações' })
-    const items = () => within(alerts).getAllByRole('listitem')
+    const items = () => [...(alerts.querySelector('.ov-alerts__list')?.children ?? [])]
     expect(text(items()[0])).toContain('Há compromissos vencidos e não pagos.'); expect(text(items()[0])).toContain('R$ 100,00 em aberto.'); expect(text(items()[0])).toContain('Prioridade alta')
     expect(text(items()[1])).toContain('A recuperação projetada está abaixo da meta.')
     expect(items()).toHaveLength(3)
     fireEvent.click(within(alerts).getByRole('button', { name: /Ver todas as 6 ações/ }))
     expect(items()).toHaveLength(6)
+    expect(within(alerts).getByText('Evidências e alternativas')).toBeTruthy()
     fireEvent.click(within(alerts).getByRole('button', { name: 'Revisar classificação ›' }))
     expect(navigations.at(-1)).toMatchObject({ section: 'automation', context: { review: { kind: 'category' } } })
   })
@@ -1046,7 +1047,13 @@ it('mostra o fluxo PF e PJ da competência escolhida com o repasse incluído nas
       overdraft: { limit: '16100.00', usedStart: '13726.12', usedEnd: '15676.53', available: '423.47',
         excess: '0.00', recovery: '-1950.41', target: null, targetState: 'None', achievementPercent: null },
       monthlyCash: { pjIncome: '15200.00', pjExpenses: '2260.00', pfIncome: '1900.00', pfTransfersIn: '9317.13',
-        pfTransfersOut: '0.00', pfEntries: '11217.13', pfExpenses: '13167.54', pfResult: '-1950.41' },
+        pfTransfersOut: '0.00', pfEntries: '11217.13', pfExpenses: '13167.54', pfResult: '-1950.41', expenseDetails: {
+          realized: '0.00', ordinaryPending: '0.00', debtPending: '3187.67', cardPending: '5779.87', bankPendingUncovered: '4200.00',
+          otherPending: '0.00', bankPendingAmbiguous: '120.00', bankDebits: [
+            { id: 'pend', date: '2026-12-15', amount: '4200.00', description: 'Débito', state: 'Uncovered', coveredBy: null, candidateCount: 0 },
+            { id: 'amb', date: '2026-12-16', amount: '120.00', description: 'Em análise', state: 'Ambiguous', coveredBy: null, candidateCount: 2 },
+          ],
+        } },
     }],
   } } })
   renderPage('2026-12')
@@ -1061,12 +1068,21 @@ it('mostra o fluxo PF e PJ da competência escolhida com o repasse incluído nas
   fireEvent.click(breakdown)
   expect(breakdown.closest('details')?.open).toBe(true)
   expect(text(entries)).toContain('Repasses PJ → PF projetados automaticamente: R$ 9.317,13')
-  expect(text(entries)).toContain('Menor saldo PJ: R$ 10.989,13')
-  expect(text(entries)).toContain('Reserva tributária sobre o recebido no mês anterior: R$ 1.672,00')
+  expect(text(entries)).toContain('Saldo PJ nesse dia: R$ 10.989,13')
+  expect(text(entries)).toContain('Reserva tributária aplicável: R$ 1.672,00')
   expect(await metric('Entradas PF para pagar despesas')).toContain('R$ 11.217,13')
   expect(await metric('Entradas PF para pagar despesas')).toContain('R$ 9.317,13')
   expect(await metric('Despesas PF')).toContain('R$ 13.167,54')
   expect(await metric('Despesas PJ')).toContain('R$ 2.260,00')
   expect(await metric('Recuperação do cheque especial PF')).toContain('-R$ 1.950,41')
   expect(await metric('Resultado de caixa PF do mês')).toContain('-R$ 15.676,53')
+  expect(calls.some(url => url.includes('/six-months?from=2026-12'))).toBe(false)
+  fireEvent.click(within(cash).getByText('Comparar compromissos PF por mês'))
+  const audit = await within(cash).findByRole('region', { name: 'Compromissos PF por mês' })
+  expect(calls.some(url => url.includes('/six-months?from=2026-12'))).toBe(true)
+  fireEvent.click(within(audit).getByRole('button', { name: '2026-12' }))
+  expect(navigations.at(-1)).toEqual({ section: 'calendar', context: { month: '2026-12', calendarAccount: 'pf' } })
+  fireEvent.click(within(cash).getByText('Conferir débitos bancários pendentes'))
+  expect(within(cash).getByText(/R\$ 4\.200,00 · Incluído uma vez no caixa/)).toBeTruthy()
+  expect(within(cash).getByText(/R\$ 120,00 · Em análise, fora do total/)).toBeTruthy()
 })

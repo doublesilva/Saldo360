@@ -65,11 +65,17 @@ P0 cobre confiabilidade financeira e precede a liberação dos novos indicadores
 | FINUX-20 | Simulador de renegociação de dívidas | P2 | Partir de T13 e explicitar premissas, encargos e fluxo. |
 | FINUX-21 | Comparação entre planejamento e realização | P2 | Evoluir T10.1 e T10.2 usando as mesmas bases. Integrar a distinção de caixa e consumo do item 1. |
 | FINUX-22 | Recomendações financeiras contextualizadas | P2 | Mostrar causa, impacto e alternativas sustentadas pelos dados. |
-| FINUX-23 | Resumo financeiro automático via Telegram | P2 | Planejar envio a partir de indicadores validados e definir consentimento. |
+| FINUX-23 | Resumo financeiro automático via Telegram | P2 | Plano de consentimento, segurança e entrega documentado. [Especificação](FINUX-23-resumo-telegram.md). |
 | FINUX-24 | Otimizar experiência PWA e instalação mobile | P2 | Verificar instalação e desempenho em condições representativas. |
 | FINUX-25 | Evolução do patrimônio líquido | P3 | Definir cobertura de ativos, passivos e referências de avaliação. |
 | FINUX-26 | Planejamento de reserva de emergência | P3 | Evoluir os objetivos de T14 para cobertura de despesas essenciais. |
 | FINUX-27 | Indicadores de liberdade financeira | P3 | Definir premissas e critérios com base em patrimônio, reserva e fluxo. |
+
+### Entrega FINUX-21 a FINUX-27
+
+- **21–22.** A evolução compara receitas e consumo planejados, realizados e projetados por competência. Os alertas detalham evidências e alternativas quando a fonte fornece mais de uma causa.
+- **24.** Manifesto instalável, ícone e aviso de navegação offline. O botão «Instalar Saldo360» aparece quando o navegador oferece a instalação. O worker não usa armazenamento para dados do orçamento. Validado no Edge com viewport móvel, rede limitada e CPU emulada. A instalação em dispositivos reais continua a verificar.
+- **25–27.** Em Saúde financeira, avaliações pessoais por data comparam patrimônio informado. O planejador calcula meta, cobertura de reserva líquida e cobertura das despesas essenciais pela renda independente informada. A meta de emergência existente orienta o preenchimento. A série é temporária. A cobertura automática depende de dados de avaliação para bens, investimentos e passivos.
 
 ### Entrega FINUX-11 a FINUX-20
 

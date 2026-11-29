@@ -77,6 +77,17 @@ public sealed class PjTransferPlannerTests
     }
 
     [Fact]
+    public void ATransferProtectsTheFollowingMonthsTaxBeforeTheNextExpectedReceipt()
+    {
+        var reserves = new Dictionary<DateOnly, decimal> { [new(2026, 11, 1)] = 1320m, [new(2026, 12, 1)] = 1650m };
+        var transfers = PjTransferPlanner.Plan(Today, new(2026, 11, 30), Closing(_ => 10000m),
+            [Receipt(Nov10, 15000m), Receipt(Dec10, 15340m)], 500m, reserves, false);
+        var transfer = Assert.Single(transfers);
+        Assert.Equal(7850m, transfer.Amount);
+        Assert.Equal(new DateOnly(2026, 12, 1), transfer.Calculation!.MinimumBalanceDate);
+    }
+
+    [Fact]
     public void TheTransferNeverRelaysOnANegativePj_EvenWhenAKnownCommitmentExceedsTheCash()
     {
         var closing = Closing(d => d < new DateOnly(2026, 11, 25) ? 3000m : -200m); // compromisso conhecido deixaria a PJ negativa (sem limite contratado)

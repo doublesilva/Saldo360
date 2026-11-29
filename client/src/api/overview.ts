@@ -179,6 +179,7 @@ export interface MonthlyResult {
   state: 'Complete' | 'Partial'; periodKind: 'Past' | 'Current' | 'Future'; highlight: 'Realized' | 'Projected'; status: 'Positive' | 'Negative' | 'Neutral' | 'Unavailable'
   inflows: MonthlyAmounts; outflows: MonthlyAmounts; result: MonthlyAmounts; transfersReceived: string | null; transfersSent: string | null
   components: MonthlyComponent[]; budget: { income: string | null; consumption: string | null; realized: string | null; projected: string | null }; bridge: MonthlyBridge; reasons: string[]; overdraft?: MonthlyOverdraft | null
+  expenseBasis?: { cashExpenses: string; consumption: string; cardCash: string; cardConsumption: string; difference: string; remainingDifference: string; ambiguousBankDebits: string; partial: boolean } | null
 }
 
 export interface DashboardOverview {
