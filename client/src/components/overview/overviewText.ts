@@ -69,6 +69,7 @@ export const reasonText: Record<string, string> = {
   InsufficientHistory: 'Histórico insuficiente para comparar com o início do mês.',
   NoBankObservation: 'Sem observação de saldo do banco.',
   ProjectionUnavailable: 'Sem saldo projetado confiável.',
+  BankBalanceDivergence: 'Há diferença entre o saldo bancário observado e o saldo calculado.',
   FuturePeriod: 'Mês futuro: só há projeção.',
   'Cards:WeakSchedule': 'Cartões: o ciclo da fatura ainda não foi confirmado pelo histórico do banco.',
   'Cards:AwaitingBankBill': 'Cartões: aguardando a fatura do banco.',
@@ -86,11 +87,15 @@ export const scopeLabel = (scope: Pick<PlanActualScope, 'kind' | 'accountName'>)
 /** Rótulos dos componentes do fluxo de caixa (códigos do servidor). */
 export const componentText: Record<string, string> = {
   IncomeRealized: 'Receitas recebidas', IncomePending: 'Receitas previstas a receber', TransfersReceived: 'Transferências recebidas',
+  PendingTransfersReceived: 'Transferências previstas a receber', PendingTransfersSent: 'Transferências previstas a enviar',
   BankExpenses: 'Despesas pagas pela conta', CardInvoicePayments: 'Faturas de cartão pagas', PendingPlanned: 'Despesas e parcelas de dívidas e financiamentos pendentes',
   PendingBank: 'Despesas bancárias pendentes', PendingCardInvoices: 'Faturas de cartão ainda devidas', TransfersSent: 'Transferências enviadas',
 }
 export const resultStatusText = { Positive: 'Positivo', Negative: 'Negativo', Neutral: 'Neutro', Unavailable: 'Indisponível' } as const
 export const bridgeReasonText: Record<string, string> = {
+  BankBalanceDivergence: 'A diferença na data de referência permanece aberta na conciliação bancária.',
+  CutoffMismatch: 'As contas têm posições bancárias de datas diferentes.',
+  BridgeMovementsUnavailable: 'Os movimentos desde a referência bancária estão indisponíveis.',
   BridgeNotReconciled: 'Os dados existentes não explicam toda a diferença: a projeção é parcial.', NoBankBalance: 'Sem saldo observado do banco: a ponte não pode ser montada.',
   ProjectionUnavailable: 'Sem saldo projetado confiável.', ClosedMonth: 'Mês encerrado: vale o saldo realizado.',
 }

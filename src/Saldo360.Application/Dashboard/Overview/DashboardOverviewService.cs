@@ -194,7 +194,7 @@ public sealed partial class DashboardOverviewService(
         // Orçamento PF: independe da conta bancária escolhida (todas as contas PF pelo FinancialScope, inclusive as inativas que têm histórico), nunca o consolidado, que também tem PJ.
         var pfBudgetControl = await BuildBudgetControlAsync(workspaceId, userId, month, PlanActualScopes.All, null, "pf", today, budget, classification, null, ct, (await accountService.ListAsync(workspaceId, userId, includeInactive: true, ct) ?? all).Where(a => a.FinancialScope == Saldo360.Domain.Accounts.FinancialScope.PF).ToList());
         var distribution = await BuildExpenseDistributionAsync(workspaceId, userId, month, requested, selected?.Id, ExpenseDistributionCalculator.OverviewTop, ct);
-        var (monthlyResult, sharedPlan) = await BuildMonthlyResultAsync(workspaceId, userId, month, requested, selected?.Id, transfers, decision, ct);
+        var (monthlyResult, sharedPlan) = await BuildMonthlyResultAsync(workspaceId, userId, month, requested, selected?.Id, transfers, decision, cashFlow, ct);
         var quality = new OverviewQualityDto(month, kind, selected?.Id, today, time.GetUtcNow(), new Dictionary<string, OverviewQualityBlockDto>
         {
             ["accounts"] = DescribeQuality(accounts.State, "AccountBalanceCoverage"),
@@ -237,14 +237,22 @@ public sealed partial class DashboardOverviewService(
     }
 
     /// <summary>Resultado mensal (caixa × orçamento) a partir do plan-actual do mesmo escopo; indisponível (nulo) se a leitura falhar, nunca zerado.</summary>
-    private async Task<(OverviewMonthlyResultDto? Result, PlanActualDashboardDto? Plan)> BuildMonthlyResultAsync(Guid workspaceId, Guid userId, string month, string requestedScope, Guid? accountId, OverviewTransfersDto transfers, FinancialDecisionDto? decision, CancellationToken ct)
+    private async Task<(OverviewMonthlyResultDto? Result, PlanActualDashboardDto? Plan)> BuildMonthlyResultAsync(Guid workspaceId, Guid userId, string month, string requestedScope, Guid? accountId, OverviewTransfersDto transfers, FinancialDecisionDto? decision, OverviewCashFlowDto? cashFlow, CancellationToken ct)
     {
         PlanActualDashboardDto? dashboard = null;
         try
         {
             var plan = await PlanOnceAsync(workspaceId, userId, month, requestedScope, accountId, ct);
             dashboard = plan.Value;
-            return (dashboard is null ? null : MonthlyResultCalculator.Build(dashboard, transfers, decision), dashboard);
+            if (dashboard is null) return (null, null);
+            FinancialCalendarBalanceSnapshot? snapshot = null;
+            var mixedDates = cashFlow?.BankPosition.Accounts.Select(a => a.AsOfDate).Distinct().Skip(1).Any() == true;
+            if (!mixedDates && dashboard.PeriodKind != "Past" && decision?.Context.BankPositionDate is not null)
+            {
+                var last = DateOnly.ParseExact(month + "-01", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture).AddMonths(1).AddDays(-1);
+                snapshot = (await calendarBalances.ReadSnapshotAsync(workspaceId, accountId, last, dashboard.AsOf, ct))?.Snapshot;
+            }
+            return (MonthlyResultCalculator.Build(dashboard, transfers, decision, snapshot, cashFlow?.Reconciliation, mixedDates), dashboard);
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {

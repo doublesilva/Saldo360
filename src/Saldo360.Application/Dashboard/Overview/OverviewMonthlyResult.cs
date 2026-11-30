@@ -1,4 +1,5 @@
 using System.Globalization;
+using Saldo360.Application.Calendar;
 using Saldo360.Application.Dashboard.PlanActual;
 using Saldo360.Domain.Common;
 
@@ -15,13 +16,17 @@ public sealed record MonthlyAmountsDto(string? Realized, string? Pending, string
 public sealed record MonthlyComponentDto(string Code, string Side, string Status, string Amount, string Target);
 
 /// <summary>Resultado pela perspectiva orçamentária: receitas − consumo da competência. Não é resultado de caixa.</summary>
-public sealed record MonthlyBudgetResultDto(string? Income, string? Consumption, string? Realized, string? Projected);
+public sealed record MonthlyBudgetResultDto(string? Income, string? Consumption, string? Realized, string? Projected, string? ProjectedIncome = null, string? ProjectedConsumption = null);
 
 /// <summary>
 /// Ponte do saldo observado ao fechamento projetado. <c>Unreconciled</c> é a diferença que os dados existentes não explicam: é exibida como está, nunca absorvida por um ajuste.
 /// <c>State</c>: Complete (a ponte fecha), Partial (não fecha ou falta dado) ou Unavailable.
 /// </summary>
-public sealed record MonthlyBridgeDto(string State, string? ObservedBalance, DateOnly? ObservedDate, string? InflowsAfter, string? OutflowsAfter, string? ProjectedClosing, string? Unreconciled, IReadOnlyList<string> Reasons);
+public sealed record MonthlyBridgeDto(string State, string? ObservedBalance, DateOnly? ObservedDate, string? InflowsAfter, string? OutflowsAfter, string? ProjectedClosing, string? Unreconciled, IReadOnlyList<string> Reasons,
+    IReadOnlyList<MonthlyBridgeEntryDto>? Entries = null, string? BankDifferenceAtCutoff = null);
+
+public sealed record MonthlyBridgeEntryDto(DateOnly Date, string Status, string Income, string Expense, string TransferIn, string TransferOut,
+    string? AutomaticTransferIn = null, string? AutomaticTransferOut = null);
 
 /// <summary>
 /// Limite do cheque especial no escopo: contratado, utilizado, disponível (nunca negativo) e utilização percentual (uma casa; nulo sem limite). Limite disponível não é saldo próprio.
@@ -45,7 +50,8 @@ public static class MonthlyResultCalculator
     private static decimal Num(string value) => decimal.Parse(value, CultureInfo.InvariantCulture);
     private static string Fmt(decimal value) => Money.Format(decimal.Round(value, Money.MaxScale, MidpointRounding.AwayFromZero));
 
-    public static OverviewMonthlyResultDto Build(PlanActualDashboardDto plan, OverviewTransfersDto? transfers, FinancialDecisionDto? decision)
+    public static OverviewMonthlyResultDto Build(PlanActualDashboardDto plan, OverviewTransfersDto? transfers, FinancialDecisionDto? decision, FinancialCalendarBalanceSnapshot? snapshot = null,
+        OverviewReconciliationDto? reconciliation = null, bool mixedDates = false)
     {
         var future = plan.PeriodKind == "Future";
         var past = plan.PeriodKind == "Past";
@@ -63,8 +69,10 @@ public static class MonthlyResultCalculator
         }
 
         var income = plan.Income; var cash = plan.Expenses.CashFlow;
-        var inflows = new MonthlyAmountsDto(future ? null : Fmt(Num(income.Realized) + received), Fmt(Num(income.Pending)), Fmt(Num(income.Projected) + received));
-        var outflows = new MonthlyAmountsDto(future ? null : Fmt(Num(cash.Realized) + sent), Fmt(Num(cash.Pending)), Fmt(Num(cash.Projected) + sent));
+        var pendingIn = past ? 0m : plan.Situation.PendingTransferIn;
+        var pendingOut = past ? 0m : plan.Situation.PendingTransferOut;
+        var inflows = new MonthlyAmountsDto(future ? null : Fmt(Num(income.Realized) + received), Fmt(Num(income.Pending) + pendingIn), Fmt(Num(income.Projected) + received + pendingIn));
+        var outflows = new MonthlyAmountsDto(future ? null : Fmt(Num(cash.Realized) + sent), Fmt(Num(cash.Pending) + pendingOut), Fmt(Num(cash.Projected) + sent + pendingOut));
         var result = new MonthlyAmountsDto(future ? null : Fmt(Num(inflows.Realized!) - Num(outflows.Realized!)), Fmt(Num(inflows.Pending!) - Num(outflows.Pending!)), Fmt(Num(inflows.Projected!) - Num(outflows.Projected!)));
 
         var components = new List<MonthlyComponentDto>
@@ -73,6 +81,7 @@ public static class MonthlyResultCalculator
             new("IncomePending", "Inflow", "Pending", income.Pending, "Calendar"),
         };
         if (received != 0m) components.Add(new("TransfersReceived", "Inflow", "Realized", Fmt(received), "Entries"));
+        if (pendingIn != 0m) components.Add(new("PendingTransfersReceived", "Inflow", "Pending", Fmt(pendingIn), "Calendar"));
         foreach (var component in cash.Components)
         {
             // PendingBankAmbiguous fica de fora: pode já estar na agenda e não entra no total, então não pode virar parcela.
@@ -87,14 +96,16 @@ public static class MonthlyResultCalculator
             components.Add(new(component.Code, "Outflow", status, component.Amount, target));
         }
         if (sent != 0m) components.Add(new("TransfersSent", "Outflow", "Realized", Fmt(sent), "Entries"));
+        if (pendingOut != 0m) components.Add(new("PendingTransfersSent", "Outflow", "Pending", Fmt(pendingOut), "Calendar"));
 
         var consumption = plan.Expenses.Consumption;
-        var budget = new MonthlyBudgetResultDto(income.Realized, consumption.Realized, future ? null : Fmt(Num(income.Realized) - Num(consumption.Realized)), Fmt(Num(income.Projected) - Num(consumption.Projected)));
+        var budget = new MonthlyBudgetResultDto(income.Realized, consumption.Realized, future ? null : Fmt(Num(income.Realized) - Num(consumption.Realized)),
+            Fmt(Num(income.Projected) - Num(consumption.Projected)), income.Projected, consumption.Projected);
 
         var highlighted = past ? result.Realized : result.Projected;
         var status2 = highlighted is null ? "Unavailable" : Num(highlighted) > 0m ? "Positive" : Num(highlighted) < 0m ? "Negative" : "Neutral";
         return new(reasons.Count == 0 ? "Complete" : "Partial", plan.PeriodKind, past ? "Realized" : "Projected", status2, inflows, outflows, result, receivedText, sentText, components, budget,
-            Bridge(plan, decision, past), reasons, Overdraft(plan.Overdraft), CompareExpenseBasis(cash, consumption));
+            Bridge(plan, decision, past, snapshot, reconciliation, mixedDates), reasons, Overdraft(plan.Overdraft), CompareExpenseBasis(cash, consumption));
     }
 
     private static ExpenseBasisBridgeDto CompareExpenseBasis(IndicatorDto cash, IndicatorDto consumption)
@@ -122,7 +133,8 @@ public static class MonthlyResultCalculator
 
     private static string Fmt1(decimal value) => decimal.Round(value, 1, MidpointRounding.AwayFromZero).ToString("0.0", CultureInfo.InvariantCulture);
 
-    private static MonthlyBridgeDto Bridge(PlanActualDashboardDto plan, FinancialDecisionDto? decision, bool past)
+    private static MonthlyBridgeDto Bridge(PlanActualDashboardDto plan, FinancialDecisionDto? decision, bool past, FinancialCalendarBalanceSnapshot? snapshot,
+        OverviewReconciliationDto? reconciliation, bool mixedDates)
     {
         if (past) return new("Unavailable", null, null, null, null, null, null, ["ClosedMonth"]);
         var bank = decision?.Context.BankBalance;
@@ -130,10 +142,37 @@ public static class MonthlyResultCalculator
         if (bank is null) return new("Unavailable", null, null, null, null, situation.ProjectedClosing, null, ["NoBankBalance"]);
         var date = decision!.Context.BankPositionDate;
         if (situation.ProjectedClosing is null) return new("Partial", bank, date, null, null, null, null, ["ProjectionUnavailable"]);
-        // Tudo que a projeção ainda espera depois da referência: o pendente do mês mais o que ficou de períodos anteriores (já embutido no fechamento projetado).
-        var inflows = Num(situation.PendingIncome) + Num(situation.CarryoverIncome);
-        var outflows = Num(situation.PendingExpense) + Num(situation.CarryoverExpense);
-        var gap = Num(situation.ProjectedClosing) - (Num(bank) + inflows - outflows);
-        return new(gap == 0m ? "Complete" : "Partial", bank, date, Fmt(inflows), Fmt(outflows), situation.ProjectedClosing, gap == 0m ? null : Fmt(gap), gap == 0m ? [] : ["BridgeNotReconciled"]);
+        if (mixedDates) return new("Partial", bank, null, null, null, situation.ProjectedClosing, null, ["CutoffMismatch"]);
+        if (snapshot is not null && date is { } observed && observed <= plan.AsOf)
+        {
+            var closingDate = DateOnly.ParseExact(plan.Competence + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture).AddMonths(1).AddDays(-1);
+            var realized = snapshot.Realized.Where(r => r.Date > observed && r.Date <= plan.AsOf);
+            var pending = snapshot.Pending.Concat(snapshot.CreditCardObligations ?? []).Concat(snapshot.DebtObligations ?? [])
+                .Where(r => r.Date <= closingDate);
+            var automatic = (snapshot.InferredPending ?? []).Where(r => r.TransferIn != 0m || r.TransferOut != 0m)
+                .GroupBy(r => r.Date).ToDictionary(g => g.Key, g => (In: g.Sum(r => r.TransferIn), Out: g.Sum(r => r.TransferOut)));
+            var rows = realized.Select(r => (Row: r, Status: "Realized")).Concat(pending.Select(r => (Row: r, Status: "Pending"))).ToList();
+            var entries = rows.GroupBy(r => (r.Row.Date, r.Status)).OrderBy(g => g.Key.Date).ThenBy(g => g.Key.Status)
+                .Select(g =>
+                {
+                    var repass = g.Key.Status == "Pending" ? automatic.GetValueOrDefault(g.Key.Date) : default;
+                    return new MonthlyBridgeEntryDto(g.Key.Date, g.Key.Status, Fmt(g.Sum(x => x.Row.Income)), Fmt(g.Sum(x => x.Row.Expense)),
+                        Fmt(g.Sum(x => x.Row.TransferIn)), Fmt(g.Sum(x => x.Row.TransferOut)),
+                        repass.In == 0m ? null : Fmt(repass.In), repass.Out == 0m ? null : Fmt(repass.Out));
+                }).ToList();
+            var totalIn = rows.Sum(r => r.Row.Income + r.Row.TransferIn);
+            var totalOut = rows.Sum(r => r.Row.Expense + r.Row.TransferOut);
+            // A diferença auditada no corte ajusta apenas a base da ponte, do saldo observado ao saldo contábil.
+            // Não altera o fechamento nem comprova a origem da divergência bancária.
+            var basisAdjustment = reconciliation is { Status: "Divergent", Calculated: { } calculated, Bank: { } observedBank }
+                && reconciliation.CutoffDate == observed && Num(observedBank) == Num(bank) ? Num(calculated) - Num(bank) : 0m;
+            var residual = Num(situation.ProjectedClosing) - (Num(bank) + basisAdjustment + totalIn - totalOut);
+            var reasons = new List<string>();
+            if (basisAdjustment != 0m) reasons.Add("BankBalanceDivergence");
+            if (residual != 0m) reasons.Add("BridgeNotReconciled");
+            return new(reasons.Count == 0 ? "Complete" : "Partial", bank, date, Fmt(totalIn), Fmt(totalOut), situation.ProjectedClosing,
+                residual == 0m ? null : Fmt(residual), reasons, entries, basisAdjustment == 0m ? null : Fmt(basisAdjustment));
+        }
+        return new("Partial", bank, date, null, null, situation.ProjectedClosing, null, ["BridgeMovementsUnavailable"]);
     }
 }

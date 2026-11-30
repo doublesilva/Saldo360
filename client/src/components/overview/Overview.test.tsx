@@ -246,8 +246,8 @@ describe('Visão Geral — resultado do mês', () => {
     mockApi(); renderPage()
     await loaded()
     const bridge = card('Resultado do mês').querySelector('details.ov-bridge') as HTMLElement
-    expect(text(bridge)).toContain('Saldo observado em 04/11/2026-R$ 1.000,00'); expect(text(bridge)).toContain('+ Entradas previstas depois da referênciaR$ 2.000,00')
-    expect(text(bridge)).toContain('− Saídas previstas depois da referênciaR$ 600,00'); expect(text(bridge)).toContain('Saldo projetado no fechamentoR$ 400,00')
+    expect(text(bridge)).toContain('Saldo observado em 04/11/2026-R$ 1.000,00'); expect(text(bridge)).toContain('+ Entradas até o fechamentoR$ 2.000,00')
+    expect(text(bridge)).toContain('− Saídas até o fechamentoR$ 600,00'); expect(text(bridge)).toContain('Saldo projetado no fechamentoR$ 400,00')
     expect(text(bridge)).not.toContain('Diferença não explicada')
   })
 
@@ -322,7 +322,7 @@ describe('Visão Geral — composição do fluxo de caixa', () => {
     const composition = card('Composição do fluxo de caixa')
     fireEvent.click(within(composition).getAllByRole('button', { name: 'Ver nos Lançamentos ›' })[0])
     expect(navigations.at(-1)).toEqual({ section: 'transactions', context: { transactions: { from: '2026-10-01', to: '2026-10-31', accountId: 'pf' } } })
-    fireEvent.click(within(composition).getAllByRole('button', { name: 'Ver na Agenda ›' })[0]); expect(navigations.at(-1)).toEqual({ section: 'calendar', context: { month: '2026-10' } })
+    fireEvent.click(within(composition).getAllByRole('button', { name: 'Ver na Agenda ›' })[0]); expect(navigations.at(-1)).toEqual({ section: 'calendar', context: { month: '2026-10', calendarAccount: 'pf' } })
     fireEvent.click(within(composition).getByRole('button', { name: 'Ver em Cartões ›' })); expect(navigations.at(-1)).toEqual({ section: 'cards', context: undefined })
   })
 

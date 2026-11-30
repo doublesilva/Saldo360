@@ -38,7 +38,20 @@ export function OverviewMonthlyCash({ competence, plan, workspaceId, scope, refr
             detail={`Receitas próprias PF: ${money(cash.pfIncome)}`}>
             <TransferBreakdown total={cash.pfTransfersIn} transfers={month.transfers} />
           </Metric>
-          <Metric label="Despesas PF" value={cash.pfExpenses} detail="Inclui faturas e demais compromissos atribuídos à conta PF." />
+          <Metric label="Despesas PF" value={cash.pfExpenses} detail="Inclui faturas e demais compromissos atribuídos à conta PF.">
+            {cash.expenseDetails && <details className="ov-details">
+              <summary>Composição das despesas PF</summary>
+              <dl className="ov-flow">
+                <div><dt>Realizadas</dt><dd>{money(cash.expenseDetails.realized)}</dd></div>
+                <div><dt>Recorrências e outras pendências</dt><dd>{money(cash.expenseDetails.ordinaryPending)}</dd></div>
+                <div><dt>Parcelas de dívidas</dt><dd>{money(cash.expenseDetails.debtPending)}</dd></div>
+                <div><dt>Faturas a pagar</dt><dd>{money(cash.expenseDetails.cardPending)}</dd></div>
+                <div><dt>Débitos bancários sem compromisso correspondente</dt><dd>{money(cash.expenseDetails.bankPendingUncovered)}</dd></div>
+                <div><dt>Outras saídas</dt><dd>{money(cash.expenseDetails.otherPending)}</dd></div>
+              </dl>
+              {projection?.pfAccountId && <button type="button" className="ov-link" onClick={() => onNavigate('calendar', { month: competence, calendarAccount: projection.pfAccountId ?? undefined })}>Ver lançamentos na Agenda ›</button>}
+            </details>}
+          </Metric>
           <Metric label="Despesas PJ" value={cash.pjExpenses} detail="Inclui compromissos atribuídos à conta PJ." />
           <Metric label="Reserva tributária PJ" value={taxConfigured || month.pj.taxObligationRegistered ? month.pj.taxReserve : null}
             detail={month.pj.taxObligationRegistered ? 'A obrigação tributária cadastrada já entra no caixa da PJ.' : !taxConfigured ? 'Previsão tributária indisponível neste recorte.'
@@ -46,7 +59,16 @@ export function OverviewMonthlyCash({ competence, plan, workspaceId, scope, refr
           <Metric label="Recuperação do cheque especial PF" value={limit?.recovery}
             detail={limit ? `Limite usado: ${money(limit.usedStart)} → ${money(limit.usedEnd)}${limit.available === null ? '' : ` · Disponível ao fim: ${money(limit.available)}`}` : undefined} />
           <Metric label="Resultado de caixa PF do mês" value={cash.pfResult}
-            detail={`Após despesas e ${money(cash.pfTransfersOut)} em transferências enviadas. Saldo ao fim: ${month.pf.closing === null ? 'indisponível' : money(month.pf.closing)}.`} />
+            detail={`Saldo bancário ${past ? 'realizado' : 'projetado'} no fechamento: ${month.pf.closing === null ? 'indisponível' : money(month.pf.closing)}.`}>
+            <details className="ov-details">
+              <summary>Composição do resultado de caixa PF</summary>
+              <dl className="ov-flow">
+                <div><dt>Entradas, incluindo repasses</dt><dd>{money(cash.pfEntries)}</dd></div>
+                <div><dt>Despesas</dt><dd>{money(cash.pfExpenses)}</dd></div>
+                <div><dt>Transferências enviadas</dt><dd>{money(cash.pfTransfersOut)}</dd></div>
+              </dl>
+            </details>
+          </Metric>
         </div>
         {cash.expenseDetails && <CommitmentComparison competence={competence} workspaceId={workspaceId} scope={scope} refreshKey={refreshKey} onNavigate={onNavigate} />}
         {Boolean(cash.expenseDetails?.bankDebits?.length) && <details className="ov-details">

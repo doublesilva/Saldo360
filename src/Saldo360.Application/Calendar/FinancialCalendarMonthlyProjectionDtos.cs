@@ -29,7 +29,9 @@ public sealed record FinancialCalendarMonthlyProjectionMonth(
     decimal TotalTransferOut = 0m,
     decimal PendingDebtExpense = 0m,
     decimal PendingOrdinaryExpense = 0m,
-    IReadOnlyList<PendingBankClassification>? PendingBankDiagnostics = null)
+    IReadOnlyList<PendingBankClassification>? PendingBankDiagnostics = null,
+    decimal PendingTransferIn = 0m,
+    decimal PendingTransferOut = 0m)
 {
     public decimal TotalIncome => RealizedIncome + PendingIncome;
     public decimal TotalExpense => RealizedExpense + PendingExpense;

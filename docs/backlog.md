@@ -101,6 +101,19 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 - **24.** Manifesto instalável, ícone e aviso de navegação offline. O botão «Instalar Saldo360» aparece quando o navegador oferece a instalação. O worker não usa armazenamento para dados do orçamento. Validado no Edge com viewport móvel, rede limitada e CPU emulada. A instalação em dispositivos reais continua a verificar.
 - **25–27.** Em Saúde financeira, avaliações pessoais por data comparam patrimônio informado. O planejador calcula meta, cobertura de reserva líquida e cobertura das despesas essenciais pela renda independente informada. A meta de emergência existente orienta o preenchimento. A série é temporária. A cobertura automática depende de dados de avaliação para bens, investimentos e passivos.
 
+### Correções do fechamento e dos indicadores de caixa
+
+| Prioridade | Ajuste | Critério de aceite |
+| --- | --- | --- |
+| P0 | Resultado de caixa PF (FINUX-05) | Incluir os repasses automáticos PJ → PF em todos os indicadores de caixa PF, uma vez por repasse. Conferir a saída correspondente em PJ e o efeito líquido zero no consolidado PF/PJ. |
+| P0 | Diferença de conciliação (FINUX-06) | Reproduzir a diferença de R$ 8.533,78 exibida no dashboard. Discriminar repasses e ajustes de saldo por origem e data de referência e manter visível qualquer residual ainda sem evidência. |
+| P0 | Cheque especial no fechamento (FINUX-06 e FINUX-15) | Rastrear os valores exibidos de R$ 16.425,83 e R$ 16.745,18. Usar o mesmo cálculo, escopo de contas e data de referência em todas as seções que exibem o fechamento. |
+| P1 | Composição dos indicadores (FINUX-17) | Permitir expandir cada indicador para ver os lançamentos e ajustes que compõem o total, com valor, data e origem. Conferir que a composição soma o total exibido. |
+| P1 | Distinção entre os indicadores (FINUX-10 e FINUX-21) | Identificar resultado orçamentário, resultado de caixa e saldo bancário projetado com rótulos próprios. Mostrar o período de cada resultado e a data de referência do saldo em desktop e mobile. |
+| P1 | Classificação do Pix agendado de R$ 4.200,00 (FINUX-01) | Verificar se o Pix é o agendamento cancelado do financiamento da Caixa e conferir o status na origem, a finalidade e a titularidade da conta de destino. Se o cancelamento for confirmado, excluir o agendamento das projeções. Classificar como transferência própria somente com evidência de titularidade das duas contas. |
+
+Implementação local. O caixa usa as transferências previstas da Agenda. A ponte do saldo detalha movimentos por data e separa o ajuste no corte bancário de diferenças remanescentes. O cheque especial usa o saldo projetado da Agenda para o fechamento. Débitos com cancelamento ou exclusão explícita no registro Pluggy ficam fora das projeções. Segue pendente a homologação dos valores relatados e a identificação do registro do Pix de R$ 4.200,00 com dados bancários do caso.
+
 ### P0 — Baixa automática de débitos recorrentes
 
 - Validar em produção autorizada a baixa da Vivo de 17/11/2026 (R$ 361,00 efetivados para R$ 380,00 previstos) pelo reprocessamento Pluggy. Conferir agenda, projeções seguintes e outros vencidos já pagos. Para outros fornecedores, conferir os identificadores bancários antes de ampliar a cobertura. Ver [PROJ-05](PROJ-05-confirmacao-automatica-pluggy.md#baixa-do-débito-automático-efetivado).

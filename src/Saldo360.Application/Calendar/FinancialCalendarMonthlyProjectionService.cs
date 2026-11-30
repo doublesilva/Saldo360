@@ -88,7 +88,8 @@ public sealed class FinancialCalendarMonthlyProjectionService(
                 realizedTotals.TransferOut + pendingTotals.TransferOut,
                 (snapshot.DebtObligations ?? []).Where(row => row.Date >= month && row.Date <= monthThrough).Sum(row => row.Expense),
                 (snapshot.Pending ?? []).Where(row => row.Date >= month && row.Date <= monthThrough).Sum(row => row.Expense),
-                (snapshot.PendingBank ?? []).Where(row => row.Debit.Date >= month && row.Debit.Date <= monthThrough && row.State != PendingBankCoverageState.Ignored).ToList()));
+                (snapshot.PendingBank ?? []).Where(row => row.Debit.Date >= month && row.Debit.Date <= monthThrough && row.State != PendingBankCoverageState.Ignored).ToList(),
+                pendingTotals.TransferIn, pendingTotals.TransferOut));
         }
 
         return new FinancialCalendarMonthlyProjectionResult(

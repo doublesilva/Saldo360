@@ -266,6 +266,22 @@ public sealed class PendingBankReconciliationT142Tests(PostgresFixture postgres)
         Assert.Equal(0, await db.FinancialTransactions.CountAsync());
     }
 
+    [Fact]
+    public async Task AnExplicitlyCancelledScheduledDebitStaysOutOfTheProjectionWhileAnotherPixWithTheSameAmountRemains()
+    {
+        var date = new DateOnly(2026, 12, 14);
+        var cancelled = await AddBankAsync("cancelled-pix", "Pix agendado para financiamento", 4200m, date, PluggyTransactionStatus.Pending);
+        var other = await AddBankAsync("other-pix", "Outro Pix agendado", 4200m, date, PluggyTransactionStatus.Pending);
+        await using var db = Db();
+        var posting = await db.PluggyPostings.SingleAsync(p => p.ImportedTransactionId == cancelled);
+        posting.Ignore("UserCancelled", null, Now);
+        await db.SaveChangesAsync();
+
+        var pending = await PendingBankReader.LoadDebitsAsync(db, _ws.Id, [_account.Id], date, default);
+
+        Assert.Equal(other, Assert.Single(pending).Id);
+    }
+
     // ---- apoio -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
     private async Task<PendingBankConfirmationReport> ProcessAsync()

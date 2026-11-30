@@ -49,7 +49,9 @@ public sealed partial class MonthlyPlanService
             fixedPending.TryGetValue(f.Month, out var fixedAmount);
             var cards = f.CreditCardOutstanding ?? 0m;
             var other = Math.Max(0m, f.PendingExpense - fixedAmount - cards);
-            var entries = f.RealizedIncome + f.PendingIncome; var exits = f.RealizedExpense + f.PendingExpense;
+            var entries = f.TotalIncome + f.TotalTransferIn;
+            var exits = f.TotalExpense + f.TotalTransferOut;
+            var cashResult = entries - exits;
 
             var overdraft = await OverdraftAsync(workspaceId, pf, f, today, ct);
             // Meta única "Todos os cartões" (consumo por competência da fatura): meta de consumo, separada do fluxo de caixa e nunca usada como fatura prevista.
@@ -89,14 +91,14 @@ public sealed partial class MonthlyPlanService
                         MonthlyPlanCalculator.CentsOrNull(t.Calculation?.TaxReserve), MonthlyPlanCalculator.CentsOrNull(t.Calculation?.OperationalReserve))).ToList(),
                     (flow?.Entries ?? []).Select(t => new IntegratedTransferEntryDto(t.Id, t.Date, MonthlyPlanCalculator.Cents(t.Amount), t.Realized)).ToList()),
                 new(MonthlyPlanCalculator.CentsOrNull(f.OpeningBalance), MonthlyPlanCalculator.CentsOrNull(f.ClosingBalance), MonthlyPlanCalculator.Cents(entries), MonthlyPlanCalculator.Cents(exits),
-                    MonthlyPlanCalculator.Cents(entries - exits), MonthlyPlanCalculator.Cents(fixedAmount), MonthlyPlanCalculator.Cents(cards), MonthlyPlanCalculator.Cents(other),
+                    MonthlyPlanCalculator.Cents(cashResult), MonthlyPlanCalculator.Cents(fixedAmount), MonthlyPlanCalculator.Cents(cards), MonthlyPlanCalculator.Cents(other),
                     MonthlyPlanCalculator.Cents(plannedTransfer + realizedTransfer + autoTransfer), MonthlyPlanCalculator.Cents(f.PendingBankUncovered), MonthlyPlanCalculator.Cents(f.PendingBankAmbiguous)),
                 overdraft, cardTarget, quality.Count == 0, quality,
                 new(MonthlyPlanCalculator.Cents(p.TotalIncome), MonthlyPlanCalculator.Cents(p.TotalExpense),
                     MonthlyPlanCalculator.Cents(f.TotalIncome), MonthlyPlanCalculator.Cents(f.TotalTransferIn),
-                    MonthlyPlanCalculator.Cents(f.TotalTransferOut), MonthlyPlanCalculator.Cents(f.TotalIncome + f.TotalTransferIn),
+                    MonthlyPlanCalculator.Cents(f.TotalTransferOut), MonthlyPlanCalculator.Cents(entries),
                     MonthlyPlanCalculator.Cents(f.TotalExpense),
-                    MonthlyPlanCalculator.Cents(f.TotalIncome + f.TotalTransferIn - f.TotalExpense - f.TotalTransferOut),
+                    MonthlyPlanCalculator.Cents(cashResult),
                     new(MonthlyPlanCalculator.Cents(f.RealizedExpense), MonthlyPlanCalculator.Cents(f.PendingOrdinaryExpense - f.PendingBankUncovered),
                         MonthlyPlanCalculator.Cents(f.PendingDebtExpense), MonthlyPlanCalculator.Cents(cards),
                         MonthlyPlanCalculator.Cents(f.PendingBankUncovered), MonthlyPlanCalculator.Cents(f.PendingBankAmbiguous),

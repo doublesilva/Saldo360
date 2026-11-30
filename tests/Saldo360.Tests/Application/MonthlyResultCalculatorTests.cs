@@ -1,3 +1,4 @@
+using Saldo360.Application.Calendar;
 using Saldo360.Application.Dashboard.Overview;
 using Saldo360.Application.Dashboard.PlanActual;
 
@@ -125,7 +126,8 @@ public sealed class MonthlyResultCalculatorTests
     {
         var plan = Plan(closing: "2000.00", pendingIncome: "1000.00", pendingExpense: "1500.00", carryIncome: "0.00", carryExpense: "500.00");
 
-        var bridge = MonthlyResultCalculator.Build(plan, null, Decision("3000.00")).Bridge;
+        var snapshot = new FinancialCalendarBalanceSnapshot([], [], [new(new(2026, 11, 11), 1000m, 1500m, 0m, 0m), new(new(2026, 10, 31), 0m, 500m, 0m, 0m)]);
+        var bridge = MonthlyResultCalculator.Build(plan, null, Decision("3000.00"), snapshot).Bridge;
 
         Assert.Equal(("Complete", "3000.00", "1000.00", "2000.00", "2000.00"), (bridge.State, bridge.ObservedBalance, bridge.InflowsAfter, bridge.OutflowsAfter, bridge.ProjectedClosing));
         Assert.Null(bridge.Unreconciled);
@@ -134,10 +136,42 @@ public sealed class MonthlyResultCalculatorTests
     [Fact]
     public void BridgeThatDoesNotCloseIsPartialWithTheUnexplainedDifferenceAndNoInventedAdjustment()
     {
-        var bridge = MonthlyResultCalculator.Build(Plan(closing: "2800.00"), null, Decision("3000.00")).Bridge;
+        var snapshot = new FinancialCalendarBalanceSnapshot([], [], [new(new(2026, 11, 11), 1000m, 1500m, 0m, 0m)]);
+        var bridge = MonthlyResultCalculator.Build(Plan(closing: "2800.00"), null, Decision("3000.00"), snapshot).Bridge;
 
         Assert.Equal(("Partial", "300.00"), (bridge.State, bridge.Unreconciled)); // 2800 − (3000 + 1000 − 1500)
         Assert.Contains("BridgeNotReconciled", bridge.Reasons);
+    }
+
+    [Fact]
+    public void ProjectedTransfersEnterCashOnceAndExplainTheClosingByDate()
+    {
+        var plan = Plan(scope: "account", closing: "11333.78");
+        plan = plan with { Situation = plan.Situation with { PendingTransferIn = 8533.78m } };
+        var snapshot = new FinancialCalendarBalanceSnapshot([], [new(new(2026, 11, 11), 300m, 0m, 0m, 0m)],
+            [new(new(2026, 11, 15), 1000m, 1500m, 8533.78m, 0m)],
+            InferredPending: [new(new(2026, 11, 15), 0m, 0m, 8533.78m, 0m)]);
+
+        var result = MonthlyResultCalculator.Build(plan, Transfers("0.00", "0.00"), Decision("3000.00"), snapshot);
+
+        Assert.Equal(("5000.00", "9533.78", "10033.78"), (result.Inflows.Realized, result.Inflows.Pending, result.Result.Projected));
+        Assert.Equal("1000.00", result.Budget.Projected);
+        Assert.Equal("8533.78", Assert.Single(result.Components, c => c.Code == "PendingTransfersReceived").Amount);
+        Assert.Equal(("Complete", "9833.78", "1500.00", null), (result.Bridge.State, result.Bridge.InflowsAfter, result.Bridge.OutflowsAfter, result.Bridge.Unreconciled));
+        var pending = Assert.Single(result.Bridge.Entries!, e => e.Status == "Pending");
+        Assert.Equal(("8533.78", "8533.78"), (pending.TransferIn, pending.AutomaticTransferIn));
+    }
+
+    [Fact]
+    public void BridgeDistinguishesTheBankCutoffDifferenceFromTheRemainingGap()
+    {
+        var snapshot = new FinancialCalendarBalanceSnapshot([], [], [new(new(2026, 11, 15), 1000m, 1500m, 0m, 0m)]);
+        var reconciliation = new OverviewReconciliationDto("Divergent", "3000.00", "3300.00", "-300.00", new(2026, 11, 10), [], []);
+
+        var bridge = MonthlyResultCalculator.Build(Plan(closing: "2801.00"), null, Decision("3000.00"), snapshot, reconciliation).Bridge;
+
+        Assert.Equal(("Partial", "300.00", "1.00"), (bridge.State, bridge.BankDifferenceAtCutoff, bridge.Unreconciled));
+        Assert.Contains("BankBalanceDivergence", bridge.Reasons);
     }
 
     [Fact]

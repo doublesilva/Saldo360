@@ -23,7 +23,7 @@ export function OverviewResult({ competence, result, decision, plan, block, chil
   const kind = result?.periodKind ?? plan?.periodKind ?? null
   return <section className="ov-card ov-result" aria-labelledby="ov-result-title" aria-busy={block.loading || undefined}>
     <header className="ov-card__head">
-      <div><h3 id="ov-result-title">Resultado do mês</h3><p className="ov-meta">Dinheiro que entrou e saiu das contas · {competence.split('-').reverse().join('/')}</p></div>
+      <div><h3 id="ov-result-title">Resultado do mês</h3><p className="ov-meta">{competence.split('-').reverse().join('/')}</p></div>
       {kind && <span className="ov-tag">{periodLabels[kind]}</span>}
     </header>
     {block.error ? <OperationalError error={block.error} onRetry={block.retry} retryLabel="Recarregar o resultado" />
@@ -79,11 +79,18 @@ function ResultBody({ result, decision, plan }: { result: MonthlyResult; decisio
       </article>
     </div>
 
-    <p className="ov-result__budget" aria-label="Resultado orçamentário">
+    <div className="ov-result__budget" aria-label="Resultado orçamentário">
       <span>Resultado orçamentário {past ? '(realizado)' : '(projetado)'}: receitas menos consumo da competência</span>
       <strong className={`ov-mono${isNegative(past ? result.budget.realized : result.budget.projected) ? ' ov-negative' : ''}`}>{money(past ? result.budget.realized : result.budget.projected)}</strong>
       <small>Não é o resultado de caixa: compras no cartão contam no mês da fatura e o pagamento da fatura não é novo consumo.</small>
-    </p>
+      {(past || result.budget.projectedIncome != null) && <details className="ov-details">
+        <summary>Composição do resultado orçamentário</summary>
+        <dl className="ov-flow">
+          <div><dt>Receitas da competência</dt><dd>{money(past ? result.budget.income : result.budget.projectedIncome ?? null)}</dd></div>
+          <div><dt>Consumo da competência</dt><dd>{money(past ? result.budget.consumption : result.budget.projectedConsumption ?? null)}</dd></div>
+        </dl>
+      </details>}
+    </div>
 
     {result.expenseBasis && <details className="ov-details">
       <summary>Conciliar consumo com despesas de caixa</summary>
@@ -125,11 +132,23 @@ function Bridge({ result, past }: { result: MonthlyResult; past: boolean }) {
       : <>
         <dl className="ov-bridge__rows">
           <div><dt>Saldo observado{bridge.observedDate ? ` em ${formatDate(bridge.observedDate)}` : ''}</dt><dd className="ov-mono">{money(bridge.observedBalance)}</dd></div>
-          <div><dt>+ Entradas previstas depois da referência</dt><dd className="ov-mono">{money(bridge.inflowsAfter)}</dd></div>
-          <div><dt>− Saídas previstas depois da referência</dt><dd className="ov-mono">{money(bridge.outflowsAfter)}</dd></div>
+          {bridge.bankDifferenceAtCutoff != null && <div><dt>Ajuste de referência (saldo calculado menos saldo observado)</dt><dd className="ov-mono">{money(bridge.bankDifferenceAtCutoff)}</dd></div>}
+          <div><dt>+ Entradas até o fechamento</dt><dd className="ov-mono">{money(bridge.inflowsAfter)}</dd></div>
+          <div><dt>− Saídas até o fechamento</dt><dd className="ov-mono">{money(bridge.outflowsAfter)}</dd></div>
           {bridge.unreconciled !== null && <div className="ov-bridge__gap"><dt>Diferença não explicada pelos dados</dt><dd className="ov-mono">{money(bridge.unreconciled)}</dd></div>}
           <div className="ov-flow__total"><dt>Saldo projetado no fechamento</dt><dd className="ov-mono">{money(bridge.projectedClosing)}</dd></div>
         </dl>
+        {Boolean(bridge.entries?.length) && <div className="ov-table-wrap" tabIndex={0} role="region" aria-label="Movimentos da conciliação por dia">
+          <table className="ov-table">
+            <thead><tr><th>Data</th><th>Origem</th><th>Receitas</th><th>Despesas</th><th>Transferências recebidas</th><th>Transferências enviadas</th></tr></thead>
+            <tbody>{bridge.entries?.map(entry => <tr key={`${entry.date}-${entry.status}`}>
+              <th scope="row">{formatDate(entry.date)}</th><td>{entry.status === 'Realized' ? 'Caixa realizado' : 'Projeção da Agenda'}</td>
+              <td>{money(entry.income)}</td><td>{money(entry.expense)}</td>
+              <td>{money(entry.transferIn)}{entry.automaticTransferIn != null && <small> · Repasse automático PJ → PF: {money(entry.automaticTransferIn)}</small>}</td>
+              <td>{money(entry.transferOut)}{entry.automaticTransferOut != null && <small> · Repasse automático PJ → PF: {money(entry.automaticTransferOut)}</small>}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
         {bridge.reasons.length > 0 && <p className="ov-note">{bridge.reasons.map(reason => bridgeReasonText[reason]).filter(Boolean).join(' ')}</p>}
       </>}
   </details>
@@ -142,7 +161,7 @@ const lastDay = (competence: string) => {
 
 /** B — Composição: cada total se abre nas partes que o formam, com a origem e o caminho para conferir. As partes não repetem o que já está em outro total. */
 export function OverviewComposition({ competence, result, scopeAccountId, consolidated, block, onNavigate }: { competence: string; result: MonthlyResult | null; scopeAccountId: string | null; consolidated: boolean; block: ResultBlock; onNavigate: Go }) {
-  const open = (target: MonthlyComponent['target']) => () => target === 'Calendar' ? onNavigate('calendar', { month: competence })
+  const open = (target: MonthlyComponent['target']) => () => target === 'Calendar' ? onNavigate('calendar', { month: competence, ...(scopeAccountId ? { calendarAccount: scopeAccountId } : {}) })
     : target === 'Cards' ? onNavigate('cards') : onNavigate('transactions', { transactions: { from: `${competence}-01`, to: lastDay(competence), accountId: scopeAccountId } })
   const targetLabel = { Calendar: 'Ver na Agenda', Cards: 'Ver em Cartões', Entries: 'Ver nos Lançamentos' } as const
   return <section className="ov-card ov-composition" aria-labelledby="ov-composition-title" aria-busy={block.loading || undefined}>
@@ -152,11 +171,13 @@ export function OverviewComposition({ competence, result, scopeAccountId, consol
         : !result ? <p className="ov-empty" data-unavailable>A composição não está disponível agora.</p>
           : <div className="ov-composition__grid">
             {(['Inflow', 'Outflow'] as const).map(side => {
-              const parts = result.components.filter(component => component.side === side)
-              const total = side === 'Inflow' ? result.inflows.projected : result.outflows.projected
+              const past = result.periodKind === 'Past'
+              const parts = result.components.filter(component => component.side === side && (!past || component.status === 'Realized'))
+              const amounts = side === 'Inflow' ? result.inflows : result.outflows
+              const total = past ? amounts.realized : amounts.projected
               const title = side === 'Inflow' ? 'Entradas' : 'Saídas'
               return <details key={side} className="ov-details ov-composition__side">
-                <summary><span>{title} · {result.periodKind === 'Past' ? 'realizadas' : 'previstas no mês'}</span><strong className="ov-mono">{money(total)}</strong></summary>
+                <summary><span>{title} · {past ? 'realizadas' : 'previstas no mês'}</span><strong className="ov-mono">{money(total)}</strong></summary>
                 <ul className="ov-parts">{parts.map(part => <li key={part.code}>
                   <div><span>{componentText[part.code] ?? part.code}</span><small className="ov-muted">{part.status === 'Realized' ? 'Realizado' : 'Previsto'}</small></div>
                   <span className="ov-mono">{money(part.amount)}</span>

@@ -58,7 +58,7 @@ public static class PlanActualCalculator
         public const string NoBankObservation = "NoBankObservation";
         public const string NotDerivableFromBalance = "OverdraftNotDerivableFromBalance";
         public const string ProjectionUnavailable = "ProjectionUnavailable";
-        public const string ProjectionAdjustedByDifference = "ProjectionAdjustedByDifference";
+        public const string BankBalanceDivergence = "BankBalanceDivergence";
         public const string FuturePeriod = "FuturePeriod";
         public const string NoCards = "NoCards";
         public const string MissingPayerAccount = "MissingPayerAccount";
@@ -154,17 +154,20 @@ public static class PlanActualCalculator
         if (kind == "Future") reasons.Add(Reasons.FuturePeriod);
         else if (effective is null && hasObservation) reasons.Add(Reasons.InsufficientHistory);
 
-        // Projeção: o saldo projetado do Saldo360 no fim do mês, corrigido pela diferença atual entre o banco e o calculado (sem a diferença não há ponto de partida confiável).
+        // O uso no fechamento segue o saldo da Agenda. Divergência bancária fica registrada na conciliação.
         decimal? projectedBalance = null; decimal? projectedEnd = null; decimal? projectedRecovery = null; decimal? fromNow = null;
         if (kind != "Past" && hasObservation)
         {
-            if (input.LedgerProjectedClosing is { } closing && input.Difference is { } difference)
+            if (input.LedgerProjectedClosing is { } closing)
             {
-                projectedBalance = closing + difference;
+                projectedBalance = closing;
                 projectedEnd = Math.Max(0m, -projectedBalance.Value);
-                fromNow = latestUsed - projectedEnd.Value;
-                if (usedStart is { } start) projectedRecovery = start - projectedEnd.Value;
-                if (Math.Abs(difference) > 0.01m) reasons.Add(Reasons.ProjectionAdjustedByDifference);
+                if (input.Difference is { } difference)
+                {
+                    fromNow = latestUsed - projectedEnd.Value;
+                    if (usedStart is { } start) projectedRecovery = start - projectedEnd.Value;
+                    if (Math.Abs(difference) > 0.01m) reasons.Add(Reasons.BankBalanceDivergence);
+                }
             }
             else reasons.Add(Reasons.ProjectionUnavailable);
         }

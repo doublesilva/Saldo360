@@ -162,15 +162,15 @@ public sealed class PlanActualCalculatorTests
     }
 
     [Fact]
-    public void TheProjectedRecoveryUsesTheProjectedClosingBalanceCorrectedByTheBankDifference()
+    public void TheProjectedRecoveryUsesTheSameClosingBalanceDespiteBankDivergence()
     {
         var reconciled = PlanActualCalculator.Overdraft(Input([Obs("2026-09-30", -15000m), Obs("2026-10-28", -13811.51m)], -13811.51m, closing: -10000m, difference: 0m));
         var divergent = PlanActualCalculator.Overdraft(Input([Obs("2026-09-30", -15000m), Obs("2026-10-28", -13811.51m)], -13811.51m, closing: -10000m, difference: -500m));
         var unavailable = PlanActualCalculator.Overdraft(Input([Obs("2026-09-30", -15000m), Obs("2026-10-28", -13811.51m)], -13811.51m, closing: null));
 
         Assert.Equal(("10000.00", "3811.51", "5000.00"), (reconciled.Dto.ProjectedUsedAtEnd, reconciled.Dto.ProjectedRecoveryFromNow, reconciled.Dto.ProjectedRecovery));
-        Assert.Equal(("10500.00", "-10500.00"), (divergent.Dto.ProjectedUsedAtEnd, divergent.Dto.ProjectedBalanceAtEnd));
-        Assert.Contains(PlanActualCalculator.Reasons.ProjectionAdjustedByDifference, divergent.Dto.Reasons);
+        Assert.Equal(("10000.00", "-10000.00"), (divergent.Dto.ProjectedUsedAtEnd, divergent.Dto.ProjectedBalanceAtEnd));
+        Assert.Contains(PlanActualCalculator.Reasons.BankBalanceDivergence, divergent.Dto.Reasons);
         Assert.Null(unavailable.Dto.ProjectedRecovery);
         Assert.Contains(PlanActualCalculator.Reasons.ProjectionUnavailable, unavailable.Dto.Reasons);
         Assert.Equal("Partial", unavailable.Dto.State);

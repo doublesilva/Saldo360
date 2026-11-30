@@ -173,12 +173,13 @@ export interface ExpenseDistribution {
  */
 export interface MonthlyAmounts { realized: string | null; pending: string | null; projected: string | null }
 export interface MonthlyComponent { code: string; side: 'Inflow' | 'Outflow'; status: 'Realized' | 'Pending'; amount: string; target: 'Entries' | 'Calendar' | 'Cards' }
-export interface MonthlyBridge { state: 'Complete' | 'Partial' | 'Unavailable'; observedBalance: string | null; observedDate: string | null; inflowsAfter: string | null; outflowsAfter: string | null; projectedClosing: string | null; unreconciled: string | null; reasons: string[] }
+export interface MonthlyBridgeEntry { date: string; status: 'Realized' | 'Pending'; income: string; expense: string; transferIn: string; transferOut: string; automaticTransferIn?: string | null; automaticTransferOut?: string | null }
+export interface MonthlyBridge { state: 'Complete' | 'Partial' | 'Unavailable'; observedBalance: string | null; observedDate: string | null; inflowsAfter: string | null; outflowsAfter: string | null; projectedClosing: string | null; unreconciled: string | null; reasons: string[]; entries?: MonthlyBridgeEntry[] | null; bankDifferenceAtCutoff?: string | null }
 export interface MonthlyOverdraft { contractedLimit: string; used: string; available: string; utilizationPercent: string | null; exceedsLimit: boolean; projectedUsed: string | null; projectedAvailable: string | null; projectedPercent: string | null }
 export interface MonthlyResult {
   state: 'Complete' | 'Partial'; periodKind: 'Past' | 'Current' | 'Future'; highlight: 'Realized' | 'Projected'; status: 'Positive' | 'Negative' | 'Neutral' | 'Unavailable'
   inflows: MonthlyAmounts; outflows: MonthlyAmounts; result: MonthlyAmounts; transfersReceived: string | null; transfersSent: string | null
-  components: MonthlyComponent[]; budget: { income: string | null; consumption: string | null; realized: string | null; projected: string | null }; bridge: MonthlyBridge; reasons: string[]; overdraft?: MonthlyOverdraft | null
+  components: MonthlyComponent[]; budget: { income: string | null; consumption: string | null; realized: string | null; projected: string | null; projectedIncome?: string | null; projectedConsumption?: string | null }; bridge: MonthlyBridge; reasons: string[]; overdraft?: MonthlyOverdraft | null
   expenseBasis?: { cashExpenses: string; consumption: string; cardCash: string; cardConsumption: string; difference: string; remainingDifference: string; ambiguousBankDebits: string; partial: boolean } | null
 }
 

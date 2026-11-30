@@ -21,6 +21,8 @@ internal static class PendingBankReader
                              && (accountIds == null || accountIds.Contains(l.FinancialAccountId.Value))
                              && t.Status == PluggyTransactionStatus.Pending && t.MissingSyncCount == 0 && t.Date != null && t.Date < endUtc
                              && (t.Currency == null || t.Currency == "BRL") && t.Amount != null
+                             && !db.PluggyPostings.Any(p => p.WorkspaceId == workspaceId && p.ImportedTransactionId == t.Id
+                                 && p.State == PluggyPostingState.Ignored && (p.Reason == "UserCancelled" || p.Reason == "UserIgnored"))
                           select new { t.Id, t.Type, t.Amount, t.Date, t.Description, t.DescriptionRaw, AccountId = l.FinancialAccountId!.Value, l.ImportFrom }).ToListAsync(ct);
         return rows.Where(r => string.Equals(r.Type, "DEBIT", StringComparison.OrdinalIgnoreCase))
             .Select(r => new { r.Id, r.Amount, Description = $"{r.Description} {r.DescriptionRaw}".Trim(), r.AccountId, r.ImportFrom, Date = Saldo360.Application.Pluggy.PluggyFinancialMapper.BusinessDate(r.Date!.Value) })

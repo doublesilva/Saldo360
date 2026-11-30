@@ -282,7 +282,8 @@ public sealed class PlanActualService(
         var state = reasons.Count == 0 ? PlanActualStates.Complete : PlanActualStates.Partial;
         return new(state, unavailable == 0 && known.Count > 0 ? PlanActualCalculator.Cents(known.Sum()) : null, known.Count > 0 ? PlanActualCalculator.Cents(known.Sum()) : null, known.Count, unavailable,
             PlanActualCalculator.Cents(window.Closing), PlanActualCalculator.Cents(minimum), minimumDate, PlanActualCalculator.Cents(m.PendingExpense), PlanActualCalculator.Cents(m.PendingIncome),
-            PlanActualCalculator.Cents(carryExpense), PlanActualCalculator.Cents(carryIncome), window.FirstNegative, latestBank == default ? null : latestBank, reasons);
+            PlanActualCalculator.Cents(carryExpense), PlanActualCalculator.Cents(carryIncome), window.FirstNegative, latestBank == default ? null : latestBank, reasons,
+            m.PendingTransferIn, m.PendingTransferOut);
     }
 
     private async Task<SyncSummaryDto?> BuildSyncAsync(Guid workspaceId, Guid userId, FinancialAccountDto? selected, PlanActualFacts facts, CancellationToken ct)
