@@ -182,6 +182,14 @@ public sealed class FinancialTransaction : Entity
         UpdatedByUserId = userId;
     }
 
+    /// <summary>Preenche a categoria a partir de uma obrigação conciliada sem substituir uma categorização existente ou uma edição do usuário.</summary>
+    public bool InheritSettlementCategory(Guid categoryId)
+    {
+        if (!IsImported || IsCancelled || CategoryId is not null || UpdatedByUserId is not null) return false;
+        CategoryId = categoryId;
+        return true;
+    }
+
     /// <summary>
     /// Corrige só a natureza (fixa/variável/não definida) de uma despesa não cancelada, em qualquer origem: não toca valor, data, conta, categoria nem a
     /// vinculação com a previsão. Receita não tem natureza.

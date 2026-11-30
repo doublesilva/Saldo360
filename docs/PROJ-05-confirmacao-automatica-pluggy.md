@@ -21,6 +21,12 @@ Sempre par **único** nos dois sentidos, na mesma conta.
 
 O matcher existente **não foi flexibilizado**: valor igual ou descrição genérica isolados continuam sem associar. A regra histórica é o aprendizado das exceções: o que o banco escreveu quando a obrigação foi paga é a evidência. Sem histórico, nada é associado.
 
+## Baixa do débito automático efetivado
+
+No reprocessamento e na aplicação de uma sincronização, o conciliador revê as obrigações dos últimos 95 dias contra os lançamentos bancários já efetivados. A regra para débito automático variável exige a mesma conta, uma obrigação recorrente e um par único nos dois sentidos. Serve para Vivo com a assinatura bancária já identificada e para outros fornecedores quando a descrição bancária indica débito automático e compartilha o nome e o identificador estável da obrigação.
+
+A seção `Pluggy:AutomaticDebitSettlement` aceita `DateToleranceDays` (padrão 15 dias para cada lado) e `AmountTolerancePercent` (padrão 20% sobre a previsão). Essas tolerâncias valem para a nova regra de baixa. As regras anteriores de valor exato, estimativa e série histórica continuam disponíveis. O pagamento mantém o valor e a data do banco, a previsão mantém seu valor original e a categoria do compromisso pode preencher um lançamento ainda sem categoria e sem edição manual. Um vínculo existente não é substituído.
+
 ## Origem, rastreabilidade e proteção
 
 - `financial_planned_transactions`: `amount_confirmation_source` (`Manual`, `PluggyAuto`, `ManualLink`; nulo com valor confirmado = `Manual` da PROJ-04), `amount_source_transaction_id` (referência à transação bancária, sem FK de propósito para o reset do workspace) e `amount_confirmed_by_user_id` nulo na confirmação automática.

@@ -221,6 +221,43 @@ public sealed class FixedObligationConsolidationTests(PostgresFixture postgres) 
     }
 
     [Fact]
+    public async Task Reconciler_UsesAlreadyImportedVivoDebitAcrossCompetences_WithoutDuplicateExpense()
+    {
+        const string description = "Débito automático DA VIVO-RS 11186219";
+        var recurrence = await AddRecurrenceAsync("Vivo", 380m, new DateOnly(2026, 11, 10));
+        var novPayment = await AddPluggyTransactionAsync(description, 361m, new DateOnly(2026, 11, 17), uncategorized: true);
+        var novemberRun = new DateOnly(2026, 11, 30);
+        await using (var db = Db())
+            Assert.Equal(1, await FixedObligationReconciler.ReconcileAsync(db, _ws.Id, novemberRun, Now, default));
+
+        var decPayment = await AddPluggyTransactionAsync(description, 400m, new DateOnly(2026, 12, 24), uncategorized: true);
+        var decemberRun = new DateOnly(2026, 12, 25);
+        await using (var db = Db())
+            Assert.Equal(1, await FixedObligationReconciler.ReconcileAsync(db, _ws.Id, decemberRun, Now, default));
+        await using var verify = Db();
+        Assert.Equal(0, await FixedObligationReconciler.ReconcileAsync(verify, _ws.Id, decemberRun, Now, default));
+
+        var decemberEnd = new DateOnly(2026, 12, 31);
+        var amounts = await FixedObligationReader.LoadAsync(verify, _ws.Id, NovFirst, decemberEnd, decemberRun, default);
+        Assert.Collection(amounts,
+            nov => Assert.Equal((recurrence.Id, ObligationSituation.Realized, 380m, 361m, novPayment.Id), (nov.RecurrenceId!.Value, nov.Situation, nov.PlannedAmount, nov.Consolidated, nov.TransactionId!.Value)),
+            dec => Assert.Equal((recurrence.Id, ObligationSituation.Realized, 380m, 400m, decPayment.Id), (dec.RecurrenceId!.Value, dec.Situation, dec.PlannedAmount, dec.Consolidated, dec.TransactionId!.Value)));
+        Assert.Equal(0m, FixedObligationIndicators.FixasPrevistasPendentes(amounts));
+
+        var budget = await BudgetFactReader.ReadAsync(verify, _ws.Id, NovFirst, decemberEnd.AddDays(1), default, decemberRun);
+        Assert.DoesNotContain(budget, fact => fact.State == BudgetFactState.Pending);
+        Assert.Equal(761m, budget.Where(fact => fact.State == BudgetFactState.Realized).Sum(fact => fact.Amount));
+
+        var snapshot = await new FinancialCalendarRepository(verify).ListAsync(_ws.Id, new(NovFirst, decemberEnd, null, null, decemberRun), default);
+        Assert.Equal((0m, 0m, 761m), (snapshot.Summary.PendingExpense, snapshot.Summary.OverdueExpense, snapshot.Summary.RealizedExpense));
+        var projection = await new FinancialCalendarBalanceRepository(verify).ReadAsync(_ws.Id, null, decemberEnd, decemberRun, default);
+        Assert.Equal(0m, projection!.Pending.Sum(day => day.Expense));
+        var transactions = await verify.FinancialTransactions.ToListAsync();
+        Assert.Equal(2, transactions.Count);
+        Assert.All(transactions, t => Assert.Equal(_category.Id, t.CategoryId));
+    }
+
+    [Fact]
     public async Task Reconciler_CompetenceSuffixDescription_Links_AndLeavesThePluggyTransactionUntouched()
     {
         await AddRecurrenceAsync("DMAE — novembro/2026", 150m, new DateOnly(2026, 10, 10), estimated: true);
@@ -328,9 +365,9 @@ public sealed class FixedObligationConsolidationTests(PostgresFixture postgres) 
         return recurrence;
     }
 
-    private async Task<FinancialTransaction> AddPluggyTransactionAsync(string description, decimal amount, DateOnly date)
+    private async Task<FinancialTransaction> AddPluggyTransactionAsync(string description, decimal amount, DateOnly date, bool uncategorized = false)
     {
-        var tx = FinancialTransaction.CreateFromPluggy(_ws.Id, _account.Id, _category.Id, CategoryType.Expense, description, amount, date, _user, Now);
+        var tx = FinancialTransaction.CreateFromPluggy(_ws.Id, _account.Id, uncategorized ? null : _category.Id, CategoryType.Expense, description, amount, date, _user, Now);
         await using var db = Db(); db.FinancialTransactions.Add(tx); await db.SaveChangesAsync();
         return tx;
     }

@@ -10,7 +10,7 @@ public sealed record SettlementCandidate(Guid Id, Guid AccountId, CategoryType T
 /// <summary>
 /// Regras de vínculo automático obrigação x movimentação. Valor igual NUNCA confirma sozinho: exige mesma conta, mesmo tipo, descrição compatível,
 /// data dentro da janela da competência e valor esperado (exato; ou aproximado, se a obrigação é estimada). Só pares ÚNICOS em ambos os sentidos
-/// são vinculados; múltiplas ou insuficientes ficam "a revisar" para decisão manual. Pagamento parcial (valor fixo diferente) nunca quita.
+/// são vinculados. A baixa de débito automático variável exige evidência adicional de identidade bancária.
 /// </summary>
 public static class FixedObligationMatcher
 {
@@ -28,6 +28,29 @@ public static class FixedObligationMatcher
         return o.IsEstimated
             ? o.PlannedAmount > 0m && Math.Abs(t.Amount - o.PlannedAmount) <= o.PlannedAmount * EstimateTolerance
             : Math.Abs(t.Amount - o.PlannedAmount) < 0.005m;
+    }
+
+    /// <summary>Débito automático com identidade bancária suficiente para aceitar variação do valor previsto.</summary>
+    public static bool MatchesVariableAutomaticDebit(FixedObligation obligation, SettlementCandidate transaction, AutomaticDebitSettlementOptions options)
+    {
+        if (obligation.RecurrenceId is null || obligation.Type != CategoryType.Expense
+            || transaction.AccountId != obligation.AccountId || transaction.Type != obligation.Type
+            || transaction.Amount <= 0m || obligation.PlannedAmount <= 0m
+            || Math.Abs(transaction.Date.DayNumber - obligation.DueDate.DayNumber) > options.EffectiveDateToleranceDays
+            || Math.Abs(transaction.Amount - obligation.PlannedAmount) > obligation.PlannedAmount * options.EffectiveAmountTolerance)
+            return false;
+
+        var bankDescription = Normalize(transaction.Description);
+        var obligationName = Normalize(StripCompetenceSuffix(obligation.Description));
+
+        // Identidade observada no Itaú para a recorrência cadastrada apenas como Vivo.
+        if (obligationName == "VIVO" && (bankDescription is "DEBITO AUTOMATICO DA VIVO RS 11186219" or "DA VIVO RS 11186219"))
+            return true;
+
+        return bankDescription.StartsWith("DEBITO AUTOMATICO ", StringComparison.Ordinal)
+            && SharesStableIdentifier(obligation.Description, transaction.Description)
+            && Tokens(obligationName).Intersect(Tokens(bankDescription), StringComparer.Ordinal)
+                .Any(token => token is not ("AUTOMATICO" or "CONTA" or "FATURA"));
     }
 
     private static bool MatchesCasaSalsoPropertyTaxDebit(FixedObligation obligation, SettlementCandidate transaction)
@@ -88,9 +111,12 @@ public static class FixedObligationMatcher
 
     /// <summary>Pares com correspondência única nos dois sentidos (uma movimentação quita no máximo uma obrigação; uma obrigação, no máximo um pagamento).</summary>
     public static IReadOnlyList<(FixedObligation Obligation, SettlementCandidate Transaction)> UniquePairs(IReadOnlyList<FixedObligation> obligations, IReadOnlyList<SettlementCandidate> transactions,
-        IReadOnlyList<SettlementCandidate>? history = null)
+        IReadOnlyList<SettlementCandidate>? history = null, AutomaticDebitSettlementOptions? automaticDebits = null)
     {
-        var edges = obligations.SelectMany(o => transactions.Where(t => Matches(o, t) || history is not null && MatchesWithSeries(o, t, history)).Select(t => (o, t))).ToList();
+        var edges = obligations.SelectMany(o => transactions.Where(t =>
+            Matches(o, t)
+            || automaticDebits is not null && o.AmountSource != ObligationAmountSource.Confirmed && MatchesVariableAutomaticDebit(o, t, automaticDebits)
+            || history is not null && MatchesWithSeries(o, t, history)).Select(t => (o, t))).ToList();
         return edges.Where(e => edges.Count(x => ReferenceEquals(x.o, e.o)) == 1 && edges.Count(x => x.t.Id == e.t.Id) == 1).ToList();
     }
 

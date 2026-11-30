@@ -19,6 +19,41 @@ public sealed class FixedObligationMatcherTests
     private static SettlementCandidate Tx(string description = "PIX ALUGUEL JOAO", decimal amount = 200m, DateOnly? date = null, Guid? account = null, CategoryType type = CategoryType.Expense) =>
         new(Guid.NewGuid(), account ?? Account, type, description, amount, date ?? Due);
 
+    [Theory]
+    [InlineData("Débito automático DA VIVO-RS 11186219", 7, true)]
+    [InlineData("DA VIVO-RS 11186219", -15, true)]
+    [InlineData("DA VIVO-RS 11186219", 16, false)]
+    [InlineData("DA VIVO-RS 11186219", -16, false)]
+    [InlineData("Débito automático DA VIVO-RS 11186220", 7, false)]
+    [InlineData("PIX ENVIADO VIVO 11186219", 7, false)]
+    public void VariableVivoDebit_RequiresObservedSignatureAndDateWindow(string description, int days, bool expected)
+    {
+        var bill = Obligation("Vivo", planned: 380m);
+        var payment = Tx(description, 361m, Due.AddDays(days));
+
+        Assert.Equal(expected, FixedObligationMatcher.UniquePairs([bill], [payment], automaticDebits: new()).Count == 1);
+    }
+
+    [Fact]
+    public void VariableAutomaticDebit_UsesSharedIdentifierAndRequiresUniquePair()
+    {
+        var bill = Obligation("DMAE 12345678", planned: 200m);
+        var payment = Tx("Débito automático DMAE 12345678", 160m, Due.AddDays(15));
+        var options = new AutomaticDebitSettlementOptions();
+
+        Assert.Single(FixedObligationMatcher.UniquePairs([bill], [payment], automaticDebits: options));
+        Assert.Empty(FixedObligationMatcher.UniquePairs([bill], [payment with { Amount = 159.99m }], automaticDebits: options));
+        Assert.Empty(FixedObligationMatcher.UniquePairs([bill], [payment with { AccountId = Guid.NewGuid() }], automaticDebits: options));
+        Assert.Empty(FixedObligationMatcher.UniquePairs([bill], [payment, payment with { Id = Guid.NewGuid() }], automaticDebits: options));
+        Assert.Empty(FixedObligationMatcher.UniquePairs([bill, bill with { RecurrenceId = Guid.NewGuid() }], [payment], automaticDebits: options));
+        Assert.Empty(FixedObligationMatcher.UniquePairs([bill with { AmountSource = ObligationAmountSource.Confirmed }], [payment], automaticDebits: options));
+        options.DateToleranceDays = 14;
+        Assert.Empty(FixedObligationMatcher.UniquePairs([bill], [payment], automaticDebits: options));
+        options.DateToleranceDays = 15;
+        options.AmountTolerancePercent = 19m;
+        Assert.Empty(FixedObligationMatcher.UniquePairs([bill], [payment], automaticDebits: options));
+    }
+
     [Fact]
     public void PlannedWithoutPayment_ConsolidatesThePlannedAmount()
     {

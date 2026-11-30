@@ -159,6 +159,7 @@ public static class DependencyInjection
         services.AddScoped<Saldo360.Application.Pluggy.IPluggyAutomationRepository, Saldo360.Infrastructure.Pluggy.PluggyAutomationRepository>();
         services.AddHostedService<Saldo360.Infrastructure.Pluggy.PluggyAutoSyncHostedService>();
         services.AddScoped<Saldo360.Application.Pluggy.IPluggyFinancialRepository, Saldo360.Infrastructure.Pluggy.PluggyFinancialRepository>();
+        services.AddSingleton(configuration.GetSection(AutomaticDebitSettlementOptions.SectionName).Get<AutomaticDebitSettlementOptions>() ?? new());
         services.AddScoped<Saldo360.Application.Pluggy.IPluggyPostingEngine, Saldo360.Infrastructure.Pluggy.PluggyPostingEngine>();
         services.AddScoped<Saldo360.Application.Pluggy.IPluggyCategorizationRepository, Saldo360.Infrastructure.Pluggy.PluggyCategorizationRepository>();
         // Classificação financeira: o fallback de IA usa o provider de IA registrado acima (mesma credencial e cliente HTTP); só é "disponível" com AiEnabled.

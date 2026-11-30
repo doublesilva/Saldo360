@@ -101,6 +101,10 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 - **24.** Manifesto instalável, ícone e aviso de navegação offline. O botão «Instalar Saldo360» aparece quando o navegador oferece a instalação. O worker não usa armazenamento para dados do orçamento. Validado no Edge com viewport móvel, rede limitada e CPU emulada. A instalação em dispositivos reais continua a verificar.
 - **25–27.** Em Saúde financeira, avaliações pessoais por data comparam patrimônio informado. O planejador calcula meta, cobertura de reserva líquida e cobertura das despesas essenciais pela renda independente informada. A meta de emergência existente orienta o preenchimento. A série é temporária. A cobertura automática depende de dados de avaliação para bens, investimentos e passivos.
 
+### P0 — Baixa automática de débitos recorrentes
+
+- Validar em produção autorizada a baixa da Vivo de 17/11/2026 (R$ 361,00 efetivados para R$ 380,00 previstos) pelo reprocessamento Pluggy. Conferir agenda, projeções seguintes e outros vencidos já pagos. Para outros fornecedores, conferir os identificadores bancários antes de ampliar a cobertura. Ver [PROJ-05](PROJ-05-confirmacao-automatica-pluggy.md#baixa-do-débito-automático-efetivado).
+
 ### Entrega FINUX-11 a FINUX-20
 
 - **11–12.** No mobile, o resumo apresenta os mesmos quatro indicadores da Visão Geral, duas prioridades iniciais e um painel recolhível para o fluxo PF/PJ. A barra inferior mantém os cinco destinos com rótulos mais curtos para Movimentações e Planejamento.

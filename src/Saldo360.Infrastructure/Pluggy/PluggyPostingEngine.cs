@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Saldo360.Application.Accounts;
 using Saldo360.Application.Classification;
 using Saldo360.Application.Pluggy;
+using Saldo360.Application.Recurrences;
 using Saldo360.Domain.Accounts;
 using Saldo360.Domain.Categories;
 using Saldo360.Domain.CreditCards;
@@ -24,7 +25,7 @@ namespace Saldo360.Infrastructure.Pluggy;
 /// orçamento (trava na linha do orçamento) e numa única transação do banco. As regras de decisão ficam em
 /// <see cref="PluggyFinancialMapper"/> e <see cref="PluggyPairing"/> (puras).
 /// </summary>
-internal sealed class PluggyPostingEngine(Saldo360DbContext db) : IPluggyPostingEngine
+internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSettlementOptions automaticDebitOptions) : IPluggyPostingEngine
 {
     /// <summary>
     /// Transferência entre contas tem uma única data: a inferência automática só casa pontas do MESMO dia bancário. Pontas com dias diferentes (até
@@ -43,7 +44,7 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db) : IPluggyPosting
         try
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT id FROM financial_workspaces WHERE id = {workspaceId} FOR UPDATE", ct);
-            var summary = await new Run(db, workspaceId, userId, now, null).ExecuteAsync(ct);
+            var summary = await new Run(db, workspaceId, userId, now, null, automaticDebitOptions).ExecuteAsync(ct);
             await PluggyRecurringChargeDetectionService.ApplyAsync(db, workspaceId, now, ct);
             if (tx is not null) await tx.CommitAsync(ct);
             return summary;
@@ -87,7 +88,7 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db) : IPluggyPosting
         try
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT id FROM financial_workspaces WHERE id = {workspaceId} FOR UPDATE", ct);
-            var run = new Run(db, workspaceId, userId, now, intent);
+            var run = new Run(db, workspaceId, userId, now, intent, automaticDebitOptions);
             var summary = await run.ExecuteAsync(ct);
             var result = run.ManualResult ?? new PluggyManualResult(PluggyManualOutcome.NotFound);
             if (result.Outcome is PluggyManualOutcome.NotFound or PluggyManualOutcome.Invalid or PluggyManualOutcome.Conflict)
@@ -123,7 +124,7 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db) : IPluggyPosting
             var before = await MeasureAsync(workspaceId, accounts.Select(a => (a.Id, a.AccountId)).ToList(), ct);
             var snapshots = await db.PluggyPostings.AsNoTracking().Where(p => p.WorkspaceId == workspaceId)
                 .Select(p => new PostingSnapshot(p.ImportedTransactionId, p.State, p.Kind, p.Reason, p.AppliedType, p.LinkReviewReason)).ToDictionaryAsync(p => p.ImportedTransactionId, ct);
-            var run = new Run(db, workspaceId, userId, now, null);
+            var run = new Run(db, workspaceId, userId, now, null, automaticDebitOptions);
             var summary = await run.ExecuteAsync(ct);
             var after = await MeasureAsync(workspaceId, accounts.Select(a => (a.Id, a.AccountId)).ToList(), ct);
             var items = run.BuildPreviewItems(snapshots, filter, out var total, out var willChange, out var needsDecision);
@@ -181,7 +182,7 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db) : IPluggyPosting
     private sealed record ManualRefundUndo(Guid PostingId) : ManualIntent;
 
     /// <summary>Uma execução do motor: carrega tudo do orçamento, decide, aplica e salva.</summary>
-    private sealed class Run(Saldo360DbContext db, Guid workspaceId, Guid userId, DateTimeOffset now, ManualIntent? manual)
+    private sealed class Run(Saldo360DbContext db, Guid workspaceId, Guid userId, DateTimeOffset now, ManualIntent? manual, AutomaticDebitSettlementOptions automaticDebitOptions)
     {
         /// <summary>Resultado da ação manual, quando houve uma (nulo = passada comum do motor).</summary>
         public PluggyManualResult? ManualResult { get; private set; }
@@ -321,8 +322,8 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db) : IPluggyPosting
             await Saldo360.Infrastructure.Transfers.PlannedTransferReconciler.ReconcileAsync(db, workspaceId, now, ct);
             // Despesas fixas (PROJ-05): o valor informado pelo banco vira o valor confirmado da competência quando a associação é segura (idempotente; nunca sobrescreve confirmação manual).
             await Saldo360.Infrastructure.Recurrences.PendingBankConfirmationProcessor.ProcessAsync(db, workspaceId, DateOnly.FromDateTime(now.UtcDateTime), now, ct);
-            // Despesas fixas: vínculo automático somente com correspondência única e confiável; o resto fica "a revisar". Não altera nenhuma movimentação.
-            await Saldo360.Infrastructure.Recurrences.FixedObligationReconciler.ReconcileAsync(db, workspaceId, DateOnly.FromDateTime(now.UtcDateTime), now, ct);
+            // Despesas fixas: vínculo automático somente com correspondência única e confiável; o resto fica "a revisar". O débito conciliado pode herdar categoria sem mudar o caixa.
+            await Saldo360.Infrastructure.Recurrences.FixedObligationReconciler.ReconcileAsync(db, workspaceId, DateOnly.FromDateTime(now.UtcDateTime), now, ct, automaticDebitOptions);
             return new PluggyApplySummary(created, updated, waiting, review, covered, transfersPaired, billsPaired, outOfRange, unchanged)
             {
                 PurchasesRehomed = rehomed, CardCreditsApplied = creditsApplied, InvoicesClosedByInstitution = closuresRecorded, StaleInvoicesRemoved = staleInvoicesRemoved,

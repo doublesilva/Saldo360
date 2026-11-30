@@ -8,22 +8,23 @@ using Saldo360.Infrastructure.Persistence;
 namespace Saldo360.Infrastructure.Recurrences;
 
 /// <summary>
-/// Concilia obrigações mensais com movimentações Pluggy JÁ importadas. Só grava a linha de vínculo: não cria, altera nem cancela movimentação alguma,
-/// e não muda saldo. Idempotente (uma obrigação e uma movimentação já vinculadas ficam de fora); vínculo confirmado nunca é trocado.
+/// Concilia obrigações mensais com movimentações Pluggy JÁ importadas. Grava a linha de vínculo e pode herdar a categoria da obrigação no débito automático.
+/// Não cria movimentações nem altera valor, data ou saldo. Idempotente (uma obrigação e uma movimentação já vinculadas ficam de fora); vínculo confirmado nunca é trocado.
 /// </summary>
 internal static class FixedObligationReconciler
 {
     public const int LookbackDays = 95;
 
-    public static async Task<int> ReconcileAsync(Saldo360DbContext db, Guid workspaceId, DateOnly today, DateTimeOffset now, CancellationToken ct)
+    public static async Task<int> ReconcileAsync(Saldo360DbContext db, Guid workspaceId, DateOnly today, DateTimeOffset now, CancellationToken ct, AutomaticDebitSettlementOptions? options = null)
     {
+        options ??= new();
         var from = today.AddDays(-LookbackDays); var through = today.AddDays(35);
         var obligations = (await FixedObligationReader.LoadAsync(db, workspaceId, from, through, today, ct)).Where(o => o.Situation != ObligationSituation.Realized).ToList();
         if (obligations.Count == 0) return 0;
         var linked = db.FinancialObligationSettlements.Where(s => s.WorkspaceId == workspaceId && s.RemovedAt == null).Select(s => s.FinancialTransactionId);
         var candidates = await db.FinancialTransactions.AsNoTracking()
             .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && t.Origin == FinancialTransactionOrigin.PluggyImport && t.PlannedTransactionId == null
-                && t.TransactionDate >= from.AddDays(-FixedObligationMatcher.DaysAfter) && t.TransactionDate <= through.AddDays(FixedObligationMatcher.DaysBefore) && !linked.Contains(t.Id))
+                && t.TransactionDate >= from.AddDays(-options.CandidateDaysAfter) && t.TransactionDate <= through.AddDays(options.CandidateDaysBefore) && !linked.Contains(t.Id))
             .Select(t => new SettlementCandidate(t.Id, t.AccountId, t.Type, t.Description, t.Amount, t.TransactionDate)).ToListAsync(ct);
         // Vínculo bancário persistido (PROJ-05): a transação que informou o valor, agora efetivada, quita a obrigação (evidência mais forte que descrição + valor). Sem nova despesa:
         // a movimentação já existe; só a linha de vínculo é gravada.
@@ -34,18 +35,45 @@ internal static class FixedObligationReconciler
         var history = await db.FinancialTransactions.AsNoTracking()
             .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && t.Origin == FinancialTransactionOrigin.PluggyImport && t.TransactionDate >= historyFrom && t.TransactionDate <= through)
             .Select(t => new SettlementCandidate(t.Id, t.AccountId, t.Type, t.Description, t.Amount, t.TransactionDate)).ToListAsync(ct);
-        var pairs = byLink.Concat(FixedObligationMatcher.UniquePairs(obligations.Where(o => !linkedObligations.Contains(o.StableId)).ToList(), candidates.Where(c => !linkedTransactions.Contains(c.Id)).ToList(), history)).ToList();
+        var pairs = byLink.Concat(FixedObligationMatcher.UniquePairs(obligations.Where(o => !linkedObligations.Contains(o.StableId)).ToList(), candidates.Where(c => !linkedTransactions.Contains(c.Id)).ToList(), history, options)).ToList();
         foreach (var (o, t) in pairs)
             db.FinancialObligationSettlements.Add(FinancialObligationSettlement.Create(workspaceId, o.RecurrenceId, o.Competence, o.PlannedTransactionId, t.Id, SettlementOrigin.Auto, now));
         if (pairs.Count == 0) return 0;
+        var automaticDebits = pairs.Where(p => FixedObligationMatcher.MatchesVariableAutomaticDebit(p.Obligation, p.Transaction, options)).ToList();
+        if (automaticDebits.Count > 0)
+            await InheritCategoriesAsync(db, workspaceId, automaticDebits, now, ct);
+
         try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateException)
+        catch (DbUpdateException) when (automaticDebits.Count == 0)
         {
             // Concorrência (outra passada vinculou antes): descarta as linhas pendentes; a próxima execução reavalia.
             foreach (var entry in db.ChangeTracker.Entries<FinancialObligationSettlement>().Where(e => e.State == EntityState.Added).ToList()) entry.State = EntityState.Detached;
             return 0;
         }
         return pairs.Count;
+    }
+
+    private static async Task InheritCategoriesAsync(Saldo360DbContext db, Guid workspaceId,
+        IReadOnlyList<(FixedObligation Obligation, SettlementCandidate Transaction)> pairs, DateTimeOffset now, CancellationToken ct)
+    {
+        var ids = pairs.Select(p => p.Transaction.Id).ToList();
+        var transactions = await db.FinancialTransactions
+            .Where(t => t.WorkspaceId == workspaceId && ids.Contains(t.Id) && t.CategoryId == null)
+            .ToDictionaryAsync(t => t.Id, ct);
+        if (transactions.Count == 0) return;
+
+        var postings = await db.PluggyPostings.Where(p => p.WorkspaceId == workspaceId && p.State == PluggyPostingState.Applied
+                && p.Kind == PluggyPostingKind.BankMovement && p.FinancialTransactionId != null && ids.Contains(p.FinancialTransactionId.Value))
+            .ToDictionaryAsync(p => p.FinancialTransactionId!.Value, ct);
+
+        foreach (var (obligation, payment) in pairs)
+        {
+            if (!transactions.TryGetValue(payment.Id, out var transaction)) continue;
+            postings.TryGetValue(payment.Id, out var posting);
+            if (posting?.CategorySource == PluggyCategorySource.User || !transaction.InheritSettlementCategory(obligation.CategoryId)) continue;
+            posting?.RecordClassification(obligation.CategoryId, PluggyCategorySource.Rule, "rule:settled-automatic-debit:v1",
+                "Categoria herdada da obrigação conciliada", false, now);
+        }
     }
 
     /// <summary>Obrigações com transação bancária de referência cuja movimentação efetivada (postagem aplicada) existe, está livre e é do mesmo tipo e conta: quitação por vínculo.</summary>
