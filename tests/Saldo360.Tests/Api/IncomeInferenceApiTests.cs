@@ -167,6 +167,9 @@ public sealed class IncomeInferenceApiTests(PostgresFixture postgres) : Postgres
             // Consolidado: o repasse é neutro; PF + PJ fecham no mesmo saldo do consolidado, e o repasse nunca é receita nem despesa.
             Assert.Equal(Num(m, "pf", "closing") + Num(m, "pj", "closing"), decimal.Parse(consolidated.GetProperty("months")[i].GetProperty("closingBalance").GetString()!, CultureInfo.InvariantCulture));
             Assert.Equal(0m, Num(m, "pf", "entries"));
+            Assert.Equal(0m, Num(m, "monthlyCash", "pfIncome"));
+            Assert.Equal(auto, Num(m, "monthlyCash", "pfEntries"));
+            Assert.Equal(auto, Num(m, "monthlyCash", "pfResult"));
         }
         Assert.True(accumulatedTransfers > 0m);
         Assert.Equal(Num(months[0], "pf", "opening") + months.Sum(m => Num(m, "transfers", "autoProjectedPjToPf")), Num(months[^1], "pf", "closing")); // PF só recebe repasse (sem outras movimentações)

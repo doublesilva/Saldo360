@@ -59,7 +59,7 @@ public sealed partial class MonthlyPlanService
         var cardComplement = ceilingScenario ? c.CardComplement : 0m; var outsideComplement = ceilingScenario ? c.OutsideComplement : 0m;
         var cardProjected = f.CardProjected + f.FoodComplement + cardComplement; var outsideProjected = f.OutsideKnown + outsideComplement;
 
-        var pfDto = new ProjectionPfDto(MonthlyPlanCalculator.CentsOrNull(opening), m.MonthlyCash?.PfIncome ?? m.Pf.Entries, MonthlyPlanCalculator.Cents(f.OutsideKnown), MonthlyPlanCalculator.Cents(outsideComplement),
+        var pfDto = new ProjectionPfDto(MonthlyPlanCalculator.CentsOrNull(opening), m.Pf.Entries, MonthlyPlanCalculator.Cents(f.OutsideKnown), MonthlyPlanCalculator.Cents(outsideComplement),
             MonthlyPlanCalculator.Cents(f.CardProjected), MonthlyPlanCalculator.Cents(f.FoodComplement + cardComplement), m.Pf.CardsOutstanding, m.Pf.TransfersIn,
             opening is { } o && closing is { } cl ? MonthlyPlanCalculator.Cents(cl - o) : null, MonthlyPlanCalculator.CentsOrNull(closing));
         var budget = new ProjectionBudgetDto(
