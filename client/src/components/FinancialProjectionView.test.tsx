@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FinancialProjection, FoodProvision } from '../api/projection'
 import { PlanningHub } from './PlanningHub'
 import { foodProvision, projection } from './projectionFixtures'
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+beforeEach(() => { vi.setSystemTime(new Date('2026-11-30T15:00:00Z')) })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 const json = (value: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } }))
 const text = (element: Element | null) => (element?.textContent ?? '').replace(/[  ]/g, ' ')
