@@ -34,6 +34,7 @@ public static class PluggyFinancialEndpoints
         group.MapPost("/reprocess", Reprocess).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapGet("/review", ListReview);
         group.MapPost("/review/{postingId:guid}/resolve", Resolve).AddEndpointFilter<ValidateCsrfTokenFilter>();
+        group.MapPost("/pending-debits/{importedId:guid}/discard", DiscardPendingDebit).AddEndpointFilter<ValidateCsrfTokenFilter>();
         // Vínculo entre movimentos: confirmar, rejeitar e desfazer a transferência entre duas pontas. Cálculos e validações ficam no backend.
         group.MapPost("/review/{postingId:guid}/transfer/confirm", ConfirmTransfer).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapPost("/review/{postingId:guid}/transfer/reject", RejectTransfer).AddEndpointFilter<ValidateCsrfTokenFilter>();
@@ -218,6 +219,10 @@ public static class PluggyFinancialEndpoints
     private static async Task<IResult> RecoveryPreview(Guid workspaceId, RecoveryPreviewRequest? request, CurrentUser user, PluggyReviewService service, CancellationToken ct) =>
         await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized()
         : PluggyPocEndpoints.Map(await service.PreviewAsync(workspaceId, userId, request?.Amount, request?.From, request?.To, request?.Take, ct), Results.Ok);
+
+    private static async Task<IResult> DiscardPendingDebit(Guid workspaceId, Guid importedId, CurrentUser user, PluggyReviewService service, CancellationToken ct) =>
+        await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized()
+        : PluggyPocEndpoints.Map(await service.DiscardPendingDebitAsync(workspaceId, userId, importedId, ct), Results.Ok);
 
     private static async Task<IResult> Resolve(Guid workspaceId, Guid postingId, ResolveRequest? request, CurrentUser user, PluggyReviewService service, CancellationToken ct) =>
         await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized()

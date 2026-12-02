@@ -197,6 +197,7 @@ public interface IPluggyFinancialRepository
     Task<PluggyReviewPage> ListReviewAsync(Guid workspaceId, PluggyReviewFilter filter, CancellationToken ct);
     Task<PluggyReviewTarget?> FindReviewTargetAsync(Guid workspaceId, Guid postingId, CancellationToken ct);
     Task SaveResolutionAsync(Guid workspaceId, Guid postingId, PluggyResolution resolution, Guid userId, DateTimeOffset now, CancellationToken ct);
+    Task<bool> DiscardPendingDebitAsync(Guid workspaceId, Guid importedId, Guid userId, DateTimeOffset now, CancellationToken ct);
     Task<PluggyReviewItemView?> GetReviewItemAsync(Guid workspaceId, Guid postingId, CancellationToken ct);
     Task<IReadOnlyList<MappableCategory>> ListCategoriesAsync(Guid workspaceId, CancellationToken ct);
     /// <summary>Despesas dos 180 dias anteriores ao crédito (não canceladas, que são consumo) com saldo devolvível, as de mesmo valor primeiro.</summary>

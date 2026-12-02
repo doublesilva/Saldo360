@@ -71,6 +71,14 @@ internal sealed class FakePluggyClient : IPluggyClient
         return new PluggyCursorPage<PluggyTransaction>(page, skip + TransactionPageSize < all.Count ? (skip + TransactionPageSize).ToString() : null);
     }
 
+    public Task<PluggyCursorPage<PluggyTransaction>> ListTransactionsByIdsAsync(string accountId, IReadOnlyList<string> ids, CancellationToken ct)
+    {
+        Calls.Add($"transactions-by-ids:{accountId}");
+        Throw($"transactions-by-ids:{accountId}");
+        return Task.FromResult(new PluggyCursorPage<PluggyTransaction>(
+            (TransactionsByAccount.GetValueOrDefault(accountId) ?? []).Where(t => ids.Contains(t.Id, StringComparer.Ordinal)).ToList(), null));
+    }
+
     public Task<PluggyPage<PluggyBill>> ListBillsAsync(string accountId, int page, int pageSize, CancellationToken ct)
     {
         Calls.Add($"bills:{accountId}:{page}");

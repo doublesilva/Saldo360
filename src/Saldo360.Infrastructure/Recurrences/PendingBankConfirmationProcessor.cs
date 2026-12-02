@@ -31,7 +31,7 @@ internal static class PendingBankConfirmationProcessor
     public const int ReplacementDays = 3;
     public const int HorizonMonths = 3;
 
-    private sealed record BankRow(Guid Id, Guid AccountId, decimal Amount, DateOnly Date, string Description, PluggyTransactionStatus Status, int MissingSyncCount, DateTimeOffset? FirstMissingAt);
+    private sealed record BankRow(Guid Id, Guid AccountId, decimal Amount, DateOnly Date, string Description, PluggyTransactionStatus Status, int MissingSyncCount, DateTimeOffset? FirstMissingAt, bool Discarded);
 
     public static async Task<PendingBankConfirmationReport> ProcessAsync(Saldo360DbContext db, Guid workspaceId, DateOnly today, DateTimeOffset now, CancellationToken ct)
     {
@@ -104,8 +104,8 @@ internal static class PendingBankConfirmationProcessor
             }
             rowById.TryGetValue(source, out var row);
             if (row is { Status: PluggyTransactionStatus.Posted }) continue;        // Pending → Posted: o valor confirmado fica; o pagamento é a conciliação da movimentação
-            if (row is not null && !DefinitivelyMissing(row, now)) continue;        // ausência temporária ou estado desconhecido: sem evidência para reverter
-            var replacement = FindReplacement(rows, o, row, linkedIds);
+            if (row is not null && !row.Discarded && row.Status != PluggyTransactionStatus.Cancelled && !DefinitivelyMissing(row, now)) continue;
+            var replacement = row is { Discarded: true } or { Status: PluggyTransactionStatus.Cancelled } ? null : FindReplacement(rows, o, row, linkedIds);
             if (replacement is not null)
             {
                 linkedIds.Add(replacement.Id);
@@ -178,7 +178,7 @@ internal static class PendingBankConfirmationProcessor
     private static BankRow? FindReplacement(IReadOnlyList<BankRow> rows, FixedObligation o, BankRow? old, ISet<Guid> linkedIds)
     {
         var reference = old?.Date ?? o.DueDate;
-        var found = rows.Where(r => r.Status == PluggyTransactionStatus.Posted && r.Id != old?.Id && !linkedIds.Contains(r.Id) && r.AccountId == o.AccountId
+        var found = rows.Where(r => r.Status == PluggyTransactionStatus.Posted && !r.Discarded && r.Id != old?.Id && !linkedIds.Contains(r.Id) && r.AccountId == o.AccountId
             && Math.Abs(r.Date.DayNumber - reference.DayNumber) <= ReplacementDays
             && Math.Abs(r.Amount - o.PlannedAmount) <= o.PlannedAmount * PendingBankMatcher.HistoryAmountTolerance).Take(2).ToList();
         return found.Count == 1 ? found[0] : null;
@@ -275,10 +275,11 @@ internal static class PendingBankConfirmationProcessor
                           join l in db.PluggyAccountLinks.AsNoTracking() on new { t.ConnectionId, t.PluggyAccountId } equals new { l.ConnectionId, l.PluggyAccountId }
                           where t.WorkspaceId == workspaceId && l.WorkspaceId == workspaceId && l.Kind == PluggyLinkedAccountKind.Bank && l.FinancialAccountId != null && accountIds.Contains(l.FinancialAccountId.Value)
                              && (t.Currency == null || t.Currency == "BRL") && t.Amount != null && t.Date != null
-                          select new { t.Id, t.Type, t.Amount, t.Date, t.Description, t.DescriptionRaw, t.Status, t.MissingSyncCount, t.FirstMissingAt, AccountId = l.FinancialAccountId!.Value, l.ImportFrom }).ToListAsync(ct);
+                          select new { t.Id, t.Type, t.Amount, t.Date, t.Description, t.DescriptionRaw, t.Status, t.MissingSyncCount, t.FirstMissingAt, AccountId = l.FinancialAccountId!.Value, l.ImportFrom,
+                              Discarded = db.PluggyPostings.Any(p => p.WorkspaceId == workspaceId && p.ImportedTransactionId == t.Id && p.State == PluggyPostingState.Ignored && p.Reason == "UserDiscardedSchedule") }).ToListAsync(ct);
         return rows.Where(r => string.Equals(r.Type, "DEBIT", StringComparison.OrdinalIgnoreCase))
             .Select(r => new { r, Date = Saldo360.Application.Pluggy.PluggyFinancialMapper.BusinessDate(r.Date!.Value) })
             .Where(x => x.r.ImportFrom is not { } from || x.Date >= from)
-            .Select(x => new BankRow(x.r.Id, x.r.AccountId, Math.Abs(x.r.Amount!.Value), x.Date, $"{x.r.Description} {x.r.DescriptionRaw}".Trim(), x.r.Status, x.r.MissingSyncCount, x.r.FirstMissingAt)).ToList();
+            .Select(x => new BankRow(x.r.Id, x.r.AccountId, Math.Abs(x.r.Amount!.Value), x.Date, $"{x.r.Description} {x.r.DescriptionRaw}".Trim(), x.r.Status, x.r.MissingSyncCount, x.r.FirstMissingAt, x.r.Discarded)).ToList();
     }
 }

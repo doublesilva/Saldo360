@@ -209,6 +209,42 @@ public sealed class PluggySyncEndpointsTests(PostgresFixture postgres) : PluggyA
     }
 
     [Fact]
+    public async Task AnAbsentPendingDebitIsReconciledByIdEvenWhenTheGeneralListingIsPartial()
+    {
+        var (session, workspace, client, connection) = await ArrangeAsync("sync-stale-pending");
+        await SyncAsync(client, session, workspace, connection);
+        Pluggy.TransactionsByAccount[BankA].RemoveAll(t => t.Id == "b3");
+        Pluggy.Failures[$"transactions-after:{BankA}"] = new PluggyException(PluggyFailureKind.Unavailable, 503);
+        Pluggy.Failures[$"transactions-by-ids:{BankA}"] = new PluggyException(PluggyFailureKind.Unavailable, 503);
+
+        await SyncAsync(client, session, workspace, connection);
+        await using (var db = Db())
+            Assert.Equal(0, (await db.PluggyImportedTransactions.SingleAsync(t => t.PluggyTransactionId == "b3")).MissingSyncCount);
+
+        Pluggy.Failures.Remove($"transactions-by-ids:{BankA}");
+        var run = await JsonOf(await SyncAsync(client, session, workspace, connection));
+        Assert.Equal(1, run.GetProperty("missing").GetInt32());
+        await using var after = Db();
+        Assert.Equal(1, (await after.PluggyImportedTransactions.SingleAsync(t => t.PluggyTransactionId == "b3")).MissingSyncCount);
+        Assert.All(await after.PluggyImportedTransactions.Where(t => t.Status == PluggyTransactionStatus.Posted).ToListAsync(),
+            t => Assert.Equal(0, t.MissingSyncCount));
+    }
+
+    [Fact]
+    public async Task ExplicitCancellationIsRecordedWhileAnAlreadyPostedMovementKeepsItsStatus()
+    {
+        var (session, workspace, client, connection) = await ArrangeAsync("sync-cancelled");
+        await SyncAsync(client, session, workspace, connection);
+        Pluggy.TransactionsByAccount[BankA][0] = Tx("b1", BankA, "2026-10-01", -10.25m, "CANCELLED");
+        Pluggy.TransactionsByAccount[BankA][2] = Tx("b3", BankA, "2026-10-03", -1m, "CANCELED");
+        await SyncAsync(client, session, workspace, connection);
+
+        await using var db = Db();
+        Assert.Equal(PluggyTransactionStatus.Posted, (await db.PluggyImportedTransactions.SingleAsync(t => t.PluggyTransactionId == "b1")).Status);
+        Assert.Equal(PluggyTransactionStatus.Cancelled, (await db.PluggyImportedTransactions.SingleAsync(t => t.PluggyTransactionId == "b3")).Status);
+    }
+
+    [Fact]
     public async Task RateLimitIsWaitedOutAndRetriedWithoutLosingData()
     {
         var (session, workspace, client, connection) = await ArrangeAsync("sync-ratelimit");

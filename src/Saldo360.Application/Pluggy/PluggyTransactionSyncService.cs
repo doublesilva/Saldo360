@@ -244,13 +244,45 @@ public sealed class PluggyTransactionSyncService(IFinancialWorkspaceRepository w
             if (options.SyncPageDelayMilliseconds > 0) await Task.Delay(options.SyncPageDelayMilliseconds, ct);
         }
 
-        if (snapshots.Count == 0 && !complete) return rateLimited;
-        var applied = await imports.ApplyAccountAsync(link.WorkspaceId, link.Id, account.Id, snapshots, complete, run.Id, time.GetUtcNow(), ct);
+        var absentPending = new List<string>();
+        if (string.Equals(account.Type, "BANK", StringComparison.OrdinalIgnoreCase) && !rateLimited)
+        {
+            var seen = snapshots.Select(s => s.PluggyTransactionId).ToHashSet(StringComparer.Ordinal);
+            var pending = await imports.ListPendingBankIdsAsync(link.WorkspaceId, link.Id, account.Id, ct);
+            foreach (var ids in pending.Where(id => !seen.Contains(id)).Chunk(50))
+            {
+                try
+                {
+                    var verified = await client.ListTransactionsByIdsAsync(account.Id, ids, ct);
+                    if (!IsCompleteIdLookup(account.Id, ids, verified))
+                    {
+                        run.AddError("Incomplete:pending-lookup");
+                        continue;
+                    }
+                    snapshots.AddRange(verified.Items.Select(t => ToSnapshot(t, account, label)));
+                    absentPending.AddRange(ids.Except(verified.Items.Select(t => t.Id), StringComparer.Ordinal));
+                }
+                catch (PluggyException error)
+                {
+                    run.AddError($"{error.Kind}:pending-lookup");
+                    if (error.Kind != PluggyFailureKind.RateLimited) continue;
+                    rateLimited = true;
+                    break;
+                }
+            }
+        }
+
+        if (snapshots.Count == 0 && absentPending.Count == 0 && !complete) return rateLimited;
+        var applied = await imports.ApplyAccountAsync(link.WorkspaceId, link.Id, account.Id, snapshots, complete, run.Id, time.GetUtcNow(), ct, absentPending);
         if (complete) await financial.MarkSyncedAsync(link.WorkspaceId, link.Id, account.Id, time.GetUtcNow(), ct);
         run.AddAccount(applied.Seen, applied.New, applied.Updated, applied.Unchanged, applied.Missing);
         if (applied.DuplicatePayloadIds > 0) run.AddError($"DuplicateIdsInPayload:{applied.DuplicatePayloadIds}");
         return rateLimited;
     }
+
+    private static bool IsCompleteIdLookup(string accountId, IReadOnlyList<string> ids, PluggyCursorPage<PluggyTransaction> result) =>
+        result.NextCursor is null && result.Items.All(t => t.AccountId == accountId && ids.Contains(t.Id, StringComparer.Ordinal))
+        && result.Items.Select(t => t.Id).Distinct(StringComparer.Ordinal).Count() == result.Items.Count;
 
     /// <summary>Uma página, com espera e nova tentativa em 429 (respeitando Retry-After, limitado) e uma repetição para falhas transitórias.</summary>
     private async Task<PluggyCursorPage<PluggyTransaction>> FetchPageAsync(string accountId, string? after, CancellationToken ct)
@@ -283,6 +315,7 @@ public sealed class PluggyTransactionSyncService(IFinancialWorkspaceRepository w
     {
         "PENDING" => PluggyTransactionStatus.Pending,
         "POSTED" => PluggyTransactionStatus.Posted,
+        "CANCELED" or "CANCELLED" => PluggyTransactionStatus.Cancelled,
         _ => PluggyTransactionStatus.Unknown,
     };
 

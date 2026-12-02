@@ -97,6 +97,7 @@ public interface IPluggyClient
     Task<IReadOnlyList<PluggyAccount>> ListAccountsAsync(string itemId, CancellationToken ct);
     Task<PluggyAccount> GetAccountAsync(string accountId, CancellationToken ct);
     Task<PluggyCursorPage<PluggyTransaction>> ListTransactionsAsync(string accountId, DateOnly? from, DateOnly? to, string? after, CancellationToken ct);
+    Task<PluggyCursorPage<PluggyTransaction>> ListTransactionsByIdsAsync(string accountId, IReadOnlyList<string> ids, CancellationToken ct);
     Task<PluggyPage<PluggyBill>> ListBillsAsync(string accountId, int page, int pageSize, CancellationToken ct);
     Task<IReadOnlyList<PluggyLoan>> ListLoansAsync(string itemId, CancellationToken ct);
     Task<IReadOnlyList<PluggyInvestment>> ListInvestmentsAsync(string itemId, CancellationToken ct);

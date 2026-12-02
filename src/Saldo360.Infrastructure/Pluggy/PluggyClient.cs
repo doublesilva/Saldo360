@@ -46,9 +46,20 @@ internal sealed class PluggyClient(IHttpClientFactory clients, PluggyApiKeyProvi
         if (from is { } f) url += $"&dateFrom={f.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}T00:00:00.000Z";
         if (to is { } t) url += $"&dateTo={t.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}T23:59:59.999Z";
         if (!string.IsNullOrEmpty(after)) url += $"&after={Uri.EscapeDataString(after)}";
+        return await ReadTransactionPageAsync(url, ct);
+    }
+
+    public Task<PluggyCursorPage<PluggyTransaction>> ListTransactionsByIdsAsync(string accountId, IReadOnlyList<string> ids, CancellationToken ct) =>
+        ReadTransactionPageAsync($"v2/transactions?accountId={Uri.EscapeDataString(accountId)}&ids={Uri.EscapeDataString(string.Join(",", ids))}", ct);
+
+    private async Task<PluggyCursorPage<PluggyTransaction>> ReadTransactionPageAsync(string url, CancellationToken ct)
+    {
         using var doc = await GetAsync(url, ct);
         Require(doc.RootElement, JsonValueKind.Object);
         var items = Results(doc.RootElement).Select(ReadTransaction).ToArray();
+        if (!doc.RootElement.TryGetProperty("next", out var next) || next.ValueKind is not (JsonValueKind.String or JsonValueKind.Null)
+            || (next.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(ExtractCursor(next.GetString()))))
+            throw new PluggyException(PluggyFailureKind.InvalidResponse);
         return new(items, ExtractCursor(Str(doc.RootElement, "next")));
     }
 

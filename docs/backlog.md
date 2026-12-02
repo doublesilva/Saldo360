@@ -101,6 +101,11 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 - **24.** Manifesto instalável, ícone e aviso de navegação offline. O botão «Instalar Saldo360» aparece quando o navegador oferece a instalação. O worker não usa armazenamento para dados do orçamento. Validado no Edge com viewport móvel, rede limitada e CPU emulada. A instalação em dispositivos reais continua a verificar.
 - **25–27.** Em Saúde financeira, avaliações pessoais por data comparam patrimônio informado. O planejador calcula meta, cobertura de reserva líquida e cobertura das despesas essenciais pela renda independente informada. A meta de emergência existente orienta o preenchimento. A série é temporária. A cobertura automática depende de dados de avaliação para bens, investimentos e passivos.
 
+### P0 — Agendamentos bancários obsoletos (PROJ-03)
+
+- Conciliar pendentes ausentes por identificador na Pluggy, preservar o histórico de importação e permitir descarte explícito na Visão Geral. Reaplicar a verificação aos registros existentes na próxima sincronização da conta.
+- Homologar dezembro/2026 na Itaú PF e conferir o Pix agendado de 14/12. Os valores esperados e o procedimento estão em [PROJ-03](PROJ-03-pendentes-bancarios-obsoletos.md).
+
 ### Correções do fechamento e dos indicadores de caixa
 
 | Prioridade | Ajuste | Critério de aceite |

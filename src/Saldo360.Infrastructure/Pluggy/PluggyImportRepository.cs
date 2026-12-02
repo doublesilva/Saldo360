@@ -34,8 +34,14 @@ internal sealed class PluggyImportRepository(Saldo360DbContext db) : IPluggyImpo
         db.Entry(run).State = EntityState.Detached;
     }
 
+    public async Task<IReadOnlyList<string>> ListPendingBankIdsAsync(Guid workspaceId, Guid connectionId, string accountId, CancellationToken ct) =>
+        await db.PluggyImportedTransactions.AsNoTracking()
+            .Where(t => t.WorkspaceId == workspaceId && t.ConnectionId == connectionId && t.PluggyAccountId == accountId
+                && t.AccountType == "BANK" && t.Status == PluggyTransactionStatus.Pending)
+            .OrderBy(t => t.PluggyTransactionId).Select(t => t.PluggyTransactionId).ToListAsync(ct);
+
     public async Task<PluggyAccountApply> ApplyAccountAsync(Guid workspaceId, Guid connectionId, string accountId, IReadOnlyList<PluggyTransactionSnapshot> snapshots,
-        bool complete, Guid runId, DateTimeOffset now, CancellationToken ct)
+        bool complete, Guid runId, DateTimeOffset now, CancellationToken ct, IReadOnlyList<string>? absentPendingIds = null)
     {
         var result = new PluggyAccountApply();
         // O mesmo ID repetido na coleta vale uma vez (a última ocorrência); a repetição é reportada.
@@ -74,7 +80,15 @@ internal sealed class PluggyImportRepository(Saldo360DbContext db) : IPluggyImpo
         if (complete)
         {
             // Ausente de uma coleta completa: apenas contabiliza. Nada é excluído nem alterado.
-            result.Missing = await db.PluggyImportedTransactions.Where(t => t.ConnectionId == connectionId && t.PluggyAccountId == accountId && t.LastSeenRunId != runId)
+            result.Missing = await db.PluggyImportedTransactions.Where(t => t.WorkspaceId == workspaceId && t.ConnectionId == connectionId && t.PluggyAccountId == accountId
+                    && t.LastSeenRunId != runId && (t.AccountType != "BANK" || t.Status != PluggyTransactionStatus.Pending))
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.MissingSyncCount, t => t.MissingSyncCount + 1).SetProperty(t => t.FirstMissingAt, t => t.FirstMissingAt ?? now), ct);
+        }
+        foreach (var ids in (absentPendingIds ?? []).Distinct(StringComparer.Ordinal).Chunk(LookupChunk))
+        {
+            result.Missing += await db.PluggyImportedTransactions.Where(t => t.WorkspaceId == workspaceId && t.ConnectionId == connectionId
+                    && t.PluggyAccountId == accountId && t.LastSeenRunId != runId && t.AccountType == "BANK"
+                    && t.Status == PluggyTransactionStatus.Pending && ids.Contains(t.PluggyTransactionId))
                 .ExecuteUpdateAsync(s => s.SetProperty(t => t.MissingSyncCount, t => t.MissingSyncCount + 1).SetProperty(t => t.FirstMissingAt, t => t.FirstMissingAt ?? now), ct);
         }
         await transaction.CommitAsync(ct);

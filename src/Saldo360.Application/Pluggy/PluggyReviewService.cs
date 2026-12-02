@@ -154,6 +154,16 @@ public sealed class PluggyReviewService(IFinancialWorkspaceRepository workspaces
         return await repository.GetReviewItemAsync(workspaceId, postingId, ct) is { } item ? PluggyResult<PluggyReviewItemView>.Ok(item) : PluggyResult<PluggyReviewItemView>.NotFound();
     }
 
+    public async Task<PluggyResult<bool>> DiscardPendingDebitAsync(Guid workspaceId, Guid userId, Guid importedId, CancellationToken ct)
+    {
+        if (!await CanAccessAsync(workspaceId, userId, ct)) return PluggyResult<bool>.NotFound();
+        var now = time.GetUtcNow();
+        if (!await repository.DiscardPendingDebitAsync(workspaceId, importedId, userId, now, ct))
+            return new(PluggyAccess.Conflict, Message: "O débito não é mais um agendamento bancário pendente.");
+        await engine.ApplyAsync(workspaceId, userId, now, ct);
+        return PluggyResult<bool>.Ok(true);
+    }
+
     /// <summary>Decisões permitidas conforme o sentido do movimento: receita só para crédito, despesa/compra só para débito.</summary>
     public static IReadOnlyList<string> AllowedResolutions(PluggyLinkedAccountKind kind, string? type)
     {

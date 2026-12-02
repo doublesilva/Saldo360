@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { getPlanActual, type PlanActualDashboard, type PlanActualScopeChoice } from '../../api/planActual'
 import { getDashboardOverview } from '../../api/overview'
 import type { BudgetGroup } from '../budget/budgetText'
@@ -53,8 +53,10 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
   workspaceId: string; refreshKey?: number; selection: OverviewSelection; onSelectionChange: (selection: OverviewSelection) => void; onNavigate: Go
 }) {
   const { competence, scope } = selection
+  const [projectionRevision, setProjectionRevision] = useState(0)
   const compact = useSyncExternalStore(subscribeCompact, isCompact)
-  const key = `${workspaceId}|${competence}|${scope.kind}:${scope.accountId ?? ''}|${refreshKey}`
+  const projectionKey = refreshKey + projectionRevision
+  const key = `${workspaceId}|${competence}|${scope.kind}:${scope.accountId ?? ''}|${projectionKey}`
 
   const overview = useLoad(key, useCallback((signal: AbortSignal) => getDashboardOverview(workspaceId, competence, scope, signal), [workspaceId, competence, scope]))
   const data = overview.load.state === 'loaded' ? overview.load.data : null
@@ -62,7 +64,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
   const plan = useLoad(key, useCallback((signal: AbortSignal) => getPlanActual(workspaceId, competence, scope, signal), [workspaceId, competence, scope]), needsSeparatePlan)
 
   // Fila "Requer sua decisão": mesma fonte da Central de Automação (somente leitura), recarregada junto com a tela depois de qualquer resolução.
-  const sixMonths = useSixMonthPlan(workspaceId, competence, scope, refreshKey)
+  const sixMonths = useSixMonthPlan(workspaceId, competence, scope, projectionKey)
   const queue = useLoad(key, useCallback((signal: AbortSignal) => loadDecisionSummary(workspaceId, signal), [workspaceId]))
   const queueData = queue.load.state === 'loaded' ? queue.load.data : null
   const planData = needsSeparatePlan ? (plan.load.state === 'loaded' ? plan.load.data : null) : data?.planActual ?? null
@@ -82,7 +84,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
   const setCompetence = (value: string) => { if (/^\d{4}-\d{2}$/.test(value)) onSelectionChange({ competence: value, scope }) }
   const step = (months: number) => setCompetence(addCalendarMonths(`${competence}-01`, months).slice(0, 7))
   const recentRange = data ? { from: data.recent.from, to: data.recent.through, accountId: data.scopeAccountId } : null
-  const monthlyCashProps = { competence, plan: sixMonths, workspaceId, scope, refreshKey, onNavigate }
+  const monthlyCashProps = { competence, plan: sixMonths, workspaceId, scope, refreshKey: projectionKey, onNavigate, onDiscarded: () => setProjectionRevision(revision => revision + 1) }
 
   return <div className="ov" aria-live="polite">
     <header className="ov-header">
@@ -134,7 +136,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
     <div className="ov-grid">
       <div className="ov-grid__main">
         <div className="ov-budget-area">
-          <OverviewBudgetProgress control={data?.pfBudgetControl ?? null} fixedTarget={data?.budget.state === 'Complete' ? data.budget.fixed?.planned ?? null : null}
+          <OverviewBudgetProgress key={projectionKey} control={data?.pfBudgetControl ?? null} fixedTarget={data?.budget.state === 'Complete' ? data.budget.fixed?.planned ?? null : null}
             scopeLabel="Todas as contas PF" queriedAt={overview.loadedAt} monthLabel={monthTitle(competence)} workspaceId={workspaceId} competence={competence} {...overviewBlock}
             onOpenBudget={() => onNavigate('budgets', { competence })} onOpenCards={() => onNavigate('cards')} />
         </div>

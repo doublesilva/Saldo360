@@ -5,7 +5,7 @@ using Saldo360.Domain.Common;
 
 namespace Saldo360.Domain.Pluggy;
 
-public enum PluggyTransactionStatus { Pending, Posted, Unknown }
+public enum PluggyTransactionStatus { Pending, Posted, Unknown, Cancelled }
 
 /// <summary>Classificação puramente informativa: nenhuma classe gera lançamento, previsão ou saldo.</summary>
 public enum PluggyTransactionClass { InsufficientInformation, PotentialIncome, PotentialExpense, PotentialTransfer, CardPurchase, CardInstallment }
@@ -143,9 +143,11 @@ public sealed class PluggyImportedTransaction : Entity
     {
         var previousStatus = Status;
         var previousAmount = Amount;
-        var changed = Diff(s);
+        // Um cancelamento de agendamento não invalida um lançamento já efetivado com o mesmo ID.
+        var preservePosted = Status == PluggyTransactionStatus.Posted && s.Status == PluggyTransactionStatus.Cancelled;
+        var changed = preservePosted ? [] : Diff(s);
         if (changed.Count > 0) { Apply(s); LastChangedAt = now; LastChangedRunId = runId; }
-        else Reclassify(s);
+        else if (!preservePosted) Reclassify(s);
         LastObservedAt = now;
         LastSeenRunId = runId;
         MissingSyncCount = 0;

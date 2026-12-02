@@ -131,6 +131,28 @@ public sealed class PluggyClientTests
     public void ExtractsOpaqueCursorFromNextQueryString(string? next, string? expected) =>
         Assert.Equal(expected, PluggyClient.ExtractCursor(next));
 
+    [Theory]
+    [InlineData("{\"results\":[]}")]
+    [InlineData("{\"results\":[],\"next\":\"\"}")]
+    [InlineData("{\"results\":[],\"next\":\"?after=\"}")]
+    public async Task PendingLookupRejectsAResponseWithoutAnExplicitPaginationBoundary(string body)
+    {
+        var client = NewClient(new ScriptedHandler(_ => Json(body)));
+        var error = await Assert.ThrowsAsync<PluggyException>(() => client.ListTransactionsByIdsAsync(AccountId, ["tx"], default));
+        Assert.Equal(PluggyFailureKind.InvalidResponse, error.Kind);
+    }
+
+    [Fact]
+    public async Task PendingLookupQueriesTheAccountAndIdsWithoutDateFilters()
+    {
+        var http = new ScriptedHandler(_ => Json("""{"results":[],"next":null}"""));
+        var page = await NewClient(http).ListTransactionsByIdsAsync(AccountId, ["tx-a", "tx-b"], default);
+        Assert.Empty(page.Items);
+        Assert.Null(page.NextCursor);
+        var query = Assert.Single(http.Requests, r => r.Uri.AbsolutePath != "/auth").Uri.Query;
+        Assert.Equal($"?accountId={AccountId}&ids=tx-a%2Ctx-b", query);
+    }
+
     [Fact]
     public async Task OptionalAndNullFieldsAreNotInventedAndMonetaryValuesStayDecimal()
     {

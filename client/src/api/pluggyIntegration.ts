@@ -185,6 +185,9 @@ export const previewRecovery = (workspaceId: string, filter: { amount?: string; 
 export const resolveReview = (workspaceId: string, postingId: string, resolution: Resolution) =>
   post<ReviewItem>(`${base(workspaceId)}/review/${encodeURIComponent(postingId)}/resolve`, { resolution }, 'Falha ao registrar a decisão.')
 
+export const discardPendingDebit = (workspaceId: string, importedId: string) =>
+  post<boolean>(`${base(workspaceId)}/pending-debits/${encodeURIComponent(importedId)}/discard`, {}, 'Falha ao descartar o agendamento.')
+
 /**
  * Categorização dos lançamentos importados (T09.3.1). A etapa local (regras do domínio e categoria da Pluggy) é gratuita e não envia nada;
  * a etapa de IA exige confirmação explícita e só recebe descrições saneadas. Todos os números vêm da API.

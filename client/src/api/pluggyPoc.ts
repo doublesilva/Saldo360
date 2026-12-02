@@ -85,7 +85,7 @@ export async function addConnection(workspaceId: string, input: { itemId: string
 
 // ---- T09.2: importação controlada de transações ------------------------------------------------------------------
 
-export type ImportStatus = 'Pending' | 'Posted' | 'Unknown'
+export type ImportStatus = 'Pending' | 'Posted' | 'Unknown' | 'Cancelled'
 export type ImportClass = 'PotentialIncome' | 'PotentialExpense' | 'PotentialTransfer' | 'CardPurchase' | 'CardInstallment' | 'InsufficientInformation'
 
 export interface ImportedTransaction {

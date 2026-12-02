@@ -67,7 +67,7 @@ export function PluggyImported({ workspaceId, connection, accounts }: { workspac
       <label>De <input type="date" value={filter.from} onChange={event => set('from')(event.target.value)} /></label>{' '}
       <label>Até <input type="date" value={filter.to} onChange={event => set('to')(event.target.value)} /></label>{' '}
       <label>Status <select value={filter.status} onChange={event => set('status')(event.target.value)}>
-        <option value="">Todos</option><option value="Pending">Pendente</option><option value="Posted">Efetivada</option>
+        <option value="">Todos</option><option value="Pending">Pendente</option><option value="Posted">Efetivada</option><option value="Cancelled">Cancelada</option>
       </select></label>{' '}
       <label>Classificação <select value={filter.classification} onChange={event => set('classification')(event.target.value)}>
         <option value="">Todas</option>{Object.entries(classificationLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

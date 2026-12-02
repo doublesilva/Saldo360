@@ -4319,7 +4319,7 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_pluggy_imported_transactions_missing", "missing_sync_count >= 0 AND (missing_sync_count = 0) = (first_missing_at IS NULL)");
 
-                            t.HasCheckConstraint("ck_pluggy_imported_transactions_status", "status IN ('Pending','Posted','Unknown')");
+                            t.HasCheckConstraint("ck_pluggy_imported_transactions_status", "status IN ('Pending','Posted','Unknown','Cancelled')");
                         });
                 });
 

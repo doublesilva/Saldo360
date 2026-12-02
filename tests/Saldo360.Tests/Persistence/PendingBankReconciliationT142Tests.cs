@@ -13,6 +13,7 @@ using Saldo360.Infrastructure.Accounts;
 using Saldo360.Infrastructure.Budgets;
 using Saldo360.Infrastructure.Calendar;
 using Saldo360.Infrastructure.Persistence;
+using Saldo360.Infrastructure.Pluggy;
 using Saldo360.Infrastructure.Recurrences;
 using Saldo360.Infrastructure.Users;
 using Saldo360.Infrastructure.Workspaces;
@@ -280,6 +281,31 @@ public sealed class PendingBankReconciliationT142Tests(PostgresFixture postgres)
         var pending = await PendingBankReader.LoadDebitsAsync(db, _ws.Id, [_account.Id], date, default);
 
         Assert.Equal(other, Assert.Single(pending).Id);
+    }
+
+    [Fact]
+    public async Task DiscardIsIdempotentAndAnObservationOfTheSameScheduleDoesNotRestoreIt()
+    {
+        var date = new DateOnly(2026, 12, 14);
+        var discarded = await AddBankAsync("obsolete", "Agendamento obsoleto", 87m, date, PluggyTransactionStatus.Pending);
+        var realized = await AddBankAsync("realized", "Pagamento efetivado", 87m, date, PluggyTransactionStatus.Posted);
+        await using (var db = Db())
+        {
+            var repository = new PluggyFinancialRepository(db);
+            Assert.True(await repository.DiscardPendingDebitAsync(_ws.Id, discarded, _user, Now, default));
+            Assert.True(await repository.DiscardPendingDebitAsync(_ws.Id, discarded, _user, Now, default));
+            Assert.False(await repository.DiscardPendingDebitAsync(_ws.Id, realized, _user, Now, default));
+        }
+        await using var verify = Db();
+        var stored = await verify.PluggyImportedTransactions.SingleAsync(t => t.Id == discarded);
+        stored.Observe(new PluggyTransactionSnapshot(stored.PluggyTransactionId, stored.PluggyAccountId, stored.AccountType, stored.AccountLabel, stored.Date, stored.Amount,
+            stored.Currency, stored.Description, stored.DescriptionRaw, stored.Type, stored.Status, stored.OperationType, stored.Category, null, null, null, null, null, null),
+            _run.Id, Now.AddHours(1));
+        await verify.SaveChangesAsync();
+
+        Assert.Empty(await PendingBankReader.LoadDebitsAsync(verify, _ws.Id, [_account.Id], date, default));
+        Assert.Equal("UserDiscardedSchedule", (await verify.PluggyPostings.SingleAsync(p => p.ImportedTransactionId == discarded)).Reason);
+        Assert.Equal(PluggyTransactionStatus.Posted, (await verify.PluggyImportedTransactions.SingleAsync(t => t.Id == realized)).Status);
     }
 
     // ---- apoio -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------

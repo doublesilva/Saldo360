@@ -1,5 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { getSixMonthPlan, type IntegratedIncome, type IntegratedMonth, type PlanScopeChoice } from '../../api/monthlyPlan'
+import { discardPendingDebit } from '../../api/pluggyIntegration'
 import { formatDate } from '../../money'
 import { OperationalError } from '../OperationalFeedback'
 import { CoverageLine } from './OverviewProvenance'
@@ -8,7 +9,7 @@ import type { SixMonthLoad } from './useSixMonthPlan'
 import { useLoad } from './useLoad'
 import type { Go } from './Overview'
 
-export function OverviewMonthlyCash({ competence, plan, workspaceId, scope, refreshKey, onNavigate }: { competence: string; plan: SixMonthLoad; workspaceId: string; scope: PlanScopeChoice; refreshKey: number; onNavigate: Go }) {
+export function OverviewMonthlyCash({ competence, plan, workspaceId, scope, refreshKey, onNavigate, onDiscarded }: { competence: string; plan: SixMonthLoad; workspaceId: string; scope: PlanScopeChoice; refreshKey: number; onNavigate: Go; onDiscarded: () => void }) {
   const { load, retry } = plan
   const projection = load.state === 'loaded' ? load.data.integrated : null
   const month = projection?.months.find(item => item.competence === competence)
@@ -16,6 +17,21 @@ export function OverviewMonthlyCash({ competence, plan, workspaceId, scope, refr
   const limit = month?.overdraft
   const past = month?.periodKind === 'Past'
   const taxConfigured = projection?.incomeForecastActive && !projection.incomeInferred
+  const [discarding, setDiscarding] = useState<string | null>(null)
+  const [discardError, setDiscardError] = useState(false)
+  async function discard(id: string) {
+    if (discarding || !window.confirm('Descartar este agendamento bancário das projeções?')) return
+    setDiscarding(id)
+    setDiscardError(false)
+    try {
+      await discardPendingDebit(workspaceId, id)
+      onDiscarded()
+    } catch {
+      setDiscardError(true)
+    } finally {
+      setDiscarding(null)
+    }
+  }
 
   return <section className="ov-card ov-summary" aria-labelledby="ov-monthly-cash-title" aria-busy={load.state === 'loading' || undefined}>
     <header className="ov-card__head">
@@ -73,8 +89,10 @@ export function OverviewMonthlyCash({ competence, plan, workspaceId, scope, refr
         {cash.expenseDetails && <CommitmentComparison competence={competence} workspaceId={workspaceId} scope={scope} refreshKey={refreshKey} onNavigate={onNavigate} />}
         {Boolean(cash.expenseDetails?.bankDebits?.length) && <details className="ov-details">
           <summary>Conferir débitos bancários pendentes</summary>
+          {discardError && <p role="alert">Falha ao descartar o agendamento. Atualize a página e tente novamente.</p>}
           <ul className="ov-figure__caption">{cash.expenseDetails?.bankDebits?.map(debit => <li key={debit.id}>
             {formatDate(debit.date)} · {debit.description} · {money(debit.amount)} · {debit.state === 'Covered' ? 'Já coberto por compromisso' : debit.state === 'Ambiguous' ? `Em análise, fora do total (${debit.candidateCount} vínculo(s) possível(is))` : 'Incluído uma vez no caixa'}
+            {' '}<button type="button" className="ov-link" disabled={discarding !== null} onClick={() => void discard(debit.id)}>Descartar agendamento</button>
           </li>)}</ul>
         </details>}
         <CoverageLine partial={!month.complete} reasons={month.quality} />

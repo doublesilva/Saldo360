@@ -72,12 +72,13 @@ public interface IPluggyImportRepository
     /// <summary>Inicia uma coleta, ou devolve nulo se a conexão já tem uma em andamento (coletas abandonadas são encerradas antes).</summary>
     Task<PluggySyncRun?> TryStartRunAsync(Guid workspaceId, Guid connectionId, Guid userId, DateTimeOffset now, TimeSpan staleAfter, PluggySyncTrigger trigger, CancellationToken ct);
     Task SaveRunAsync(PluggySyncRun run, CancellationToken ct);
+    Task<IReadOnlyList<string>> ListPendingBankIdsAsync(Guid workspaceId, Guid connectionId, string accountId, CancellationToken ct);
     /// <summary>
-    /// Aplica a coleta de uma conta de forma idempotente (inserir/atualizar por conexão+conta+ID externo). Se <paramref name="complete"/>,
-    /// as transações conhecidas da conta que não vieram apenas acumulam ausência; nada é excluído.
+    /// Insere ou atualiza por conexão, conta e ID externo. Para pendentes bancários, somente <paramref name="absentPendingIds"/>
+    /// comprova ausência. Para os demais registros, <paramref name="complete"/> autoriza apenas contabilizar a ausência.
     /// </summary>
     Task<PluggyAccountApply> ApplyAccountAsync(Guid workspaceId, Guid connectionId, string accountId, IReadOnlyList<PluggyTransactionSnapshot> snapshots,
-        bool complete, Guid runId, DateTimeOffset now, CancellationToken ct);
+        bool complete, Guid runId, DateTimeOffset now, CancellationToken ct, IReadOnlyList<string>? absentPendingIds = null);
     Task<PluggyImportedPage> ListAsync(Guid workspaceId, PluggyImportFilter filter, DateTimeOffset now, CancellationToken ct);
     Task<IReadOnlyList<PluggySyncRun>> ListRunsAsync(Guid workspaceId, Guid connectionId, int take, CancellationToken ct);
     Task<PluggyStabilityView> GetStabilityAsync(Guid workspaceId, Guid connectionId, DateTimeOffset now, CancellationToken ct);

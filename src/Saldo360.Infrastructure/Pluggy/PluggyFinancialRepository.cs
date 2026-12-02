@@ -222,6 +222,36 @@ internal sealed class PluggyFinancialRepository(Saldo360DbContext db) : IPluggyF
         return row is null ? null : ToItem(row);
     }
 
+    public async Task<bool> DiscardPendingDebitAsync(Guid workspaceId, Guid importedId, Guid userId, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT id FROM financial_workspaces WHERE id = {workspaceId} FOR UPDATE", ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT id FROM pluggy_imported_transactions WHERE id = {importedId} AND workspace_id = {workspaceId} FOR UPDATE", ct);
+        var target = await (from imported in db.PluggyImportedTransactions.AsNoTracking()
+                            join link in db.PluggyAccountLinks.AsNoTracking()
+                                on new { imported.ConnectionId, imported.PluggyAccountId } equals new { link.ConnectionId, link.PluggyAccountId }
+                            where imported.Id == importedId && imported.WorkspaceId == workspaceId && link.WorkspaceId == workspaceId
+                                && link.Kind == PluggyLinkedAccountKind.Bank && link.FinancialAccountId != null
+                                && imported.Status == PluggyTransactionStatus.Pending && imported.Type != null && imported.Type.ToUpper() == "DEBIT"
+                            select link.Id).SingleOrDefaultAsync(ct);
+        if (target == Guid.Empty) return false;
+        var posting = await db.PluggyPostings.SingleOrDefaultAsync(p => p.WorkspaceId == workspaceId && p.ImportedTransactionId == importedId, ct);
+        if (posting is { State: PluggyPostingState.Applied or PluggyPostingState.Covered }) return false;
+        if (posting is null)
+        {
+            posting = PluggyPosting.Create(workspaceId, importedId, target, now);
+            db.PluggyPostings.Add(posting);
+        }
+        if (posting.Reason != "UserDiscardedSchedule")
+        {
+            posting.Resolve(PluggyResolution.Ignore, userId, now);
+            posting.Ignore("UserDiscardedSchedule", userId, now);
+            await db.SaveChangesAsync(ct);
+        }
+        await transaction.CommitAsync(ct);
+        return true;
+    }
+
     public async Task<IReadOnlyList<PluggyTransferPoolRow>> ListTransferPoolAsync(Guid workspaceId, CancellationToken ct)
     {
         var rows = await (from posting in db.PluggyPostings.AsNoTracking()
