@@ -91,7 +91,7 @@ export type ImportClass = 'PotentialIncome' | 'PotentialExpense' | 'PotentialTra
 export interface ImportedTransaction {
   id: string; connectionId: string; accountId: string; accountType: string | null; accountLabel: string | null; pluggyTransactionId: string
   date: string | null; description: string | null; descriptionRaw: string | null; amount: string | null; currency: string | null; type: string | null
-  status: ImportStatus; operationType: string | null; category: string | null; installmentNumber: number | null; totalInstallments: number | null
+  status: ImportStatus; operationType: string | null; category: string | null; installmentNumber: number | null; totalInstallments: number | null; amountInBrl?: string | null
   billId: string | null; cardLast4: string | null; classification: ImportClass; classificationReason: string; firstImportedAt: string
   lastObservedAt: string; lastChangedAt: string | null; missingSyncCount: number; possibleDuplicateKey: string | null; possibleDuplicateCount: number
   isNewInLastSync: boolean; changedInLastSync: boolean

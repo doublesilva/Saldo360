@@ -101,6 +101,14 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 - **24.** Manifesto instalável, ícone e aviso de navegação offline. O botão «Instalar Saldo360» aparece quando o navegador oferece a instalação. O worker não usa armazenamento para dados do orçamento. Validado no Edge com viewport móvel, rede limitada e CPU emulada. A instalação em dispositivos reais continua a verificar.
 - **25–27.** Em Saúde financeira, avaliações pessoais por data comparam patrimônio informado. O planejador calcula meta, cobertura de reserva líquida e cobertura das despesas essenciais pela renda independente informada. A meta de emergência existente orienta o preenchimento. A série é temporária. A cobertura automática depende de dados de avaliação para bens, investimentos e passivos.
 
+### P0 — Compras internacionais no cartão
+
+- A leitura da Pluggy preserva valor e moeda originais e usa o valor na moeda da conta quando o cartão está em BRL e o débito foi efetivado. Compras sem valor BRL verificável ficam em revisão. Os seis casos históricos ainda precisam de nova coleta e homologação. [Issue #9](https://github.com/doublesilva/Saldo360/issues/9)
+
+### P1 — Auditoria do reprocessamento histórico
+
+- A prévia de reprocessamento apresenta os motivos pendentes e permite paginar os movimentos. A prévia continua transacional e é desfeita ao final de cada consulta. O job com checkpoint e a homologação do histórico seguem pendentes. [Issue #15](https://github.com/doublesilva/Saldo360/issues/15)
+
 ### P0 — Agendamentos bancários obsoletos (PROJ-03)
 
 - Conciliar pendentes ausentes por identificador na Pluggy, preservar o histórico de importação e permitir descarte explícito na Visão Geral. Reaplicar a verificação aos registros existentes na próxima sincronização da conta.

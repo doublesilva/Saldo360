@@ -127,9 +127,9 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
             var run = new Run(db, workspaceId, userId, now, null, automaticDebitOptions);
             var summary = await run.ExecuteAsync(ct);
             var after = await MeasureAsync(workspaceId, accounts.Select(a => (a.Id, a.AccountId)).ToList(), ct);
-            var items = run.BuildPreviewItems(snapshots, filter, out var total, out var willChange, out var needsDecision);
+            var items = run.BuildPreviewItems(snapshots, filter, out var total, out var willChange, out var needsDecision, out var reasons);
             var deltas = accounts.Select(a => new PluggyAccountDelta(a.Id, a.DisplayName, before[a.Id], after[a.Id])).ToList();
-            return new PluggyRecoveryPreview(now, summary, deltas, SumFigures(before.Values), SumFigures(after.Values), items, total, willChange, needsDecision);
+            return new PluggyRecoveryPreview(now, summary, deltas, SumFigures(before.Values), SumFigures(after.Values), items, total, willChange, needsDecision, filter.Offset, reasons);
         }
         finally
         {
@@ -574,7 +574,8 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
         /// Cadeia de cada movimento importado: o que o posting era antes da passada e o que o motor atual o deixou. Sem filtro, só o que muda ou exige decisão;
         /// com filtro (valor e/ou período), tudo que casa, inclusive o que ficou fora do período de importação e nunca ganhou posting.
         /// </summary>
-        internal IReadOnlyList<PluggyRecoveryItem> BuildPreviewItems(IReadOnlyDictionary<Guid, PostingSnapshot> before, PluggyRecoveryFilter filter, out int total, out int willChange, out int needsDecision)
+        internal IReadOnlyList<PluggyRecoveryItem> BuildPreviewItems(IReadOnlyDictionary<Guid, PostingSnapshot> before, PluggyRecoveryFilter filter, out int total, out int willChange,
+            out int needsDecision, out IReadOnlyList<PluggyRecoveryReasonCount> reasons)
         {
             var filtered = filter.Amount is not null || filter.From is not null || filter.To is not null;
             var items = new List<PluggyRecoveryItem>();
@@ -582,7 +583,8 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
             foreach (var t in imported.Values.OrderBy(t => t.Date).ThenBy(t => t.Id))
             {
                 var date = t.Date is { } d ? PluggyFinancialMapper.BusinessDate(d) : (DateOnly?)null;
-                if (filter.Amount is { } wanted && (t.Amount is null || Math.Abs(t.Amount.Value) != wanted)) continue;
+                var valueInBrl = string.IsNullOrEmpty(t.Currency) || string.Equals(t.Currency, "BRL", StringComparison.OrdinalIgnoreCase) ? t.Amount : t.AmountInBrl;
+                if (filter.Amount is { } wanted && (valueInBrl is null || Math.Abs(valueInBrl.Value) != wanted)) continue;
                 if (filter.From is { } from && (date is null || date < from)) continue;
                 if (filter.To is { } to && (date is null || date > to)) continue;
                 var link = linkOfImported[t.Id];
@@ -616,12 +618,15 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
                 if (outcome == "NeedsDecision") needsDecision++;
                 if (!filtered && outcome is "Unchanged") continue;
                 items.Add(new PluggyRecoveryItem(posting?.Id, t.Id, link.Id, link.DisplayName, date,
-                    t.Amount is { } amount ? decimal.Round(Math.Abs(amount), 2, MidpointRounding.AwayFromZero).ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : null,
+                    valueInBrl is { } amount ? decimal.Round(Math.Abs(amount), 2, MidpointRounding.AwayFromZero).ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : null,
                     string.Equals(t.Type, "DEBIT", StringComparison.OrdinalIgnoreCase) ? "Expense" : string.Equals(t.Type, "CREDIT", StringComparison.OrdinalIgnoreCase) ? "Income" : null,
                     PluggyFinancialMapper.Describe(t.Description, t.DescriptionRaw), t.OperationType, t.Status.ToString(), current, proposed, outcome, note));
             }
             total = items.Count;
-            return items.Take(Math.Clamp(filter.Take, 1, 500)).ToList();
+            reasons = items.Where(item => item.Outcome == "NeedsDecision").GroupBy(item => item.Note ?? "Unspecified")
+                .Select(group => new PluggyRecoveryReasonCount(group.Key, group.Count()))
+                .OrderByDescending(group => group.Count).ThenBy(group => group.Reason, StringComparer.Ordinal).ToList();
+            return items.Skip(filter.Offset).Take(Math.Clamp(filter.Take, 1, 500)).ToList();
         }
 
         // ---- Pares ------------------------------------------------------------------------------------------------------

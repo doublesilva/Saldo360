@@ -89,12 +89,13 @@ public sealed class PluggyReviewService(IFinancialWorkspaceRepository workspaces
     }) + (reason is null ? string.Empty : $" ({reason})");
 
     /// <summary>Prévia do reprocessamento: o motor roda numa transação sempre desfeita. Com valor e/ou período, devolve a cadeia completa dos movimentos que casam (rastreio).</summary>
-    public async Task<PluggyResult<PluggyRecoveryPreview>> PreviewAsync(Guid workspaceId, Guid userId, decimal? amount, DateOnly? from, DateOnly? to, int? take, CancellationToken ct)
+    public async Task<PluggyResult<PluggyRecoveryPreview>> PreviewAsync(Guid workspaceId, Guid userId, decimal? amount, DateOnly? from, DateOnly? to, int? take, CancellationToken ct, int offset = 0)
     {
         if (!await CanAccessAsync(workspaceId, userId, ct)) return PluggyResult<PluggyRecoveryPreview>.NotFound();
         if (from is { } start && to is { } end && start > end) return PluggyResult<PluggyRecoveryPreview>.Invalid("O início do período não pode ser posterior ao fim.");
         if (amount is <= 0) return PluggyResult<PluggyRecoveryPreview>.Invalid("O valor deve ser positivo.");
-        return PluggyResult<PluggyRecoveryPreview>.Ok(await engine.PreviewAsync(workspaceId, userId, time.GetUtcNow(), new(amount, from, to, take ?? 100), ct));
+        if (offset < 0) return PluggyResult<PluggyRecoveryPreview>.Invalid("A posição inicial deve ser maior ou igual a zero.");
+        return PluggyResult<PluggyRecoveryPreview>.Ok(await engine.PreviewAsync(workspaceId, userId, time.GetUtcNow(), new(amount, from, to, take ?? 100, offset), ct));
     }
 
     /// <summary>Para cada item de vínculo, as pontas de mesmo valor (até um dia de distância) em outras contas e se podem ser confirmadas, pelas mesmas regras da confirmação.</summary>

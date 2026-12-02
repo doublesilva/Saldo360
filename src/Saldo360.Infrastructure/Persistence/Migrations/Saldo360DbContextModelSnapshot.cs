@@ -4145,6 +4145,11 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(19,4)")
                         .HasColumnName("amount");
 
+                    b.Property<decimal?>("AmountInBrl")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("numeric(19,2)")
+                        .HasColumnName("amount_in_brl");
+
                     b.Property<string>("BillId")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")

@@ -309,7 +309,9 @@ internal sealed class PluggyFinancialRepository(Saldo360DbContext db) : IPluggyF
     {
         var isDebit = string.Equals(r.Transaction.Type, "DEBIT", StringComparison.OrdinalIgnoreCase);
         var isCredit = string.Equals(r.Transaction.Type, "CREDIT", StringComparison.OrdinalIgnoreCase);
-        var amount = r.Transaction.Amount is { } value ? decimal.Round(Math.Abs(value), 2, MidpointRounding.AwayFromZero).ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : null;
+        var valueInBrl = string.IsNullOrEmpty(r.Transaction.Currency) || string.Equals(r.Transaction.Currency, "BRL", StringComparison.OrdinalIgnoreCase)
+            ? r.Transaction.Amount : r.Transaction.AmountInBrl;
+        var amount = valueInBrl is { } value ? decimal.Round(Math.Abs(value), 2, MidpointRounding.AwayFromZero).ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : null;
         var accounted = r.Posting.State is PluggyPostingState.Applied or PluggyPostingState.Covered;
         var reason = r.Posting.Reason ?? r.Posting.LinkReviewReason;
         var isRefund = r.Posting.Kind == PluggyPostingKind.BankRefund || (reason is "PossibleRefund" or "PossibleRefundByDescription");

@@ -69,6 +69,7 @@ internal sealed class PluggyImportedTransactionConfiguration : IEntityTypeConfig
         b.Property(x => x.AccountType).HasMaxLength(16);
         b.Property(x => x.AccountLabel).HasMaxLength(160);
         b.Property(x => x.Amount).HasPrecision(19, 4);
+        b.Property(x => x.AmountInBrl).HasPrecision(19, 2);
         b.Property(x => x.Currency).HasMaxLength(8);
         b.Property(x => x.Description).HasMaxLength(PluggyImportedTransaction.TextMaxLength);
         b.Property(x => x.DescriptionRaw).HasMaxLength(PluggyImportedTransaction.TextMaxLength);

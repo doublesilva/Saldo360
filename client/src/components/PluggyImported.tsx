@@ -82,7 +82,7 @@ export function PluggyImported({ workspaceId, connection, accounts }: { workspac
         <td>{text(connection.institution)} · {text(t.accountLabel)}</td>
         <td>{day(t.date)}</td>
         <td>{text(t.description ?? t.descriptionRaw)}{t.totalInstallments && t.totalInstallments > 1 ? <small className="meta"> · parcela {text(t.installmentNumber)}/{t.totalInstallments}</small> : null}</td>
-        <td>{money(t.amount, t.currency)}</td>
+        <td>{money(t.amount, t.currency)}{t.amountInBrl != null && t.currency && t.currency.toUpperCase() !== 'BRL' && <small className="meta"> · {money(t.amountInBrl, 'BRL')} na conta</small>}</td>
         <td>{importStatusLabels[t.status] ?? t.status}</td>
         <td title={t.classificationReason}>{classificationLabels[t.classification] ?? t.classification}</td>
         <td>{t.possibleDuplicateKey && t.possibleDuplicateCount > 1 ? <span title="Mesma conta, dia, valor e descrição que outra transação">Possível duplicidade <code>{t.possibleDuplicateKey}</code> ({t.possibleDuplicateCount})</span> : NOT_INFORMED}</td>

@@ -16,7 +16,7 @@ public enum PluggySyncStatus { Running, Completed, CompletedWithErrors, Failed }
 public sealed record PluggyTransactionSnapshot(string PluggyTransactionId, string PluggyAccountId, string? AccountType, string? AccountLabel,
     DateTimeOffset? Date, decimal? Amount, string? Currency, string? Description, string? DescriptionRaw, string? Type, PluggyTransactionStatus Status,
     string? OperationType, string? Category, int? InstallmentNumber, int? TotalInstallments, string? BillId, string? CardLast4, string? PaymentMethod,
-    string? MerchantName = null, string? MerchantCategory = null);
+    string? MerchantName = null, string? MerchantCategory = null, decimal? AmountInBrl = null);
 
 public sealed record PluggyClassification(PluggyTransactionClass Class, string Reason);
 
@@ -112,6 +112,7 @@ public sealed class PluggyImportedTransaction : Entity
     public string? PaymentMethod { get; private set; }
     public string? MerchantName { get; private set; }
     public string? MerchantCategory { get; private set; }
+    public decimal? AmountInBrl { get; private set; }
     public PluggyTransactionClass Classification { get; private set; }
     public string ClassificationReason { get; private set; }
     /// <summary>Hash de conta + dia + valor + descrição original normalizada. Chave igual em IDs diferentes indica possível duplicidade (ou repetição legítima).</summary>
@@ -175,6 +176,7 @@ public sealed class PluggyImportedTransaction : Entity
         Check("paymentMethod", PaymentMethod, Clip(s.PaymentMethod, 40));
         Check("merchantName", MerchantName, Clip(s.MerchantName, 160));
         Check("merchantCategory", MerchantCategory, Clip(s.MerchantCategory, 120));
+        Check("amountInBrl", AmountInBrl, s.AmountInBrl);
         return fields;
     }
 
@@ -205,6 +207,7 @@ public sealed class PluggyImportedTransaction : Entity
         PaymentMethod = Clip(s.PaymentMethod, 40);
         MerchantName = Clip(s.MerchantName, 160);
         MerchantCategory = Clip(s.MerchantCategory, 120);
+        AmountInBrl = s.AmountInBrl;
         Reclassify(s);
     }
 

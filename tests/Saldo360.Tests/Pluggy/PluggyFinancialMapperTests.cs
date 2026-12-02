@@ -12,6 +12,17 @@ public sealed class PluggyFinancialMapperTests
 {
     private static readonly DateOnly Today = new(2026, 10, 28);
 
+    [Fact]
+    public void ForeignCardDebitUsesOnlyTheReportedBrlSettlement()
+    {
+        var foreign = Facts(kind: PluggyLinkedAccountKind.Card, amount: 21.123m, operation: "PAGAMENTO", currency: "USD");
+        var applied = PluggyFinancialMapper.Decide(foreign with { AmountInBrl = 113.24m }, Today);
+        Assert.Equal((PluggyDisposition.CardPurchase, 113.24m), (applied.Disposition, applied.Amount));
+        Assert.Equal("ForeignCurrency", PluggyFinancialMapper.Decide(foreign, Today).Reason);
+        Assert.Equal("AmountPrecision", PluggyFinancialMapper.Decide(foreign with { AmountInBrl = 113.241m }, Today).Reason);
+        Assert.Equal("ForeignCurrency", PluggyFinancialMapper.Decide(foreign with { Type = "CREDIT", AmountInBrl = 113.24m }, Today).Reason);
+    }
+
     private static ImportedFacts Facts(PluggyLinkedAccountKind kind = PluggyLinkedAccountKind.Bank, string? type = "DEBIT", decimal? amount = -10.25m, string status = "Posted",
         string? operation = "BOLETO", string day = "2026-10-05", PluggyTransactionClass? cls = null, string reason = "BankDebit:BOLETO", string? currency = "BRL",
         int? number = null, int? total = null, string? description = "Mercado", DateOnly? importFrom = null, string? category = null)

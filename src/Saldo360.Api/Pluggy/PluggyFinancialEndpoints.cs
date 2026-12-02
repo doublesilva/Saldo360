@@ -218,7 +218,7 @@ public static class PluggyFinancialEndpoints
 
     private static async Task<IResult> RecoveryPreview(Guid workspaceId, RecoveryPreviewRequest? request, CurrentUser user, PluggyReviewService service, CancellationToken ct) =>
         await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized()
-        : PluggyPocEndpoints.Map(await service.PreviewAsync(workspaceId, userId, request?.Amount, request?.From, request?.To, request?.Take, ct), Results.Ok);
+        : PluggyPocEndpoints.Map(await service.PreviewAsync(workspaceId, userId, request?.Amount, request?.From, request?.To, request?.Take, ct, request?.Offset ?? 0), Results.Ok);
 
     private static async Task<IResult> DiscardPendingDebit(Guid workspaceId, Guid importedId, CurrentUser user, PluggyReviewService service, CancellationToken ct) =>
         await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized()
@@ -247,7 +247,7 @@ public sealed record TransferLinkRequest(Guid? CounterpartPostingId);
 public sealed record RefundLinkRequest(Guid? OriginalTransactionId);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record RecoveryPreviewRequest(decimal? Amount, DateOnly? From, DateOnly? To, int? Take);
+public sealed record RecoveryPreviewRequest(decimal? Amount, DateOnly? From, DateOnly? To, int? Take, int? Offset = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CategorizationRequest(bool? UseAi, bool? ConfirmExternal, bool? Force);

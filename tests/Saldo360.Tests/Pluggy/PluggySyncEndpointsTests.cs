@@ -189,6 +189,22 @@ public sealed class PluggySyncEndpointsTests(PostgresFixture postgres) : PluggyA
     }
 
     [Fact]
+    public async Task InternationalCardObservationPreservesOriginalAndBrlValuesAcrossReimport()
+    {
+        var (session, workspace, client, connection) = await ArrangeAsync("sync-foreign-card");
+        Pluggy.TransactionsByAccount[CardA].Add(Tx("foreign", CardA, "2026-10-02", 21.123m, operation: "PAGAMENTO", type: "DEBIT")
+            with { CurrencyCode = "USD", AmountInAccountCurrency = 113.24m });
+
+        await SyncAsync(client, session, workspace, connection);
+        await SyncAsync(client, session, workspace, connection);
+
+        await using var db = Db();
+        var imported = await db.PluggyImportedTransactions.SingleAsync(t => t.PluggyTransactionId == "foreign");
+        Assert.Equal((21.123m, "USD", 113.24m), (imported.Amount, imported.Currency, imported.AmountInBrl));
+        Assert.False(await db.PluggyTransactionChanges.AnyAsync(t => t.TransactionId == imported.Id));
+    }
+
+    [Fact]
     public async Task IncompleteCollectionNeverMarksAnythingMissing()
     {
         var (session, workspace, client, connection) = await ArrangeAsync("sync-incomplete");

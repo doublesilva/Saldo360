@@ -504,6 +504,28 @@ public sealed partial class PluggyFinancialIntegrationTests(PostgresFixture post
     }
 
     [Fact]
+    public async Task InternationalCardPurchaseUsesReportedBrlOnceAndLeavesAnUnconvertedPurchaseInReview()
+    {
+        var c = await ArrangeAsync("t93-foreign-card", seed: false);
+        Pluggy.TransactionsByAccount[BankA] = [];
+        var converted = Tx("converted", CardA, 20, 21.12m, operation: "PAGAMENTO", description: "Compra internacional", type: "DEBIT")
+            with { CurrencyCode = "USD", AmountInAccountCurrency = 113.24m };
+        Pluggy.TransactionsByAccount[CardA] = [converted, converted with { Id = "unconverted", AmountInAccountCurrency = null }];
+        var link = await LinkCardAsync(c, Today.AddDays(-15).Day, Today.AddDays(-8).Day);
+        var cardId = link.GetProperty("link").GetProperty("creditCardId").GetGuid();
+
+        await SyncAsync(c);
+        await SyncAsync(c);
+
+        await using var db = Db();
+        var purchase = await db.FinancialCreditCardPurchases.SingleAsync(p => p.CreditCardId == cardId);
+        Assert.Equal(113.24m, purchase.TotalAmount);
+        Assert.Empty(await CoreAsync(c.Workspace));
+        Assert.Contains((await ReviewAsync(c)).GetProperty("items").EnumerateArray(),
+            item => item.GetProperty("reason").GetString() == "ForeignCurrency");
+    }
+
+    [Fact]
     public async Task CardPurchasesAndInstallmentsBecomeInvoiceObligationsAndNeverBankExpenses()
     {
         var c = await ArrangeAsync("t93-card", seed: false);

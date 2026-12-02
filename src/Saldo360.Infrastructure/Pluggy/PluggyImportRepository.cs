@@ -147,7 +147,7 @@ internal sealed class PluggyImportRepository(Saldo360DbContext db) : IPluggyImpo
             t.BillId, t.CardLast4, t.Classification.ToString(), t.ClassificationReason, t.FirstImportedAt, t.LastObservedAt, t.LastChangedAt, t.MissingSyncCount,
             t.PossibleDuplicateKey is null ? null : t.PossibleDuplicateKey[..12], t.PossibleDuplicateKey is not null && duplicates.GetValueOrDefault(t.PossibleDuplicateKey) > 1 ? duplicates[t.PossibleDuplicateKey] : 1,
             latestIds.Contains(t.FirstSeenRunId), t.LastChangedRunId is { } changed && latestIds.Contains(changed) && !latestIds.Contains(t.FirstSeenRunId),
-            Situation(t).Status, Situation(t).Reason, Situation(t).PostingId)).ToArray();
+            Situation(t).Status, Situation(t).Reason, Situation(t).PostingId, Money(t.AmountInBrl))).ToArray();
         return new(items, total, f.Page, f.PageSize, counters);
     }
 

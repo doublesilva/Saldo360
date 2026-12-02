@@ -321,9 +321,13 @@ export function PluggyRecoveryPanel({ workspaceId, onChanged }: { workspaceId: s
   const [applied, setApplied] = useState(false)
   const [busy, setBusy] = useState(false)
 
-  const generate = async () => {
+  const [appliedFilter, setAppliedFilter] = useState('')
+  const generate = async (offset = 0, filter = amount.trim()) => {
     setBusy(true); setError(null); setApplied(false)
-    try { setPreview(await previewRecovery(workspaceId, { amount: amount.trim() || undefined })) }
+    try {
+      setPreview(await previewRecovery(workspaceId, { amount: filter || undefined, ...(offset ? { offset } : {}) }))
+      setAppliedFilter(filter)
+    }
     catch (cause) { setError(errorText(cause)) }
     finally { setBusy(false) }
   }
@@ -353,6 +357,10 @@ export function PluggyRecoveryPanel({ workspaceId, onChanged }: { workspaceId: s
         {figures('Depois', preview.totalAfter)}
       </ul>
       <p className="meta">{preview.willChange} movimento(s) mudariam · {preview.needsDecision} exigem decisão sua. Os efeitos já aplicados nunca são removidos em silêncio.</p>
+      {preview.decisionReasons?.length ? <details>
+        <summary>Motivos que exigem decisão</summary>
+        <ul>{preview.decisionReasons.map(item => <li key={item.reason}>{reviewReason(item.reason.replace('Rule:', ''))} · {item.count}</li>)}</ul>
+      </details> : null}
       {preview.items.length === 0 ? <p className="meta">Nada a mudar nem a decidir.</p> : <ul className="transaction-list">
         {preview.items.map(item => <li key={item.importedTransactionId} className="transaction">
           <div className="transaction__main"><span className="transaction__description">{item.description}</span>
@@ -363,6 +371,11 @@ export function PluggyRecoveryPanel({ workspaceId, onChanged }: { workspaceId: s
             <span>{item.outcome === 'NeedsDecision' ? `Exige decisão${item.note ? ` — ${reviewReason(item.note.replace('Rule:', ''))}` : ''}` : item.outcome === 'WillChange' ? 'Mudaria' : 'Sem mudança'}</span></div>
         </li>)}
       </ul>}
+      {preview.offset != null && preview.itemsTotal > 100 && <div className="form__actions">
+        <button type="button" disabled={busy || preview.offset === 0} onClick={() => void generate(Math.max(0, (preview.offset ?? 0) - 100), appliedFilter)}>Anterior</button>
+        <span>{preview.offset + 1}–{preview.offset + preview.items.length} de {preview.itemsTotal}</span>
+        <button type="button" disabled={busy || preview.offset + preview.items.length >= preview.itemsTotal} onClick={() => void generate((preview.offset ?? 0) + 100, appliedFilter)}>Próxima</button>
+      </div>}
     </div>}
   </section>
 }

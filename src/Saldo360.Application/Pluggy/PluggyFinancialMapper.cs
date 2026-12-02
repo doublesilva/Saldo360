@@ -10,11 +10,12 @@ namespace Saldo360.Application.Pluggy;
 public sealed record ImportedFacts(
     Guid Id, Guid LinkId, PluggyLinkedAccountKind LinkKind, DateOnly? ImportFrom, PluggyTransactionStatus Status, string? Type, decimal? Amount,
     string? Currency, DateTimeOffset? Date, string? Description, string? DescriptionRaw, string? OperationType, string? Category,
-    int? InstallmentNumber, int? TotalInstallments, PluggyTransactionClass Class, string ClassReason)
+    int? InstallmentNumber, int? TotalInstallments, PluggyTransactionClass Class, string ClassReason, decimal? AmountInBrl = null)
 {
     public static ImportedFacts From(PluggyImportedTransaction t, PluggyAccountLink link) => new(
         t.Id, link.Id, link.Kind, link.ImportFrom, t.Status, t.Type, t.Amount, t.Currency, t.Date, t.Description, t.DescriptionRaw, t.OperationType,
-        t.Category, t.InstallmentNumber, t.TotalInstallments, t.Classification, t.ClassificationReason);
+        t.Category, t.InstallmentNumber, t.TotalInstallments, t.Classification, t.ClassificationReason,
+        t.Status == PluggyTransactionStatus.Posted ? t.AmountInBrl : null);
 }
 
 public enum PluggyDisposition
@@ -156,8 +157,10 @@ public static class PluggyFinancialMapper
         if (!isDebit && !isCredit) return Review("MissingType", date: date);
         var direction = isDebit ? CategoryType.Expense : CategoryType.Income;
         if (f.Amount is not { } raw || raw == 0m) return Review("MissingAmount", direction, date: date);
-        if (ExactCents(Math.Abs(raw)) is not { } amount) return Review("AmountPrecision", direction, date: date);
-        if (f.Currency is { Length: > 0 } currency && !string.Equals(currency, "BRL", StringComparison.OrdinalIgnoreCase)) return Review("ForeignCurrency", direction, amount, date);
+        var foreign = f.Currency is { Length: > 0 } currency && !string.Equals(currency, "BRL", StringComparison.OrdinalIgnoreCase);
+        if (foreign && (f.LinkKind != PluggyLinkedAccountKind.Card || !isDebit || f.AmountInBrl is not > 0m))
+            return Review("ForeignCurrency", direction, date: date);
+        if (ExactCents(foreign ? f.AmountInBrl!.Value : Math.Abs(raw)) is not { } amount) return Review("AmountPrecision", direction, date: date);
 
         PluggyMovement Result(PluggyDisposition disposition, string? reason = null, CategoryType? dir = null) => new(disposition, reason, dir ?? direction, amount, date, description);
 

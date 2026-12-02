@@ -7,7 +7,7 @@ public sealed record PluggyImportedTransactionView(Guid Id, Guid ConnectionId, s
     string Status, string? OperationType, string? Category, int? InstallmentNumber, int? TotalInstallments, string? BillId, string? CardLast4,
     string Classification, string ClassificationReason, DateTimeOffset FirstImportedAt, DateTimeOffset LastObservedAt, DateTimeOffset? LastChangedAt,
     int MissingSyncCount, string? PossibleDuplicateKey, int PossibleDuplicateCount, bool IsNewInLastSync, bool ChangedInLastSync,
-    string FinancialStatus = PluggyFinancialStatuses.NotIntegrated, string? FinancialReason = null, Guid? PostingId = null);
+    string FinancialStatus = PluggyFinancialStatuses.NotIntegrated, string? FinancialReason = null, Guid? PostingId = null, string? AmountInBrl = null);
 
 /// <summary>
 /// Situação financeira de um movimento importado, calculada no servidor a partir do posting (evidência importada x efeito aplicado):

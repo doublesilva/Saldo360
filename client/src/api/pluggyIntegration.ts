@@ -95,6 +95,7 @@ export interface Figures { income: string; expense: string; transfersIn: string;
 export interface RecoveryPreview {
   generatedAt: string; wouldApply: ApplySummary; accounts: { linkId: string; linkDisplayName: string; before: Figures; after: Figures }[]
   totalBefore: Figures; totalAfter: Figures; items: RecoveryItem[]; itemsTotal: number; willChange: number; needsDecision: number; persisted: false
+  offset?: number; decisionReasons?: { reason: string; count: number }[] | null
 }
 export interface ApplySummary {
   created: number; updated: number; waiting: number; needsReview: number; covered: number; transfersPaired: number; billPaymentsPaired: number; outOfRange: number; unchanged: number
@@ -177,9 +178,10 @@ export const undoRefund = (workspaceId: string, postingId: string) =>
 export const undoTransfer = (workspaceId: string, postingId: string) =>
   post<LinkActionResult>(`${base(workspaceId)}/review/${encodeURIComponent(postingId)}/transfer/undo`, {}, 'Falha ao desfazer o vínculo da transferência.')
 
-export const previewRecovery = (workspaceId: string, filter: { amount?: string; from?: string; to?: string } = {}) =>
+export const previewRecovery = (workspaceId: string, filter: { amount?: string; from?: string; to?: string; offset?: number } = {}) =>
   post<RecoveryPreview>(`${base(workspaceId)}/recovery/preview`, {
     ...(filter.amount ? { amount: Number(filter.amount.replace(',', '.')) } : {}), ...(filter.from ? { from: filter.from } : {}), ...(filter.to ? { to: filter.to } : {}),
+    ...(filter.offset ? { offset: filter.offset } : {}),
   }, 'Falha ao gerar a prévia.')
 
 export const resolveReview = (workspaceId: string, postingId: string, resolution: Resolution) =>

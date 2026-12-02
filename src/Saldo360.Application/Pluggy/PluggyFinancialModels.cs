@@ -116,7 +116,7 @@ public sealed record PluggyManualResult(PluggyManualOutcome Outcome, string? Rea
 
 // ---- Prévia de recuperação (somente leitura: executa o motor numa transação que é sempre desfeita) -------------------------
 
-public sealed record PluggyRecoveryFilter(decimal? Amount, DateOnly? From, DateOnly? To, int Take = 100);
+public sealed record PluggyRecoveryFilter(decimal? Amount, DateOnly? From, DateOnly? To, int Take = 100, int Offset = 0);
 
 public sealed record PluggyInterpretation(string State, string Kind, string? Reason, string? Effect);
 
@@ -130,9 +130,11 @@ public sealed record PluggyRecoveryItem(Guid? PostingId, Guid ImportedTransactio
 public sealed record PluggyFigures(string Income, string Expense, string TransfersIn, string TransfersOut, string Net);
 
 public sealed record PluggyAccountDelta(Guid LinkId, string LinkDisplayName, PluggyFigures Before, PluggyFigures After);
+public sealed record PluggyRecoveryReasonCount(string Reason, int Count);
 
 public sealed record PluggyRecoveryPreview(DateTimeOffset GeneratedAt, PluggyApplySummary WouldApply, IReadOnlyList<PluggyAccountDelta> Accounts, PluggyFigures TotalBefore, PluggyFigures TotalAfter,
-    IReadOnlyList<PluggyRecoveryItem> Items, int ItemsTotal, int WillChange, int NeedsDecision)
+    IReadOnlyList<PluggyRecoveryItem> Items, int ItemsTotal, int WillChange, int NeedsDecision, int Offset = 0,
+    IReadOnlyList<PluggyRecoveryReasonCount>? DecisionReasons = null)
 {
     /// <summary>Sempre falso: a prévia nunca persiste nada.</summary>
     public bool Persisted => false;

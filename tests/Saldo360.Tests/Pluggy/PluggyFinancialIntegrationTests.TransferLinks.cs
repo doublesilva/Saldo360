@@ -300,6 +300,8 @@ public sealed partial class PluggyFinancialIntegrationTests
         var decision = preview.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("outcome").GetString() == "NeedsDecision");
         Assert.Equal(("Income", "PossibleRefundByDescription", "55.99"), (decision.GetProperty("current").GetProperty("effect").GetString(), decision.GetProperty("note").GetString(), decision.GetProperty("amount").GetString()));
         Assert.Equal(1, preview.GetProperty("needsDecision").GetInt32());
+        var reason = Assert.Single(preview.GetProperty("decisionReasons").EnumerateArray());
+        Assert.Equal(("PossibleRefundByDescription", 1), (reason.GetProperty("reason").GetString(), reason.GetProperty("count").GetInt32()));
         Assert.Equal(before, (await db.FinancialTransactions.CountAsync(), await db.PluggyPostings.CountAsync(), await db.FinancialTransfers.CountAsync(), await db.PluggyTransferRejections.CountAsync()));
         Assert.Equal((55.99m, 55.99m), await RealizedAsync(p.C)); // nada mudou
 
@@ -309,6 +311,10 @@ public sealed partial class PluggyFinancialIntegrationTests
         Assert.Equal(2, chain.Count);
         Assert.Equal(new[] { "Income", "Expense" }.Order(), chain.Select(i => i.GetProperty("current").GetProperty("effect").GetString()!).Order());
         Assert.All(chain, i => Assert.Equal("Applied", i.GetProperty("current").GetProperty("state").GetString()));
+        var second = await JsonOf(await PostAsync(p.C, $"{Integration(p.C.Workspace)}/recovery/preview", new { amount = 55.99m, take = 1, offset = 1 }));
+        Assert.Equal((2, 1), (second.GetProperty("itemsTotal").GetInt32(), second.GetProperty("offset").GetInt32()));
+        Assert.Equal(chain[1].GetProperty("importedTransactionId").GetGuid(),
+            Assert.Single(second.GetProperty("items").EnumerateArray()).GetProperty("importedTransactionId").GetGuid());
         Assert.Equal(HttpStatusCode.OK, (await PostAsync(p.C, $"{Integration(p.C.Workspace)}/recovery/preview", new { from = D(30), to = D(0) })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await PostAsync(p.C, $"{Integration(p.C.Workspace)}/recovery/preview", new { amount = -1m })).StatusCode);
     }
