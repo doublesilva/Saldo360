@@ -258,11 +258,12 @@ public sealed record ConfirmRequest(bool? Confirm);
 public sealed record ClassificationReviewItemResponse(ClassificationAction Action, Guid RecordId, Guid? CardId, DateOnly Date, string Description, string Amount, Guid? CategoryId, string? CategoryPath,
     Saldo360.Domain.Categories.ExpenseNature ExpenseNature, string? CardName, string? AccountName, bool Imported, bool CanChangeCategory, bool CanChangeNature, string Scope);
 
-public sealed record ClassificationReviewResponse(string Kind, DateOnly? From, DateOnly? To, bool WholeBudget, IReadOnlyList<ClassificationReviewItemResponse> Items, int Total, int Page, int PageSize, int UnclassifiableCount)
+public sealed record ClassificationReviewResponse(string Kind, DateOnly? From, DateOnly? To, bool WholeBudget, IReadOnlyList<ClassificationReviewItemResponse> Items, int Total, int Page, int PageSize, int UnclassifiableCount,
+    IReadOnlyList<ClassificationReviewGroup>? Groups = null)
 {
     public static ClassificationReviewResponse Of(ClassificationReviewPage page) => new(page.Kind, page.From, page.To, page.WholeBudget,
         page.Items.Select(i => new ClassificationReviewItemResponse(i.Action, i.RecordId, i.CardId, i.Date, i.Description, Saldo360.Domain.Common.Money.Format(i.Amount), i.CategoryId, i.CategoryPath, i.Nature,
-            i.CardName, i.AccountName, i.Imported, i.CanChangeCategory, i.CanChangeNature, i.Scope)).ToList(), page.Total, page.Page, page.PageSize, page.UnclassifiableCount);
+            i.CardName, i.AccountName, i.Imported, i.CanChangeCategory, i.CanChangeNature, i.Scope)).ToList(), page.Total, page.Page, page.PageSize, page.UnclassifiableCount, page.Groups);
 }
 
 /// <summary>Preferências de automação do orçamento. Qualquer outro campo é recusado.</summary>

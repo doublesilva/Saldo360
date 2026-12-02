@@ -28,7 +28,7 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
                                 && (p.Kind == PluggyPostingKind.BankMovement || p.Kind == PluggyPostingKind.CardPurchase)
                           select new
                           {
-                              p.Id, p.Kind, p.CategoryId, p.CategorySource, p.CategoryNeedsReview, p.CategoryClassifiedAt, p.CategoryMethodVersion, p.CategoryReason,
+                              p.Id, p.AccountLinkId, i.AccountLabel, p.Kind, p.CategoryId, p.CategorySource, p.CategoryNeedsReview, p.CategoryClassifiedAt, p.CategoryMethodVersion, p.CategoryReason,
                               p.FinancialTransactionId, p.CreditCardPurchaseId, p.AppliedAmount, p.AppliedDate, p.AppliedType,
                               i.Description, i.DescriptionRaw, i.Category, i.OperationType, i.Type, i.TotalInstallments,
                           }).ToListAsync(ct);
@@ -59,7 +59,7 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
             }
             list.Add(new PluggyCategorizationCandidate
             {
-                PostingId = r.Id, Kind = r.Kind, IsIncome = r.AppliedType == CategoryType.Income, Description = r.Description ?? r.DescriptionRaw ?? string.Empty,
+                PostingId = r.Id, AccountLinkId = r.AccountLinkId, AccountLabel = r.AccountLabel, Kind = r.Kind, IsIncome = r.AppliedType == CategoryType.Income, Description = r.Description ?? r.DescriptionRaw ?? string.Empty,
                 Amount = r.AppliedAmount ?? 0m, Date = r.AppliedDate ?? default, ExternalCategory = r.Category, OperationType = r.OperationType,
                 CurrentCategoryId = current, RecordId = recordId, CardId = cardId, Nature = nature, CurrentIsFallback = current is { } c && fallbackIds.Contains(c), PostingCategoryId = r.CategoryId, Source = r.CategorySource,
                 TotalInstallments = r.TotalInstallments, NeedsReview = r.CategoryNeedsReview, ClassifiedAt = r.CategoryClassifiedAt, MethodVersion = r.CategoryMethodVersion, Reason = r.CategoryReason,

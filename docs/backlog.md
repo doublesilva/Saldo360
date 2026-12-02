@@ -109,6 +109,10 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 
 - A prévia de reprocessamento apresenta os motivos pendentes e permite paginar os movimentos. A prévia continua transacional e é desfeita ao final de cada consulta. O job com checkpoint e a homologação do histórico seguem pendentes. [Issue #15](https://github.com/doublesilva/Saldo360/issues/15)
 
+### P1 — Revisão agrupada de categorias
+
+- A revisão mostra até 20 grupos recorrentes por conta, descrição normalizada, tipo e direção do movimento, operação e motivo. Mostra quantidade e valor agrupados. A classificação em lote e o aprendizado explícito permanecem pendentes. [Issue #14](https://github.com/doublesilva/Saldo360/issues/14)
+
 ### P0 — Agendamentos bancários obsoletos (PROJ-03)
 
 - Conciliar pendentes ausentes por identificador na Pluggy, preservar o histórico de importação e permitir descarte explícito na Visão Geral. Reaplicar a verificação aos registros existentes na próxima sincronização da conta.

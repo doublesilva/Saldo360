@@ -46,6 +46,7 @@ export interface ReviewItem {
 }
 export interface ClassificationReview {
   kind: ReviewKind; from: string | null; to: string | null; wholeBudget: boolean; items: ReviewItem[]; total: number; page: number; pageSize: number; unclassifiableCount: number
+  groups?: { accountLinkId: string; accountLabel: string | null; description: string; reason: string | null; isIncome: boolean; count: number; amount: string }[] | null
 }
 
 const base = (workspaceId: string) => `/api/financial-workspaces/${encodeURIComponent(workspaceId)}/pluggy-integration`

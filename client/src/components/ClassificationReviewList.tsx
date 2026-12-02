@@ -125,6 +125,15 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
       : `Período de ${data.from ? formatDate(data.from) : ''} a ${data.to ? formatDate(data.to) : ''}: ${data.total} despesa(s) sem tipo definido que podem ser classificadas aqui.`}</p>}
     {data && !only && data.unclassifiableCount > 0 && <p className="notice notice--warning" role="status">
       {data.unclassifiableCount} despesa(s) do período (encargos e estornos de fatura, parcelas históricas ou dívidas) também estão sem tipo, mas não têm onde ser classificadas aqui: continuam explicitamente sem tipo e ficam fora das despesas fixas.</p>}
+    {data && !only && kind === 'category' && data.groups?.length ? <details>
+      <summary>Grupos de movimentos semelhantes</summary>
+      <ul className="classification-review">
+        {data.groups.map((group, index) => <li key={`${group.accountLinkId}-${index}`}>
+          <strong>{group.description}</strong> · {group.count} {group.isIncome ? 'entradas' : 'saídas'} · {formatBrlDecimal(group.amount)}
+          <div className="meta">{group.accountLabel ?? 'Conta integrada'}{group.reason && <> · {group.reason}</>}</div>
+        </li>)}
+      </ul>
+    </details> : null}
     {saved && <p role="status" className="notice">{saved}</p>}
     {!invalidPeriod && visible.state === 'loading' && <OperationalLoading>Carregando a lista…</OperationalLoading>}
     {!invalidPeriod && visible.state === 'error' && <OperationalError error={visible.error} onRetry={() => setReload(value => value + 1)} />}

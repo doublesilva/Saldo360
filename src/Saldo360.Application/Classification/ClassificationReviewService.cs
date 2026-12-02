@@ -3,6 +3,7 @@ using Saldo360.Application.Pluggy;
 using Saldo360.Application.Workspaces;
 using Saldo360.Domain.Categories;
 using Saldo360.Domain.Common;
+using Saldo360.Domain.Pluggy;
 
 namespace Saldo360.Application.Classification;
 
@@ -17,7 +18,10 @@ public enum ClassificationAction { Transaction, CardPurchase, Planned, None }
 public sealed record ClassificationReviewItem(ClassificationAction Action, Guid RecordId, Guid? CardId, DateOnly Date, string Description, decimal Amount, Guid? CategoryId, string? CategoryPath,
     ExpenseNature Nature, string? CardName, string? AccountName, bool Imported, bool CanChangeCategory, bool CanChangeNature, string Scope);
 
-public sealed record ClassificationReviewPage(string Kind, DateOnly? From, DateOnly? To, bool WholeBudget, IReadOnlyList<ClassificationReviewItem> Items, int Total, int Page, int PageSize, int UnclassifiableCount);
+public sealed record ClassificationReviewGroup(Guid AccountLinkId, string? AccountLabel, string Description, string? Reason, bool IsIncome, int Count, string Amount);
+
+public sealed record ClassificationReviewPage(string Kind, DateOnly? From, DateOnly? To, bool WholeBudget, IReadOnlyList<ClassificationReviewItem> Items, int Total, int Page, int PageSize, int UnclassifiableCount,
+    IReadOnlyList<ClassificationReviewGroup>? Groups = null);
 
 public enum ClassificationReviewAccess { Allowed, NotFound, Invalid }
 
@@ -81,6 +85,18 @@ public sealed class ClassificationReviewService(IFinancialWorkspaceRepository wo
         var items = pending.Skip((page - 1) * pageSize).Take(pageSize).Select(c => c.IsCardPurchase
             ? new ClassificationReviewItem(ClassificationAction.CardPurchase, c.RecordId ?? c.PostingId, c.CardId, c.Date, c.Description, c.Amount, c.CurrentCategoryId, null, c.Nature, null, null, true, true, true, "Esta compra (uma cobrança do banco)")
             : new ClassificationReviewItem(ClassificationAction.Transaction, c.RecordId ?? c.PostingId, null, c.Date, c.Description, c.Amount, c.CurrentCategoryId, null, c.Nature, null, null, true, true, true, "Este lançamento")).ToList();
-        return new(ClassificationReviewAccess.Allowed, new(CategoryKind, null, null, true, items, pending.Count, page, pageSize, 0));
+        return new(ClassificationReviewAccess.Allowed, new(CategoryKind, null, null, true, items, pending.Count, page, pageSize, 0,
+            page == 1 ? GroupCategoryReview(pending) : null));
     }
+
+    public static IReadOnlyList<ClassificationReviewGroup> GroupCategoryReview(IEnumerable<PluggyCategorizationCandidate> pending) =>
+        pending.Where(item => item.AccountLinkId != Guid.Empty)
+            .GroupBy(item => (item.AccountLinkId, item.Kind, item.IsIncome, item.Reason,
+                Description: PluggyFinancialMapper.Normalize(item.Description), Operation: PluggyOperationCodes.Normalize(item.OperationType)))
+            .Where(group => group.Key.Description.Length > 0 && group.Count() > 1)
+            .OrderByDescending(group => group.Count()).ThenBy(group => group.Key.Description, StringComparer.Ordinal).ThenBy(group => group.Key.AccountLinkId)
+            .Take(20)
+            .Select(group => new ClassificationReviewGroup(group.Key.AccountLinkId, group.First().AccountLabel, group.First().Description, group.Key.Reason,
+                group.Key.IsIncome, group.Count(), Money.Format(group.Sum(item => item.Amount))))
+            .ToList();
 }

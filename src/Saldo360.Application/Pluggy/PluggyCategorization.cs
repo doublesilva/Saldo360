@@ -8,6 +8,8 @@ namespace Saldo360.Application.Pluggy;
 public sealed class PluggyCategorizationCandidate
 {
     public Guid PostingId { get; init; }
+    public Guid AccountLinkId { get; init; }
+    public string? AccountLabel { get; init; }
     public PluggyPostingKind Kind { get; init; }
     public bool IsIncome { get; init; }
     public string Description { get; init; } = string.Empty;

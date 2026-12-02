@@ -264,6 +264,20 @@ describe('Central de automação', () => {
     expect(await screen.findByText('Classificação de "Livraria Online" salva.')).toBeTruthy()
   })
 
+  it('consulta grupos de categorias por conta e impacto sem aplicar classificação', async () => {
+    const calls = mockApi({ review: review([reviewItem()], {
+      kind: 'category', wholeBudget: true,
+      groups: [{ accountLinkId: 'bank', accountLabel: 'Conta PF', description: 'Café Central', reason: 'Sem evidência', isIncome: false, count: 2, amount: '11.00' }],
+    }) })
+    render(<AutomationCenter workspaceId="w" entry={{ key: 1, tab: 'automations', review: { kind: 'category' } }} />)
+    fireEvent.click(await screen.findByText('Grupos de movimentos semelhantes'))
+    const group = screen.getByText('Café Central').closest('li')!
+    expect(text(group)).toContain('2 saídas')
+    expect(text(group)).toMatch(/R\$\s11,00/)
+    expect(text(group)).toContain('Conta PF')
+    expect(calls.filter(call => call.method === 'POST')).toHaveLength(0)
+  })
+
   it('previsão e lista por categoria: previsão é editada na origem, e a lista sem categoria diz que vale para o orçamento inteiro', async () => {
     mockApi({ review: review([reviewItem({ action: 'Planned', cardId: null, canChangeCategory: false, canChangeNature: false, description: 'Aluguel previsto', scope: 'Esta previsão (editada em Previsões)', cardName: null, accountName: 'Conta A' })]) })
     const view = render(<AutomationCenter workspaceId="w" entry={{ key: 1, tab: 'automations', review: { kind: 'nature' } }} />)
