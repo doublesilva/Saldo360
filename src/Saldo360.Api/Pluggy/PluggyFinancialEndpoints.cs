@@ -53,6 +53,7 @@ public static class PluggyFinancialEndpoints
         group.MapGet("/automation/runs/{kind}/{runId:guid}", GetAutomationRun);
         // R04: revisão da classificação (tipo de despesa e categoria) dos registros que originam as contagens, inclusive compras de cartão.
         group.MapGet("/classification-review", ClassificationReview);
+        group.MapPost("/classification-review/batch", ApplyClassificationBatch).AddEndpointFilter<ValidateCsrfTokenFilter>();
         return app;
     }
 
@@ -189,6 +190,12 @@ public static class PluggyFinancialEndpoints
         };
     }
 
+    private static async Task<IResult> ApplyClassificationBatch(Guid workspaceId, ClassificationBatchRequest request, CurrentUser user,
+        ClassificationReviewService service, TimeProvider clock, CancellationToken ct) =>
+        await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized()
+        : PluggyPocEndpoints.Map(await service.ApplyCategoryBatchAsync(workspaceId, userId, request.PostingIds, request.CategoryId,
+            request.PreviewAmount, clock.GetUtcNow(), ct), Results.Ok);
+
     private static IResult Automation<T>(PluggyAutomationResult<T> result) => result.Access switch
     {
         PluggyAutomationAccess.Allowed => Results.Ok(result.Value),
@@ -257,6 +264,8 @@ public sealed record ConfirmRequest(bool? Confirm);
 
 public sealed record ClassificationReviewItemResponse(ClassificationAction Action, Guid RecordId, Guid? CardId, DateOnly Date, string Description, string Amount, Guid? CategoryId, string? CategoryPath,
     Saldo360.Domain.Categories.ExpenseNature ExpenseNature, string? CardName, string? AccountName, bool Imported, bool CanChangeCategory, bool CanChangeNature, string Scope);
+
+public sealed record ClassificationBatchRequest(IReadOnlyList<Guid>? PostingIds, Guid CategoryId, string? PreviewAmount);
 
 public sealed record ClassificationReviewResponse(string Kind, DateOnly? From, DateOnly? To, bool WholeBudget, IReadOnlyList<ClassificationReviewItemResponse> Items, int Total, int Page, int PageSize, int UnclassifiableCount,
     IReadOnlyList<ClassificationReviewGroup>? Groups = null)

@@ -38,6 +38,37 @@ public sealed class PluggyCategorizationIntegrationTests(PostgresFixture postgre
 
     private static string Integration(Guid workspace) => $"/api/financial-workspaces/{workspace}/pluggy-integration";
 
+    [Fact]
+    public async Task CategoryBatchRequiresCurrentPreviewAndPreservesAllCashAmounts()
+    {
+        var c = await ArrangeAsync("categorization-batch", link: false);
+        Pluggy.TransactionsByAccount[BankA] =
+        [
+            Tx("b1", BankA, 3, -8.50m, description: "Loja Zeta", category: "Mystery Category"),
+            Tx("b2", BankA, 2, -2.50m, description: "Loja Zeta", category: "Mystery Category"),
+        ];
+        var category = await CreateCategoryAsync(c, "Cafeteria", "Expense");
+        await LinkBankAsync(c);
+        await SyncAsync(c);
+        await RunAsync(c);
+        var before = await MoneySnapshotAsync(c.Workspace);
+        var url = $"{Integration(c.Workspace)}/classification-review";
+        var preview = await JsonOf(await Send(c.Client, HttpMethod.Get, $"{url}?kind=category", c.Session));
+        var group = Assert.Single(preview.GetProperty("groups").EnumerateArray());
+        var postingIds = group.GetProperty("postingIds").EnumerateArray().Select(id => id.GetGuid()).ToArray();
+        Assert.Equal("11.00", group.GetProperty("amount").GetString());
+
+        Assert.Equal(HttpStatusCode.Conflict, (await PostAsync(c, $"{url}/batch", new { postingIds, categoryId = category, previewAmount = "10.00" })).StatusCode);
+        var request = new { postingIds, categoryId = category, previewAmount = "11.00" };
+        var result = await PostAsync(c, $"{url}/batch", request);
+        Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+        Assert.Equal(2, (await JsonOf(result)).GetProperty("applied").GetInt32());
+        Assert.Equal(HttpStatusCode.Conflict, (await PostAsync(c, $"{url}/batch", request)).StatusCode);
+        await SyncAsync(c);
+        Assert.Equal(before, await MoneySnapshotAsync(c.Workspace));
+        Assert.All(await CategoriesByImportedAsync(c.Workspace), item => Assert.Equal(("Cafeteria", PluggyCategorySource.User), item.Value));
+    }
+
     private async Task<Ctx> ArrangeAsync(string user, bool link = true, bool seedCatalog = false)
     {
         var session = await SignInAsync(user);

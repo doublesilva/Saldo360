@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { getClassificationReview, changePurchaseCategory, type ClassificationReview, type ReviewItem, type ReviewKind } from '../api/pluggyAutomation'
+import { applyClassificationBatch, getClassificationReview, changePurchaseCategory, type ClassificationReview, type ClassificationReviewGroup, type ReviewItem, type ReviewKind } from '../api/pluggyAutomation'
 import { listCategories, type FinancialCategory } from '../api/categories'
 import { changeTransactionNature, recategorizeTransaction } from '../api/transactions'
 import { changePurchaseNature } from '../api/creditCards'
@@ -27,8 +27,7 @@ function failure(result: unknown): string | null {
 
 /**
  * Revisão da classificação (R04): os mesmos registros que originam as contagens de "sem tipo de despesa" (período) e "sem categoria segura" (orçamento inteiro),
- * inclusive compras de cartão importadas. É só edição de classificação — categoria e tipo — e cada correção vale para o próprio registro; não concilia nem
- * confere nada. O que não tem onde ser classificado (encargos, estornos, parcelas históricas, dívidas) fica explicitamente sem tipo.
+ * inclusive compras de cartão importadas. O tipo é editado por registro. A categoria também pode ser aplicada ao grupo exibido, após confirmação.
  */
 export function ClassificationReviewList({ workspaceId, refreshKey = '', initial, onChanged, only, pageSize = PAGE_SIZE, onlyPage = 1 }: {
   workspaceId: string; refreshKey?: string; initial?: { kind: ReviewKind; from?: string; to?: string }; onChanged?: () => void
@@ -49,6 +48,7 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
   const [busy, setBusy] = useState<string | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saved, setSaved] = useState<string | null>(null)
+  const [batch, setBatch] = useState<{ group: ClassificationReviewGroup; categoryId: string; loadKey: string } | null>(null)
   const invalidPeriod = kind === 'nature' && from > to
   const key = `${workspaceId}|${refreshKey}|${kind}|${from}|${to}|${page}|${reload}`
   const [loaded, setLoaded] = useState<Load>({ key, state: 'loading' })
@@ -106,6 +106,19 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
     } finally { setBusy(null) }
   }
 
+  const saveBatch = async () => {
+    if (!batch?.group.postingIds || batch.loadKey !== key || !batch.categoryId || busy !== null) return
+    setBusy('batch'); setSaved(null); setErrors(current => ({ ...current, batch: '' }))
+    try {
+      const result = await applyClassificationBatch(workspaceId, batch.group.postingIds, batch.categoryId, batch.group.amount)
+      setSaved(`Categoria aplicada a ${result.applied} movimento(s). ${result.skippedChanged ? `${result.skippedChanged} movimento(s) mudaram e foram preservados.` : ''}`.trim())
+      setBatch(null)
+      setReload(value => value + 1); onChanged?.()
+    } catch (cause) {
+      setErrors(current => ({ ...current, batch: toUserMessage(cause) }))
+    } finally { setBusy(null) }
+  }
+
   return <section className="card" aria-labelledby="classification-review-title" id="classification-review">
     <h4 id="classification-review-title">{only ? 'Revisão da classificação' : 'Revisar classificação'}</h4>
     {missing && <p role="status" className="notice">Este registro não está mais pendente: foi classificado agora, pela automação ou em outra aba. A fila foi atualizada.</p>}
@@ -131,8 +144,22 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
         {data.groups.map((group, index) => <li key={`${group.accountLinkId}-${index}`}>
           <strong>{group.description}</strong> · {group.count} {group.isIncome ? 'entradas' : 'saídas'} · {formatBrlDecimal(group.amount)}
           <div className="meta">{group.accountLabel ?? 'Conta integrada'}{group.reason && <> · {group.reason}</>}</div>
+          {group.postingIds?.length ? <button type="button" disabled={busy !== null} onClick={() => {
+            setErrors(current => ({ ...current, batch: '' }))
+            setBatch({ group, categoryId: '', loadKey: key })
+          }}>Revisar este grupo</button> : null}
         </li>)}
       </ul>
+      {batch?.loadKey === key && <div className="form__actions" aria-label="Prévia da classificação em lote">
+        <p>{batch.group.description} · {batch.group.count} movimentos · {formatBrlDecimal(batch.group.amount)}</p>
+        <label>Categoria do grupo<select value={batch.categoryId} onChange={event => setBatch({ ...batch, categoryId: event.target.value })} disabled={busy !== null || !categories}>
+          <option value="">Escolha uma categoria</option>
+          <CategoryOptions categories={categories ?? []} type={batch.group.isIncome ? 'Income' : 'Expense'} />
+        </select></label>
+        <button type="button" disabled={busy !== null || !batch.categoryId} onClick={() => void saveBatch()}>Confirmar classificação em lote</button>
+        <button type="button" disabled={busy !== null} onClick={() => setBatch(null)}>Cancelar</button>
+        {errors.batch && <p role="alert" className="field-error">{errors.batch}</p>}
+      </div>}
     </details> : null}
     {saved && <p role="status" className="notice">{saved}</p>}
     {!invalidPeriod && visible.state === 'loading' && <OperationalLoading>Carregando a lista…</OperationalLoading>}

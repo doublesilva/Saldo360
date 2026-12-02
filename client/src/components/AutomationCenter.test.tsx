@@ -48,6 +48,7 @@ function mockApi(api: Api = {}) {
     if (url.endsWith('/pluggy-integration/automation') && method === 'PUT') return api.failPut ? json({ title: 'Falha ao salvar' }, 500) : json({})
     if (method === 'PUT' && (url.endsWith('/category') || url.endsWith('/expense-nature'))) return json({})
     if (url.includes('/automation/runs')) { const runs = api.runs ?? [syncRun(), catRun()]; return json({ items: runs, total: runs.length, page: 1, pageSize: 10 }) }
+    if (url.endsWith('/classification-review/batch') && method === 'POST') return json({ applied: 2, skippedChanged: 0 })
     if (url.includes('/classification-review')) return json(api.review ?? review([reviewItem()]))
     if (url.includes('/pluggy-integration/connections')) return json([{ id: 'c1', label: 'Itaú PF', itemReference: 'item', institution: 'MeuPluggy', institutionType: null, isOpenFinance: null, state: 'Healthy', status: null, executionStatus: null, lastUpdatedAt: '2026-10-29T09:00:00Z', consentExpiresAt: null, errorCode: null, errorMessage: null, integrationError: null, createdAt: '2026-09-01T10:00:00Z' }])
     if (url.endsWith('/pluggy-integration/links')) return json([{ id: 'l1', connectionId: 'c1', kind: 'Bank', displayName: 'Itaú corrente', status: 'Active', lastSyncedAt: '2026-10-29T10:31:00Z' }, { id: 'l2', connectionId: 'c1', kind: 'Card', displayName: 'Itaú Visa', status: 'Active', lastSyncedAt: null }])
@@ -267,7 +268,7 @@ describe('Central de automação', () => {
   it('consulta grupos de categorias por conta e impacto sem aplicar classificação', async () => {
     const calls = mockApi({ review: review([reviewItem()], {
       kind: 'category', wholeBudget: true,
-      groups: [{ accountLinkId: 'bank', accountLabel: 'Conta PF', description: 'Café Central', reason: 'Sem evidência', isIncome: false, count: 2, amount: '11.00' }],
+      groups: [{ accountLinkId: 'bank', accountLabel: 'Conta PF', description: 'Café Central', reason: 'Sem evidência', isIncome: false, count: 2, amount: '11.00', postingIds: ['p1', 'p2'] }],
     }) })
     render(<AutomationCenter workspaceId="w" entry={{ key: 1, tab: 'automations', review: { kind: 'category' } }} />)
     fireEvent.click(await screen.findByText('Grupos de movimentos semelhantes'))
@@ -276,6 +277,14 @@ describe('Central de automação', () => {
     expect(text(group)).toMatch(/R\$\s11,00/)
     expect(text(group)).toContain('Conta PF')
     expect(calls.filter(call => call.method === 'POST')).toHaveLength(0)
+    fireEvent.click(within(group).getByRole('button', { name: 'Revisar este grupo' }))
+    const category = screen.getByLabelText('Categoria do grupo')
+    await within(category).findByRole('option', { name: 'Livros' })
+    fireEvent.change(category, { target: { value: 'cat1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar classificação em lote' }))
+    expect(await screen.findByText('Categoria aplicada a 2 movimento(s).')).toBeTruthy()
+    const saved = calls.find(call => call.url.endsWith('/classification-review/batch') && call.method === 'POST')
+    expect(JSON.parse(saved!.body!)).toEqual({ postingIds: ['p1', 'p2'], categoryId: 'cat1', previewAmount: '11.00' })
   })
 
   it('previsão e lista por categoria: previsão é editada na origem, e a lista sem categoria diz que vale para o orçamento inteiro', async () => {

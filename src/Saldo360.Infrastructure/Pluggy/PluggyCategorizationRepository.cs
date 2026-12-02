@@ -102,6 +102,7 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
                 }
                 // O usuário (ou outra execução) mexeu depois da leitura: a decisão dele prevalece e nada é gravado.
                 if (posting.CategorySource == PluggyCategorySource.User || current != decision.ExpectedCurrentCategoryId) { skipped++; continue; }
+                if (decision.Source == PluggyCategorySource.User && (!posting.CategoryNeedsReview || posting.CategoryId is not null)) { skipped++; continue; }
 
                 if (decision.CategoryId is { } categoryId)
                 {
@@ -112,7 +113,8 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
                     {
                         if (isPurchase) purchase!.Recategorize(categoryId, userId, now); else transaction!.Recategorize(categoryId, userId, now);
                     }
-                    posting.RecordClassification(categoryId, decision.Source, decision.Method, decision.Reason, false, now);
+                    if (decision.Source == PluggyCategorySource.User) posting.SetCategory(categoryId, PluggyCategorySource.User, now);
+                    else posting.RecordClassification(categoryId, decision.Source, decision.Method, decision.Reason, false, now);
                     applied++;
                 }
                 else

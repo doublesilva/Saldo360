@@ -44,9 +44,10 @@ export interface ReviewItem {
   action: ReviewAction; recordId: string; cardId: string | null; date: string; description: string; amount: string; categoryId: string | null; categoryPath: string | null
   expenseNature: ExpenseNature; cardName: string | null; accountName: string | null; imported: boolean; canChangeCategory: boolean; canChangeNature: boolean; scope: string
 }
+export interface ClassificationReviewGroup { accountLinkId: string; accountLabel: string | null; description: string; reason: string | null; isIncome: boolean; count: number; amount: string; postingIds?: string[] | null }
 export interface ClassificationReview {
   kind: ReviewKind; from: string | null; to: string | null; wholeBudget: boolean; items: ReviewItem[]; total: number; page: number; pageSize: number; unclassifiableCount: number
-  groups?: { accountLinkId: string; accountLabel: string | null; description: string; reason: string | null; isIncome: boolean; count: number; amount: string }[] | null
+  groups?: ClassificationReviewGroup[] | null
 }
 
 const base = (workspaceId: string) => `/api/financial-workspaces/${encodeURIComponent(workspaceId)}/pluggy-integration`
@@ -75,6 +76,10 @@ export function getClassificationReview(workspaceId: string, filter: { kind: Rev
   for (const [key, value] of Object.entries(filter)) if (value !== undefined && value !== '') query.set(key, String(value))
   return get<ClassificationReview>(`${base(workspaceId)}/classification-review?${query}`, 'Falha ao carregar a revisão da classificação.', signal)
 }
+
+export const applyClassificationBatch = (workspaceId: string, postingIds: string[], categoryId: string, previewAmount: string) =>
+  send<{ applied: number; skippedChanged: number }>('POST', `${base(workspaceId)}/classification-review/batch`,
+    { postingIds, categoryId, previewAmount }, 'Falha ao aplicar a classificação em lote.')
 
 /** Corrige só a categoria de uma compra de cartão (inclusive importada): valor, parcelas e fatura não mudam; a escolha sobrevive às sincronizações. */
 export const changePurchaseCategory = (workspaceId: string, cardId: string, purchaseId: string, categoryId: string) =>
