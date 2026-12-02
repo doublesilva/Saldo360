@@ -3,7 +3,6 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Saldo360.Application.CreditCards;
-using Saldo360.Domain.Common;
 using Saldo360.Tests.Support;
 
 namespace Saldo360.Tests.Api;
@@ -16,7 +15,7 @@ namespace Saldo360.Tests.Api;
 [Trait("Category", "CORE")]
 [Trait("Area", "Cards")]
 [Trait("Dependency", "PostgreSQL")]
-public sealed class FinancialCreditCardIntegrationAuditTests(PostgresFixture postgres) : PostgresApiTestBase(postgres)
+public sealed class FinancialCreditCardIntegrationAuditTests(PostgresFixture postgres) : PostgresApiTestBase(postgres, Today)
 {
     private static readonly DateOnly OpeningDate = new(2026, 1, 1);
     private static readonly DateOnly PurchaseDate = new(2026, 9, 1);
@@ -26,7 +25,7 @@ public sealed class FinancialCreditCardIntegrationAuditTests(PostgresFixture pos
     private Guid _category;
     private Guid _card;
 
-    private static DateOnly Today => BusinessCalendar.Today(DateTimeOffset.UtcNow);
+    private static readonly DateOnly Today = new(2026, 11, 30);
 
     [Fact]
     [Trait("Profile", "FAST")]
@@ -140,7 +139,7 @@ public sealed class FinancialCreditCardIntegrationAuditTests(PostgresFixture pos
 
         using var scope = Factory.Services.CreateScope();
         var repository = scope.ServiceProvider.GetRequiredService<IFinancialCreditCardInvoicePaymentRepository>();
-        var now = DateTimeOffset.UtcNow;
+        var now = new DateTimeOffset(Today.ToDateTime(new TimeOnly(15, 0), DateTimeKind.Utc));
         // Mesma operação, mesmo conteúdo: duplicada, e o conteúdo confere.
         var duplicate = await repository.CreateAsync(_family.Id, _card, invoiceId, operationId, _account, Today, 400m, user, Today, now, CancellationToken.None);
         Assert.Equal(PaymentOperationResult.DuplicateOperation, duplicate.Result);
