@@ -130,11 +130,15 @@ public sealed record PluggyRecoveryItem(Guid? PostingId, Guid ImportedTransactio
 public sealed record PluggyFigures(string Income, string Expense, string TransfersIn, string TransfersOut, string Net);
 
 public sealed record PluggyAccountDelta(Guid LinkId, string LinkDisplayName, PluggyFigures Before, PluggyFigures After);
+public sealed record PluggyScopeDelta(string Scope, PluggyFigures Before, PluggyFigures After);
+public sealed record PluggyInvoiceFigures(string Obligation, string Paid, string Remaining);
+public sealed record PluggyInvoiceDelta(Guid CardId, string Competence, PluggyInvoiceFigures Before, PluggyInvoiceFigures After);
 public sealed record PluggyRecoveryReasonCount(string Reason, int Count);
 
 public sealed record PluggyRecoveryPreview(DateTimeOffset GeneratedAt, PluggyApplySummary WouldApply, IReadOnlyList<PluggyAccountDelta> Accounts, PluggyFigures TotalBefore, PluggyFigures TotalAfter,
     IReadOnlyList<PluggyRecoveryItem> Items, int ItemsTotal, int WillChange, int NeedsDecision, int Offset = 0,
-    IReadOnlyList<PluggyRecoveryReasonCount>? DecisionReasons = null)
+    IReadOnlyList<PluggyRecoveryReasonCount>? DecisionReasons = null, IReadOnlyList<PluggyScopeDelta>? Scopes = null,
+    IReadOnlyList<PluggyInvoiceDelta>? Invoices = null)
 {
     /// <summary>Sempre falso: a prévia nunca persiste nada.</summary>
     public bool Persisted => false;

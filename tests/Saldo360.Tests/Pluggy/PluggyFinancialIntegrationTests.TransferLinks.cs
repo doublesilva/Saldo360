@@ -377,6 +377,10 @@ public sealed partial class PluggyFinancialIntegrationTests
         var before = preview.GetProperty("totalBefore"); var after = preview.GetProperty("totalAfter");
         Assert.Equal(("700.00", "700.00", "0.00", "0.00"), (before.GetProperty("income").GetString(), before.GetProperty("expense").GetString(), before.GetProperty("transfersIn").GetString(), before.GetProperty("transfersOut").GetString()));
         Assert.Equal(("0.00", "0.00", "700.00", "700.00", "0.00"), (after.GetProperty("income").GetString(), after.GetProperty("expense").GetString(), after.GetProperty("transfersIn").GetString(), after.GetProperty("transfersOut").GetString(), after.GetProperty("net").GetString()));
+        var scopes = preview.GetProperty("scopes").EnumerateArray().ToDictionary(scope => scope.GetProperty("scope").GetString()!);
+        Assert.Equal(("700.00", "700.00"), (Money(scopes["PF"].GetProperty("before"), "income"), Money(scopes["PF"].GetProperty("after"), "transfersIn")));
+        Assert.Equal(("700.00", "700.00"), (Money(scopes["PJ"].GetProperty("before"), "expense"), Money(scopes["PJ"].GetProperty("after"), "transfersOut")));
+        Assert.Empty(preview.GetProperty("invoices").EnumerateArray());
         Assert.Equal(0, await ActiveTransfersAsync()); // a prévia não gravou nada
         Assert.Equal((700m, 700m), await RealizedAsync(p.C));
 

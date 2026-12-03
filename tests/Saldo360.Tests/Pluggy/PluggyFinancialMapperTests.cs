@@ -197,6 +197,18 @@ public sealed class PluggyFinancialMapperTests
     }
 
     [Theory]
+    [InlineData("PIX", "DEBIT", "Shopping", PluggyDisposition.CardPurchase, "CardPaymentByMethodAndCategory")]
+    [InlineData("BOLETO", "DEBIT", "Groceries", PluggyDisposition.CardPurchase, "CardPaymentByMethodAndCategory")]
+    [InlineData("PIX", "DEBIT", "Transfer - PIX", PluggyDisposition.Review, "Card:PaymentPurposeUnknown")]
+    [InlineData("PIX", "CREDIT", "Shopping", PluggyDisposition.Review, "Card:PaymentCreditUnmatched")]
+    public void StructuredCardPaymentsRequireEvidenceOfConsumption(string method, string type, string category, PluggyDisposition disposition, string reason)
+    {
+        var facts = Facts(PluggyLinkedAccountKind.Card, type, 40m, operation: "OUTROS", category: category) with { PaymentMethod = method };
+        var decision = PluggyFinancialMapper.Decide(facts, Today);
+        Assert.Equal((disposition, reason), (decision.Disposition, decision.Reason));
+    }
+
+    [Theory]
     [InlineData("OPERACOES_CREDITO_CONTRATADAS_CARTAO", "Transfers")]
     [InlineData("OUTROS", "Transfer - PIX")]
     [InlineData("OUTROS", null)]

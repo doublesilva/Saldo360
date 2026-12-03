@@ -132,6 +132,7 @@ public static class CardProjectionEngine
         var unprojectedTotal = chains.Sum(c => c.Unprojected);
         var ambiguousChains = chains.Count(c => c.Status == ChainStatus.Ambiguous);
         var invoices = new List<CardInvoiceProjection>();
+        var externallyPaid = 0m;
         foreach (var cycle in cycles.Values.OrderBy(c => c.Closing))
         {
             var fact = cycle.Fact;
@@ -149,7 +150,11 @@ public static class CardProjectionEngine
             decimal? bankTotal = closed ? fact!.ConfirmedTotal : openBank?.Total;
             var bankObservedAt = closed ? fact!.BankObservedAt : openBank?.ObservedAt;
             var obligation = closed ? confirmed!.Value : openBank?.Total ?? projected;
-            var paid = fact?.Paid ?? 0m;
+            // O emissor pode confirmar a quitação antes de o débito bancário entrar no caixa.
+            // Os dois totais podem descrever os mesmos pagamentos e não são somados.
+            var locallyPaid = fact?.Paid ?? 0m;
+            var paid = Math.Max(locallyPaid, closed ? fact?.BankReportedPaid ?? 0m : 0m);
+            externallyPaid += Math.Max(0m, Math.Min(paid, obligation) - locallyPaid);
             var remaining = Math.Max(0m, obligation - paid);
             var awaiting = !closed && cycle.Closing < today;
             var flags = new List<string>();
@@ -185,6 +190,8 @@ public static class CardProjectionEngine
         if (card.SyncStatus is "ConsentExpired" or "Attention") reasons.Add(CardCoverageReasons.SyncAttention);
         if (card.Origin == "Pluggy" && latestClosed is null) reasons.Add(CardCoverageReasons.NoBankHistory);
         var result = occurrences.Select(o => new CardOccurrence(card.Id, o.Kind, o.Key, o.Description, o.Amount, o.Date, o.Cycle.Closing, o.Cycle.Due, o.Cycle.Competence, o.Number, o.Total, o.Quality, o.CategoryId)).ToList();
+        if (card.LimitSource == "Saldo360" && externallyPaid > 0m)
+            card = card with { AvailableLimit = card.AvailableLimit + externallyPaid };
         return new(card, schedule, invoices, chains, items, new(reasons.Count == 0, reasons), result);
     }
 }

@@ -1393,6 +1393,20 @@ public sealed partial class PluggyFinancialIntegrationTests(PostgresFixture post
         Assert.Equal(["BillPaymentWithoutBankDebit"], Reasons(await ReviewAsync(c)));
         await using var db = Db();
         Assert.Equal(0, await db.FinancialCreditCardInvoicePayments.CountAsync());
+        Assert.Empty(await CoreAsync(c.Workspace));
+
+        var competence = Today.AddDays(-8).ToString("yyyy-MM");
+        var invoice = InvoiceOf(await OverviewAsync(c, competence), competence);
+        Assert.Equal(("230.00", "0.00", "Paid"), (Money(invoice, "paid"), Money(invoice, "remaining"), Money(invoice, "paymentState")));
+
+        Pluggy.TransactionsByAccount[BankA] = [BankPayment("pay-later-integrated", 10, 230m)];
+        await LinkBankAsync(c);
+        await SyncAsync(c);
+        await SyncAsync(c);
+
+        Assert.Equal(1, await db.FinancialCreditCardInvoicePayments.CountAsync());
+        invoice = InvoiceOf(await OverviewAsync(c, competence), competence);
+        Assert.Equal(("230.00", "0.00"), (Money(invoice, "paid"), Money(invoice, "remaining")));
     }
 
     [Fact]

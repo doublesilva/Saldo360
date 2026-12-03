@@ -45,7 +45,7 @@ internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialC
 
         var bills = linkIds.Count == 0 ? [] : await db.PluggyCardBills.AsNoTracking().Where(b => b.WorkspaceId == workspaceId && linkIds.Contains(b.AccountLinkId)).ToListAsync(ct);
         var billIds = bills.Select(b => b.Id).ToList();
-        var billPaid = billIds.Count == 0 ? [] : (await db.PluggyCardBillPayments.AsNoTracking().Where(p => p.WorkspaceId == workspaceId && billIds.Contains(p.BillId))
+        var billPaid = billIds.Count == 0 ? [] : (await db.PluggyCardBillPayments.AsNoTracking().Where(p => p.WorkspaceId == workspaceId && billIds.Contains(p.BillId) && p.PaymentDate <= today && p.Amount > 0m)
             .GroupBy(p => p.BillId).Select(g => new { g.Key, Amount = g.Sum(p => p.Amount) }).ToListAsync(ct)).ToDictionary(x => x.Key, x => x.Amount);
 
         var invoices = await db.FinancialCreditCardInvoices.AsNoTracking().Where(i => i.WorkspaceId == workspaceId && cardIds.Contains(i.CreditCardId)).ToListAsync(ct);
@@ -129,14 +129,16 @@ internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialC
             // não são importados, então elas nunca podem ser obrigação a pagar nem vencidas. Só vale para cartão vinculado com data de início.
             var invoiceFacts = invoices.Where(i => i.CreditCardId == dto.Id && (link?.ImportFrom is not { } importFrom || i.ClosingDate >= importFrom)).Select(i =>
             {
-                var bill = cardBills.FirstOrDefault(b => b.ClosingDate == i.ClosingDate);
+                var matchingBills = cardBills.Where(b => b.ClosingDate == i.ClosingDate).Take(2).ToList();
+                var bill = matchingBills.Count == 1 ? matchingBills[0] : null;
                 var closed = i.OfficialVersion > 0 || i.IsClosedByInstitution;
                 decimal? confirmed = i.InstitutionTotal ?? i.OfficialTotal;
                 var composition = installments.GetValueOrDefault(i.Id) + historical.GetValueOrDefault(i.Id) + adjustments.GetValueOrDefault(i.Id);
                 return new CardInvoiceFact(i.Id, i.CycleStartDate, i.ClosingDate, i.DueDate, i.Competence, closed, confirmed,
                     i.InstitutionTotal is not null ? i.InstitutionSource ?? "Institution" : i.OfficialTotal is not null ? "OfficialStatement" : null,
                     composition, payments.GetValueOrDefault(i.Id), bill?.Reconciliation.ToString() ?? "NotVerified", bill?.ReconciliationReason,
-                    bill is null || !billPaid.TryGetValue(bill.Id, out var reported) ? null : reported, financedByInvoice.GetValueOrDefault(i.Id), bill?.LastObservedAt);
+                    bill is null || !string.Equals(bill.Currency, "BRL", StringComparison.OrdinalIgnoreCase) || !billPaid.TryGetValue(bill.Id, out var reported)
+                        ? null : reported, financedByInvoice.GetValueOrDefault(i.Id), bill?.LastObservedAt);
             }).ToList();
 
             var pending = new List<PendingPurchaseFact>();

@@ -105,9 +105,13 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 
 - A leitura da Pluggy preserva valor e moeda originais e usa o valor na moeda da conta quando o cartão está em BRL e o débito foi efetivado. Compras sem valor BRL verificável ficam em revisão. Os seis casos históricos ainda precisam de nova coleta e homologação. [Issue #9](https://github.com/doublesilva/Saldo360/issues/9)
 
+### P0 — Pagamentos e créditos de fatura
+
+- A projeção considera os pagamentos em BRL confirmados pelo emissor em fatura fechada. Valores do emissor e do caixa podem representar a mesma quitação, então prevalece o maior total. Um débito integrado posterior registra a saída de caixa sem duplicar o pagamento projetado. A homologação dos casos históricos segue pendente. [Issue #8](https://github.com/doublesilva/Saldo360/issues/8)
+
 ### P0 — Financiamento de fatura e Pix no cartão
 
-- A identificação da série exige parcelas válidas com números distintos. Créditos e registros cancelados ficam fora da evidência usada na importação e na projeção. O tratamento do Pix no cartão e a decomposição de principal e juros seguem pendentes. [Issue #10](https://github.com/doublesilva/Saldo360/issues/10)
+- A identificação da série exige parcelas válidas com números distintos. Créditos e registros cancelados ficam fora da evidência usada na importação e na projeção. Pix e boletos com meio de pagamento informado e categoria de consumo reconhecida viram compras do cartão. Créditos sem correspondência e débitos de finalidade incerta vão para revisão. A conciliação dos créditos liberados para Pix e a decomposição de principal e juros seguem pendentes. [Issue #10](https://github.com/doublesilva/Saldo360/issues/10)
 
 ### P0 — Transferências próprias com datas divergentes
 
@@ -119,7 +123,7 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 
 ### P1 — Auditoria do reprocessamento histórico
 
-- A prévia de reprocessamento apresenta os motivos pendentes e permite paginar os movimentos. A prévia continua transacional e é desfeita ao final de cada consulta. O job com checkpoint e a homologação do histórico seguem pendentes. [Issue #15](https://github.com/doublesilva/Saldo360/issues/15)
+- A prévia de reprocessamento apresenta os motivos pendentes e permite paginar os movimentos. O relatório compara os totais das contas integradas por escopo PF/PJ e as mudanças nas obrigações, pagamentos e saldos de fatura por competência. A prévia é desfeita ao final de cada consulta. O job com checkpoint e a homologação do histórico seguem pendentes. [Issue #15](https://github.com/doublesilva/Saldo360/issues/15)
 
 ### P1 — Revisão agrupada de categorias
 

@@ -10,12 +10,12 @@ namespace Saldo360.Application.Pluggy;
 public sealed record ImportedFacts(
     Guid Id, Guid LinkId, PluggyLinkedAccountKind LinkKind, DateOnly? ImportFrom, PluggyTransactionStatus Status, string? Type, decimal? Amount,
     string? Currency, DateTimeOffset? Date, string? Description, string? DescriptionRaw, string? OperationType, string? Category,
-    int? InstallmentNumber, int? TotalInstallments, PluggyTransactionClass Class, string ClassReason, decimal? AmountInBrl = null)
+    int? InstallmentNumber, int? TotalInstallments, PluggyTransactionClass Class, string ClassReason, decimal? AmountInBrl = null, string? PaymentMethod = null)
 {
     public static ImportedFacts From(PluggyImportedTransaction t, PluggyAccountLink link) => new(
         t.Id, link.Id, link.Kind, link.ImportFrom, t.Status, t.Type, t.Amount, t.Currency, t.Date, t.Description, t.DescriptionRaw, t.OperationType,
         t.Category, t.InstallmentNumber, t.TotalInstallments, t.Classification, t.ClassificationReason,
-        t.Status == PluggyTransactionStatus.Posted ? t.AmountInBrl : null);
+        t.Status == PluggyTransactionStatus.Posted ? t.AmountInBrl : null, t.PaymentMethod);
 }
 
 public enum PluggyDisposition
@@ -183,6 +183,13 @@ public static class PluggyFinancialMapper
         if (!isDebit && operation == "OPERACOES_CREDITO_CONTRATADAS_CARTAO")
             return result(PluggyDisposition.Review, "Card:CardCreditOperation", null);
         var inCatalog = Saldo360.Application.Classification.FinancialExternalCategoryCatalog.Find(f.Category, CategoryType.Expense) is not null;
+        if (operation is "PAGAMENTO" or "OUTROS" or null && PluggyOperationCodes.Normalize(f.PaymentMethod) is "PIX" or "BOLETO")
+        {
+            if (isDebit && (inCatalog || CardChargeCategories.Contains(category)))
+                return result(PluggyDisposition.CardPurchase, "CardPaymentByMethodAndCategory", CategoryType.Expense);
+
+            return result(PluggyDisposition.Review, isDebit ? "Card:PaymentPurposeUnknown" : "Card:PaymentCreditUnmatched", null);
+        }
         return f.Class switch
         {
             PluggyTransactionClass.PotentialTransfer when f.ClassReason == "CardBillPayment" && !isDebit => result(PluggyDisposition.CardBillPayment, f.ClassReason, CategoryType.Income),
@@ -200,7 +207,7 @@ public static class PluggyFinancialMapper
         };
     }
 
-    private static PluggyMovement CardCreditDecision(ImportedFacts f, string category, string operation, Func<PluggyDisposition, string?, CategoryType?, PluggyMovement> result)
+    private static PluggyMovement CardCreditDecision(ImportedFacts f, string category, string? operation, Func<PluggyDisposition, string?, CategoryType?, PluggyMovement> result)
     {
         if (operation == "ESTORNO") return result(PluggyDisposition.CardCredit, "CardRefund", CategoryType.Income);
         if (operation == "CASHBACK" || category == "cashback") return result(PluggyDisposition.CardCredit, "CardCashback", CategoryType.Income);

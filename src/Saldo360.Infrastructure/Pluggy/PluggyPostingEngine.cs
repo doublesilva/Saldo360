@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Saldo360.Application.Accounts;
 using Saldo360.Application.Classification;
+using Saldo360.Application.CreditCards.Projection;
 using Saldo360.Application.Pluggy;
 using Saldo360.Application.Recurrences;
 using Saldo360.Domain.Accounts;
@@ -119,18 +120,35 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
         try
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT id FROM financial_workspaces WHERE id = {workspaceId} FOR UPDATE", ct);
-            var accounts = await db.PluggyAccountLinks.AsNoTracking().Where(l => l.WorkspaceId == workspaceId && l.Kind == PluggyLinkedAccountKind.Bank && l.FinancialAccountId != null)
-                .OrderBy(l => l.LinkedAt).ThenBy(l => l.Id).Select(l => new { l.Id, l.DisplayName, AccountId = l.FinancialAccountId!.Value }).ToListAsync(ct);
+            var accounts = await (from link in db.PluggyAccountLinks.AsNoTracking()
+                                  join account in db.FinancialAccounts.AsNoTracking() on link.FinancialAccountId equals (Guid?)account.Id
+                                  where link.WorkspaceId == workspaceId && account.WorkspaceId == workspaceId && link.Kind == PluggyLinkedAccountKind.Bank
+                                  orderby link.LinkedAt, link.Id
+                                  select new { link.Id, link.DisplayName, AccountId = account.Id, account.Scope }).ToListAsync(ct);
             var before = await MeasureAsync(workspaceId, accounts.Select(a => (a.Id, a.AccountId)).ToList(), ct);
+            var today = BusinessCalendar.Today(now);
+            var cardReader = new CardProjectionRepository(db, new FinancialCreditCardRepository(db), new FinancialCreditCardPurchaseRepository(db));
+            async Task<Dictionary<(Guid CardId, string Competence), PluggyInvoiceFigures>> CardSnapshotAsync() =>
+                (await cardReader.LoadAsync(workspaceId, today, null, ct)).SelectMany(card => CardProjectionEngine.Compute(card, today).Invoices)
+                    .GroupBy(i => (i.CardId, i.Competence)).ToDictionary(g => g.Key, g =>
+                        new PluggyInvoiceFigures(Format(g.Sum(i => i.Obligation)), Format(g.Sum(i => i.Paid)), Format(g.Sum(i => i.Remaining))));
+            var invoicesBefore = await CardSnapshotAsync();
             var snapshots = await db.PluggyPostings.AsNoTracking().Where(p => p.WorkspaceId == workspaceId)
                 .Select(p => new PostingSnapshot(p.ImportedTransactionId, p.State, p.Kind, p.Reason, p.AppliedType, p.LinkReviewReason, p.AppliedAmount, p.AppliedDate, p.CounterpartPostingId))
                 .ToDictionaryAsync(p => p.ImportedTransactionId, ct);
             var run = new Run(db, workspaceId, userId, now, null, automaticDebitOptions, pluggyOptions);
             var summary = await run.ExecuteAsync(ct);
             var after = await MeasureAsync(workspaceId, accounts.Select(a => (a.Id, a.AccountId)).ToList(), ct);
+            var invoicesAfter = await CardSnapshotAsync();
+            var zeroInvoice = new PluggyInvoiceFigures("0.00", "0.00", "0.00");
+            var invoiceDeltas = invoicesBefore.Keys.Union(invoicesAfter.Keys).OrderBy(key => key.CardId).ThenBy(key => key.Competence, StringComparer.Ordinal)
+                .Select(key => new PluggyInvoiceDelta(key.CardId, key.Competence, invoicesBefore.GetValueOrDefault(key, zeroInvoice), invoicesAfter.GetValueOrDefault(key, zeroInvoice)))
+                .Where(delta => delta.Before != delta.After).ToList();
             var items = run.BuildPreviewItems(snapshots, filter, out var total, out var willChange, out var needsDecision, out var reasons);
             var deltas = accounts.Select(a => new PluggyAccountDelta(a.Id, a.DisplayName, before[a.Id], after[a.Id])).ToList();
-            return new PluggyRecoveryPreview(now, summary, deltas, SumFigures(before.Values), SumFigures(after.Values), items, total, willChange, needsDecision, filter.Offset, reasons);
+            var scopes = accounts.GroupBy(a => a.Scope).OrderBy(g => g.Key).Select(g => new PluggyScopeDelta(
+                g.Key.ToString(), SumFigures(g.Select(a => before[a.Id])), SumFigures(g.Select(a => after[a.Id])))).ToList();
+            return new PluggyRecoveryPreview(now, summary, deltas, SumFigures(before.Values), SumFigures(after.Values), items, total, willChange, needsDecision, filter.Offset, reasons, scopes, invoiceDeltas);
         }
         finally
         {
