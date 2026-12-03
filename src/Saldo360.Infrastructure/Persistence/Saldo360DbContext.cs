@@ -92,6 +92,7 @@ public sealed class Saldo360DbContext(DbContextOptions<Saldo360DbContext> option
     public DbSet<Saldo360.Domain.Pluggy.PluggySyncState> PluggySyncStates => Set<Saldo360.Domain.Pluggy.PluggySyncState>();
     public DbSet<Saldo360.Domain.Pluggy.PluggyAutomationSettings> PluggyAutomationSettings => Set<Saldo360.Domain.Pluggy.PluggyAutomationSettings>();
     public DbSet<Saldo360.Domain.Pluggy.PluggyCategorizationRun> PluggyCategorizationRuns => Set<Saldo360.Domain.Pluggy.PluggyCategorizationRun>();
+    public DbSet<Saldo360.Infrastructure.Pluggy.PluggyRecoveryCheckpoint> PluggyRecoveryCheckpoints => Set<Saldo360.Infrastructure.Pluggy.PluggyRecoveryCheckpoint>();
     public DbSet<Saldo360.Domain.Pluggy.PluggyImportedTransaction> PluggyImportedTransactions => Set<Saldo360.Domain.Pluggy.PluggyImportedTransaction>();
     public DbSet<Saldo360.Domain.Pluggy.PluggyTransactionChange> PluggyTransactionChanges => Set<Saldo360.Domain.Pluggy.PluggyTransactionChange>();
     public DbSet<Saldo360.Domain.Pluggy.PluggyAccountLink> PluggyAccountLinks => Set<Saldo360.Domain.Pluggy.PluggyAccountLink>();

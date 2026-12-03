@@ -57,6 +57,8 @@ public sealed record ReadOnlyBudgetDestinationSnapshot(int SchemaVersion, Guid W
             expected.Add("financial_card_spending_targets");
         if (AppliedMigrations.Contains("20261030184418_AddPluggyAutomationCenter", StringComparer.Ordinal))
             foreach (var table in new[] { "pluggy_automation_settings", "pluggy_categorization_runs" }) expected.Add(table);
+        if (AppliedMigrations.Contains("20261203125121_AddPluggyRecoveryCheckpoints", StringComparer.Ordinal))
+            expected.Add("pluggy_recovery_checkpoints");
         if (AppliedMigrations.Contains("20261031114044_AddPluggyTransferLinkAudit", StringComparer.Ordinal)) expected.Add("pluggy_transfer_rejections");
         if (AppliedMigrations.Contains("20261031125016_AddBankRefunds", StringComparer.Ordinal)) expected.Add("financial_bank_refunds");
         if (AppliedMigrations.Contains("20261031165952_AddOverdraftRecovery", StringComparer.Ordinal)) expected.Add("overdraft_recovery_snapshots");

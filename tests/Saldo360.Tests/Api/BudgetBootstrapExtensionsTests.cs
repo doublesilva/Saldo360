@@ -177,6 +177,12 @@ public sealed class BudgetBootstrapExtensionsTests(PostgresFixture postgres) : P
     public async Task ResetInventory_CoversNewTablesAndCardMaterializations()
     {
         var (session, w, category, card, _) = await Setup();
+        await using (var seeded = Db())
+        {
+            var now = DateTimeOffset.UtcNow;
+            seeded.PluggyRecoveryCheckpoints.Add(new(w.Id, Guid.NewGuid(), w.OwnerUserId, now, now, "{}"));
+            await seeded.SaveChangesAsync();
+        }
         await Service(s => s.SaveTargetAsync(w.Id, w.OwnerUserId, new(new(2026, 10, 1), MonthlyAggregateTargetType.TotalExpenses, 12000m, Source("target")), default));
         var recurrence = await SendWithCsrfAsync(HttpMethod.Post, $"/api/financial-workspaces/{w.Id}/recurrences", session, new { creditCardId = card, categoryId = category, type = "Expense", description = "Synthetic", amount = "10.00", frequency = "Monthly", interval = 1, startDate = "2026-10-01", occurrenceCount = 1 });
         Assert.Equal(HttpStatusCode.Created, recurrence.StatusCode);
@@ -184,9 +190,11 @@ public sealed class BudgetBootstrapExtensionsTests(PostgresFixture postgres) : P
         Assert.Equal(HttpStatusCode.OK, (await SendWithCsrfAsync(HttpMethod.Post, $"/api/financial-workspaces/{w.Id}/recurrences/{rid}/materialize", session, new { from = "2026-10-01", through = "2026-10-31" })).StatusCode);
         var preview = await SendAsync(HttpMethod.Get, $"/api/financial-workspaces/{w.Id}/financial-reset/preview", session);
         Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        Assert.Contains("pluggyRecoveryCheckpoints", await preview.Content.ReadAsStringAsync());
         var response = await SendWithCsrfAsync(HttpMethod.Post, $"/api/financial-workspaces/{w.Id}/financial-reset", session, new { confirmation = "APAGAR ORÇAMENTO" });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         await using var db = Db(); Assert.Empty(db.FinancialBootstrapProvenance); Assert.Empty(db.FinancialMonthlyAggregateTargets); Assert.Empty(db.FinancialRecurrenceMaterializations); Assert.Empty(db.FinancialCreditCardPurchases); Assert.Single(db.FinancialWorkspaces);
+        Assert.Empty(db.PluggyRecoveryCheckpoints);
     }
 
     [Trait("Category", "CORE")]

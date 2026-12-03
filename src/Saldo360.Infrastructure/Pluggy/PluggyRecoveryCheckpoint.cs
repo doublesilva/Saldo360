@@ -5,7 +5,7 @@ using Saldo360.Domain.Workspaces;
 namespace Saldo360.Infrastructure.Pluggy;
 
 // O checkpoint e os efeitos financeiros são confirmados na mesma transação.
-internal sealed record PluggyRecoveryCheckpoint(Guid WorkspaceId, Guid JobId, Guid RequestedByUserId,
+public sealed record PluggyRecoveryCheckpoint(Guid WorkspaceId, Guid JobId, Guid RequestedByUserId,
     DateTimeOffset StartedAt, DateTimeOffset CompletedAt, string Summary);
 
 internal sealed class PluggyRecoveryCheckpointConfiguration : IEntityTypeConfiguration<PluggyRecoveryCheckpoint>

@@ -75,7 +75,7 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
             var started = CheckpointTime();
             var summary = await ApplyAsync(workspaceId, userId, started, ct);
             var finished = CheckpointTime();
-            db.Set<PluggyRecoveryCheckpoint>().Add(new(workspaceId, jobId, userId, started, finished, JsonSerializer.Serialize(summary)));
+            db.PluggyRecoveryCheckpoints.Add(new(workspaceId, jobId, userId, started, finished, JsonSerializer.Serialize(summary)));
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             return new(jobId, started, finished, summary);
@@ -97,7 +97,7 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
 
     public async Task<PluggyRecoveryJob?> GetRecoveryJobAsync(Guid workspaceId, Guid jobId, CancellationToken ct)
     {
-        var checkpoint = await db.Set<PluggyRecoveryCheckpoint>().AsNoTracking()
+        var checkpoint = await db.PluggyRecoveryCheckpoints.AsNoTracking()
             .SingleOrDefaultAsync(row => row.WorkspaceId == workspaceId && row.JobId == jobId, ct);
         return checkpoint is null ? null : new(checkpoint.JobId, checkpoint.StartedAt, checkpoint.CompletedAt,
             JsonSerializer.Deserialize<PluggyApplySummary>(checkpoint.Summary)!);
