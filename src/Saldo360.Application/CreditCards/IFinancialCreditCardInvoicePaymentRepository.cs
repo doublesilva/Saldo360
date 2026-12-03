@@ -14,5 +14,5 @@ public interface IFinancialCreditCardInvoicePaymentRepository
 }
 
 public sealed record InvoicePaymentSnapshot(Guid InvoiceId, DateOnly ClosingDate, decimal TotalAmount, decimal PaidAmount, Guid? DefaultPaymentAccountId, bool AccountExists, bool AccountActive);
-public enum PaymentOperationResult { Success, NotFound, OpenInvoice, InvalidAccount, ExceedsDue, DuplicateOperation, Conflict }
+public enum PaymentOperationResult { Success, NotFound, OpenInvoice, InvalidAccount, ExceedsDue, DuplicateOperation, Conflict, UnreconciledReportedPayment }
 public sealed record PaymentCreationResult(PaymentOperationResult Result, Guid? PaymentId = null);

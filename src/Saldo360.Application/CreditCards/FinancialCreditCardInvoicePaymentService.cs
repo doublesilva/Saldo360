@@ -36,6 +36,7 @@ public sealed class FinancialCreditCardInvoicePaymentService(IFinancialWorkspace
             PaymentOperationResult.OpenInvoice => new(FinancialCreditCardInvoicePaymentAccess.Conflict, null, null, "A fatura precisa estar fechada para receber pagamentos."),
             PaymentOperationResult.InvalidAccount => new(FinancialCreditCardInvoicePaymentAccess.Invalid, null, new Dictionary<string, string[]> { ["financialAccountId"] = ["A conta não existe ou está inativa."] }),
             PaymentOperationResult.ExceedsDue => new(FinancialCreditCardInvoicePaymentAccess.Invalid, null, new Dictionary<string, string[]> { ["amount"] = ["O valor não pode exceder o saldo devido da fatura."] }),
+            PaymentOperationResult.UnreconciledReportedPayment => new(FinancialCreditCardInvoicePaymentAccess.Conflict, null, null, "O emissor informou um pagamento ainda sem conciliação no caixa. Concilie o débito antes de registrar outro pagamento manual."),
             PaymentOperationResult.DuplicateOperation => new(FinancialCreditCardInvoicePaymentAccess.Conflict, null, null, "OperationId concorrente não pôde ser reconciliado."),
             _ => new(FinancialCreditCardInvoicePaymentAccess.NotFound, null, null),
         };

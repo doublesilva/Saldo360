@@ -155,8 +155,17 @@ export const applyOpeningBalanceSuggestion = (workspaceId: string, linkId: strin
 export const applyCardScheduleSuggestion = (workspaceId: string, linkId: string) =>
   post<AccountLinkDetail>(`${base(workspaceId)}/links/${encodeURIComponent(linkId)}/card-schedule-suggestion`, { confirm: true }, 'Falha ao aplicar o fechamento e o vencimento sugeridos.')
 
-export const reprocessImported = (workspaceId: string) =>
-  post<ApplySummary>(`${base(workspaceId)}/reprocess`, {}, 'Falha ao reprocessar as transações importadas.')
+export async function reprocessImported(workspaceId: string): Promise<ApplySummary> {
+  const storageKey = `saldo360.recovery-job.${workspaceId}`
+  const jobId = sessionStorage.getItem(storageKey) ?? crypto.randomUUID()
+  sessionStorage.setItem(storageKey, jobId)
+  const job = await requestJson<{ summary: ApplySummary }>(`${base(workspaceId)}/recovery/jobs/${encodeURIComponent(jobId)}`, {
+    method: 'PUT',
+    headers: { Accept: 'application/json', [CSRF_HEADER]: await getCsrfToken() },
+  }, { fallback: 'Falha ao reprocessar as transações importadas.', timeoutMs: 60_000 })
+  if (sessionStorage.getItem(storageKey) === jobId) sessionStorage.removeItem(storageKey)
+  return job.summary
+}
 
 export const listReview = (workspaceId: string, page = 1, signal?: AbortSignal, pageSize = 25) =>
   get<ReviewPage>(`${base(workspaceId)}/review?page=${page}&pageSize=${pageSize}`, 'Falha ao carregar os movimentos em revisão.', signal)

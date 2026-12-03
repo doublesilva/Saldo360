@@ -197,6 +197,18 @@ public sealed class PluggyAccountLinkService(
         return PluggyResult<PluggyApplySummary>.Ok(await engine.ApplyAsync(workspaceId, userId, time.GetUtcNow(), ct));
     }
 
+    public async Task<PluggyResult<PluggyRecoveryJob>> ExecuteRecoveryJobAsync(Guid workspaceId, Guid userId, Guid jobId, CancellationToken ct)
+    {
+        if (!await CanAccessAsync(workspaceId, userId, ct)) return PluggyResult<PluggyRecoveryJob>.NotFound();
+        if (jobId == Guid.Empty) return PluggyResult<PluggyRecoveryJob>.Invalid("Informe um identificador válido para o reprocessamento.");
+        return PluggyResult<PluggyRecoveryJob>.Ok(await engine.ExecuteRecoveryJobAsync(workspaceId, userId, jobId, ct));
+    }
+
+    public async Task<PluggyResult<PluggyRecoveryJob>> GetRecoveryJobAsync(Guid workspaceId, Guid userId, Guid jobId, CancellationToken ct) =>
+        await CanAccessAsync(workspaceId, userId, ct) && await engine.GetRecoveryJobAsync(workspaceId, jobId, ct) is { } job
+            ? PluggyResult<PluggyRecoveryJob>.Ok(job)
+            : PluggyResult<PluggyRecoveryJob>.NotFound();
+
     /// <summary>
     /// Aplica o saldo inicial sugerido, SOMENTE por pedido explícito. O valor é recalculado aqui (o navegador não informa número). Se a conta
     /// já tem saldo inicial, exige <paramref name="replaceExisting"/>.

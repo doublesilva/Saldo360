@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Saldo360.Application.Pluggy;
 using Saldo360.Domain.Categories;
 using Saldo360.Domain.Pluggy;
@@ -394,5 +395,48 @@ public sealed partial class PluggyFinancialIntegrationTests
         Assert.Equal(1, await ActiveTransfersAsync());
         var again = await JsonOf(await PostAsync(p.C, $"{Integration(p.C.Workspace)}/recovery/preview", new { }));
         Assert.Equal((0, 0), (again.GetProperty("willChange").GetInt32(), again.GetProperty("needsDecision").GetInt32()));
+    }
+
+    [Fact]
+    public async Task TheRecoveryCheckpointCommitsWithItsChangesAndTheSameJobCanBeRetriedAfterRollback()
+    {
+        var p = await ArrangePairAsync("t-recovery-checkpoint", [Tx("pf-in", BankA, 4, 700m, category: "Transfer - PIX")],
+            [Tx("pj-out", BankB, 4, -700m, category: "Transfer - PIX")]);
+        await SyncBothAsync(p);
+        Assert.Equal(HttpStatusCode.OK, (await LinkActionAsync(p.C, "undo", await PostingIdAsync("pf-in"))).StatusCode);
+
+        await using var db = Db();
+        await db.PluggyTransferRejections.ExecuteDeleteAsync();
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE pluggy_recovery_checkpoints ADD CONSTRAINT test_reject_checkpoint CHECK (false)");
+        var jobId = Guid.NewGuid();
+        var route = $"{Integration(p.C.Workspace)}/recovery/jobs/{jobId}";
+        var actor = await OwnerOfAsync(p.C.Workspace);
+        await using (var serviceScope = Factory.Services.CreateAsyncScope())
+        {
+            var engine = serviceScope.ServiceProvider.GetRequiredService<IPluggyPostingEngine>();
+            var result = await Assert.ThrowsAsync<DbUpdateException>(() =>
+                engine.ExecuteRecoveryJobAsync(p.C.Workspace, actor, jobId, default));
+            Assert.Contains("test_reject_checkpoint", result.ToString());
+        }
+        Assert.Equal(0, await ActiveTransfersAsync());
+        Assert.Equal((700m, 700m), await RealizedAsync(p.C));
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(p.C, route)).StatusCode);
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE pluggy_recovery_checkpoints DROP CONSTRAINT test_reject_checkpoint");
+
+        var replies = await Task.WhenAll(Send(p.C.Client, HttpMethod.Put, route, p.C.Session),
+            Send(p.C.Client, HttpMethod.Put, route, p.C.Session));
+        Assert.All(replies, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+        var first = await JsonOf(replies[0]);
+        var replay = await JsonOf(replies[1]);
+        Assert.Equal(1, first.GetProperty("summary").GetProperty("transfersPaired").GetInt32());
+        Assert.Equal(first.GetRawText(), replay.GetRawText());
+        Assert.Equal(first.GetRawText(), (await JsonGetAsync(p.C, route)).GetRawText());
+        Assert.Equal(1, await ActiveTransfersAsync());
+
+        var other = await SignInAsync("t-recovery-checkpoint-other");
+        var otherWorkspace = await CreateWorkspaceAsync(other);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(p.C.Client, HttpMethod.Get, route, other)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(p.C.Client, HttpMethod.Get,
+            $"{Integration(otherWorkspace.Id)}/recovery/jobs/{jobId}", other)).StatusCode);
     }
 }

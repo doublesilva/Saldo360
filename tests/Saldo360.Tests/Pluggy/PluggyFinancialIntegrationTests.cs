@@ -1410,6 +1410,38 @@ public sealed partial class PluggyFinancialIntegrationTests(PostgresFixture post
     }
 
     [Fact]
+    public async Task ManualPaymentUsesTheProjectedRemainderAndWaitsForAnUnreconciledIssuerPayment()
+    {
+        var c = await ArrangeAsync("t932-manual-reported", seed: false);
+        SeedCycle(230m, payments: [(100m, 10)]);
+        var payer = await PayerAsync(c);
+        var link = await LinkCardAsync(c, 3, 12, payer: payer);
+        await SyncAsync(c);
+        var competence = Today.AddDays(-8).ToString("yyyy-MM");
+        var invoice = InvoiceOf(await OverviewAsync(c, competence), competence);
+        Assert.Equal("130.00", Money(invoice, "remaining"));
+        var cardId = link.GetProperty("link").GetProperty("creditCardId").GetGuid();
+        var route = $"/api/financial-workspaces/{c.Workspace}/credit-cards/{cardId}/invoices/{invoice.GetProperty("invoiceId").GetGuid()}/payments";
+        Task<HttpResponseMessage> RecordAsync(decimal amount) => PostAsync(c, route, new
+        {
+            operationId = Guid.NewGuid(), financialAccountId = payer, paymentDate = D(0), amount
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await RecordAsync(131m)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await RecordAsync(130m)).StatusCode);
+        Assert.Empty(await CoreAsync(c.Workspace));
+
+        Pluggy.TransactionsByAccount[BankA] = [BankPayment("partial-integrated", 10, 100m)];
+        var bank = await LinkBankAsync(c);
+        await SetPayerAsync(c, cardId, bank.GetProperty("link").GetProperty("financialAccountId").GetGuid());
+        await SyncAsync(c);
+        Assert.Equal(HttpStatusCode.Created, (await RecordAsync(130m)).StatusCode);
+
+        invoice = InvoiceOf(await OverviewAsync(c, competence), competence);
+        Assert.Equal(("230.00", "0.00"), (Money(invoice, "paid"), Money(invoice, "remaining")));
+    }
+
+    [Fact]
     public async Task ABankDebitAlreadyBookedAsAPlainExpenseIsReclassifiedWhenTheCardAndItsBillArrive()
     {
         var c = await ArrangeAsync("t932-reclassify", seed: false);

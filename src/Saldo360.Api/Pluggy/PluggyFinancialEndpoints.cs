@@ -44,6 +44,8 @@ public static class PluggyFinancialEndpoints
         group.MapPost("/review/{postingId:guid}/refund/undo", UndoRefund).AddEndpointFilter<ValidateCsrfTokenFilter>();
         // Prévia do reprocessamento (e rastreio por valor/período). Roda o motor numa transação sempre desfeita: nunca persiste.
         group.MapPost("/recovery/preview", RecoveryPreview).AddEndpointFilter<ValidateCsrfTokenFilter>();
+        group.MapPut("/recovery/jobs/{jobId:guid}", ExecuteRecoveryJob).AddEndpointFilter<ValidateCsrfTokenFilter>();
+        group.MapGet("/recovery/jobs/{jobId:guid}", GetRecoveryJob);
         group.MapGet("/categorization", CategorizationOverview);
         group.MapPost("/categorization/run", RunCategorization).AddEndpointFilter<ValidateCsrfTokenFilter>();
         // R04: central de automação (preferências, estado e histórico). A leitura nunca dispara execução.
@@ -113,6 +115,14 @@ public static class PluggyFinancialEndpoints
     private static async Task<IResult> Reprocess(Guid workspaceId, CurrentUser user, PluggyAccountLinkService service, CancellationToken ct) =>
         await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized()
         : PluggyPocEndpoints.Map(await service.ReprocessAsync(workspaceId, userId, ct), Results.Ok);
+
+    private static async Task<IResult> ExecuteRecoveryJob(Guid workspaceId, Guid jobId, CurrentUser user, PluggyAccountLinkService service, CancellationToken ct) =>
+        await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized()
+        : PluggyPocEndpoints.Map(await service.ExecuteRecoveryJobAsync(workspaceId, userId, jobId, ct), Results.Ok);
+
+    private static async Task<IResult> GetRecoveryJob(Guid workspaceId, Guid jobId, CurrentUser user, PluggyAccountLinkService service, CancellationToken ct) =>
+        await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized()
+        : PluggyPocEndpoints.Map(await service.GetRecoveryJobAsync(workspaceId, userId, jobId, ct), Results.Ok);
 
     private static async Task<IResult> ListReview(Guid workspaceId, Guid? linkId, int? page, int? pageSize, CurrentUser user, PluggyReviewService service, CancellationToken ct)
     {

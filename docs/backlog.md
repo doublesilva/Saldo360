@@ -107,7 +107,7 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 
 ### P0 — Pagamentos e créditos de fatura
 
-- A projeção considera os pagamentos em BRL confirmados pelo emissor em fatura fechada. Valores do emissor e do caixa podem representar a mesma quitação, então prevalece o maior total. Um débito integrado posterior registra a saída de caixa sem duplicar o pagamento projetado. A homologação dos casos históricos segue pendente. [Issue #8](https://github.com/doublesilva/Saldo360/issues/8)
+- A projeção e o pagamento manual usam o saldo da fatura fechada informado pelo emissor e consideram pagamentos em BRL com data até hoje. Valores do emissor e do caixa podem representar a mesma quitação, então prevalece o maior total. Se a fatura ainda tiver saldo e o total confirmado pelo emissor superar o registrado no caixa, a API pede conciliação antes de aceitar outro pagamento manual. Um débito integrado posterior registra a saída de caixa sem duplicar o pagamento projetado. A homologação dos dois casos históricos segue pendente. [Issue #8](https://github.com/doublesilva/Saldo360/issues/8)
 
 ### P0 — Financiamento de fatura e Pix no cartão
 
@@ -123,7 +123,8 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 
 ### P1 — Auditoria do reprocessamento histórico
 
-- A prévia de reprocessamento apresenta os motivos pendentes e permite paginar os movimentos. O relatório compara os totais das contas integradas por escopo PF/PJ e as mudanças nas obrigações, pagamentos e saldos de fatura por competência. A prévia é desfeita ao final de cada consulta. O job com checkpoint e a homologação do histórico seguem pendentes. [Issue #15](https://github.com/doublesilva/Saldo360/issues/15)
+- A prévia de reprocessamento apresenta os motivos pendentes e permite paginar os movimentos. O relatório compara os totais das contas integradas por escopo PF/PJ e as mudanças nas obrigações, pagamentos e saldos de fatura por competência. A prévia é desfeita ao final de cada consulta.
+- O botão de reprocessamento usa um job identificado por orçamento e chave da operação. O checkpoint com horários e contagens é confirmado na mesma transação que as alterações financeiras. Após falha, a mesma chave permite repetir a transação inteira. Após sucesso, retorna o resultado registrado. O resultado pode ser consultado via `GET /api/financial-workspaces/{workspaceId}/pluggy-integration/recovery/jobs/{jobId}` pelo dono do orçamento. A homologação da fila histórica segue pendente. [Issue #15](https://github.com/doublesilva/Saldo360/issues/15)
 
 ### P1 — Revisão agrupada de categorias
 

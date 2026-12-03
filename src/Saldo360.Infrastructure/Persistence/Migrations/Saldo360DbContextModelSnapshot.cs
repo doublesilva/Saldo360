@@ -5988,6 +5988,39 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                     b.ToTable("user_sessions", (string)null);
                 });
 
+            modelBuilder.Entity("Saldo360.Infrastructure.Pluggy.PluggyRecoveryCheckpoint", b =>
+                {
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("job_id");
+
+                    b.Property<DateTimeOffset>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<Guid>("RequestedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_user_id");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("summary");
+
+                    b.HasKey("WorkspaceId", "JobId")
+                        .HasName("pk_pluggy_recovery_checkpoints");
+
+                    b.ToTable("pluggy_recovery_checkpoints", (string)null);
+                });
+
             modelBuilder.Entity("Saldo360.Domain.Accounts.FinancialAccount", b =>
                 {
                     b.HasOne("Saldo360.Domain.Users.ApplicationUser", null)
@@ -7592,6 +7625,16 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_financial_workspaces_application_users_owner_user_id");
+                });
+
+            modelBuilder.Entity("Saldo360.Infrastructure.Pluggy.PluggyRecoveryCheckpoint", b =>
+                {
+                    b.HasOne("Saldo360.Domain.Workspaces.FinancialWorkspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pluggy_recovery_checkpoints_financial_workspaces_workspace_");
                 });
 
             modelBuilder.Entity("Saldo360.Domain.CreditCards.FinancialCreditCardImportBatch", b =>

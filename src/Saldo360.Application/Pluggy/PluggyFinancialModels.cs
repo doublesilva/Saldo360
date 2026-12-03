@@ -159,6 +159,8 @@ public sealed record PluggyApplySummary(int Created, int Updated, int Waiting, i
     public int BalanceAnchorsUpdated { get; init; }
 }
 
+public sealed record PluggyRecoveryJob(Guid JobId, DateTimeOffset StartedAt, DateTimeOffset CompletedAt, PluggyApplySummary Summary);
+
 // ---- Entradas ---------------------------------------------------------------------------------------------------------
 
 public static class PluggyLinkModes { public const string CreateNew = "CreateNew"; public const string LinkExisting = "LinkExisting"; }
@@ -248,4 +250,6 @@ public interface IPluggyPostingEngine
 
     /// <summary>Prévia do reprocessamento: roda o motor numa transação sempre desfeita e compara antes e depois. Nunca persiste.</summary>
     Task<PluggyRecoveryPreview> PreviewAsync(Guid workspaceId, Guid userId, DateTimeOffset now, PluggyRecoveryFilter filter, CancellationToken ct);
+    Task<PluggyRecoveryJob> ExecuteRecoveryJobAsync(Guid workspaceId, Guid userId, Guid jobId, CancellationToken ct);
+    Task<PluggyRecoveryJob?> GetRecoveryJobAsync(Guid workspaceId, Guid jobId, CancellationToken ct);
 }

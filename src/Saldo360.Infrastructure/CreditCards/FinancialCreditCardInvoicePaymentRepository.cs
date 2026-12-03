@@ -13,13 +13,12 @@ internal sealed class FinancialCreditCardInvoicePaymentRepository(Saldo360DbCont
 {
     public async Task<InvoicePaymentSnapshot?> GetSnapshotAsync(Guid workspaceId, Guid cardId, Guid invoiceId, DateOnly today, CancellationToken cancellationToken)
     {
-        var invoice = await db.FinancialCreditCardInvoices.AsNoTracking().Where(i => i.WorkspaceId == workspaceId && i.CreditCardId == cardId && i.Id == invoiceId).Select(i => new { i.Id, i.ClosingDate, i.CreditCardId }).SingleOrDefaultAsync(cancellationToken);
+        var invoice = await db.FinancialCreditCardInvoices.AsNoTracking().SingleOrDefaultAsync(i => i.WorkspaceId == workspaceId && i.CreditCardId == cardId && i.Id == invoiceId, cancellationToken);
         if (invoice is null) return null;
-        var total = await FinancialCreditCardInvoiceTotals.TotalAsync(db, workspaceId, invoiceId, cancellationToken);
-        var paid = await db.FinancialCreditCardInvoicePayments.AsNoTracking().Where(p => p.WorkspaceId == workspaceId && p.InvoiceId == invoiceId && p.Status == FinancialCreditCardInvoicePaymentStatus.Active).SumAsync(p => (decimal?)p.Amount, cancellationToken) ?? 0m;
+        var (total, local, reported) = await ReadAmountsAsync(invoice, today, cancellationToken);
         var card = await db.FinancialCreditCards.AsNoTracking().Where(c => c.WorkspaceId == workspaceId && c.Id == cardId).Select(c => new { c.DefaultPaymentAccountId }).SingleAsync(cancellationToken);
         var account = card.DefaultPaymentAccountId is { } accountId ? await db.FinancialAccounts.AsNoTracking().Where(a => a.WorkspaceId == workspaceId && a.Id == accountId).Select(a => new { a.IsActive }).SingleOrDefaultAsync(cancellationToken) : null;
-        return new(invoice.Id, invoice.ClosingDate, total, paid, card.DefaultPaymentAccountId, account is not null, account?.IsActive == true);
+        return new(invoice.Id, invoice.ClosingDate, total, Math.Max(local, reported), card.DefaultPaymentAccountId, account is not null, account?.IsActive == true);
     }
 
     public async Task<IReadOnlyList<FinancialCreditCardInvoicePaymentDto>?> ListAsync(Guid workspaceId, Guid cardId, Guid invoiceId, CancellationToken cancellationToken)
@@ -58,12 +57,13 @@ internal sealed class FinancialCreditCardInvoicePaymentRepository(Saldo360DbCont
         }
         var invoice = await db.FinancialCreditCardInvoices.SingleOrDefaultAsync(i => i.WorkspaceId == workspaceId && i.CreditCardId == cardId && i.Id == invoiceId, cancellationToken);
         if (invoice is null) return new(PaymentOperationResult.NotFound);
-        if (invoice.OfficialVersion == 0) return new(PaymentOperationResult.OpenInvoice);
+        if (invoice.OfficialVersion == 0 && !invoice.IsClosedByInstitution) return new(PaymentOperationResult.OpenInvoice);
         var account = await db.FinancialAccounts.SingleOrDefaultAsync(a => a.WorkspaceId == workspaceId && a.Id == accountId, cancellationToken);
         if (account is null || !account.IsActive) return new(PaymentOperationResult.InvalidAccount);
-        var total = await FinancialCreditCardInvoiceTotals.TotalAsync(db, workspaceId, invoiceId, cancellationToken);
-        var paid = await db.FinancialCreditCardInvoicePayments.Where(p => p.WorkspaceId == workspaceId && p.InvoiceId == invoiceId && p.Status == FinancialCreditCardInvoicePaymentStatus.Active).SumAsync(p => (decimal?)p.Amount, cancellationToken) ?? 0m;
-        if (total <= 0m || amount > total - paid) return new(PaymentOperationResult.ExceedsDue);
+        var (total, local, reported) = await ReadAmountsAsync(invoice, today, cancellationToken);
+        if (total <= 0m || amount > total - Math.Max(local, reported)) return new(PaymentOperationResult.ExceedsDue);
+        // Um novo registro de caixa não comprova se esse valor é distinto do pagamento informado pelo emissor.
+        if (reported > local) return new(PaymentOperationResult.UnreconciledReportedPayment);
         var transaction = FinancialTransaction.CreateInvoicePayment(workspaceId, accountId, $"Pagamento de fatura {invoice.Competence}", amount, paymentDate, userId, now);
         var payment = FinancialCreditCardInvoicePayment.Create(workspaceId, invoiceId, accountId, transaction.Id, operationId, paymentDate, amount, userId, now);
         db.FinancialTransactions.Add(transaction); db.FinancialCreditCardInvoicePayments.Add(payment);
@@ -78,6 +78,17 @@ internal sealed class FinancialCreditCardInvoicePaymentRepository(Saldo360DbCont
             db.ChangeTracker.Clear();
             return new(PaymentOperationResult.DuplicateOperation);
         }
+    }
+
+    private async Task<(decimal Total, decimal Local, decimal Reported)> ReadAmountsAsync(FinancialCreditCardInvoice invoice, DateOnly today, CancellationToken ct)
+    {
+        var total = invoice.InstitutionTotal ?? invoice.OfficialTotal
+            ?? await FinancialCreditCardInvoiceTotals.TotalAsync(db, invoice.WorkspaceId, invoice.Id, ct);
+        var local = await FinancialCreditCardInvoiceTotals.PaidAsync(db, invoice.WorkspaceId, invoice.Id, ct);
+        var reported = invoice.IsClosedByInstitution || invoice.OfficialVersion > 0
+            ? await FinancialCreditCardInvoiceTotals.ReportedPaymentForInvoiceAsync(db, invoice.WorkspaceId, invoice.CreditCardId, invoice.ClosingDate, today, ct)
+            : 0m;
+        return (total, local, reported);
     }
 
     public async Task<bool> CancelAsync(Guid workspaceId, Guid cardId, Guid invoiceId, Guid paymentId, Guid userId, DateTimeOffset now, CancellationToken cancellationToken)

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Saldo360.Application.Accounts;
 using Saldo360.Application.Classification;
@@ -26,7 +27,7 @@ namespace Saldo360.Infrastructure.Pluggy;
 /// orçamento (trava na linha do orçamento) e numa única transação do banco. As regras de decisão ficam em
 /// <see cref="PluggyFinancialMapper"/> e <see cref="PluggyPairing"/> (puras).
 /// </summary>
-internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSettlementOptions automaticDebitOptions, PluggyOptions pluggyOptions) : IPluggyPostingEngine
+internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSettlementOptions automaticDebitOptions, PluggyOptions pluggyOptions, TimeProvider clock) : IPluggyPostingEngine
 {
     /// <summary>
     /// Sem identificador Pix de ponta a ponta, o pareamento automático exige o mesmo dia bancário.
@@ -60,6 +61,46 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
         {
             if (tx is not null) await tx.DisposeAsync();
         }
+    }
+
+    public async Task<PluggyRecoveryJob> ExecuteRecoveryJobAsync(Guid workspaceId, Guid userId, Guid jobId, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT id FROM financial_workspaces WHERE id = {workspaceId} FOR UPDATE", ct);
+            if (await GetRecoveryJobAsync(workspaceId, jobId, ct) is { } completed)
+                return completed;
+
+            var started = CheckpointTime();
+            var summary = await ApplyAsync(workspaceId, userId, started, ct);
+            var finished = CheckpointTime();
+            db.Set<PluggyRecoveryCheckpoint>().Add(new(workspaceId, jobId, userId, started, finished, JsonSerializer.Serialize(summary)));
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return new(jobId, started, finished, summary);
+        }
+        catch
+        {
+            await tx.RollbackAsync(CancellationToken.None);
+            db.ChangeTracker.Clear();
+            throw;
+        }
+    }
+
+    // PostgreSQL armazena o timestamp em microssegundos. A primeira resposta e a repetição usam a mesma precisão.
+    private DateTimeOffset CheckpointTime()
+    {
+        var utc = clock.GetUtcNow().UtcTicks;
+        return new DateTimeOffset(utc - utc % 10, TimeSpan.Zero);
+    }
+
+    public async Task<PluggyRecoveryJob?> GetRecoveryJobAsync(Guid workspaceId, Guid jobId, CancellationToken ct)
+    {
+        var checkpoint = await db.Set<PluggyRecoveryCheckpoint>().AsNoTracking()
+            .SingleOrDefaultAsync(row => row.WorkspaceId == workspaceId && row.JobId == jobId, ct);
+        return checkpoint is null ? null : new(checkpoint.JobId, checkpoint.StartedAt, checkpoint.CompletedAt,
+            JsonSerializer.Deserialize<PluggyApplySummary>(checkpoint.Summary)!);
     }
 
     public Task<PluggyManualResult> ConfirmTransferAsync(Guid workspaceId, Guid userId, Guid postingId, Guid counterpartPostingId, DateTimeOffset now, CancellationToken ct) =>
