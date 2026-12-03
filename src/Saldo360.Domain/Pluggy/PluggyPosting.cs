@@ -226,10 +226,17 @@ public sealed class PluggyPosting : Entity
         ResolvedAt = now; ResolvedByUserId = userId; UpdatedAt = now;
     }
 
-    public void SetCategory(Guid? categoryId, PluggyCategorySource source, DateTimeOffset now)
+    public const string MerchantLearningMethod = "manual:learn-merchant:v1";
+
+    public void SetCategory(Guid? categoryId, PluggyCategorySource source, DateTimeOffset now, bool learnMerchant = false)
     {
         CategoryId = categoryId; CategorySource = categoryId is null ? PluggyCategorySource.None : source; UpdatedAt = now;
-        if (source == PluggyCategorySource.User) { CategoryNeedsReview = false; CategoryReason = null; CategoryMethodVersion = null; CategoryClassifiedAt = now; }
+        if (source == PluggyCategorySource.User)
+        {
+            CategoryNeedsReview = false; CategoryReason = null;
+            CategoryMethodVersion = learnMerchant && categoryId is not null ? MerchantLearningMethod : null;
+            CategoryClassifiedAt = now;
+        }
     }
 
     public const int CategoryMethodMaxLength = 64;

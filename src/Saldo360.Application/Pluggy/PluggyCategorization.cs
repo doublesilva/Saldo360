@@ -10,6 +10,8 @@ public sealed class PluggyCategorizationCandidate
     public Guid PostingId { get; init; }
     public Guid AccountLinkId { get; init; }
     public string? AccountLabel { get; init; }
+    public string? MerchantName { get; init; }
+    public string? MerchantCategory { get; init; }
     public PluggyPostingKind Kind { get; init; }
     public bool IsIncome { get; init; }
     public string Description { get; init; } = string.Empty;
@@ -35,6 +37,14 @@ public sealed class PluggyCategorizationCandidate
     public string? Reason { get; init; }
 
     public bool IsCardPurchase => Kind == PluggyPostingKind.CardPurchase;
+
+    public (Guid AccountLinkId, string Name, string Category, string Description)? MerchantLearningKey =>
+        IsCardPurchase && !IsIncome && AccountLinkId != Guid.Empty
+        && PluggyFinancialMapper.Normalize(MerchantName) is { Length: >= 4 } name
+        && PluggyFinancialMapper.Normalize(MerchantCategory) is { Length: > 0 } category
+        && !category.Contains("marketplace", StringComparison.Ordinal)
+        && PluggyFinancialMapper.Normalize(Description) is { Length: >= 4 } description
+            ? (AccountLinkId, name, category, description) : null;
 
     /// <summary>
     /// Identidade da compra parcelada importada: cartão + descrição sem o sufixo de parcela + total de parcelas + valor. Não exige a parcela 1: uma compra anterior ao Saldo360 é identificada
@@ -93,6 +103,7 @@ public sealed record PluggyCategorizationOutcomeResult(PluggyCategorizationOutco
 public interface IPluggyCategorizationService
 {
     Task<PluggyCategorizationOverview> GetOverviewAsync(Guid workspaceId, CancellationToken ct);
+    Task<int> ApplyLearnedMerchantsAsync(Guid workspaceId, Guid userId, DateTimeOffset now, CancellationToken ct);
     Task<PluggyCategorizationOutcomeResult> RunAsync(Guid workspaceId, Guid userId, PluggyCategorizationRequest request, DateTimeOffset now, CancellationToken ct);
 }
 
@@ -106,10 +117,29 @@ public sealed class PluggyCategorizationService(IPluggyCategorizationRepository 
     public async Task<PluggyCategorizationOverview> GetOverviewAsync(Guid workspaceId, CancellationToken ct) =>
         new(await repository.CountAsync(workspaceId, ct), new(model.IsAvailable, model.IsAvailable ? model.ModelName : null, model.IsAvailable ? null : "AiNotConfigured"));
 
+    public async Task<int> ApplyLearnedMerchantsAsync(Guid workspaceId, Guid userId, DateTimeOffset now, CancellationToken ct)
+    {
+        var candidates = await repository.ListCandidatesAsync(workspaceId, ct);
+        var donors = candidates.Where(c => c.Source == PluggyCategorySource.User && c.MethodVersion == PluggyPosting.MerchantLearningMethod
+                && c.PostingCategoryId is not null && c.CurrentCategoryId == c.PostingCategoryId && c.MerchantLearningKey is not null)
+            .GroupBy(c => c.MerchantLearningKey!.Value)
+            .Select(g => (g.Key, Categories: g.Select(c => c.PostingCategoryId!.Value).Distinct().ToList()))
+            .Where(g => g.Categories.Count == 1)
+            .ToDictionary(g => g.Key, g => g.Categories[0]);
+        if (donors.Count == 0) return 0;
+        var decisions = candidates.Where(c => !c.IsManual && !c.HasAutomaticCategory && c.MerchantLearningKey is not null
+                && FinancialClassificationRules.Evaluate(ToInput(c)) is null)
+            .Where(c => donors.ContainsKey(c.MerchantLearningKey!.Value))
+            .Select(c => new PluggyCategoryDecision(c.PostingId, donors[c.MerchantLearningKey!.Value], null, null, PluggyCategorySource.Rule,
+                "rule:learned-merchant:v1", "Categoria ensinada nesta conta para o mesmo estabelecimento", false, c.CurrentCategoryId)).ToList();
+        return decisions.Count == 0 ? 0 : (await repository.ApplyAsync(workspaceId, userId, decisions, now, ct)).Applied;
+    }
+
     public async Task<PluggyCategorizationOutcomeResult> RunAsync(Guid workspaceId, Guid userId, PluggyCategorizationRequest request, DateTimeOffset now, CancellationToken ct)
     {
         if (request.UseAi && !request.ConfirmExternal) return new(PluggyCategorizationOutcome.ConfirmationRequired, null);
 
+        var learned = await ApplyLearnedMerchantsAsync(workspaceId, userId, now, ct);
         var candidates = await repository.ListCandidatesAsync(workspaceId, ct);
         var manual = candidates.Count(c => c.IsManual);
         // Reavalia o que ainda não tem categoria da integração; com "force", também o que a integração já havia classificado (nunca o manual).
@@ -180,7 +210,7 @@ public sealed class PluggyCategorizationService(IPluggyCategorizationRepository 
         var applied = decisions.Count == 0 ? new PluggyCategorizationApplied(0, 0, 0, 0) : await repository.ApplyAsync(workspaceId, userId, decisions, now, ct);
 
         var counts = await repository.CountAsync(workspaceId, ct);
-        return new(PluggyCategorizationOutcome.Ok, new(targets.Count, manual, byPluggy, byRule, byAi, unresolved,
+        return new(PluggyCategorizationOutcome.Ok, new(targets.Count + learned, manual, byPluggy, byRule + learned, byAi, unresolved,
             created, applied.SkippedChanged, usage.Items, usage.Calls, usage.InputTokens, usage.OutputTokens, usage.EstimatedCostUsd, usage.StoppedBecause, usage.FailureCode, usage.Model, counts, inherited.Count, seriesMembers.Count));
     }
 

@@ -268,7 +268,7 @@ describe('Central de automação', () => {
   it('consulta grupos de categorias por conta e impacto sem aplicar classificação', async () => {
     const calls = mockApi({ review: review([reviewItem()], {
       kind: 'category', wholeBudget: true,
-      groups: [{ accountLinkId: 'bank', accountLabel: 'Conta PF', description: 'Café Central', reason: 'Sem evidência', isIncome: false, count: 2, amount: '11.00', postingIds: ['p1', 'p2'] }],
+      groups: [{ accountLinkId: 'bank', accountLabel: 'Conta PF', description: 'Café Central', reason: 'Sem evidência', isIncome: false, count: 2, amount: '11.00', postingIds: ['p1', 'p2'], canLearnMerchant: true }],
     }) })
     render(<AutomationCenter workspaceId="w" entry={{ key: 1, tab: 'automations', review: { kind: 'category' } }} />)
     fireEvent.click(await screen.findByText('Grupos de movimentos semelhantes'))
@@ -281,10 +281,13 @@ describe('Central de automação', () => {
     const category = screen.getByLabelText('Categoria do grupo')
     await within(category).findByRole('option', { name: 'Livros' })
     fireEvent.change(category, { target: { value: 'cat1' } })
+    const learn = screen.getByRole('checkbox', { name: 'Usar esta categoria em compras equivalentes no mesmo cartão' }) as HTMLInputElement
+    expect(learn.checked).toBe(false)
+    fireEvent.click(learn)
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar classificação em lote' }))
     expect(await screen.findByText('Categoria aplicada a 2 movimento(s).')).toBeTruthy()
     const saved = calls.find(call => call.url.endsWith('/classification-review/batch') && call.method === 'POST')
-    expect(JSON.parse(saved!.body!)).toEqual({ postingIds: ['p1', 'p2'], categoryId: 'cat1', previewAmount: '11.00' })
+    expect(JSON.parse(saved!.body!)).toEqual({ postingIds: ['p1', 'p2'], categoryId: 'cat1', previewAmount: '11.00', learnMerchant: true })
   })
 
   it('previsão e lista por categoria: previsão é editada na origem, e a lista sem categoria diz que vale para o orçamento inteiro', async () => {

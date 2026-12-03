@@ -194,7 +194,7 @@ public static class PluggyFinancialEndpoints
         ClassificationReviewService service, TimeProvider clock, CancellationToken ct) =>
         await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized()
         : PluggyPocEndpoints.Map(await service.ApplyCategoryBatchAsync(workspaceId, userId, request.PostingIds, request.CategoryId,
-            request.PreviewAmount, clock.GetUtcNow(), ct), Results.Ok);
+            request.PreviewAmount, clock.GetUtcNow(), ct, request.LearnMerchant), Results.Ok);
 
     private static IResult Automation<T>(PluggyAutomationResult<T> result) => result.Access switch
     {
@@ -265,7 +265,7 @@ public sealed record ConfirmRequest(bool? Confirm);
 public sealed record ClassificationReviewItemResponse(ClassificationAction Action, Guid RecordId, Guid? CardId, DateOnly Date, string Description, string Amount, Guid? CategoryId, string? CategoryPath,
     Saldo360.Domain.Categories.ExpenseNature ExpenseNature, string? CardName, string? AccountName, bool Imported, bool CanChangeCategory, bool CanChangeNature, string Scope);
 
-public sealed record ClassificationBatchRequest(IReadOnlyList<Guid>? PostingIds, Guid CategoryId, string? PreviewAmount);
+public sealed record ClassificationBatchRequest(IReadOnlyList<Guid>? PostingIds, Guid CategoryId, string? PreviewAmount, bool LearnMerchant = false);
 
 public sealed record ClassificationReviewResponse(string Kind, DateOnly? From, DateOnly? To, bool WholeBudget, IReadOnlyList<ClassificationReviewItemResponse> Items, int Total, int Page, int PageSize, int UnclassifiableCount,
     IReadOnlyList<ClassificationReviewGroup>? Groups = null)

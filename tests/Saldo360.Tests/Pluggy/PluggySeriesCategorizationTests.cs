@@ -60,6 +60,27 @@ public sealed class PluggySeriesCategorizationTests
 
     private static IReadOnlyList<MappableCategory> Categories => [];
 
+    [Fact]
+    public async Task ExplicitMerchantLearningStaysWithinTheSameCardAndNeverUsesAPixDescriptionAsEvidence()
+    {
+        var account = Guid.NewGuid();
+        static PluggyCategorizationCandidate Candidate(Guid account, string merchant, Guid? category = null, PluggyPostingKind kind = PluggyPostingKind.CardPurchase) =>
+            new()
+            {
+                PostingId = Guid.NewGuid(), AccountLinkId = account, Kind = kind,
+                MerchantName = merchant, MerchantCategory = "Coffee shop", Description = "Compra", OperationType = kind == PluggyPostingKind.CardPurchase ? "PAGAMENTO" : "PIX",
+                Source = category is null ? PluggyCategorySource.None : PluggyCategorySource.User,
+                MethodVersion = category is null ? null : PluggyPosting.MerchantLearningMethod, PostingCategoryId = category, CurrentCategoryId = category,
+            };
+        var expected = Candidate(account, "CAFE CENTRAL");
+        var repo = new Repo([Candidate(account, "Café Central", Shopping), expected,
+            Candidate(Guid.NewGuid(), "Café Central"), Candidate(account, "Café Central", kind: PluggyPostingKind.BankMovement)], Categories);
+        await new PluggyCategorizationService(repo, new Classifier(null), new Model())
+            .ApplyLearnedMerchantsAsync(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow, default);
+        var applied = Assert.Single(repo.Applied);
+        Assert.Equal((expected.PostingId, Shopping, PluggyCategorySource.Rule), (applied.PostingId, applied.CategoryId!.Value, applied.Source));
+    }
+
     private static async Task<(PluggyCategorizationResult Result, Repo Repo, Classifier Ai)> RunAsync(IReadOnlyList<PluggyCategorizationCandidate> candidates, Guid? aiCategory = null)
     {
         var repo = new Repo(candidates, Categories); var ai = new Classifier(aiCategory);

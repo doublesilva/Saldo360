@@ -12,7 +12,7 @@ namespace Saldo360.Application.Pluggy;
 public sealed class PluggyTransactionSyncService(IFinancialWorkspaceRepository workspaces, IPluggyItemLinkRepository links, IPluggyImportRepository imports,
     IPluggyClient client, PluggyOptions options, TimeProvider time, IPluggyFinancialRepository financial, IPluggyPostingEngine engine,
     IPluggySyncStateRepository states, PluggyAutoSyncOptions auto, IPluggyAutomationRepository automation, PluggyCategorizationJob categorization,
-    Saldo360.Application.Classification.IFinancialClassificationModel classificationModel)
+    Saldo360.Application.Classification.IFinancialClassificationModel classificationModel, IPluggyCategorizationService localCategorization)
 {
     public const int MaxPageSize = 200;
 
@@ -148,7 +148,11 @@ public sealed class PluggyTransactionSyncService(IFinancialWorkspaceRepository w
     private async Task ApplyFinancialAsync(PluggyItemLink link, PluggySyncRun run, Guid userId, CancellationToken ct)
     {
         if (run.AccountsSynced == 0) return;
-        try { await engine.ApplyAsync(link.WorkspaceId, userId, time.GetUtcNow(), ct); }
+        try
+        {
+            await engine.ApplyAsync(link.WorkspaceId, userId, time.GetUtcNow(), ct);
+            await localCategorization.ApplyLearnedMerchantsAsync(link.WorkspaceId, userId, time.GetUtcNow(), ct);
+        }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             run.AddError("FinancialApplyFailed");

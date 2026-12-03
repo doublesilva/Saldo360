@@ -428,6 +428,31 @@ public sealed class PluggyCategorizationIntegrationTests(PostgresFixture postgre
     }
 
     [Fact]
+    public async Task ACardBatchOptInLearnsTheMerchantAcrossSynchronizations()
+    {
+        var c = await ArrangeCardAsync("learn-merchant", billTotal: 0m, withBill: false);
+        PluggyTransaction Purchase(string id, decimal amount, int days, string description) =>
+            Tx(id, CardA, days, amount, "PAGAMENTO", description, "Mystery", type: "DEBIT")
+                with { Merchant = new("Café Central", null, false, "Coffee shop") };
+        Pluggy.TransactionsByAccount[CardA].AddRange([Purchase("teach1", 12m, 5, "Loja Zeta"), Purchase("teach2", 14m, 4, "Loja Zeta")]);
+        var categoryId = await CreateCategoryAsync(c, "Cafeteria", "Expense");
+        await SyncAsync(c);
+        await RunAsync(c);
+        var url = $"{Integration(c.Workspace)}/classification-review";
+        var preview = await JsonOf(await Send(c.Client, HttpMethod.Get, $"{url}?kind=category", c.Session));
+        var group = Assert.Single(preview.GetProperty("groups").EnumerateArray(), g => g.GetProperty("description").GetString() == "Loja Zeta");
+        Assert.True(group.GetProperty("canLearnMerchant").GetBoolean());
+        var postingIds = group.GetProperty("postingIds").EnumerateArray().Select(id => id.GetGuid()).ToArray();
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(c, $"{url}/batch", new { postingIds, categoryId, previewAmount = "26.00", learnMerchant = true })).StatusCode);
+
+        Pluggy.TransactionsByAccount[CardA].Add(Purchase("next", 18m, 1, "Loja Zeta"));
+        await SyncAsync(c);
+        Assert.Contains("18.00:Cafeteria", await PurchaseCategoriesAsync());
+        await using var db = Db();
+        Assert.Equal(2, await db.PluggyPostings.CountAsync(p => p.WorkspaceId == c.Workspace && p.CategoryMethodVersion == PluggyPosting.MerchantLearningMethod));
+    }
+
+    [Fact]
     public async Task CardPurchasesLeaveTheFallbackCategoryWhenThePluggyCategoryIsKnownAndKeepAmounts()
     {
         var c = await ArrangeCardAsync("t931-card", billTotal: 999m); // total diferente: a fatura continua aberta

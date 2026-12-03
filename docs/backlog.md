@@ -111,7 +111,7 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 
 ### P1 — Revisão agrupada de categorias
 
-- A revisão mostra até 20 grupos recorrentes por conta, descrição normalizada, tipo e direção do movimento, operação e motivo. Grupos de até 100 movimentos permitem selecionar e confirmar uma categoria após a prévia. O servidor revalida a composição, o valor e a categoria, preservando decisões manuais. O aprendizado explícito permanece pendente. [Issue #14](https://github.com/doublesilva/Saldo360/issues/14)
+- A revisão mostra até 20 grupos recorrentes por conta, descrição normalizada, tipo e direção do movimento, operação e motivo. Grupos de até 100 movimentos permitem selecionar e confirmar uma categoria após a prévia. Para compras no cartão com estabelecimento e ramo identificados, o usuário pode ensinar a categoria na mesma conta. A sincronização e a categorização local reaproveitam apenas uma decisão inequívoca em registros ainda sem categoria. Seguem pendentes a revisão gerenciável das regras aprendidas e a homologação dos casos históricos. [Issue #13](https://github.com/doublesilva/Saldo360/issues/13) [Issue #14](https://github.com/doublesilva/Saldo360/issues/14)
 
 ### P0 — Agendamentos bancários obsoletos (PROJ-03)
 

@@ -20,7 +20,7 @@ public sealed record ClassificationReviewItem(ClassificationAction Action, Guid 
     ExpenseNature Nature, string? CardName, string? AccountName, bool Imported, bool CanChangeCategory, bool CanChangeNature, string Scope);
 
 public sealed record ClassificationReviewGroup(Guid AccountLinkId, string? AccountLabel, string Description, string? Reason, bool IsIncome, int Count, string Amount,
-    IReadOnlyList<Guid>? PostingIds = null);
+    IReadOnlyList<Guid>? PostingIds = null, bool CanLearnMerchant = false);
 
 public sealed record ClassificationReviewPage(string Kind, DateOnly? From, DateOnly? To, bool WholeBudget, IReadOnlyList<ClassificationReviewItem> Items, int Total, int Page, int PageSize, int UnclassifiableCount,
     IReadOnlyList<ClassificationReviewGroup>? Groups = null);
@@ -96,7 +96,7 @@ public sealed class ClassificationReviewService(IFinancialWorkspaceRepository wo
         !candidate.IsManual && candidate.NeedsReview && candidate.PostingCategoryId is null;
 
     public async Task<PluggyResult<PluggyCategorizationApplied>> ApplyCategoryBatchAsync(Guid workspaceId, Guid userId, IReadOnlyList<Guid>? postingIds,
-        Guid categoryId, string? previewAmount, DateTimeOffset now, CancellationToken ct)
+        Guid categoryId, string? previewAmount, DateTimeOffset now, CancellationToken ct, bool learnMerchant = false)
     {
         if (await workspaces.GetOwnerRoleAsync(workspaceId, userId, ct) is null)
             return PluggyResult<PluggyCategorizationApplied>.NotFound();
@@ -109,6 +109,8 @@ public sealed class ClassificationReviewService(IFinancialWorkspaceRepository wo
         var group = GroupCategoryReview(pending).SingleOrDefault(g => g.PostingIds is { } ids && requested.SetEquals(ids));
         if (group is null || decimal.Parse(group.Amount, CultureInfo.InvariantCulture) != expectedAmount)
             return new(PluggyAccess.Conflict, Message: "O grupo mudou desde a prévia. Atualize a lista e revise novamente.");
+        if (learnMerchant && !group.CanLearnMerchant)
+            return PluggyResult<PluggyCategorizationApplied>.Invalid("O grupo precisa de uma identidade única de estabelecimento para aprender a categoria.");
 
         var type = group.IsIncome ? CategoryType.Income : CategoryType.Expense;
         var categories = await categorization.ListCategoriesAsync(workspaceId, ct);
@@ -117,7 +119,7 @@ public sealed class ClassificationReviewService(IFinancialWorkspaceRepository wo
 
         var decisions = pending.Where(c => requested.Contains(c.PostingId)).Select(c =>
             new PluggyCategoryDecision(c.PostingId, categoryId, null, null, PluggyCategorySource.User,
-                "manual:review-batch", "Categoria escolhida em lote pelo usuário", false, c.CurrentCategoryId)).ToList();
+                learnMerchant ? PluggyPosting.MerchantLearningMethod : "manual:review-batch", "Categoria escolhida em lote pelo usuário", false, c.CurrentCategoryId)).ToList();
         return PluggyResult<PluggyCategorizationApplied>.Ok(await categorization.ApplyAsync(workspaceId, userId, decisions, now, ct));
     }
 
@@ -130,6 +132,7 @@ public sealed class ClassificationReviewService(IFinancialWorkspaceRepository wo
             .Take(20)
             .Select(group => new ClassificationReviewGroup(group.Key.AccountLinkId, group.First().AccountLabel, group.First().Description, group.Key.Reason,
                 group.Key.IsIncome, group.Count(), Money.Format(group.Sum(item => item.Amount)),
-                group.Count() <= MaxBatchSize ? group.Select(item => item.PostingId).Order().ToList() : null))
+                group.Count() <= MaxBatchSize ? group.Select(item => item.PostingId).Order().ToList() : null,
+                group.First().MerchantLearningKey is { } merchant && group.All(item => item.MerchantLearningKey == merchant)))
             .ToList();
 }

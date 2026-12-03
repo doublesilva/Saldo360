@@ -30,7 +30,7 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
                           {
                               p.Id, p.AccountLinkId, i.AccountLabel, p.Kind, p.CategoryId, p.CategorySource, p.CategoryNeedsReview, p.CategoryClassifiedAt, p.CategoryMethodVersion, p.CategoryReason,
                               p.FinancialTransactionId, p.CreditCardPurchaseId, p.AppliedAmount, p.AppliedDate, p.AppliedType,
-                              i.Description, i.DescriptionRaw, i.Category, i.OperationType, i.Type, i.TotalInstallments,
+                              i.Description, i.DescriptionRaw, i.Category, i.OperationType, i.Type, i.TotalInstallments, i.MerchantName, i.MerchantCategory,
                           }).ToListAsync(ct);
 
         var txIds = rows.Where(r => r.FinancialTransactionId != null).Select(r => r.FinancialTransactionId!.Value).ToList();
@@ -60,6 +60,7 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
             list.Add(new PluggyCategorizationCandidate
             {
                 PostingId = r.Id, AccountLinkId = r.AccountLinkId, AccountLabel = r.AccountLabel, Kind = r.Kind, IsIncome = r.AppliedType == CategoryType.Income, Description = r.Description ?? r.DescriptionRaw ?? string.Empty,
+                MerchantName = r.MerchantName, MerchantCategory = r.MerchantCategory,
                 Amount = r.AppliedAmount ?? 0m, Date = r.AppliedDate ?? default, ExternalCategory = r.Category, OperationType = r.OperationType,
                 CurrentCategoryId = current, RecordId = recordId, CardId = cardId, Nature = nature, CurrentIsFallback = current is { } c && fallbackIds.Contains(c), PostingCategoryId = r.CategoryId, Source = r.CategorySource,
                 TotalInstallments = r.TotalInstallments, NeedsReview = r.CategoryNeedsReview, ClassifiedAt = r.CategoryClassifiedAt, MethodVersion = r.CategoryMethodVersion, Reason = r.CategoryReason,
@@ -113,7 +114,7 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
                     {
                         if (isPurchase) purchase!.Recategorize(categoryId, userId, now); else transaction!.Recategorize(categoryId, userId, now);
                     }
-                    if (decision.Source == PluggyCategorySource.User) posting.SetCategory(categoryId, PluggyCategorySource.User, now);
+                    if (decision.Source == PluggyCategorySource.User) posting.SetCategory(categoryId, PluggyCategorySource.User, now, decision.Method == PluggyPosting.MerchantLearningMethod);
                     else posting.RecordClassification(categoryId, decision.Source, decision.Method, decision.Reason, false, now);
                     applied++;
                 }
