@@ -13,6 +13,7 @@ namespace Saldo360.Tests.Pluggy;
 public sealed partial class PluggyFinancialIntegrationTests
 {
     private const string PreviousSchema = "20261030184418_AddPluggyAutomationCenter";
+    private const string RefundSchema = "20261031125016_AddBankRefunds";
 
     /// <summary>Retrato só com colunas que existem nos dois esquemas (anterior e atual).</summary>
     private async Task<string> DataFingerprintAsync()
@@ -104,15 +105,17 @@ public sealed partial class PluggyFinancialIntegrationTests
     {
         var (p, _) = await ArrangeRefundAsync("t-migration-down", 12, 55.99m, ("back", 2, 55.99m, MarketplaceBack));
         Assert.Equal(HttpStatusCode.OK, (await RefundActionAsync(p.C, "confirm", await PostingIdAsync("back"), await TransactionIdOfAsync("pay"))).StatusCode);
+        // O EF aplica o Down das migrações posteriores antes de chegar à migração sob teste.
+        await using (var db = Db()) await db.GetService<IMigrator>().MigrateAsync(RefundSchema);
         var before = await DataFingerprintAsync();
 
         // O Down não pode apagar devoluções confirmadas em silêncio: o esquema anterior não conhece o tipo BankRefund, a migration é recusada e nada muda.
-        await using (var db = Db())
-            await Assert.ThrowsAnyAsync<Exception>(() => db.GetService<IMigrator>().MigrateAsync(PreviousSchema));
+        await using var dbAtRefundSchema = Db();
+        await Assert.ThrowsAsync<Npgsql.PostgresException>(() => dbAtRefundSchema.GetService<IMigrator>().MigrateAsync(PreviousSchema));
 
         Assert.True(await TableExistsAsync("financial_bank_refunds"));
-        Assert.Equal(1, await Db().FinancialBankRefunds.CountAsync(l => l.CancelledAt == null));
+        Assert.Equal(1, await dbAtRefundSchema.FinancialBankRefunds.CountAsync(l => l.CancelledAt == null));
         Assert.Equal(before, await DataFingerprintAsync());
-        Assert.Equal(PluggyPostingKind.BankRefund, (await Db().PluggyPostings.SingleAsync(x => x.Kind == PluggyPostingKind.BankRefund)).Kind);
+        Assert.Equal(1, await dbAtRefundSchema.PluggyPostings.CountAsync(x => x.Kind == PluggyPostingKind.BankRefund));
     }
 }
