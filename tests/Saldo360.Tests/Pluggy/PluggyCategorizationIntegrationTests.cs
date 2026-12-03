@@ -39,6 +39,28 @@ public sealed class PluggyCategorizationIntegrationTests(PostgresFixture postgre
     private static string Integration(Guid workspace) => $"/api/financial-workspaces/{workspace}/pluggy-integration";
 
     [Fact]
+    public async Task StructuredOperationsCategorizeFeesAndYieldDuringSyncWithoutTurningRedemptionIntoIncome()
+    {
+        var c = await ArrangeAsync("structured-bank-operations", link: false);
+        Pluggy.TransactionsByAccount[BankA] =
+        [
+            Tx("fee", BankA, 3, -8m, operation: "PACOTE_TARIFA_SERVICOS", category: null),
+            Tx("yield", BankA, 2, 5m, operation: "RENDIMENTO_APLIC_FINANCEIRA", category: null),
+            Tx("redemption", BankA, 1, 80m, operation: "RESGATE_APLIC_FINANCEIRA", category: null),
+        ];
+        await CreateCategoryAsync(c, "Tarifas e juros", "Expense");
+        await CreateCategoryAsync(c, "Rendimentos", "Income");
+        await LinkBankAsync(c);
+        await SyncAsync(c);
+
+        var categories = await CategoriesByImportedAsync(c.Workspace);
+        Assert.Equal(("Tarifas e juros", PluggyCategorySource.Rule), categories["fee"]);
+        Assert.Equal(("Rendimentos", PluggyCategorySource.Rule), categories["yield"]);
+        Assert.DoesNotContain("redemption", categories.Keys);
+        Assert.Equal(2, (await MoneySnapshotAsync(c.Workspace)).Length);
+    }
+
+    [Fact]
     public async Task CategoryBatchRequiresCurrentPreviewAndPreservesAllCashAmounts()
     {
         var c = await ArrangeAsync("categorization-batch", link: false);
@@ -450,6 +472,26 @@ public sealed class PluggyCategorizationIntegrationTests(PostgresFixture postgre
         Assert.Contains("18.00:Cafeteria", await PurchaseCategoriesAsync());
         await using var db = Db();
         Assert.Equal(2, await db.PluggyPostings.CountAsync(p => p.WorkspaceId == c.Workspace && p.CategoryMethodVersion == PluggyPosting.MerchantLearningMethod));
+
+        var learned = await JsonOf(await Send(c.Client, HttpMethod.Get, $"{url}?kind=category", c.Session));
+        var ruleId = Assert.Single(learned.GetProperty("learnedMerchantRules").EnumerateArray()).GetProperty("postingId").GetGuid();
+        var newCategory = await CreateCategoryAsync(c, "Refeições", "Expense");
+        var edit = await Send(c.Client, HttpMethod.Put, $"{url}/learned/{ruleId}", c.Session, new { categoryId = newCategory });
+        Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
+        Assert.Equal(2, (await JsonOf(edit)).GetInt32());
+        Pluggy.TransactionsByAccount[CardA].Add(Purchase("after-edit", 17m, 1, "Loja Zeta"));
+        await SyncAsync(c);
+        Assert.Contains("17.00:Refeições", await PurchaseCategoriesAsync());
+        var revoke = $"{url}/learned/{ruleId}/revoke";
+        Assert.Equal(2, (await JsonOf(await PostAsync(c, revoke))).GetInt32());
+        Assert.Equal(0, (await JsonOf(await PostAsync(c, revoke))).GetInt32());
+        Pluggy.TransactionsByAccount[CardA].Add(Purchase("after-revoke", 19m, 1, "Loja Zeta"));
+        await SyncAsync(c);
+        var after = await PurchaseCategoriesAsync();
+        Assert.Contains("18.00:Cafeteria", after);
+        Assert.Contains("17.00:Refeições", after);
+        Assert.Contains("12.00:Cafeteria", after);
+        Assert.Contains("19.00:Outros", after);
     }
 
     [Fact]

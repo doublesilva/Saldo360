@@ -4261,6 +4261,11 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("payment_method");
 
+                    b.Property<string>("PixEndToEndFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("pix_end_to_end_fingerprint");
+
                     b.Property<string>("PluggyAccountId")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -4470,6 +4475,10 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("kind");
 
+                    b.Property<Guid?>("LearnedMerchantCategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("learned_merchant_category_id");
+
                     b.Property<string>("LinkOrigin")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
@@ -4552,6 +4561,9 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                     b.HasIndex("ImportedTransactionId")
                         .IsUnique()
                         .HasDatabaseName("ux_pluggy_postings_imported");
+
+                    b.HasIndex("LearnedMerchantCategoryId")
+                        .HasDatabaseName("ix_pluggy_postings_learned_merchant_category_id");
 
                     b.HasIndex("ResolvedByUserId")
                         .HasDatabaseName("ix_pluggy_postings_resolved_by_user_id");
@@ -7130,6 +7142,12 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_pluggy_postings_pluggy_imported_transactions_imported_trans");
+
+                    b.HasOne("Saldo360.Domain.Categories.FinancialCategory", null)
+                        .WithMany()
+                        .HasForeignKey("LearnedMerchantCategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_pluggy_postings_financial_categories_learned_merchant_categ");
 
                     b.HasOne("Saldo360.Domain.Users.ApplicationUser", null)
                         .WithMany()

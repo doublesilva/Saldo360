@@ -162,6 +162,45 @@ public sealed partial class PluggyFinancialIntegrationTests
 
     // ---- Datas diferentes -------------------------------------------------------------------------------------------------------
 
+    [Theory]
+    [InlineData(true, false, 5)]
+    [InlineData(false, false, 5)]
+    [InlineData(true, true, 5)]
+    [InlineData(true, false, 6)]
+    public async Task PixBetweenLinkedAccountsRequiresAUniqueReferenceWithinTheDateWindow(bool sameReference, bool duplicate, int debitDaysAgo)
+    {
+        var fingerprint = new string('A', 64);
+        var debit = Tx("pix-out", BankB, debitDaysAgo, -300m, category: "Transfer - PIX") with
+        {
+            Payment = new(true, true, "PIX", true, null, fingerprint)
+        };
+        var credit = Tx("pix-in", BankA, 4, 300m, category: "Transfer - PIX") with
+        {
+            Payment = new(true, true, "PIX", true, null, sameReference ? fingerprint : new string('B', 64))
+        };
+        var personal = duplicate ? new[] { credit, credit with { Id = "pix-in-duplicate" } } : [credit];
+        var p = await ArrangePairAsync($"t-pix-reference-{sameReference}-{duplicate}-{debitDaysAgo}", personal, [debit]);
+        await SyncBothAsync(p);
+        await SyncBothAsync(p);
+
+        if (!sameReference || duplicate || debitDaysAgo == 6)
+        {
+            Assert.Equal(0, await ActiveTransfersAsync());
+            if (!sameReference)
+                Assert.Equal(["TransferDateMismatch", "TransferDateMismatch"], Reasons(await ReviewAsync(p.C)));
+            return;
+        }
+
+        await using var db = Db();
+        var transfer = Assert.Single(await db.FinancialTransfers.Where(t => !t.IsCancelled).ToListAsync());
+        Assert.Equal((p.BusinessAccount, p.PersonalAccount, 300m, PluggyFinancialMapper.BusinessDate(debit.Date!.Value)),
+            (transfer.SourceAccountId, transfer.DestinationAccountId, transfer.Amount, transfer.TransferDate));
+        Assert.Equal((0m, 0m), await RealizedAsync(p.C));
+        var dates = await db.PluggyImportedTransactions.ToDictionaryAsync(t => t.PluggyTransactionId, t => t.Date);
+        Assert.Equal(PluggyFinancialMapper.PairingDay(debit.Date!.Value), PluggyFinancialMapper.PairingDay(dates["pix-out"]!.Value));
+        Assert.Equal(PluggyFinancialMapper.PairingDay(credit.Date!.Value), PluggyFinancialMapper.PairingDay(dates["pix-in"]!.Value));
+    }
+
     [Fact]
     public async Task EndsWithDifferentDatesAreNeverForcedIntoACommonDateNorHeldOutOfTheTotalsJustForSimilarValues()
     {

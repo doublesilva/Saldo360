@@ -49,6 +49,8 @@ function mockApi(api: Api = {}) {
     if (method === 'PUT' && (url.endsWith('/category') || url.endsWith('/expense-nature'))) return json({})
     if (url.includes('/automation/runs')) { const runs = api.runs ?? [syncRun(), catRun()]; return json({ items: runs, total: runs.length, page: 1, pageSize: 10 }) }
     if (url.endsWith('/classification-review/batch') && method === 'POST') return json({ applied: 2, skippedChanged: 0 })
+    if (url.includes('/classification-review/learned/') && method === 'PUT') return json(2)
+    if (url.endsWith('/revoke') && method === 'POST') return json(2)
     if (url.includes('/classification-review')) return json(api.review ?? review([reviewItem()]))
     if (url.includes('/pluggy-integration/connections')) return json([{ id: 'c1', label: 'Itaú PF', itemReference: 'item', institution: 'MeuPluggy', institutionType: null, isOpenFinance: null, state: 'Healthy', status: null, executionStatus: null, lastUpdatedAt: '2026-10-29T09:00:00Z', consentExpiresAt: null, errorCode: null, errorMessage: null, integrationError: null, createdAt: '2026-09-01T10:00:00Z' }])
     if (url.endsWith('/pluggy-integration/links')) return json([{ id: 'l1', connectionId: 'c1', kind: 'Bank', displayName: 'Itaú corrente', status: 'Active', lastSyncedAt: '2026-10-29T10:31:00Z' }, { id: 'l2', connectionId: 'c1', kind: 'Card', displayName: 'Itaú Visa', status: 'Active', lastSyncedAt: null }])
@@ -292,6 +294,38 @@ describe('Central de automação', () => {
     expect(await screen.findByText('Categoria aplicada a 2 movimento(s).')).toBeTruthy()
     const saved = calls.find(call => call.url.endsWith('/classification-review/batch') && call.method === 'POST')
     expect(JSON.parse(saved!.body!)).toEqual({ postingIds: ['p1', 'p2'], categoryId: 'cat1', previewAmount: '11.00', learnMerchant: true })
+  })
+
+  it('desativa uma categoria aprendida após confirmação e preserva as categorias gravadas', async () => {
+    const calls = mockApi({ review: review([], { kind: 'category', wholeBudget: true,
+      learnedMerchantRules: [{ postingId: 'rule1', merchantName: 'Café Central', description: 'CAFÉ', accountLabel: 'Cartão PF', categoryId: 'cat1' }],
+    }) })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    try {
+      render(<AutomationCenter workspaceId="w" entry={{ key: 1, tab: 'automations', review: { kind: 'category' } }} />)
+      fireEvent.click(await screen.findByText('Categorias aprendidas'))
+      const button = screen.getByRole('button', { name: 'Desativar aprendizado' })
+      fireEvent.click(button)
+      expect(calls.filter(call => call.method === 'POST')).toHaveLength(0)
+      fireEvent.click(button)
+      expect(await screen.findByText('Aprendizado desativado. As categorias já gravadas foram preservadas.')).toBeTruthy()
+      expect(calls.filter(call => call.url.endsWith('/learned/rule1/revoke') && call.method === 'POST')).toHaveLength(1)
+    } finally { confirm.mockRestore() }
+  })
+
+  it('edita só a categoria usada nas próximas classificações', async () => {
+    const calls = mockApi({ review: review([], { kind: 'category', wholeBudget: true,
+      learnedMerchantRules: [{ postingId: 'rule1', merchantName: 'Livraria', description: 'LIVRARIA', accountLabel: 'Cartão PF', categoryId: 'old' }],
+    }) })
+    render(<AutomationCenter workspaceId="w" entry={{ key: 1, tab: 'automations', review: { kind: 'category' } }} />)
+    fireEvent.click(await screen.findByText('Categorias aprendidas'))
+    const edit = screen.getByRole('button', { name: 'Editar regra' }) as HTMLButtonElement
+    await waitFor(() => expect(edit.disabled).toBe(false))
+    fireEvent.click(edit)
+    fireEvent.change(screen.getByLabelText('Nova categoria da regra'), { target: { value: 'cat1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar categoria da regra' }))
+    expect(await screen.findByText('Categoria aprendida atualizada para as próximas classificações.')).toBeTruthy()
+    expect(JSON.parse(calls.find(call => call.method === 'PUT' && call.url.endsWith('/learned/rule1'))!.body!)).toEqual({ categoryId: 'cat1' })
   })
 
   it('previsão e lista por categoria: previsão é editada na origem, e a lista sem categoria diz que vale para o orçamento inteiro', async () => {

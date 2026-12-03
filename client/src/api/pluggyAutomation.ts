@@ -51,6 +51,7 @@ export interface ClassificationReviewGroup {
 export interface ClassificationReview {
   kind: ReviewKind; from: string | null; to: string | null; wholeBudget: boolean; items: ReviewItem[]; total: number; page: number; pageSize: number; unclassifiableCount: number
   groups?: ClassificationReviewGroup[] | null
+  learnedMerchantRules?: { postingId: string; merchantName: string; description: string; accountLabel: string | null; categoryId: string }[] | null
 }
 
 const base = (workspaceId: string) => `/api/financial-workspaces/${encodeURIComponent(workspaceId)}/pluggy-integration`
@@ -83,6 +84,12 @@ export function getClassificationReview(workspaceId: string, filter: { kind: Rev
 export const applyClassificationBatch = (workspaceId: string, postingIds: string[], categoryId: string, previewAmount: string, learnMerchant = false) =>
   send<{ applied: number; skippedChanged: number }>('POST', `${base(workspaceId)}/classification-review/batch`,
     { postingIds, categoryId, previewAmount, ...(learnMerchant ? { learnMerchant: true } : {}) }, 'Falha ao aplicar a classificação em lote.')
+
+export const revokeLearnedMerchant = (workspaceId: string, postingId: string) =>
+  send<number>('POST', `${base(workspaceId)}/classification-review/learned/${encodeURIComponent(postingId)}/revoke`, {}, 'Falha ao desativar o aprendizado.')
+
+export const editLearnedMerchant = (workspaceId: string, postingId: string, categoryId: string) =>
+  send<number>('PUT', `${base(workspaceId)}/classification-review/learned/${encodeURIComponent(postingId)}`, { categoryId }, 'Falha ao editar a categoria aprendida.')
 
 /** Corrige só a categoria de uma compra de cartão (inclusive importada): valor, parcelas e fatura não mudam; a escolha sobrevive às sincronizações. */
 export const changePurchaseCategory = (workspaceId: string, cardId: string, purchaseId: string, categoryId: string) =>

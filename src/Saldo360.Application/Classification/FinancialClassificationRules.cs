@@ -59,6 +59,19 @@ public static class FinancialExternalCategoryCatalog
     private static readonly Dictionary<string, FinancialCatalogEntry> Income = BuildIncome();
 
     public const string CardMccMethod = "rule:card-mcc:v1";
+    public const string BankOperationMethod = "rule:bank-operation:v1";
+
+    public static Guid? ResolveBankOperation(string? operation, string? externalCategory, CategoryType type, IReadOnlyCollection<Pluggy.MappableCategory> categories)
+    {
+        if (Find(externalCategory, type) is not null) return null;
+        var catalogKey = (type, Saldo360.Domain.Pluggy.PluggyOperationCodes.Normalize(operation)) switch
+        {
+            (CategoryType.Expense, "PACOTE_TARIFA_SERVICOS" or "TARIFA_SERVICOS_AVULSOS" or "ENCARGOS_JUROS_CHEQUE_ESPECIAL") => "bank fees",
+            (CategoryType.Income, "RENDIMENTO_APLIC_FINANCEIRA") => "investment income",
+            _ => null,
+        };
+        return catalogKey is null ? null : ResolveExisting(catalogKey, type, categories);
+    }
 
     public static Guid? ResolveCardMcc(string? code, string? externalCategory, IReadOnlyCollection<Pluggy.MappableCategory> categories) =>
         code is "5812" or "5814" && Find(externalCategory, CategoryType.Expense) is null

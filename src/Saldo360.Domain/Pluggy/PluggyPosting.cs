@@ -95,6 +95,7 @@ public sealed class PluggyPosting : Entity
     public PluggyResolution? Resolution { get; private set; }
     /// <summary>Categoria escolhida pelo usuário ou mapeada na criação. Nunca é sobrescrita por sincronizações.</summary>
     public Guid? CategoryId { get; private set; }
+    public Guid? LearnedMerchantCategoryId { get; private set; }
     public PluggyCategorySource CategorySource { get; private set; }
     /// <summary>Quando a classificação automática foi avaliada pela última vez (inclusive quando não houve categoria segura).</summary>
     public DateTimeOffset? CategoryClassifiedAt { get; private set; }
@@ -235,6 +236,7 @@ public sealed class PluggyPosting : Entity
         {
             CategoryNeedsReview = false; CategoryReason = null;
             CategoryMethodVersion = learnMerchant && categoryId is not null ? MerchantLearningMethod : null;
+            LearnedMerchantCategoryId = null;
             CategoryClassifiedAt = now;
         }
     }

@@ -316,7 +316,7 @@ public sealed class PluggyTransactionSyncService(IFinancialWorkspaceRepository w
         t.Merchant?.Name ?? t.Merchant?.BusinessName, t.Merchant?.Category,
         string.Equals(account.CurrencyCode, "BRL", StringComparison.OrdinalIgnoreCase)
             && t.AmountInAccountCurrency is { } converted && converted != 0m
-            && PluggyFinancialMapper.ExactCents(decimal.Abs(converted)) is { } cents ? cents : null, t.Card?.PayeeMcc);
+            && PluggyFinancialMapper.ExactCents(decimal.Abs(converted)) is { } cents ? cents : null, t.Card?.PayeeMcc, t.Payment?.PixEndToEndFingerprint);
 
     private static PluggyTransactionStatus StatusOf(string? status) => status?.ToUpperInvariant() switch
     {

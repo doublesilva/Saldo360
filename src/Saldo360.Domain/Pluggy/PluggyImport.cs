@@ -16,7 +16,8 @@ public enum PluggySyncStatus { Running, Completed, CompletedWithErrors, Failed }
 public sealed record PluggyTransactionSnapshot(string PluggyTransactionId, string PluggyAccountId, string? AccountType, string? AccountLabel,
     DateTimeOffset? Date, decimal? Amount, string? Currency, string? Description, string? DescriptionRaw, string? Type, PluggyTransactionStatus Status,
     string? OperationType, string? Category, int? InstallmentNumber, int? TotalInstallments, string? BillId, string? CardLast4, string? PaymentMethod,
-    string? MerchantName = null, string? MerchantCategory = null, decimal? AmountInBrl = null, string? MerchantCategoryCode = null);
+    string? MerchantName = null, string? MerchantCategory = null, decimal? AmountInBrl = null, string? MerchantCategoryCode = null,
+    string? PixEndToEndFingerprint = null);
 
 public sealed record PluggyClassification(PluggyTransactionClass Class, string Reason);
 
@@ -55,9 +56,9 @@ public static partial class PluggyTransactionClassifier
     {
         // Pagamento da própria fatura move dinheiro entre conta e cartão; não é consumo.
         if (operation is "PAGAMENTO_FATURA") return new(PluggyTransactionClass.PotentialTransfer, "CardBillPayment");
+        if (operation is "OPERACOES_CREDITO_CONTRATADAS_CARTAO") return new(PluggyTransactionClass.InsufficientInformation, "CardCreditOperation");
         if (isCredit) return new(PluggyTransactionClass.InsufficientInformation, operation is "ESTORNO" ? "CardRefund" : "CardCredit");
         if (operation is "TARIFA") return new(PluggyTransactionClass.PotentialExpense, "CardFee");
-        if (operation is "OPERACOES_CREDITO_CONTRATADAS_CARTAO") return new(PluggyTransactionClass.InsufficientInformation, "CardCreditOperation");
         // Parcela só quando os metadados estruturados dizem; a descrição nunca é usada para ligar parcelas.
         if (t.TotalInstallments is > 1) return new(PluggyTransactionClass.CardInstallment, "InstallmentMetadata");
         if (operation is "PAGAMENTO") return new(PluggyTransactionClass.CardPurchase, "CardPurchase");
@@ -110,6 +111,7 @@ public sealed class PluggyImportedTransaction : Entity
     public string? BillId { get; private set; }
     public string? CardLast4 { get; private set; }
     public string? PaymentMethod { get; private set; }
+    public string? PixEndToEndFingerprint { get; private set; }
     public string? MerchantName { get; private set; }
     public string? MerchantCategory { get; private set; }
     public decimal? AmountInBrl { get; private set; }
@@ -175,6 +177,7 @@ public sealed class PluggyImportedTransaction : Entity
         Check("billId", BillId, Clip(s.BillId, 80));
         Check("cardLast4", CardLast4, Clip(s.CardLast4, 4));
         Check("paymentMethod", PaymentMethod, Clip(s.PaymentMethod, 40));
+        Check("pixEndToEndFingerprint", PixEndToEndFingerprint, s.PixEndToEndFingerprint ?? PixEndToEndFingerprint);
         Check("merchantName", MerchantName, Clip(s.MerchantName, 160));
         Check("merchantCategory", MerchantCategory, Clip(s.MerchantCategory, 120));
         Check("amountInBrl", AmountInBrl, s.AmountInBrl);
@@ -207,6 +210,8 @@ public sealed class PluggyImportedTransaction : Entity
         BillId = Clip(s.BillId, 80);
         CardLast4 = Clip(s.CardLast4, 4);
         PaymentMethod = Clip(s.PaymentMethod, 40);
+        // Uma observação sem metadados de pagamento não invalida a referência observada anteriormente.
+        PixEndToEndFingerprint = s.PixEndToEndFingerprint ?? PixEndToEndFingerprint;
         MerchantName = Clip(s.MerchantName, 160);
         MerchantCategory = Clip(s.MerchantCategory, 120);
         AmountInBrl = s.AmountInBrl;

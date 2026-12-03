@@ -111,6 +111,7 @@ internal sealed class PluggyPostingConfiguration : IEntityTypeConfiguration<Plug
         b.HasOne<FinancialCreditCardInvoiceAdjustment>().WithMany().HasForeignKey(x => x.CreditCardInvoiceAdjustmentId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<PluggyPosting>().WithMany().HasForeignKey(x => x.CounterpartPostingId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<FinancialCategory>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<FinancialCategory>().WithMany().HasForeignKey(x => x.LearnedMerchantCategoryId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<ApplicationUser>().WithMany().HasForeignKey(x => x.ResolvedByUserId).OnDelete(DeleteBehavior.Restrict);
     }
 }

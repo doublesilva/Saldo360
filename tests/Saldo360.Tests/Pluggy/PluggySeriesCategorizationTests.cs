@@ -26,6 +26,8 @@ public sealed class PluggySeriesCategorizationTests
         public Task<PluggyCategorizationApplied> ApplyAsync(Guid workspaceId, Guid userId, IReadOnlyList<PluggyCategoryDecision> decisions, DateTimeOffset now, CancellationToken ct)
         { Applied.AddRange(decisions); return Task.FromResult(new PluggyCategorizationApplied(decisions.Count, 0, 0, 0)); }
         public Task<PluggyCategorizationCounts> CountAsync(Guid workspaceId, CancellationToken ct) => Task.FromResult(new PluggyCategorizationCounts(0, 0, 0, 0, 0, 0, 0));
+        public Task<int> RevokeMerchantLearningAsync(Guid workspaceId, Guid postingId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<int> EditMerchantLearningAsync(Guid workspaceId, Guid postingId, Guid categoryId, CancellationToken ct) => throw new NotSupportedException();
     }
 
     private sealed class Classifier(Guid? aiCategory) : IFinancialClassificationService

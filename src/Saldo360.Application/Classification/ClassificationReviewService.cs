@@ -20,12 +20,13 @@ public sealed record ClassificationReviewItem(ClassificationAction Action, Guid 
     ExpenseNature Nature, string? CardName, string? AccountName, bool Imported, bool CanChangeCategory, bool CanChangeNature, string Scope);
 
 public sealed record ClassificationReviewSample(DateOnly Date, string Description, string Amount);
+public sealed record LearnedMerchantRule(Guid PostingId, string MerchantName, string Description, string? AccountLabel, Guid CategoryId);
 
 public sealed record ClassificationReviewGroup(Guid AccountLinkId, string? AccountLabel, string Description, string? Reason, bool IsIncome, int Count, string Amount,
     IReadOnlyList<Guid>? PostingIds = null, bool CanLearnMerchant = false, IReadOnlyList<ClassificationReviewSample>? Samples = null);
 
 public sealed record ClassificationReviewPage(string Kind, DateOnly? From, DateOnly? To, bool WholeBudget, IReadOnlyList<ClassificationReviewItem> Items, int Total, int Page, int PageSize, int UnclassifiableCount,
-    IReadOnlyList<ClassificationReviewGroup>? Groups = null);
+    IReadOnlyList<ClassificationReviewGroup>? Groups = null, IReadOnlyList<LearnedMerchantRule>? LearnedMerchantRules = null);
 
 public enum ClassificationReviewAccess { Allowed, NotFound, Invalid }
 
@@ -85,13 +86,38 @@ public sealed class ClassificationReviewService(IFinancialWorkspaceRepository wo
     /// <summary>Lançamentos e compras importados pela Pluggy que ficaram sem categoria segura (orçamento inteiro, não só um mês).</summary>
     private async Task<ClassificationReviewResult> CategoryAsync(Guid workspaceId, int page, int pageSize, CancellationToken ct)
     {
-        var pending = (await categorization.ListCandidatesAsync(workspaceId, ct)).Where(IsPendingCategory)
+        var candidates = await categorization.ListCandidatesAsync(workspaceId, ct);
+        var pending = candidates.Where(IsPendingCategory)
             .OrderBy(c => c.Date).ThenBy(c => c.Description, StringComparer.CurrentCultureIgnoreCase).ThenBy(c => c.PostingId).ToList();
         var items = pending.Skip((page - 1) * pageSize).Take(pageSize).Select(c => c.IsCardPurchase
             ? new ClassificationReviewItem(ClassificationAction.CardPurchase, c.RecordId ?? c.PostingId, c.CardId, c.Date, c.Description, c.Amount, c.CurrentCategoryId, null, c.Nature, null, null, true, true, true, "Esta compra (uma cobrança do banco)")
             : new ClassificationReviewItem(ClassificationAction.Transaction, c.RecordId ?? c.PostingId, null, c.Date, c.Description, c.Amount, c.CurrentCategoryId, null, c.Nature, null, null, true, true, true, "Este lançamento")).ToList();
         return new(ClassificationReviewAccess.Allowed, new(CategoryKind, null, null, true, items, pending.Count, page, pageSize, 0,
-            page == 1 ? GroupCategoryReview(pending) : null));
+            page == 1 ? GroupCategoryReview(pending) : null,
+            page == 1 ? ListLearnedMerchantRules(candidates) : null));
+    }
+
+    private static IReadOnlyList<LearnedMerchantRule> ListLearnedMerchantRules(IReadOnlyList<PluggyCategorizationCandidate> candidates) =>
+        candidates.Where(c => c.Source == PluggyCategorySource.User && c.MethodVersion == PluggyPosting.MerchantLearningMethod
+                && c.MerchantLearningKey is not null && c.PostingCategoryId is not null)
+            .GroupBy(c => (c.MerchantLearningKey, c.EffectiveLearnedCategoryId))
+            .Select(g => g.OrderBy(c => c.PostingId).First())
+            .OrderBy(c => c.AccountLabel, StringComparer.OrdinalIgnoreCase).ThenBy(c => c.MerchantName, StringComparer.OrdinalIgnoreCase)
+            .Select(c => new LearnedMerchantRule(c.PostingId, c.MerchantName!, c.Description, c.AccountLabel, c.EffectiveLearnedCategoryId!.Value)).ToList();
+
+    public async Task<PluggyResult<int>> EditMerchantLearningAsync(Guid workspaceId, Guid userId, Guid postingId, Guid categoryId, CancellationToken ct)
+    {
+        if (await workspaces.GetOwnerRoleAsync(workspaceId, userId, ct) is null) return PluggyResult<int>.NotFound();
+        var updated = await categorization.EditMerchantLearningAsync(workspaceId, postingId, categoryId, ct);
+        return updated == 0
+            ? new(PluggyAccess.Conflict, Message: "A regra ou a categoria deixou de estar disponível. Atualize a lista e tente novamente.")
+            : PluggyResult<int>.Ok(updated);
+    }
+
+    public async Task<PluggyResult<int>> RevokeMerchantLearningAsync(Guid workspaceId, Guid userId, Guid postingId, CancellationToken ct)
+    {
+        if (await workspaces.GetOwnerRoleAsync(workspaceId, userId, ct) is null) return PluggyResult<int>.NotFound();
+        return PluggyResult<int>.Ok(await categorization.RevokeMerchantLearningAsync(workspaceId, postingId, ct));
     }
 
     private static bool IsPendingCategory(PluggyCategorizationCandidate candidate) =>

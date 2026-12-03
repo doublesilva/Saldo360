@@ -9,6 +9,8 @@ public sealed class PluggyOptions
     public string? ClientId { get; set; }
     public string? ClientSecret { get; set; }
     public int TimeoutSeconds { get; set; } = 30;
+    /// <summary>Janela de conciliação do Pix com o mesmo identificador de ponta a ponta. Zero exige a mesma data.</summary>
+    public int PixTransferReferenceWindowDays { get; set; } = 1;
     /// <summary>A API Key da Pluggy dura 2 horas; renova-se com esta folga.</summary>
     public int ApiKeyLifetimeMinutes { get; set; } = 110;
     public int MaxTransactionPages { get; set; } = 20;
@@ -65,7 +67,8 @@ public sealed record PluggyCreditData(string? Level, string? Brand, DateTimeOffs
 public sealed record PluggyAccount(string Id, string? ItemId, string? Type, string? Subtype, string? Name, string? MarketingName, string? Number,
     decimal? Balance, string? CurrencyCode, DateTimeOffset? UpdatedAt, PluggyBankData? Bank, PluggyCreditData? Credit);
 
-public sealed record PluggyPaymentData(bool HasPayer, bool HasReceiver, string? PaymentMethod, bool HasReferenceNumber, string? Reason);
+public sealed record PluggyPaymentData(bool HasPayer, bool HasReceiver, string? PaymentMethod, bool HasReferenceNumber, string? Reason,
+    string? PixEndToEndFingerprint = null);
 public sealed record PluggyCardMetadata(int? InstallmentNumber, int? TotalInstallments, decimal? TotalAmount, DateTimeOffset? PurchaseDate,
     string? BillId, string? CardLast4, string? PayeeMcc, DateTimeOffset? BillForecastDate);
 public sealed record PluggyMerchant(string? Name, string? BusinessName, bool HasCnpj, string? Category);

@@ -31,6 +31,8 @@ public sealed class PluggyCategorizationCandidate
     /// <summary>A categoria atual é o marcador "Outros" que a compra de cartão recebe por não poder ficar sem categoria.</summary>
     public bool CurrentIsFallback { get; init; }
     public Guid? PostingCategoryId { get; init; }
+    public Guid? LearnedMerchantCategoryId { get; init; }
+    public Guid? EffectiveLearnedCategoryId => LearnedMerchantCategoryId ?? PostingCategoryId;
     public PluggyCategorySource Source { get; init; }
     public bool NeedsReview { get; init; }
     public DateTimeOffset? ClassifiedAt { get; init; }
@@ -68,7 +70,7 @@ public sealed class PluggyCategorizationCandidate
 
 /// <summary>Decisão a persistir: categoria existente (<see cref="CategoryId"/>), categoria canônica a criar (<see cref="ProposedName"/>) ou nenhuma (apenas registra a avaliação).</summary>
 public sealed record PluggyCategoryDecision(Guid PostingId, Guid? CategoryId, string? ProposedName, CategoryType? ProposedType, PluggyCategorySource Source,
-    string Method, string? Reason, bool NeedsReview, Guid? ExpectedCurrentCategoryId);
+    string Method, string? Reason, bool NeedsReview, Guid? ExpectedCurrentCategoryId, IReadOnlyList<Guid>? MerchantEvidenceIds = null);
 
 public sealed record PluggyCategorizationApplied(int Applied, int Recorded, int SkippedChanged, int CategoriesCreated);
 
@@ -85,6 +87,8 @@ public interface IPluggyCategorizationRepository
     /// </summary>
     Task<PluggyCategorizationApplied> ApplyAsync(Guid workspaceId, Guid userId, IReadOnlyList<PluggyCategoryDecision> decisions, DateTimeOffset now, CancellationToken ct);
     Task<PluggyCategorizationCounts> CountAsync(Guid workspaceId, CancellationToken ct);
+    Task<int> RevokeMerchantLearningAsync(Guid workspaceId, Guid postingId, CancellationToken ct);
+    Task<int> EditMerchantLearningAsync(Guid workspaceId, Guid postingId, Guid categoryId, CancellationToken ct);
 }
 
 public sealed record PluggyCategorizationRequest(bool UseAi, bool ConfirmExternal, bool Force);
@@ -124,15 +128,19 @@ public sealed class PluggyCategorizationService(IPluggyCategorizationRepository 
         var donors = candidates.Where(c => c.Source == PluggyCategorySource.User && c.MethodVersion == PluggyPosting.MerchantLearningMethod
                 && c.PostingCategoryId is not null && c.CurrentCategoryId == c.PostingCategoryId && c.MerchantLearningKey is not null)
             .GroupBy(c => c.MerchantLearningKey!.Value)
-            .Select(g => (g.Key, Categories: g.Select(c => c.PostingCategoryId!.Value).Distinct().ToList()))
+            .Select(g => (g.Key, Categories: g.Select(c => c.EffectiveLearnedCategoryId!.Value).Distinct().ToList(), Ids: g.Select(c => c.PostingId).ToList()))
             .Where(g => g.Categories.Count == 1)
-            .ToDictionary(g => g.Key, g => g.Categories[0]);
+            .ToDictionary(g => g.Key, g => (Category: g.Categories[0], g.Ids));
         if (donors.Count == 0) return 0;
         var decisions = candidates.Where(c => !c.IsManual && !c.HasAutomaticCategory && c.MerchantLearningKey is not null
                 && FinancialClassificationRules.Evaluate(ToInput(c)) is null)
             .Where(c => donors.ContainsKey(c.MerchantLearningKey!.Value))
-            .Select(c => new PluggyCategoryDecision(c.PostingId, donors[c.MerchantLearningKey!.Value], null, null, PluggyCategorySource.Rule,
-                "rule:learned-merchant:v1", "Categoria ensinada nesta conta para o mesmo estabelecimento", false, c.CurrentCategoryId)).ToList();
+            .Select(c =>
+            {
+                var evidence = donors[c.MerchantLearningKey!.Value];
+                return new PluggyCategoryDecision(c.PostingId, evidence.Category, null, null, PluggyCategorySource.Rule,
+                    "rule:learned-merchant:v1", "Categoria ensinada nesta conta para o mesmo estabelecimento", false, c.CurrentCategoryId, evidence.Ids);
+            }).ToList();
         return decisions.Count == 0 ? 0 : (await repository.ApplyAsync(workspaceId, userId, decisions, now, ct)).Applied;
     }
 

@@ -15,15 +15,15 @@ public sealed class InvoiceFinancingTests
     private static readonly Guid Card = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private const string Payment = "Credit card payment";
 
-    private static FinancingObservation Obs(string description = "PARCELAMEN FATURA 04/06", decimal amount = 1814.73m, int? total = 6, string? category = Payment, Guid? card = null) =>
-        new(card ?? Card, description, amount, total, category);
+    private static FinancingObservation Obs(string description = "PARCELAMEN FATURA 04/06", decimal amount = 1814.73m, int? total = 6, string? category = Payment, Guid? card = null, int? number = 4) =>
+        new(card ?? Card, description, amount, total, category, number);
 
     // ---- evidência ----------------------------------------------------------------------------------------------------------
 
     [Fact]
     public void ASeriesOfAtLeastTwoCandidateInstallmentsWithTheSameAmountIsConfirmedAsFinancing()
     {
-        var series = new[] { Obs("PARCELAMEN FATURA 04/06"), Obs("PARCELAMEN FATURA 05/06"), Obs("PARCELAMEN FATURA 06/06") };
+        var series = new[] { Obs(), Obs("PARCELAMEN FATURA 05/06", number: 5), Obs("PARCELAMEN FATURA 06/06", number: 6) };
 
         var confirmed = InvoiceFinancingEvidence.ConfirmedSeries(series);
 
@@ -31,11 +31,21 @@ public sealed class InvoiceFinancingTests
     }
 
     [Fact]
+    public void DuplicateOrInvalidInstallmentNumbersDoNotEstablishAFinancingSeries()
+    {
+        var fourth = Obs();
+        var fifth = Obs("PARCELAMEN FATURA 05/06", number: 5);
+        Assert.Empty(InvoiceFinancingEvidence.ConfirmedSeries([fourth, fourth, fifth]));
+        Assert.Empty(InvoiceFinancingEvidence.ConfirmedSeries([fourth, fifth with { Number = 7 }]));
+        Assert.Empty(InvoiceFinancingEvidence.ConfirmedSeries([fourth, fifth with { Number = null }]));
+    }
+
+    [Fact]
     public void TheDescriptionAloneNeverDecidesAndAnUnconfirmedCandidateIsOnlyListedForReview()
     {
-        var sameTextOtherCategory = new[] { Obs(category: "Shopping"), Obs("PARCELAMEN FATURA 05/06", category: "Shopping") };
+        var sameTextOtherCategory = new[] { Obs(category: "Shopping"), Obs("PARCELAMEN FATURA 05/06", category: "Shopping", number: 5) };
         var singleCandidate = new[] { Obs() };
-        var differentAmounts = new[] { Obs(amount: 100m), Obs("PARCELAMEN FATURA 05/06", amount: 101m) };
+        var differentAmounts = new[] { Obs(amount: 100m), Obs("PARCELAMEN FATURA 05/06", amount: 101m, number: 5) };
 
         Assert.Empty(InvoiceFinancingEvidence.ConfirmedSeries(sameTextOtherCategory));
         Assert.Empty(InvoiceFinancingEvidence.ConfirmedSeries(singleCandidate));
@@ -47,7 +57,7 @@ public sealed class InvoiceFinancingTests
     public void SeriesOfDifferentCardsOrDifferentPurchasesNeverMix()
     {
         var other = Guid.NewGuid();
-        var observations = new[] { Obs(), Obs("PARCELAMEN FATURA 05/06", card: other), Obs("OUTRA COISA 01/06") };
+        var observations = new[] { Obs(), Obs("PARCELAMEN FATURA 05/06", card: other, number: 5), Obs("OUTRA COISA 01/06", number: 1) };
 
         Assert.Empty(InvoiceFinancingEvidence.ConfirmedSeries(observations));
     }

@@ -14,7 +14,7 @@ public sealed partial class PluggyFinancialIntegrationTests
     private PluggyTransaction FinancingTx(string id, int number, DateOnly date, string billId, string status = "POSTED") =>
         CardTx(id, $"PARCELAMEN FATURA {number:00}/03", 600m, date, billId, number, 3, status) with { Category = FinancingCategory };
 
-    private async Task<(Ctx C, Guid Card)> ArrangeFinancingAsync(string user, bool confirmedSeries, decimal paidOnBill0 = 0m)
+    private async Task<(Ctx C, Guid Card)> ArrangeFinancingAsync(string user, bool confirmedSeries, decimal paidOnBill0 = 0m, bool duplicateInstallment = false)
     {
         var c = await ArrangeAsync(user, seed: false);
         var closings = Enumerable.Range(0, 4).Select(i => LatestClosing.AddMonths(-i)).ToList();
@@ -29,6 +29,8 @@ public sealed partial class PluggyFinancialIntegrationTests
             transactions.Add(FinancingTx("f2", 2, NextClosing.AddDays(-3), "", "PENDING"));
             transactions.Add(FinancingTx("f3", 3, NextClosing.AddMonths(1).AddDays(-3), "", "PENDING"));
         }
+        if (duplicateInstallment)
+            transactions.Add(FinancingTx("f1-duplicate", 1, NextClosing.AddDays(-3), "", "PENDING"));
         Pluggy.TransactionsByAccount[CardA] = transactions;
         // O pagamento só é reconhecido na fatura com o débito bancário correspondente (mesmo critério dos testes de projeção).
         Pluggy.TransactionsByAccount[BankA] = paidOnBill0 > 0 ? [Tx("pay", BankA, 0, -paidOnBill0, operation: "BOLETO", description: "PAGAMENTO", category: "Credit card payment") with { Date = DateTimeOffset.Parse(Today.ToString("yyyy-MM-dd") + "T12:00:00Z") }] : [];
@@ -83,10 +85,12 @@ public sealed partial class PluggyFinancialIntegrationTests
         Assert.Equal((purchases.Count, 1), (await again.FinancialCreditCardPurchases.CountAsync(), await again.FinancialCreditCardPurchases.CountAsync(p => p.OperationKind == CreditCardOperationKind.InvoiceFinancing)));
     }
 
-    [Fact]
-    public async Task ACandidateWithoutAConfirmedScheduleStaysAnOrdinaryPurchaseAndKeepsConsumingTheBudget()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACandidateWithoutAConfirmedScheduleStaysAnOrdinaryPurchaseAndKeepsConsumingTheBudget(bool duplicateInstallment)
     {
-        var (c, _) = await ArrangeFinancingAsync("t133-candidata", confirmedSeries: false);
+        var (c, _) = await ArrangeFinancingAsync($"t133-candidata-{duplicateInstallment}", confirmedSeries: false, duplicateInstallment: duplicateInstallment);
         var current = Competence(LatestClosing);
 
         await using var db = Db();

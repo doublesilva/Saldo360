@@ -105,6 +105,18 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 
 - A leitura da Pluggy preserva valor e moeda originais e usa o valor na moeda da conta quando o cartão está em BRL e o débito foi efetivado. Compras sem valor BRL verificável ficam em revisão. Os seis casos históricos ainda precisam de nova coleta e homologação. [Issue #9](https://github.com/doublesilva/Saldo360/issues/9)
 
+### P0 — Financiamento de fatura e Pix no cartão
+
+- A identificação da série exige parcelas válidas com números distintos. Créditos e registros cancelados ficam fora da evidência usada na importação e na projeção. O tratamento do Pix no cartão e a decomposição de principal e juros seguem pendentes. [Issue #10](https://github.com/doublesilva/Saldo360/issues/10)
+
+### P0 — Transferências próprias com datas divergentes
+
+- O Pix pode ser conciliado entre contas bancárias distintas vinculadas ao mesmo orçamento quando há um único débito e um único crédito, com valor e identificador de ponta a ponta iguais. A janela é configurável em `Pluggy:PixTransferReferenceWindowDays` e começa em um dia. A transferência usa a data contábil do débito e preserva as datas importadas. A homologação dos casos históricos segue pendente. [Issue #11](https://github.com/doublesilva/Saldo360/issues/11)
+
+### P1 — Operações bancárias estruturadas
+
+- Tarifas bancárias, juros do cheque especial e rendimentos recebem classificação pelo código da operação e pela direção, quando a categoria correspondente já existe no orçamento. A regra preserva a revisão de resgates e operações de crédito sem contraparte comprovada. [Issue #12](https://github.com/doublesilva/Saldo360/issues/12) [Tipos documentados pela Pluggy](https://v2.docs.pluggy.ai/pt/docs/products/transactions)
+
 ### P1 — Auditoria do reprocessamento histórico
 
 - A prévia de reprocessamento apresenta os motivos pendentes e permite paginar os movimentos. A prévia continua transacional e é desfeita ao final de cada consulta. O job com checkpoint e a homologação do histórico seguem pendentes. [Issue #15](https://github.com/doublesilva/Saldo360/issues/15)
@@ -113,6 +125,7 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 
 - A revisão mostra até 20 grupos recorrentes por conta, descrição normalizada, tipo e direção do movimento, operação e motivo. Grupos de até 100 movimentos permitem selecionar e confirmar uma categoria após a prévia. Para compras no cartão com estabelecimento e ramo identificados, o usuário pode ensinar a categoria na mesma conta. A sincronização e a categorização local reaproveitam apenas uma decisão inequívoca em registros ainda sem categoria. Seguem pendentes a revisão gerenciável das regras aprendidas e a homologação dos casos históricos. [Issue #13](https://github.com/doublesilva/Saldo360/issues/13) [Issue #14](https://github.com/doublesilva/Saldo360/issues/14)
 - A revisão mostra até três amostras por grupo. Para compras de restaurantes, os MCCs 5812 e 5814 podem preencher uma categoria ativa do orçamento antes da IA quando faltar uma categoria conhecida do provedor. Demais MCCs seguem o fluxo normal. [Manual de estabelecimentos da Visa](https://www.visa.com/vcom-assets/content/dam/VCOM/download/merchants/visa-merchant-data-standards-manual.pdf#page=73)
+- A tela de revisão lista as categorias aprendidas e permite editar ou desativar o reaproveitamento. A edição vale para próximas classificações e preserva as categorias já gravadas. [Issue #13](https://github.com/doublesilva/Saldo360/issues/13)
 
 ### P0 — Agendamentos bancários obsoletos (PROJ-03)
 

@@ -173,6 +173,29 @@ public sealed class PluggyClientTests
     }
 
     [Fact]
+    public async Task OnlyValidPixEndToEndIdsAreFingerprintedAndCaseRemainsSignificant()
+    {
+        var http = new ScriptedHandler(_ => Json("""
+            {"results":[
+            {"id":"a","operationType":"PIX","paymentData":{"referenceNumber":"E12345678202612031221abcdef12345"}},
+            {"id":"b","operationType":"PIX","paymentData":{"referenceNumber":"E12345678202612031221ABCDEF12345"}},
+            {"id":"c","operationType":"PIX","paymentData":{"referenceNumber":"E12345678202602311221abcdef12345"}},
+            {"id":"d","operationType":"TED","paymentData":{"referenceNumber":"E12345678202612031221abcdef12345"}},
+            {"id":"e","operationType":"PIX","paymentData":{"referenceNumber":"12345"}}
+            ],"next":null}
+            """));
+        var page = await NewClient(http).ListTransactionsAsync(AccountId, null, null, null, default);
+        var references = page.Items.ToDictionary(t => t.Id, t => t.Payment!.PixEndToEndFingerprint);
+        Assert.Equal(64, references["a"]?.Length);
+        Assert.Equal(64, references["b"]?.Length);
+        Assert.NotEqual(references["a"], references["b"]);
+        Assert.Null(references["c"]);
+        Assert.Null(references["d"]);
+        Assert.Null(references["e"]);
+        Assert.DoesNotContain("abcdef12345", page.Items[0].ToString());
+    }
+
+    [Fact]
     public async Task BillsArePaginatedAndMapFinanceCharges()
     {
         var http = new ScriptedHandler(request => Json(request.RequestUri!.Query.Contains("page=2", StringComparison.Ordinal)

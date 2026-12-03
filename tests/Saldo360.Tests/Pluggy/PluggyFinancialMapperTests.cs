@@ -163,14 +163,17 @@ public sealed class PluggyFinancialMapperTests
     {
         var unknown = PluggyFinancialMapper.Decide(Facts(PluggyLinkedAccountKind.Card, "CREDIT", 40m, operation: "OUTRO"), Today);
         var transfers = PluggyFinancialMapper.Decide(Facts(PluggyLinkedAccountKind.Card, "CREDIT", 40m, operation: "OUTROS", category: "Transfers"), Today);
+        var financing = PluggyFinancialMapper.Decide(Facts(PluggyLinkedAccountKind.Card, "CREDIT", 40m, operation: "OPERACOES_CREDITO_CONTRATADAS_CARTAO", category: "Shopping"), Today);
 
         Assert.Equal(PluggyDisposition.Review, unknown.Disposition);
         Assert.Equal(PluggyDisposition.Review, transfers.Disposition);
+        Assert.Equal((PluggyDisposition.Review, "Card:CardCreditOperation"), (financing.Disposition, financing.Reason));
     }
 
     [Theory]
     [InlineData("ESTORNO", null, "CardRefund")]
     [InlineData("OUTROS", "Cashback", "CardCashback")]
+    [InlineData("CASHBACK", null, "CardCashback")]
     [InlineData("OUTROS", "Shopping", "CardPurchaseCredit")]
     public void CardRefundsCashbackAndPurchaseCreditsBecomeInvoiceCreditsNeverIncome(string operation, string? category, string reason)
     {

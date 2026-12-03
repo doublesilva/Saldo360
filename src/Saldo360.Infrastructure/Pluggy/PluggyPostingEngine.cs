@@ -25,14 +25,14 @@ namespace Saldo360.Infrastructure.Pluggy;
 /// orçamento (trava na linha do orçamento) e numa única transação do banco. As regras de decisão ficam em
 /// <see cref="PluggyFinancialMapper"/> e <see cref="PluggyPairing"/> (puras).
 /// </summary>
-internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSettlementOptions automaticDebitOptions) : IPluggyPostingEngine
+internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSettlementOptions automaticDebitOptions, PluggyOptions pluggyOptions) : IPluggyPostingEngine
 {
     /// <summary>
-    /// Transferência entre contas tem uma única data: a inferência automática só casa pontas do MESMO dia bancário. Pontas com dias diferentes (até
-    /// <see cref="TransferDateMismatchDays"/> de distância) não são pareadas nem recebem uma data comum forçada: ficam sinalizadas para revisão sem reter os movimentos independentes.
+    /// Sem identificador Pix de ponta a ponta, o pareamento automático exige o mesmo dia bancário.
     /// </summary>
     private const int TransferToleranceDays = 0;
     private const int TransferDateMismatchDays = 1;
+    private const string PixReferenceRuleVersion = "pix-e2e-v1";
     private const int BillPaymentToleranceDays = 3;
     private const int BillEvidenceToleranceDays = 2;
     private const string FallbackCategoryName = "Outros";
@@ -44,7 +44,7 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
         try
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT id FROM financial_workspaces WHERE id = {workspaceId} FOR UPDATE", ct);
-            var summary = await new Run(db, workspaceId, userId, now, null, automaticDebitOptions).ExecuteAsync(ct);
+            var summary = await new Run(db, workspaceId, userId, now, null, automaticDebitOptions, pluggyOptions).ExecuteAsync(ct);
             await PluggyRecurringChargeDetectionService.ApplyAsync(db, workspaceId, now, ct);
             if (tx is not null) await tx.CommitAsync(ct);
             return summary;
@@ -88,7 +88,7 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
         try
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT id FROM financial_workspaces WHERE id = {workspaceId} FOR UPDATE", ct);
-            var run = new Run(db, workspaceId, userId, now, intent, automaticDebitOptions);
+            var run = new Run(db, workspaceId, userId, now, intent, automaticDebitOptions, pluggyOptions);
             var summary = await run.ExecuteAsync(ct);
             var result = run.ManualResult ?? new PluggyManualResult(PluggyManualOutcome.NotFound);
             if (result.Outcome is PluggyManualOutcome.NotFound or PluggyManualOutcome.Invalid or PluggyManualOutcome.Conflict)
@@ -123,8 +123,9 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
                 .OrderBy(l => l.LinkedAt).ThenBy(l => l.Id).Select(l => new { l.Id, l.DisplayName, AccountId = l.FinancialAccountId!.Value }).ToListAsync(ct);
             var before = await MeasureAsync(workspaceId, accounts.Select(a => (a.Id, a.AccountId)).ToList(), ct);
             var snapshots = await db.PluggyPostings.AsNoTracking().Where(p => p.WorkspaceId == workspaceId)
-                .Select(p => new PostingSnapshot(p.ImportedTransactionId, p.State, p.Kind, p.Reason, p.AppliedType, p.LinkReviewReason)).ToDictionaryAsync(p => p.ImportedTransactionId, ct);
-            var run = new Run(db, workspaceId, userId, now, null, automaticDebitOptions);
+                .Select(p => new PostingSnapshot(p.ImportedTransactionId, p.State, p.Kind, p.Reason, p.AppliedType, p.LinkReviewReason, p.AppliedAmount, p.AppliedDate, p.CounterpartPostingId))
+                .ToDictionaryAsync(p => p.ImportedTransactionId, ct);
+            var run = new Run(db, workspaceId, userId, now, null, automaticDebitOptions, pluggyOptions);
             var summary = await run.ExecuteAsync(ct);
             var after = await MeasureAsync(workspaceId, accounts.Select(a => (a.Id, a.AccountId)).ToList(), ct);
             var items = run.BuildPreviewItems(snapshots, filter, out var total, out var willChange, out var needsDecision, out var reasons);
@@ -139,7 +140,8 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
         }
     }
 
-    private sealed record PostingSnapshot(Guid ImportedTransactionId, PluggyPostingState State, PluggyPostingKind Kind, string? Reason, CategoryType? AppliedType, string? LinkReviewReason);
+    private sealed record PostingSnapshot(Guid ImportedTransactionId, PluggyPostingState State, PluggyPostingKind Kind, string? Reason, CategoryType? AppliedType, string? LinkReviewReason,
+        decimal? AppliedAmount, DateOnly? AppliedDate, Guid? CounterpartPostingId);
 
     /// <summary>Receitas, despesas e transferências (não canceladas) de cada conta bancária integrada, para comparar antes e depois do motor.</summary>
     private async Task<Dictionary<Guid, PluggyFigures>> MeasureAsync(Guid workspaceId, IReadOnlyList<(Guid LinkId, Guid AccountId)> accounts, CancellationToken ct)
@@ -182,7 +184,7 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
     private sealed record ManualRefundUndo(Guid PostingId) : ManualIntent;
 
     /// <summary>Uma execução do motor: carrega tudo do orçamento, decide, aplica e salva.</summary>
-    private sealed class Run(Saldo360DbContext db, Guid workspaceId, Guid userId, DateTimeOffset now, ManualIntent? manual, AutomaticDebitSettlementOptions automaticDebitOptions)
+    private sealed class Run(Saldo360DbContext db, Guid workspaceId, Guid userId, DateTimeOffset now, ManualIntent? manual, AutomaticDebitSettlementOptions automaticDebitOptions, PluggyOptions pluggyOptions)
     {
         /// <summary>Resultado da ação manual, quando houve uma (nulo = passada comum do motor).</summary>
         public PluggyManualResult? ManualResult { get; private set; }
@@ -367,6 +369,9 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
             else if (movement.Disposition == PluggyDisposition.CardPurchase && direction == CategoryType.Expense
                 && FinancialExternalCategoryCatalog.ResolveCardMcc(t.MerchantCategoryCode, t.Category, categories) is { } byMcc)
                 posting.RecordClassification(byMcc, PluggyCategorySource.Rule, FinancialExternalCategoryCatalog.CardMccMethod, "Ramo do estabelecimento informado no cartão (MCC)", false, now);
+            else if (movement.Disposition == PluggyDisposition.BankMovement
+                && FinancialExternalCategoryCatalog.ResolveBankOperation(t.OperationType, t.Category, direction, categories) is { } byOperation)
+                posting.RecordClassification(byOperation, PluggyCategorySource.Rule, FinancialExternalCategoryCatalog.BankOperationMethod, "Tipo de operação informado pelo banco", false, now);
         }
 
         // ---- Carga ------------------------------------------------------------------------------------------------------
@@ -615,7 +620,14 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
                         outcome = "NeedsDecision";
                         note = posting.LinkReviewReason ?? (applied ? "Rule:" + movement?.Reason : posting.Reason);
                     }
-                    else outcome = current == proposed && snapshot is not null ? "Unchanged" : "WillChange";
+                    else
+                    {
+                        var unchanged = current == proposed && snapshot is not null
+                            && snapshot.AppliedAmount == posting.AppliedAmount && snapshot.AppliedDate == posting.AppliedDate
+                            && snapshot.CounterpartPostingId == posting.CounterpartPostingId;
+                        outcome = unchanged ? "Unchanged" : "WillChange";
+                        if (!unchanged && current == proposed) note = "AppliedEvidenceChanged";
+                    }
                 }
                 if (outcome == "WillChange") willChange++;
                 if (outcome == "NeedsDecision") needsDecision++;
@@ -671,6 +683,12 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
                 var userBroke = counterpart is null || counterpart.State is PluggyPostingState.Ignored;
                 var changed = posting.State == PluggyPostingState.Applied && movement.Disposition is PluggyDisposition.TransferCandidate or PluggyDisposition.TransferProbe or PluggyDisposition.BankMovement or PluggyDisposition.BankDebitBillHint
                     && (posting.AppliedAmount != movement.Amount || posting.AppliedDate != movement.Date);
+                if (counterpart is not null && posting.LinkRuleVersion == PixReferenceRuleVersion)
+                {
+                    var reference = imported.GetValueOrDefault(posting.ImportedTransactionId)?.PixEndToEndFingerprint;
+                    var otherReference = imported.GetValueOrDefault(counterpart.ImportedTransactionId)?.PixEndToEndFingerprint;
+                    changed |= reference is not null && otherReference is not null && reference != otherReference;
+                }
                 if (!userBroke && !changed) continue;
                 // Um dos lados mudou: cancela o que o par gerou e devolve as duas pontas para nova correspondência.
                 if (counterpart is not null && !userBroke) UnwindPair(posting, counterpart, "SourceChanged");
@@ -725,14 +743,44 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
             {
                 var debits = operation.Where(d => d.Value.IsDebit).Select(d => Item(d.Key, false)).ToList();
                 var credits = operation.Where(d => !d.Value.IsDebit).Select(d => Item(d.Key, false)).ToList();
-                var result = PluggyPairing.Match(debits, credits, TransferToleranceDays, differentLinks: true, Rejected);
+                var result = PluggyPairing.Match(debits, credits, TransferToleranceDays, differentLinks: true,
+                    (debit, credit) => Rejected(debit, credit) || PixFingerprint(debit) is not null || PixFingerprint(credit) is not null);
                 transferPairs.AddRange(result.Pairs);
                 transferAmbiguous.UnionWith(result.Ambiguous);
-                dateMismatch.UnionWith(PluggyPairing.DateMismatches(debits, credits, TransferDateMismatchDays, differentLinks: true, Rejected));
+                var reviewDays = TransferDateMismatchDays;
+                if (operation.Key == "PIX")
+                {
+                    var window = Math.Clamp(pluggyOptions.PixTransferReferenceWindowDays, 0, 7);
+                    reviewDays = Math.Max(window, reviewDays);
+                    foreach (var reference in debits.Concat(credits).Where(side => PixFingerprint(side.Id) is not null)
+                        .GroupBy(side => PixFingerprint(side.Id), StringComparer.Ordinal))
+                    {
+                        var sides = reference.ToList();
+                        if (sides.Count != 2)
+                        {
+                            if (sides.Count > 2) transferAmbiguous.UnionWith(sides.Select(side => side.Id));
+                            continue;
+                        }
+
+                        var debit = sides[0];
+                        var credit = sides[1];
+                        if (!decisions[debit.Id].IsDebit || decisions[credit.Id].IsDebit || debit.Amount != credit.Amount
+                            || imported[debit.Id].Amount is not < 0m || imported[credit.Id].Amount is not > 0m
+                            || linkOf[debit.Id].FinancialAccountId is not { } sourceAccount
+                            || linkOf[credit.Id].FinancialAccountId is not { } targetAccount || sourceAccount == targetAccount
+                            || Math.Abs(debit.Date.DayNumber - credit.Date.DayNumber) > window || Rejected(debit.Id, credit.Id))
+                            continue;
+
+                        transferPairs.Add((debit.Id, credit.Id));
+                    }
+                }
+                dateMismatch.UnionWith(PluggyPairing.DateMismatches(debits, credits, reviewDays, differentLinks: true, Rejected));
             }
             dateMismatch.ExceptWith(transferPairs.SelectMany(p => new[] { p.Source, p.Target }));
             dateMismatch.ExceptWith(transferAmbiguous);
             var transferResult = new PairingResult(transferPairs, transferAmbiguous);
+
+            string? PixFingerprint(Guid id) => imported[id].PixEndToEndFingerprint;
 
             var cardPayments = decisions.Where(d => d.Value.Disposition == PluggyDisposition.CardBillPayment && Free(d.Key)).Select(d => Item(d.Key, false)).ToList();
             // Candidatos bancários: débitos sem decisão manual. Um débito já lançado como despesa pode ser reclassificado como pagamento de fatura.
@@ -992,9 +1040,9 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
         {
             financingSeries ??= InvoiceFinancingEvidence.ConfirmedSeries(imported.Values
                 .Where(r => linkOfImported.TryGetValue(r.Id, out var l) && l.Kind == PluggyLinkedAccountKind.Card && l.CreditCardId is not null)
-                .Select(r => new FinancingObservation(linkOfImported[r.Id].CreditCardId!.Value, r.Description ?? r.DescriptionRaw ?? string.Empty, Math.Abs(r.Amount ?? 0m), r.TotalInstallments, r.Category)));
-            var observation = new FinancingObservation(cardId, t.Description ?? t.DescriptionRaw ?? string.Empty, Math.Abs(t.Amount ?? 0m), t.TotalInstallments, t.Category);
-            return InvoiceFinancingEvidence.IsFinancing(observation, financingSeries) ? CreditCardOperationKind.InvoiceFinancing : CreditCardOperationKind.Normal;
+                .Select(r => FinancingObservation.FromCardDebit(linkOfImported[r.Id].CreditCardId!.Value, r)).OfType<FinancingObservation>());
+            return FinancingObservation.FromCardDebit(cardId, t) is { } observation && InvoiceFinancingEvidence.IsFinancing(observation, financingSeries)
+                ? CreditCardOperationKind.InvoiceFinancing : CreditCardOperationKind.Normal;
         }
 
         /// <summary>Fatura do cartão para a data da compra (pelo calendário do cartão). Nula se a fatura já foi fechada oficialmente (importada por extrato): não se acrescenta nada a ela.</summary>
@@ -1039,8 +1087,9 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
                 foreach (var p in new[] { debitPosting, creditPosting })
                     if (p.FinancialTransactionId is { } id) CancelCore(id);
                 var origin = forcedTransfers.Contains((debitId, creditId)) ? PluggyLinkOrigin.UserConfirmed : PluggyLinkOrigin.Inferred;
-                debitPosting.ApplyTransfer(transfer.Id, creditPosting.Id, debit.Amount, debit.Date, now, origin, PluggyTransferEligibility.RuleVersion, userId);
-                creditPosting.ApplyTransfer(transfer.Id, debitPosting.Id, credit.Amount, credit.Date, now, origin, PluggyTransferEligibility.RuleVersion, userId);
+                var ruleVersion = imported[debitId].PixEndToEndFingerprint is not null ? PixReferenceRuleVersion : PluggyTransferEligibility.RuleVersion;
+                debitPosting.ApplyTransfer(transfer.Id, creditPosting.Id, debit.Amount, debit.Date, now, origin, ruleVersion, userId);
+                creditPosting.ApplyTransfer(transfer.Id, debitPosting.Id, credit.Amount, credit.Date, now, origin, ruleVersion, userId);
                 transfersPaired++; created++;
             }
         }
@@ -1113,6 +1162,7 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
             // Referência estruturada primeiro: o pagamento aparece em payments[] de exatamente uma fatura.
             var proven = candidates.Where(c => c.Evidence).ToList();
             if (proven.Count == 1) return (proven[0].Invoice, null);
+            if (proven.Count > 1) return (null, "AmbiguousInvoiceForPayment");
             var exact = candidates.Where(c => c.Remaining == amount).ToList();
             if (exact.Count == 1) return (exact[0].Invoice, null);
             if (exact.Count > 1) return (null, "AmbiguousInvoiceForPayment");

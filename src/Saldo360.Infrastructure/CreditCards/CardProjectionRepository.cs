@@ -142,11 +142,11 @@ internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialC
             var pending = new List<PendingPurchaseFact>();
             var observations = new List<InstallmentObservation>();
             // Financiamento de saldo de fatura: só com a evidência da própria série (parcelas estruturadas + categoria "Credit card payment" + cronograma idêntico), nunca pela descrição sozinha.
-            static string DescriptionOf(PluggyImportedTransaction t) => t.Description ?? t.DescriptionRaw ?? string.Empty;
             var financingSeries = link is null ? new HashSet<string>() : InvoiceFinancingEvidence.ConfirmedSeries(transactions
                 .Where(t => t.ConnectionId == link.ConnectionId && t.PluggyAccountId == link.PluggyAccountId)
-                .Select(t => new FinancingObservation(dto.Id, DescriptionOf(t), Math.Abs(t.Amount ?? 0m), t.TotalInstallments, t.Category)));
-            bool IsFinancing(PluggyImportedTransaction t) => InvoiceFinancingEvidence.IsFinancing(new(dto.Id, DescriptionOf(t), Math.Abs(t.Amount ?? 0m), t.TotalInstallments, t.Category), financingSeries);
+                .Select(t => FinancingObservation.FromCardDebit(dto.Id, t)).OfType<FinancingObservation>());
+            bool IsFinancing(PluggyImportedTransaction t) => FinancingObservation.FromCardDebit(dto.Id, t) is { } observation
+                && InvoiceFinancingEvidence.IsFinancing(observation, financingSeries);
             if (link is not null)
             {
                 foreach (var t in transactions.Where(t => t.ConnectionId == link.ConnectionId && t.PluggyAccountId == link.PluggyAccountId))

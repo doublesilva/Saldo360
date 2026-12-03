@@ -28,7 +28,7 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
                                 && (p.Kind == PluggyPostingKind.BankMovement || p.Kind == PluggyPostingKind.CardPurchase)
                           select new
                           {
-                              p.Id, p.AccountLinkId, i.AccountLabel, p.Kind, p.CategoryId, p.CategorySource, p.CategoryNeedsReview, p.CategoryClassifiedAt, p.CategoryMethodVersion, p.CategoryReason,
+                              p.Id, p.AccountLinkId, i.AccountLabel, p.Kind, p.CategoryId, p.LearnedMerchantCategoryId, p.CategorySource, p.CategoryNeedsReview, p.CategoryClassifiedAt, p.CategoryMethodVersion, p.CategoryReason,
                               p.FinancialTransactionId, p.CreditCardPurchaseId, p.AppliedAmount, p.AppliedDate, p.AppliedType,
                               i.Description, i.DescriptionRaw, i.Category, i.OperationType, i.Type, i.TotalInstallments, i.MerchantName, i.MerchantCategory, i.MerchantCategoryCode,
                           }).ToListAsync(ct);
@@ -49,7 +49,9 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
             Guid? current; Guid? recordId; Guid? cardId = null; var nature = Saldo360.Domain.Categories.ExpenseNature.Undefined;
             if (r.Kind == PluggyPostingKind.CardPurchase)
             {
-                if (r.CreditCardPurchaseId is not { } pid || !purchaseCategories.TryGetValue(pid, out var pc) || locked.Contains(pid)) continue; // cancelada ou em fatura oficial (imutável): fora
+                if (r.CreditCardPurchaseId is not { } pid || !purchaseCategories.TryGetValue(pid, out var pc)
+                    || (locked.Contains(pid) && r.CategoryMethodVersion != PluggyPosting.MerchantLearningMethod)) continue;
+                // A escolha manual continua ensinando a categoria mesmo depois do fechamento oficial.
                 current = pc.CategoryId; recordId = pid; cardId = pc.CreditCardId; nature = pc.Nature;
             }
             else
@@ -61,6 +63,7 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
             {
                 PostingId = r.Id, AccountLinkId = r.AccountLinkId, AccountLabel = r.AccountLabel, Kind = r.Kind, IsIncome = r.AppliedType == CategoryType.Income, Description = r.Description ?? r.DescriptionRaw ?? string.Empty,
                 MerchantName = r.MerchantName, MerchantCategory = r.MerchantCategory, MerchantCategoryCode = r.MerchantCategoryCode,
+                LearnedMerchantCategoryId = r.LearnedMerchantCategoryId,
                 Amount = r.AppliedAmount ?? 0m, Date = r.AppliedDate ?? default, ExternalCategory = r.Category, OperationType = r.OperationType,
                 CurrentCategoryId = current, RecordId = recordId, CardId = cardId, Nature = nature, CurrentIsFallback = current is { } c && fallbackIds.Contains(c), PostingCategoryId = r.CategoryId, Source = r.CategorySource,
                 TotalInstallments = r.TotalInstallments, NeedsReview = r.CategoryNeedsReview, ClassifiedAt = r.CategoryClassifiedAt, MethodVersion = r.CategoryMethodVersion, Reason = r.CategoryReason,
@@ -81,6 +84,11 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
             var purchases = await db.FinancialCreditCardPurchases.Where(p => p.WorkspaceId == workspaceId && purchaseIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
             var categories = await db.FinancialCategories.AsNoTracking().Where(c => c.WorkspaceId == workspaceId).ToDictionaryAsync(c => c.Id, ct);
             var locked = await LockedPurchaseIdsAsync(workspaceId, purchaseIds, ct);
+            var evidenceIds = decisions.SelectMany(d => d.MerchantEvidenceIds ?? []).Distinct().ToList();
+            var evidence = evidenceIds.Count == 0 ? new Dictionary<Guid, Guid?>()
+                : await db.PluggyPostings.AsNoTracking().Where(p => p.WorkspaceId == workspaceId && evidenceIds.Contains(p.Id)
+                    && p.State == PluggyPostingState.Applied && p.CategorySource == PluggyCategorySource.User && p.CategoryMethodVersion == PluggyPosting.MerchantLearningMethod)
+                    .ToDictionaryAsync(p => p.Id, p => p.LearnedMerchantCategoryId ?? p.CategoryId, ct);
 
             int applied = 0, recorded = 0, skipped = 0;
             foreach (var decision in decisions)
@@ -104,6 +112,8 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
                 // O usuário (ou outra execução) mexeu depois da leitura: a decisão dele prevalece e nada é gravado.
                 if (posting.CategorySource == PluggyCategorySource.User || current != decision.ExpectedCurrentCategoryId) { skipped++; continue; }
                 if (decision.Source == PluggyCategorySource.User && (!posting.CategoryNeedsReview || posting.CategoryId is not null)) { skipped++; continue; }
+                if (decision.MerchantEvidenceIds is { } idsForRule && !idsForRule.Any(id => evidence.TryGetValue(id, out var learned) && learned == decision.CategoryId))
+                { skipped++; continue; }
 
                 if (decision.CategoryId is { } categoryId)
                 {
@@ -128,6 +138,28 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
             return new PluggyCategorizationApplied(applied, recorded, skipped, 0);
         }, ct);
     }
+
+    public Task<int> RevokeMerchantLearningAsync(Guid workspaceId, Guid postingId, CancellationToken ct) =>
+        UpdateMerchantLearningAsync(workspaceId, postingId, null, ct);
+
+    public Task<int> EditMerchantLearningAsync(Guid workspaceId, Guid postingId, Guid categoryId, CancellationToken ct) =>
+        UpdateMerchantLearningAsync(workspaceId, postingId, categoryId, ct);
+
+    private Task<int> UpdateMerchantLearningAsync(Guid workspaceId, Guid postingId, Guid? categoryId, CancellationToken ct) =>
+        InTransactionAsync(workspaceId, async () =>
+        {
+            if (categoryId is { } selected && !(await ListCategoriesAsync(workspaceId, ct))
+                .Any(c => c.Id == selected && c.IsAvailable && c.Type == CategoryType.Expense)) return 0;
+            var sources = (await ListCandidatesAsync(workspaceId, ct)).Where(c => c.Source == PluggyCategorySource.User
+                && c.MethodVersion == PluggyPosting.MerchantLearningMethod && c.MerchantLearningKey is not null).ToList();
+            var key = sources.FirstOrDefault(c => c.PostingId == postingId)?.MerchantLearningKey;
+            if (key is null) return 0;
+            var ids = sources.Where(c => c.MerchantLearningKey == key).Select(c => c.PostingId).ToList();
+            return await db.PluggyPostings.Where(p => p.WorkspaceId == workspaceId && ids.Contains(p.Id)
+                && p.CategorySource == PluggyCategorySource.User && p.CategoryMethodVersion == PluggyPosting.MerchantLearningMethod)
+                .ExecuteUpdateAsync(update => update.SetProperty(p => p.CategoryMethodVersion, categoryId == null ? null : PluggyPosting.MerchantLearningMethod)
+                    .SetProperty(p => p.LearnedMerchantCategoryId, categoryId), ct);
+        }, ct);
 
     /// <summary>Compras que fazem parte de uma fatura oficial: o banco as torna imutáveis (nem a categoria muda), então ficam fora da categorização.</summary>
     private async Task<HashSet<Guid>> LockedPurchaseIdsAsync(Guid workspaceId, List<Guid> purchaseIds, CancellationToken ct) =>

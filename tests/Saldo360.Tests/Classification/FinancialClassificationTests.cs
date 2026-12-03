@@ -33,6 +33,23 @@ public sealed class FinancialClassificationTests
     // ---- 1. Manual e regras ----------------------------------------------------------------------------------------------
 
     [Fact]
+    public void BankFeesAndYieldUseStructuredOperationsWithoutTreatingRedemptionAsIncome()
+    {
+        var (service, model) = Create();
+        var fees = new MappableCategory(Guid.NewGuid(), "Tarifas e juros", CategoryType.Expense, true);
+        var yield = new MappableCategory(Guid.NewGuid(), "Rendimentos", CategoryType.Income, true);
+        var outcomes = service.ClassifyLocal([
+            Input("fee", operation: "TARIFA_SERVIÇOS_AVULSOS"),
+            Input("interest", operation: "ENCARGOS_JUROS_CHEQUE_ESPECIAL"),
+            Input("yield", kind: FinancialMovementKind.Income, operation: "RENDIMENTO_APLIC_FINANCEIRA"),
+            Input("redemption", kind: FinancialMovementKind.Income, operation: "RESGATE_APLIC_FINANCEIRA"),
+            Input("wrong-direction", kind: FinancialMovementKind.Income, operation: "TARIFA_SERVICOS_AVULSOS"),
+        ], [fees, yield]);
+        Assert.Equal(new Guid?[] { fees.Id, fees.Id, yield.Id, null, null }, outcomes.Select(o => o.CategoryId));
+        Assert.Equal(0, model.Calls);
+    }
+
+    [Fact]
     public void RestaurantMccIsAConservativeFallbackForCardPurchasesBeforeAi()
     {
         var (service, model) = Create();

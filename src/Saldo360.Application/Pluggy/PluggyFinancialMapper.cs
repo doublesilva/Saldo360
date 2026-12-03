@@ -180,6 +180,8 @@ public static class PluggyFinancialMapper
         if (resolution == PluggyResolution.AsCardPurchase && isDebit) return result(PluggyDisposition.CardPurchase, "UserDecision", CategoryType.Expense);
         var category = Saldo360.Application.Classification.FinancialCategoryMatching.Key(f.Category);
         var operation = PluggyOperationCodes.Normalize(f.OperationType);
+        if (!isDebit && operation == "OPERACOES_CREDITO_CONTRATADAS_CARTAO")
+            return result(PluggyDisposition.Review, "Card:CardCreditOperation", null);
         var inCatalog = Saldo360.Application.Classification.FinancialExternalCategoryCatalog.Find(f.Category, CategoryType.Expense) is not null;
         return f.Class switch
         {
@@ -201,7 +203,7 @@ public static class PluggyFinancialMapper
     private static PluggyMovement CardCreditDecision(ImportedFacts f, string category, string operation, Func<PluggyDisposition, string?, CategoryType?, PluggyMovement> result)
     {
         if (operation == "ESTORNO") return result(PluggyDisposition.CardCredit, "CardRefund", CategoryType.Income);
-        if (category == "cashback") return result(PluggyDisposition.CardCredit, "CardCashback", CategoryType.Income);
+        if (operation == "CASHBACK" || category == "cashback") return result(PluggyDisposition.CardCredit, "CardCashback", CategoryType.Income);
         // Crédito com a categoria de consumo de uma compra (operação genérica): devolução dessa compra.
         if (Saldo360.Application.Classification.FinancialExternalCategoryCatalog.Find(f.Category, CategoryType.Expense) is not null)
             return result(PluggyDisposition.CardCredit, "CardPurchaseCredit", CategoryType.Income);

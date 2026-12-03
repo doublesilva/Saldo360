@@ -55,6 +55,12 @@ public sealed class FinancialClassificationService(IFinancialClassificationModel
                     "Ramo do estabelecimento informado no cartão (MCC)", FinancialExternalCategoryCatalog.CardMccMethod));
                 continue;
             }
+            if (!input.IsCardPurchase && FinancialExternalCategoryCatalog.ResolveBankOperation(input.OperationType, input.ExternalCategory, type, categories) is { } byOperation)
+            {
+                result.Add(new(input.Key, byOperation, FinancialClassificationSource.Rule, null, null, false,
+                    "Tipo de operação informado pelo banco", FinancialExternalCategoryCatalog.BankOperationMethod));
+                continue;
+            }
             if (FinancialExternalCategoryCatalog.ProposeNewName(input.ExternalCategory, type, categories) is { } proposal)
             {
                 result.Add(new(input.Key, null, FinancialClassificationSource.Pluggy, proposal, type, false, "Categoria informada pelo banco", FinancialClassificationVersions.Catalog));

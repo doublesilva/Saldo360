@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { applyClassificationBatch, getClassificationReview, changePurchaseCategory, type ClassificationReview, type ClassificationReviewGroup, type ReviewItem, type ReviewKind } from '../api/pluggyAutomation'
+import { applyClassificationBatch, getClassificationReview, changePurchaseCategory, editLearnedMerchant, revokeLearnedMerchant, type ClassificationReview, type ClassificationReviewGroup, type ReviewItem, type ReviewKind } from '../api/pluggyAutomation'
 import { listCategories, type FinancialCategory } from '../api/categories'
 import { changeTransactionNature, recategorizeTransaction } from '../api/transactions'
 import { changePurchaseNature } from '../api/creditCards'
@@ -48,6 +48,7 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
   const [busy, setBusy] = useState<string | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saved, setSaved] = useState<string | null>(null)
+  const [ruleEdit, setRuleEdit] = useState<{ postingId: string; categoryId: string; loadKey: string } | null>(null)
   const [batch, setBatch] = useState<{ group: ClassificationReviewGroup; categoryId: string; loadKey: string; learnMerchant: boolean } | null>(null)
   const invalidPeriod = kind === 'nature' && from > to
   const key = `${workspaceId}|${refreshKey}|${kind}|${from}|${to}|${page}|${reload}`
@@ -119,6 +120,32 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
     } finally { setBusy(null) }
   }
 
+  const revokeRule = async (postingId: string, merchantName: string) => {
+    if (busy !== null || !window.confirm(`Parar de reaproveitar a categoria de ${merchantName} neste cartão?`)) return
+    setBusy(postingId); setSaved(null); setErrors(current => ({ ...current, [postingId]: '' }))
+    try {
+      await revokeLearnedMerchant(workspaceId, postingId)
+      setSaved('Aprendizado desativado. As categorias já gravadas foram preservadas.')
+      setReload(value => value + 1); onChanged?.()
+    } catch (cause) {
+      setErrors(current => ({ ...current, [postingId]: toUserMessage(cause) }))
+    } finally { setBusy(null) }
+  }
+
+  const saveRule = async () => {
+    if (!ruleEdit?.categoryId || ruleEdit.loadKey !== key || busy !== null) return
+    const { postingId, categoryId } = ruleEdit
+    setBusy(postingId); setSaved(null); setErrors(current => ({ ...current, [postingId]: '' }))
+    try {
+      await editLearnedMerchant(workspaceId, postingId, categoryId)
+      setSaved('Categoria aprendida atualizada para as próximas classificações.')
+      setRuleEdit(null)
+      setReload(value => value + 1); onChanged?.()
+    } catch (cause) {
+      setErrors(current => ({ ...current, [postingId]: toUserMessage(cause) }))
+    } finally { setBusy(null) }
+  }
+
   return <section className="card" aria-labelledby="classification-review-title" id="classification-review">
     <h4 id="classification-review-title">{only ? 'Revisão da classificação' : 'Revisar classificação'}</h4>
     {missing && <p role="status" className="notice">Este registro não está mais pendente: foi classificado agora, pela automação ou em outra aba. A fila foi atualizada.</p>}
@@ -170,6 +197,25 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
       </div>}
     </details> : null}
     {saved && <p role="status" className="notice">{saved}</p>}
+    {data && !only && kind === 'category' && data.learnedMerchantRules?.length ? <details>
+      <summary>Categorias aprendidas</summary>
+      <ul className="classification-review">{data.learnedMerchantRules.map(rule => <li key={rule.postingId} className="classification-review__item">
+        <strong>{rule.merchantName}</strong>
+        <div className="meta">{rule.accountLabel ?? 'Cartão integrado'} · {categories?.find(category => category.id === rule.categoryId)?.name ?? 'Categoria indisponível'}</div>
+        {rule.description !== rule.merchantName && <div className="meta">{rule.description}</div>}
+        {ruleEdit?.postingId === rule.postingId && ruleEdit.loadKey === key ? <div className="classification-review__edit">
+          <label>Nova categoria da regra<select value={ruleEdit.categoryId} disabled={busy !== null}
+            onChange={event => setRuleEdit({ ...ruleEdit, categoryId: event.target.value })}>
+            <option value="">Escolha uma categoria</option>
+            <CategoryOptions categories={categories ?? []} type="Expense" />
+          </select></label>
+          <button type="button" disabled={busy !== null || !ruleEdit.categoryId || ruleEdit.categoryId === rule.categoryId} onClick={() => void saveRule()}>Salvar categoria da regra</button>
+          <button type="button" disabled={busy !== null} onClick={() => setRuleEdit(null)}>Cancelar</button>
+        </div> : <button type="button" disabled={busy !== null || !categories} onClick={() => setRuleEdit({ postingId: rule.postingId, categoryId: rule.categoryId, loadKey: key })}>Editar regra</button>}
+        <button type="button" disabled={busy !== null} onClick={() => void revokeRule(rule.postingId, rule.merchantName)}>Desativar aprendizado</button>
+        {errors[rule.postingId] && <p role="alert" className="field-error">{errors[rule.postingId]}</p>}
+      </li>)}</ul>
+    </details> : null}
     {!invalidPeriod && visible.state === 'loading' && <OperationalLoading>Carregando a lista…</OperationalLoading>}
     {!invalidPeriod && visible.state === 'error' && <OperationalError error={visible.error} onRetry={() => setReload(value => value + 1)} />}
     {!invalidPeriod && data && !only && data.items.length === 0 && <OperationalEmpty>{kind === 'nature' ? 'Nenhuma despesa classificável sem tipo neste período.' : 'Nenhum lançamento importado aguardando categoria.'}</OperationalEmpty>}

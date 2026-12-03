@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Web;
 using Saldo360.Application.Pluggy;
 
@@ -149,10 +152,21 @@ internal sealed class PluggyClient(IHttpClientFactory clients, PluggyApiKeyProvi
             Dec(e, "amount"), Dec(e, "amountInAccountCurrency"), Str(e, "currencyCode"), Str(e, "type"), Str(e, "status"),
             Str(e, "category"), Str(e, "categoryId"), Dec(e, "balance"), Str(e, "providerCode"), Str(e, "operationType"),
             payment is { } p ? new PluggyPaymentData(Obj(p, "payer") is not null, Obj(p, "receiver") is not null, Str(p, "paymentMethod"),
-                !string.IsNullOrWhiteSpace(Str(p, "referenceNumber")), Truncate(Str(p, "reason"), 120)) : null,
+                !string.IsNullOrWhiteSpace(Str(p, "referenceNumber")), Truncate(Str(p, "reason"), 120),
+                PixEndToEndFingerprint(Str(e, "operationType"), Str(p, "referenceNumber"))) : null,
             card is { } c ? new PluggyCardMetadata(Int(c, "installmentNumber"), Int(c, "totalInstallments"), Dec(c, "totalAmount"), Date(c, "purchaseDate"),
                 Str(c, "billId"), Last4(Str(c, "cardNumber")), Str(c, "payeeMCC"), Date(c, "billForecastDate")) : null,
             merchant is { } m ? new PluggyMerchant(Str(m, "name"), Str(m, "businessName"), !string.IsNullOrWhiteSpace(Str(m, "cnpj")), Str(m, "category")) : null);
+    }
+
+    private static string? PixEndToEndFingerprint(string? operation, string? reference)
+    {
+        if (!string.Equals(operation, "PIX", StringComparison.OrdinalIgnoreCase) || reference is null) return null;
+        var value = reference.Trim();
+        if (!Regex.IsMatch(value, @"\AE[0-9A-Z]{8}[0-9]{12}[A-Za-z0-9]{11}\z", RegexOptions.CultureInvariant)
+            || !DateTime.TryParseExact(value.AsSpan(9, 12), "yyyyMMddHHmm", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            return null;
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     }
 
     private static PluggyBill ReadBill(JsonElement e)
