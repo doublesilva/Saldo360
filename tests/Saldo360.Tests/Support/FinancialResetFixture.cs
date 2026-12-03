@@ -27,7 +27,7 @@ internal static class FinancialResetFixture
         foreach (var table in tables)
         {
             // Identifiers are trusted EF metadata; the workspace remains parameterized.
-            var sql = $"SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY id),'[]'::jsonb)::text AS \"Value\" FROM \"{table}\" t WHERE workspace_id={{0}}";
+            var sql = $"SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)),'[]'::jsonb)::text AS \"Value\" FROM \"{table}\" t WHERE workspace_id={{0}}";
             values.Add(await db.Database.SqlQueryRaw<string>(sql, workspaceId).SingleAsync());
         }
         return string.Join("\n", values);
