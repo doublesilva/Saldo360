@@ -36,6 +36,7 @@ internal static class FinancialResetFixture
     public static async Task<(Guid Account, Guid Category, Guid Planned)> SeedAsync(Saldo360DbContext db, Guid w, Guid u)
     {
         var now = DateTimeOffset.UtcNow; var date = new DateOnly(2026, 10, 1);
+        db.PluggyRecoveryCheckpoints.Add(new(w, Guid.NewGuid(), u, now, now, "{}"));
         FinancialAccount Account(string name) => FinancialAccount.Create(w, AccountDetails.TryCreate(name, null, "Checking", "PF", u, 1000m, date, out _)!, u, now);
         var account = Account("Account"); var destination = Account("Destination");
         var category = FinancialCategory.Create(w, "Expense", CategoryType.Expense, u, now);
