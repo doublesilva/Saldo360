@@ -33,6 +33,21 @@ public sealed class FinancialClassificationTests
     // ---- 1. Manual e regras ----------------------------------------------------------------------------------------------
 
     [Fact]
+    public void RestaurantMccIsAConservativeFallbackForCardPurchasesBeforeAi()
+    {
+        var (service, model) = Create();
+        var restaurant = new MappableCategory(Guid.NewGuid(), "Restaurantes", CategoryType.Expense, true);
+        var input = Input("card", description: "Compra", card: true) with { MerchantCategoryCode = "5812" };
+        var outcomes = service.ClassifyLocal([input, input with { Key = "bank", IsCardPurchase = false },
+            input with { Key = "unknown", MerchantCategoryCode = "9999" },
+            input with { Key = "provider", ExternalCategory = "Groceries" }], [restaurant, Food]);
+        Assert.Equal((restaurant.Id, FinancialExternalCategoryCatalog.CardMccMethod), (outcomes[0].CategoryId, outcomes[0].Method));
+        Assert.All(outcomes.Skip(1).Take(2), outcome => Assert.True(outcome.NeedsReview && outcome.CategoryId is null));
+        Assert.Equal(Food.Id, outcomes[3].CategoryId);
+        Assert.Equal(0, model.Calls);
+    }
+
+    [Fact]
     public void ManualCategoryIsPreservedAndNeverReachesTheModelOrTheCatalog()
     {
         var (service, model) = Create();

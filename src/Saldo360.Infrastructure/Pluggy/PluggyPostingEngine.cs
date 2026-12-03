@@ -364,6 +364,9 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
             }
             if (FinancialExternalCategoryCatalog.ResolveExisting(t.Category, direction, categories) is { } mapped)
                 posting.RecordClassification(mapped, PluggyCategorySource.Pluggy, FinancialClassificationVersions.Catalog, "Categoria informada pelo banco", false, now);
+            else if (movement.Disposition == PluggyDisposition.CardPurchase && direction == CategoryType.Expense
+                && FinancialExternalCategoryCatalog.ResolveCardMcc(t.MerchantCategoryCode, t.Category, categories) is { } byMcc)
+                posting.RecordClassification(byMcc, PluggyCategorySource.Rule, FinancialExternalCategoryCatalog.CardMccMethod, "Ramo do estabelecimento informado no cartão (MCC)", false, now);
         }
 
         // ---- Carga ------------------------------------------------------------------------------------------------------

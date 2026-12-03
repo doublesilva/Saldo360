@@ -16,7 +16,7 @@ public enum PluggySyncStatus { Running, Completed, CompletedWithErrors, Failed }
 public sealed record PluggyTransactionSnapshot(string PluggyTransactionId, string PluggyAccountId, string? AccountType, string? AccountLabel,
     DateTimeOffset? Date, decimal? Amount, string? Currency, string? Description, string? DescriptionRaw, string? Type, PluggyTransactionStatus Status,
     string? OperationType, string? Category, int? InstallmentNumber, int? TotalInstallments, string? BillId, string? CardLast4, string? PaymentMethod,
-    string? MerchantName = null, string? MerchantCategory = null, decimal? AmountInBrl = null);
+    string? MerchantName = null, string? MerchantCategory = null, decimal? AmountInBrl = null, string? MerchantCategoryCode = null);
 
 public sealed record PluggyClassification(PluggyTransactionClass Class, string Reason);
 
@@ -113,6 +113,7 @@ public sealed class PluggyImportedTransaction : Entity
     public string? MerchantName { get; private set; }
     public string? MerchantCategory { get; private set; }
     public decimal? AmountInBrl { get; private set; }
+    public string? MerchantCategoryCode { get; private set; }
     public PluggyTransactionClass Classification { get; private set; }
     public string ClassificationReason { get; private set; }
     /// <summary>Hash de conta + dia + valor + descrição original normalizada. Chave igual em IDs diferentes indica possível duplicidade (ou repetição legítima).</summary>
@@ -177,6 +178,7 @@ public sealed class PluggyImportedTransaction : Entity
         Check("merchantName", MerchantName, Clip(s.MerchantName, 160));
         Check("merchantCategory", MerchantCategory, Clip(s.MerchantCategory, 120));
         Check("amountInBrl", AmountInBrl, s.AmountInBrl);
+        Check("merchantCategoryCode", MerchantCategoryCode, NormalizeMerchantCategoryCode(s.MerchantCategoryCode));
         return fields;
     }
 
@@ -208,6 +210,7 @@ public sealed class PluggyImportedTransaction : Entity
         MerchantName = Clip(s.MerchantName, 160);
         MerchantCategory = Clip(s.MerchantCategory, 120);
         AmountInBrl = s.AmountInBrl;
+        MerchantCategoryCode = NormalizeMerchantCategoryCode(s.MerchantCategoryCode);
         Reclassify(s);
     }
 
@@ -228,6 +231,9 @@ public sealed class PluggyImportedTransaction : Entity
         var text = $"{s.PluggyAccountId}|{s.Date.Value.UtcDateTime:yyyy-MM-dd}|{s.Amount.Value:0.0000}|{description}";
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
+
+    private static string? NormalizeMerchantCategoryCode(string? value) =>
+        value?.Trim() is { Length: 4 } code && code.All(char.IsAsciiDigit) ? code : null;
 
     private static string? Clip(string? value, int max) => string.IsNullOrWhiteSpace(value) ? null : value.Length > max ? value[..max] : value;
 }

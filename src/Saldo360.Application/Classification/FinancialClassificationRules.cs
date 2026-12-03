@@ -58,6 +58,12 @@ public static class FinancialExternalCategoryCatalog
     private static readonly Dictionary<string, FinancialCatalogEntry> Expense = BuildExpense();
     private static readonly Dictionary<string, FinancialCatalogEntry> Income = BuildIncome();
 
+    public const string CardMccMethod = "rule:card-mcc:v1";
+
+    public static Guid? ResolveCardMcc(string? code, string? externalCategory, IReadOnlyCollection<Pluggy.MappableCategory> categories) =>
+        code is "5812" or "5814" && Find(externalCategory, CategoryType.Expense) is null
+            ? ResolveExisting("eating out", CategoryType.Expense, categories) : null;
+
     private static void Add(Dictionary<string, FinancialCatalogEntry> map, CategoryType type, string[] keys, params string[] names)
     {
         foreach (var key in keys) map[FinancialCategoryMatching.Key(key)] = new FinancialCatalogEntry(type, names);

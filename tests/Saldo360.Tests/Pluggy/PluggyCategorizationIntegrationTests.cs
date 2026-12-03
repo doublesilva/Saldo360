@@ -453,6 +453,23 @@ public sealed class PluggyCategorizationIntegrationTests(PostgresFixture postgre
     }
 
     [Fact]
+    public async Task CardMccSurvivesImportAndCategorizesBeforeAi()
+    {
+        var c = await ArrangeCardAsync("restaurant-mcc", billTotal: 0m, withBill: false);
+        await CreateCategoryAsync(c, "Restaurantes", "Expense");
+        Pluggy.TransactionsByAccount[CardA].Add(Tx("mcc-restaurant", CardA, 2, 42m, "PAGAMENTO", "Compra no cartão", "Mystery",
+            new(null, null, null, null, null, "2222", "5812", null), "DEBIT"));
+        await SyncAsync(c);
+
+        Assert.Contains("42.00:Restaurantes", await PurchaseCategoriesAsync());
+        await using var db = Db();
+        var imported = await db.PluggyImportedTransactions.SingleAsync(t => t.WorkspaceId == c.Workspace && t.PluggyTransactionId == "mcc-restaurant");
+        Assert.Equal("5812", imported.MerchantCategoryCode);
+        var posting = await db.PluggyPostings.SingleAsync(p => p.ImportedTransactionId == imported.Id);
+        Assert.Equal(FinancialExternalCategoryCatalog.CardMccMethod, posting.CategoryMethodVersion);
+    }
+
+    [Fact]
     public async Task CardPurchasesLeaveTheFallbackCategoryWhenThePluggyCategoryIsKnownAndKeepAmounts()
     {
         var c = await ArrangeCardAsync("t931-card", billTotal: 999m); // total diferente: a fatura continua aberta

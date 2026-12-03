@@ -19,8 +19,10 @@ public enum ClassificationAction { Transaction, CardPurchase, Planned, None }
 public sealed record ClassificationReviewItem(ClassificationAction Action, Guid RecordId, Guid? CardId, DateOnly Date, string Description, decimal Amount, Guid? CategoryId, string? CategoryPath,
     ExpenseNature Nature, string? CardName, string? AccountName, bool Imported, bool CanChangeCategory, bool CanChangeNature, string Scope);
 
+public sealed record ClassificationReviewSample(DateOnly Date, string Description, string Amount);
+
 public sealed record ClassificationReviewGroup(Guid AccountLinkId, string? AccountLabel, string Description, string? Reason, bool IsIncome, int Count, string Amount,
-    IReadOnlyList<Guid>? PostingIds = null, bool CanLearnMerchant = false);
+    IReadOnlyList<Guid>? PostingIds = null, bool CanLearnMerchant = false, IReadOnlyList<ClassificationReviewSample>? Samples = null);
 
 public sealed record ClassificationReviewPage(string Kind, DateOnly? From, DateOnly? To, bool WholeBudget, IReadOnlyList<ClassificationReviewItem> Items, int Total, int Page, int PageSize, int UnclassifiableCount,
     IReadOnlyList<ClassificationReviewGroup>? Groups = null);
@@ -126,13 +128,15 @@ public sealed class ClassificationReviewService(IFinancialWorkspaceRepository wo
     public static IReadOnlyList<ClassificationReviewGroup> GroupCategoryReview(IEnumerable<PluggyCategorizationCandidate> pending) =>
         pending.Where(item => item.AccountLinkId != Guid.Empty)
             .GroupBy(item => (item.AccountLinkId, item.Kind, item.IsIncome, item.Reason,
-                Description: PluggyFinancialMapper.Normalize(item.Description), Operation: PluggyOperationCodes.Normalize(item.OperationType)))
+                Description: PluggyFinancialMapper.Normalize(item.Description), Operation: PluggyOperationCodes.Normalize(item.OperationType), item.MerchantCategoryCode))
             .Where(group => group.Key.Description.Length > 0 && group.Count() > 1)
             .OrderByDescending(group => group.Count()).ThenBy(group => group.Key.Description, StringComparer.Ordinal).ThenBy(group => group.Key.AccountLinkId)
             .Take(20)
             .Select(group => new ClassificationReviewGroup(group.Key.AccountLinkId, group.First().AccountLabel, group.First().Description, group.Key.Reason,
                 group.Key.IsIncome, group.Count(), Money.Format(group.Sum(item => item.Amount)),
                 group.Count() <= MaxBatchSize ? group.Select(item => item.PostingId).Order().ToList() : null,
-                group.First().MerchantLearningKey is { } merchant && group.All(item => item.MerchantLearningKey == merchant)))
+                group.First().MerchantLearningKey is { } merchant && group.All(item => item.MerchantLearningKey == merchant),
+                group.OrderByDescending(item => item.Date).ThenBy(item => item.PostingId).Take(3)
+                    .Select(item => new ClassificationReviewSample(item.Date, item.Description, Money.Format(item.Amount))).ToList()))
             .ToList();
 }

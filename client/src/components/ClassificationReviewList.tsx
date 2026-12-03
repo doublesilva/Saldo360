@@ -141,16 +141,22 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
     {data && !only && kind === 'category' && data.groups?.length ? <details>
       <summary>Grupos de movimentos semelhantes</summary>
       <ul className="classification-review">
-        {data.groups.map((group, index) => <li key={`${group.accountLinkId}-${index}`}>
-          <strong>{group.description}</strong> · {group.count} {group.isIncome ? 'entradas' : 'saídas'} · {formatBrlDecimal(group.amount)}
-          <div className="meta">{group.accountLabel ?? 'Conta integrada'}{group.reason && <> · {group.reason}</>}</div>
+        {data.groups.map((group, index) => <li className="classification-review__item" key={`${group.accountLinkId}-${index}`}>
+          <div className="classification-review__main"><strong>{group.description}</strong><span>{group.count} {group.isIncome ? 'entradas' : 'saídas'} · {formatBrlDecimal(group.amount)}</span></div>
+          <div className="meta">{group.accountLabel ?? 'Conta integrada'} · Sem categoria segura{group.reason && group.reason !== 'Sem categoria segura' && <> · {group.reason}</>}</div>
+          {group.samples?.length ? <details>
+            <summary>Ver amostras do grupo</summary>
+            <ul>{group.samples.map((sample, sampleIndex) => <li key={sampleIndex}>
+              {formatDate(sample.date)} · {sample.description} · {formatBrlDecimal(sample.amount)}
+            </li>)}</ul>
+          </details> : null}
           {group.postingIds?.length ? <button type="button" disabled={busy !== null} onClick={() => {
             setErrors(current => ({ ...current, batch: '' }))
             setBatch({ group, categoryId: '', loadKey: key, learnMerchant: false })
           }}>Revisar este grupo</button> : null}
         </li>)}
       </ul>
-      {batch?.loadKey === key && <div className="form__actions" aria-label="Prévia da classificação em lote">
+      {batch?.loadKey === key && <div className="classification-review__edit" aria-label="Prévia da classificação em lote">
         <p>{batch.group.description} · {batch.group.count} movimentos · {formatBrlDecimal(batch.group.amount)}</p>
         <label>Categoria do grupo<select value={batch.categoryId} onChange={event => setBatch({ ...batch, categoryId: event.target.value })} disabled={busy !== null || !categories}>
           <option value="">Escolha uma categoria</option>

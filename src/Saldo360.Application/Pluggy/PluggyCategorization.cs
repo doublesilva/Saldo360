@@ -12,6 +12,7 @@ public sealed class PluggyCategorizationCandidate
     public string? AccountLabel { get; init; }
     public string? MerchantName { get; init; }
     public string? MerchantCategory { get; init; }
+    public string? MerchantCategoryCode { get; init; }
     public PluggyPostingKind Kind { get; init; }
     public bool IsIncome { get; init; }
     public string Description { get; init; } = string.Empty;
@@ -248,7 +249,7 @@ public sealed class PluggyCategorizationService(IPluggyCategorizationRepository 
 
     private static FinancialClassificationInput ToInput(PluggyCategorizationCandidate c) =>
         new(c.PostingId.ToString("N"), c.Description, c.Amount, c.Date, c.IsIncome ? FinancialMovementKind.Income : FinancialMovementKind.Expense, c.ExternalCategory, c.OperationType, "Pluggy",
-            IsCardPurchase: c.IsCardPurchase);
+            IsCardPurchase: c.IsCardPurchase, MerchantCategoryCode: c.MerchantCategoryCode);
 
     /// <summary>Evita reescrever (e mudar a data de avaliação) quando o resultado é igual ao que já está gravado.</summary>
     private static bool Unchanged(PluggyCategorizationCandidate c, FinancialClassificationOutcome outcome, PluggyCategorySource source, bool needsReview) =>

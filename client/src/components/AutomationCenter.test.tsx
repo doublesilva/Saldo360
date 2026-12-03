@@ -268,7 +268,8 @@ describe('Central de automação', () => {
   it('consulta grupos de categorias por conta e impacto sem aplicar classificação', async () => {
     const calls = mockApi({ review: review([reviewItem()], {
       kind: 'category', wholeBudget: true,
-      groups: [{ accountLinkId: 'bank', accountLabel: 'Conta PF', description: 'Café Central', reason: 'Sem evidência', isIncome: false, count: 2, amount: '11.00', postingIds: ['p1', 'p2'], canLearnMerchant: true }],
+      groups: [{ accountLinkId: 'bank', accountLabel: 'Conta PF', description: 'Café Central', reason: 'Sem evidência', isIncome: false, count: 2, amount: '11.00', postingIds: ['p1', 'p2'], canLearnMerchant: true,
+        samples: [{ date: '2026-10-01', description: 'Café Central', amount: '2.50' }] }],
     }) })
     render(<AutomationCenter workspaceId="w" entry={{ key: 1, tab: 'automations', review: { kind: 'category' } }} />)
     fireEvent.click(await screen.findByText('Grupos de movimentos semelhantes'))
@@ -276,6 +277,9 @@ describe('Central de automação', () => {
     expect(text(group)).toContain('2 saídas')
     expect(text(group)).toMatch(/R\$\s11,00/)
     expect(text(group)).toContain('Conta PF')
+    expect(text(group)).toContain('Sem categoria segura')
+    fireEvent.click(within(group).getByText('Ver amostras do grupo'))
+    expect(text(group)).toMatch(/01\/10\/2026.*R\$\s2,50/)
     expect(calls.filter(call => call.method === 'POST')).toHaveLength(0)
     fireEvent.click(within(group).getByRole('button', { name: 'Revisar este grupo' }))
     const category = screen.getByLabelText('Categoria do grupo')

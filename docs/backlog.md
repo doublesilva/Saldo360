@@ -112,6 +112,7 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 ### P1 — Revisão agrupada de categorias
 
 - A revisão mostra até 20 grupos recorrentes por conta, descrição normalizada, tipo e direção do movimento, operação e motivo. Grupos de até 100 movimentos permitem selecionar e confirmar uma categoria após a prévia. Para compras no cartão com estabelecimento e ramo identificados, o usuário pode ensinar a categoria na mesma conta. A sincronização e a categorização local reaproveitam apenas uma decisão inequívoca em registros ainda sem categoria. Seguem pendentes a revisão gerenciável das regras aprendidas e a homologação dos casos históricos. [Issue #13](https://github.com/doublesilva/Saldo360/issues/13) [Issue #14](https://github.com/doublesilva/Saldo360/issues/14)
+- A revisão mostra até três amostras por grupo. Para compras de restaurantes, os MCCs 5812 e 5814 podem preencher uma categoria ativa do orçamento antes da IA quando faltar uma categoria conhecida do provedor. Demais MCCs seguem o fluxo normal. [Manual de estabelecimentos da Visa](https://www.visa.com/vcom-assets/content/dam/VCOM/download/merchants/visa-merchant-data-standards-manual.pdf#page=73)
 
 ### P0 — Agendamentos bancários obsoletos (PROJ-03)
 

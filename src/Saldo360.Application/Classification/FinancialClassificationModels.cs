@@ -14,7 +14,7 @@ public enum FinancialClassificationSource { Manual, Rule, Pluggy, AI }
 /// o chamador casar a resposta com a entrada. <paramref name="ManualCategoryId"/> é a escolha do usuário: quando existe, nada é recalculado.
 /// </summary>
 public sealed record FinancialClassificationInput(string Key, string Description, decimal Amount, DateOnly Date, FinancialMovementKind Kind,
-    string? ExternalCategory, string? OperationType, string? Source, Guid? ManualCategoryId = null, bool IsCardPurchase = false);
+    string? ExternalCategory, string? OperationType, string? Source, Guid? ManualCategoryId = null, bool IsCardPurchase = false, string? MerchantCategoryCode = null);
 
 /// <summary>
 /// Resultado para uma entrada. <c>CategoryId</c> preenchido = categoria existente escolhida. <c>ProposedName</c> preenchido = o catálogo aponta uma

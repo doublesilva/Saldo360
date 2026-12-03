@@ -44,7 +44,10 @@ export interface ReviewItem {
   action: ReviewAction; recordId: string; cardId: string | null; date: string; description: string; amount: string; categoryId: string | null; categoryPath: string | null
   expenseNature: ExpenseNature; cardName: string | null; accountName: string | null; imported: boolean; canChangeCategory: boolean; canChangeNature: boolean; scope: string
 }
-export interface ClassificationReviewGroup { accountLinkId: string; accountLabel: string | null; description: string; reason: string | null; isIncome: boolean; count: number; amount: string; postingIds?: string[] | null; canLearnMerchant?: boolean }
+export interface ClassificationReviewGroup {
+  accountLinkId: string; accountLabel: string | null; description: string; reason: string | null; isIncome: boolean; count: number; amount: string;
+  postingIds?: string[] | null; canLearnMerchant?: boolean; samples?: { date: string; description: string; amount: string }[] | null
+}
 export interface ClassificationReview {
   kind: ReviewKind; from: string | null; to: string | null; wholeBudget: boolean; items: ReviewItem[]; total: number; page: number; pageSize: number; unclassifiableCount: number
   groups?: ClassificationReviewGroup[] | null

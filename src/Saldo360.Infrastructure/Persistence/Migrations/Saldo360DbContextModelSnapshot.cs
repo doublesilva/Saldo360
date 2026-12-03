@@ -4237,6 +4237,11 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(120)")
                         .HasColumnName("merchant_category");
 
+                    b.Property<string>("MerchantCategoryCode")
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("merchant_category_code");
+
                     b.Property<string>("MerchantName")
                         .HasMaxLength(160)
                         .HasColumnType("character varying(160)")
