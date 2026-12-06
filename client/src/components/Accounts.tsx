@@ -191,7 +191,6 @@ export function Accounts({
           min={today}
           onChange={(event) => setThrough(event.target.value || endOfMonth(today))}
         />
-        <p className="meta">Inclui previsões pendentes vencidas e até a data escolhida.</p>
       </div>
 
       {toggleError && (

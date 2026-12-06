@@ -138,7 +138,7 @@ describe('isOverdue', () => {
 })
 
 describe('Planned — lista', () => {
-  it('mostra data prevista, valor exato, explica que não afeta o saldo e destaca só a vencida', async () => {
+  it('mostra data prevista, valor exato e destaca só a vencida', async () => {
     const calls = mockApi()
     render(<Planned workspaceId="f1" />)
 
@@ -155,7 +155,6 @@ describe('Planned — lista', () => {
     expect(within(screen.getByText('Vence hoje').closest('li')!).queryByText('Vencida')).toBeNull()
     expect(screen.getByText('Vence hoje').closest('li')!.textContent).toMatch(/R\$\s0,10/)
 
-    expect(screen.getByText(/não afetam o saldo realizado/)).toBeTruthy()
     expect(listCalls(calls)[0].url).toBe('/api/financial-workspaces/f1/planned-transactions?page=1&pageSize=20')
     expect(calls.some((c) => c.url.includes('/balance') || c.url.includes('/transactions'))).toBe(false)
   })

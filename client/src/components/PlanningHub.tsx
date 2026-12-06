@@ -49,8 +49,7 @@ export function PlanningHub({ workspaceId, refreshKey = 0, onChanged, initialTab
   }, [tab, competence, scope, recovery])
 
   return <section className="family-section planning-hub" aria-labelledby="planning-hub-title">
-    <div className="section-heading"><div><h3 id="planning-hub-title">Planejamento</h3>
-      <p className="meta">Metas mensais de receitas, despesas e limites por categoria. O plano é meta do orçamento: não cria lançamentos, pagamentos nem transferências e não altera saldos.</p></div></div>
+    <div className="section-heading"><h3 id="planning-hub-title">Planejamento</h3></div>
     <div className="planning-hub__tabs" role="tablist" aria-label="Seções do planejamento">
       {tabs.map(([id, label]) => <button key={id} type="button" role="tab" id={`planning-tab-${id}`} aria-selected={tab === id} aria-controls="planning-panel" onClick={() => setTab(id)}>{label}</button>)}
     </div>

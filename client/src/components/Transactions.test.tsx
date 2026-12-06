@@ -82,7 +82,7 @@ const renderPage = (props: Partial<React.ComponentProps<typeof Transactions>> = 
 describe('Lançamentos — tabela única', () => {
   it('mostra cabeçalho, uma tabela com as colunas do modelo e a competência atual selecionada', async () => {
     const calls = mockApi(); renderPage()
-    expect(screen.getByRole('heading', { name: 'Lançamentos' })).toBeTruthy(); expect(screen.getByText('Suas receitas, despesas e compromissos realizados ou previstos.')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Lançamentos' })).toBeTruthy()
     await screen.findByText('Feira do mês')
     expect(screen.getAllByRole('table')).toHaveLength(1)
     expect(screen.getAllByRole('columnheader').map(header => header.textContent?.trim())).toEqual(['Data', 'Descrição', 'Tipo', 'Origem', 'Categoria', 'Situação', 'Valor', 'Ações'])

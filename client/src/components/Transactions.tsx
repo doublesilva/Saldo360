@@ -281,7 +281,7 @@ export function Transactions({
   return (
     <div className="entries">
       <header className="entries__header">
-        <div><h3>Lançamentos</h3><p className="meta">Suas receitas, despesas e compromissos realizados ou previstos.</p></div>
+        <h3>Lançamentos</h3>
         <button type="button" className="button--primary" onClick={() => setEditing('new')}>+ Novo lançamento</button>
       </header>
 

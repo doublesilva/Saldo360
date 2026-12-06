@@ -146,11 +146,6 @@ export function Transfers({ workspaceId, onChanged }: { workspaceId: string; onC
           Nova transferência
         </button>
       </div>
-      <p className="meta">
-        Dinheiro que <strong>já passou</strong> de uma conta sua para outra (por exemplo, PJ → PF). Não é receita nem
-        despesa: sai da origem e entra no destino. Para corrigir, cancele e cadastre de novo.
-      </p>
-
       <fieldset className="transaction-filters">
         <legend>Filtros</legend>
         <label>

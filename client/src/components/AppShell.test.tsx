@@ -1,8 +1,33 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AppShell } from './AppShell'
+import { sectionPaths, type RouteSection } from '../routing'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+it('provides contextual information on every route and closes it on navigation or Escape', () => {
+  const routes = Object.keys(sectionPaths) as RouteSection[]
+  const screenFor = (section: RouteSection) => <AppShell section={section} onNavigate={vi.fn()} workspaceName="Personal" automation>Conteúdo</AppShell>
+  const view = render(screenFor(routes[0]))
+  const descriptions = new Set<string>()
+  for (const section of routes) {
+    view.rerender(screenFor(section))
+    const heading = screen.getByRole('heading', { level: 1 })
+    const info = heading.parentElement!.querySelector('details')!
+    const trigger = info.querySelector('summary')!
+    expect(trigger.getAttribute('aria-label')).toBe(`Informações sobre ${heading.textContent}`)
+    expect(info.open).toBe(false)
+    fireEvent.click(trigger)
+    expect(info.open).toBe(true)
+    const description = info.querySelector('p')!.textContent!
+    expect(description.trim().length).toBeGreaterThan(0)
+    descriptions.add(description)
+  }
+  expect(descriptions.size).toBe(routes.length)
+  const openInfo = view.container.querySelector<HTMLDetailsElement>('.page-info[open]')!
+  fireEvent.keyDown(openInfo.querySelector('summary')!, { key: 'Escape' })
+  expect(openInfo.open).toBe(false)
+})
 
 const destinations = (nav: HTMLElement) => Array.from(nav.querySelectorAll<HTMLButtonElement>('.app-sidebar__items > button')).map(button => button.textContent)
 

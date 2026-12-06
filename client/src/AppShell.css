@@ -56,7 +56,6 @@
 .app-topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.1rem; align-items: center; border-bottom: 1px solid var(--border); padding: 1.6rem clamp(1rem, 3vw, 3rem); background: #0f1725; }
 .app-topbar__title { display: flex; gap: .8rem; align-items: center; min-width: 0; }
 .app-topbar h1 { overflow-wrap: anywhere; font-size: clamp(1.4rem, 2vw, 1.9rem); font-weight: 650; letter-spacing: -.04em; line-height: 1.2; margin: 0; }
-.app-topbar__title p { color: var(--muted); font-size: .8rem; margin: .5rem 0 0; }
 .app-topbar__user .user-menu { margin: 0; flex-wrap: wrap; justify-content: flex-end; font-size: .85rem; }
 .app-topbar__user, .app-topbar__actions { display: flex; align-items: center; gap: .75rem; }
 .app-topbar__controls { grid-column: 1 / -1; }
@@ -116,7 +115,6 @@
 @media (max-width: 48rem) {
   .dashboard-grid--month { grid-template-columns: 1fr; }
   .app-topbar { padding: 1rem; }
-  .app-topbar__title p { display: none; }
   .app-topbar__user .user-menu__name { max-width: 8rem; overflow-wrap: anywhere; }
 }
 @media (max-width: 30rem) {

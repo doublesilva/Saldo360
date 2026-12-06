@@ -151,12 +151,6 @@ export function Planned({
           Nova previsão
         </button>
       </div>
-      <p className="meta">
-        Valores que você <strong>espera</strong> receber ou pagar. Previsões pendentes não afetam o saldo realizado: uma
-        previsão vencida continua pendente até você clicar em <strong>Realizar</strong>, que registra o lançamento
-        efetivo (com o valor e a data reais) e atualiza o saldo.
-      </p>
-
       <fieldset className="transaction-filters">
         <legend>Filtros</legend>
         <label>

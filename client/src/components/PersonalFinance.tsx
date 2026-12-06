@@ -72,7 +72,7 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
   // Contas já confirmadas para os parâmetros da URL (as escolhidas nas próprias telas entram direto).
   const [validAccounts, setValidAccounts] = useState<ReadonlySet<string>>(() => new Set())
   const knownAccounts = useRef<ReadonlySet<string> | null>(null)
-  const section: string = route.section
+  const section = route.section
   const [version, setVersion] = useState(0)
   const [competence, setCompetence] = useState<string | undefined>()
   const [budgetGroup, setBudgetGroup] = useState<BudgetGroup | undefined>()
@@ -218,7 +218,7 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
     type: (route.params.get('tipo') ?? undefined) as EntriesFilters['type'],
   }
   const waiting = <section className="card" role="status">Conferindo a conta do link…</section>
-  return <AppShell section={section} onNavigate={navigate} automation={pluggyLab} workspaceName={workspace.name} userArea={userArea} subtitle={section === 'overview' ? 'Sua situação, o mês e os próximos compromissos.' : 'Seu orçamento pessoal, sem compartilhar dados com a família.'}>
+  return <AppShell section={section} onNavigate={navigate} automation={pluggyLab} workspaceName={workspace.name} userArea={userArea}>
     {section === 'automation' && pluggyLab && <AutomationCenter key={automationEntry?.key} workspaceId={workspaceId} refreshKey={String(version)} onChanged={changed} entry={automationEntry} />}
     {section === 'settings' && <WorkspaceSettings workspaceId={workspaceId} onReset={onReset} />}
     {section === 'overview' && (awaitingAccount ? waiting : <Overview workspaceId={workspaceId} refreshKey={version} selection={overviewSelection} onSelectionChange={selectOverview} onNavigate={openFromOverview} notice={notice} />)}

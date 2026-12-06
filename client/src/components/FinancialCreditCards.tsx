@@ -48,7 +48,7 @@ export function FinancialCreditCardsPage({ workspaceId, refreshKey = 0, onChange
       <button type="button" className={view === 'pluggy' ? 'credit-cards__tab credit-cards__tab--active' : 'credit-cards__tab'} aria-current={view === 'pluggy' ? 'page' : undefined} onClick={() => setView('pluggy')}>Cartões Pluggy</button>
     </nav>
     {view === 'overview' ? <CardOverview workspaceId={workspaceId} refreshKey={refreshKey} onOpenCard={id => { const card = cards.find(c => c.id === id); if (card) setSelected(card); setView('cards') }} /> : view === 'planning' ? <CardPlanning workspaceId={workspaceId} refreshKey={refreshKey} /> : view === 'pluggy' ? <PluggyCardsPreview workspaceId={workspaceId} /> : <>
-    <div className="credit-cards__heading"><div><h3>Cartões</h3><p className="meta">Compras, faturas, pagamentos e limite em um só lugar.</p></div><button type="button" className="button--primary" onClick={() => setShowForm(true)}>Novo cartão</button></div>
+    <div className="credit-cards__heading"><h3>Cartões</h3><button type="button" className="button--primary" onClick={() => setShowForm(true)}>Novo cartão</button></div>
     {error && <p className="status status--down" role="alert">{error}</p>}
     {showForm && <NewCardForm workspaceId={workspaceId} accounts={accounts} onDone={() => { setShowForm(false); refresh() }} onCancel={() => setShowForm(false)} />}
     <label>Competência das faturas<input type="month" value={month} onChange={e => { if (e.target.value) setMonth(e.target.value) }} /></label>

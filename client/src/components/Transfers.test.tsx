@@ -99,7 +99,6 @@ describe('Transfers — lista', () => {
     expect(item.textContent).toMatch(/R\$\s500,00/)
     expect(item.textContent).not.toMatch(/[+−]R\$/) // não é receita nem despesa
     expect(within(item).getByText('05/10/2026')).toBeTruthy()
-    expect(screen.getByText(/não é receita nem despesa/i)).toBeTruthy()
     expect(listCalls(calls)[0].url).toBe('/api/financial-workspaces/f1/transfers?page=1&pageSize=20')
   })
 

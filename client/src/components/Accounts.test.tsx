@@ -494,7 +494,6 @@ describe('Accounts — saldo projetado', () => {
     expect(item.textContent).toMatch(/Saldo projetado até \d{2}\/\d{2}\/\d{4}:\s*R\$\s1\.200,00/)
     expect(item.textContent).toMatch(/Previstas de 12\/10\/2026 a \d{2}\/\d{2}\/\d{4}: receitas R\$\s500,00 · despesas R\$\s200,00/)
     expect(item.textContent).toMatch(/Vencidas pendentes: receitas R\$\s0,00 · despesas R\$\s100,00/)
-    expect(screen.getByText('Inclui previsões pendentes vencidas e até a data escolhida.')).toBeTruthy()
   })
 
   it('trocar a data-alvo consulta de novo com a data escolhida', async () => {

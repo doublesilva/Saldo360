@@ -5,6 +5,7 @@ import { InvitePage } from './components/InvitePage'
 import { UserMenu } from './components/UserMenu'
 import { SessionGate } from './components/SessionGate'
 import { InstallApp } from './components/InstallApp'
+import { PageInfo } from './components/PageInfo'
 import { INVITE_PATH } from './invite'
 import { useSession } from './session'
 import './App.css'
@@ -35,9 +36,11 @@ function App() {
       {!financialArea && <header className="page-header">
         <div className="page-header__brand">
           <img className="saldo360-brand" src="/saldo360-brand.png" width={36} height={36} alt="" />
-          <div>
-          <h1>Saldo360</h1>
-          <p className="subtitle">Orçamento pessoal</p>
+          <div className="page-info-heading">
+            <h1>Saldo360</h1>
+            <PageInfo key={String(onInvitePage)} title={onInvitePage ? 'o convite' : 'o Saldo360'}>
+              <p>{onInvitePage ? 'Entre com a conta que vai receber o convite. Depois de aceitar, você pode consultar a família em Configurações.' : 'Entre para acessar seu orçamento pessoal, acompanhar lançamentos e planejar compromissos.'}</p>
+            </PageInfo>
           </div>
         </div>
         {onInvitePage && <UserMenu session={session} />}

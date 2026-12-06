@@ -37,7 +37,6 @@ export function FinancialCalendarCardInvoices({ workspaceId, month, accountId, s
     : []
   return <section className="calendar-card-invoices" aria-labelledby="calendar-card-invoices-title">
     <h4 id="calendar-card-invoices-title">Faturas de cartão do mês</h4>
-    <p className="meta">Pagamento da fatura no vencimento: é o que sai do caixa e do saldo projetado, uma vez por fatura. As compras individuais são consumo do Orçamento e não são somadas de novo.</p>
     {visible.state === 'loading' && <OperationalLoading>Carregando as faturas…</OperationalLoading>}
     {visible.state === 'error' && <OperationalError error={visible.message} onRetry={() => setRetry(value => value + 1)} />}
     {visible.state === 'loaded' && !visible.complete && <p className="notice notice--warning" role="status">Parte das faturas ainda é estimada ou está incompleta; os valores marcados como estimados podem mudar quando o banco fechar a fatura.</p>}

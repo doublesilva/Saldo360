@@ -128,7 +128,6 @@ export function FinancialBudgetsPage({ workspaceId, initialCompetence, initialGr
       <div className="budgets__header">
         <div>
           <h3>Orçamento</h3>
-          <p className="meta">Para cada meta: qual é o limite, quanto foi consumido e quanto está disponível.</p>
         </div>
         <div className="month-navigation" aria-label="Navegação de competência">
           <button type="button" aria-label="Competência anterior" onClick={() => moveMonth(-1)}>←</button>
@@ -156,7 +155,6 @@ export function FinancialBudgetsPage({ workspaceId, initialCompetence, initialGr
       {state.kind === 'loaded' && active.length === 0 && !form && effectiveDefined === false && (
         <section className="budget-empty" aria-label="Sem metas">
           <p>Nenhuma meta definida para {formatMonthYear(`${competence}-01`)}.</p>
-          <p className="meta">Defina um limite para as despesas fixas, para todos os cartões somados ou para uma categoria. As metas do orçamento padrão (herdadas ou personalizadas) aparecem acima.</p>
           <button type="button" className="button--primary" onClick={() => setForm({})}>Nova meta</button>
         </section>
       )}

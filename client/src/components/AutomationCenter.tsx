@@ -43,8 +43,7 @@ export function AutomationCenter({ workspaceId, refreshKey = '', onChanged, entr
   const goHistory = (kind: '' | 'Sync' | 'Categorization') => { setHistoryKind(kind); setTab('history') }
 
   return <section className="family-section automation" aria-labelledby="automation-title">
-    <div className="section-heading"><div><h3 id="automation-title">Automação</h3>
-      <p className="meta">Acompanhe as conexões bancárias, a sincronização e a categorização com IA. Esta tela mostra o que já existe: não cria lançamentos por conta própria e abrir a central nunca inicia uma execução.</p></div></div>
+    <div className="section-heading"><h3 id="automation-title">Automação</h3></div>
     <div className="planning-hub__tabs" role="tablist" aria-label="Seções da automação">
       {tabs.map(([id, label]) => <button key={id} type="button" role="tab" id={`automation-tab-${id}`} aria-selected={tab === id} aria-controls="automation-panel" onClick={() => setTab(id)}>{label}</button>)}
     </div>
