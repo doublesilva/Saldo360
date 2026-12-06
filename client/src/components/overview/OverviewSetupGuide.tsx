@@ -80,9 +80,12 @@ export function OverviewSetupGuide({ workspaceId, competence, scope, refreshKey,
     {shownActions(step).length > 0 && <div className="ov-setup__actions">{shownActions(step).map((action, i) => button(action, i === 0 && step === guide.next))}</div>}
   </li>
 
-  return <section className="ov-setup" aria-labelledby="ov-setup-title" aria-busy={guide.steps.some(step => step.state === 'checking') || undefined}>
+  const content = <section className="ov-setup" aria-labelledby="ov-setup-title" aria-busy={guide.steps.some(step => step.state === 'checking') || undefined}>
     <h3 id="ov-setup-title" className="ov-setup__title">Configure seu orçamento</h3>
     <p className="ov-setup__next"><span className="ov-setup__label">Próxima etapa</span> <strong>{guide.next.title}</strong></p>
     <ol className="ov-setup__steps">{guide.steps.map(stepItem)}</ol>
   </section>
+  return guide.next.key === 'projection' && guide.next.state === 'partial' && guide.steps.every(step => step === guide.next || step.state === 'done')
+    ? <details className="ov-details ov-more"><summary>Configuração · Projeção parcial</summary>{content}</details>
+    : content
 }

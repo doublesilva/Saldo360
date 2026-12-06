@@ -115,13 +115,12 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
       <OverviewAlerts items={items} compact={compact} state={{ loading: planBlock.loading || overviewBlock.loading || queue.load.state === 'loading', failed: Boolean(planBlock.error || overviewBlock.error || queue.load.state === 'error' || queueData?.failedSources.length) }} onNavigate={onNavigate} onReload={reloadAll} />
     </div>
     {data && <details className="ov-details ov-more"><summary>Saúde financeira e disponibilidade</summary><OverviewFinancialHealth data={data} onNavigate={onNavigate} /></details>}
-    {compact ? <details className="ov-details ov-more"><summary>Consultar fluxo de caixa PF e PJ</summary><OverviewMonthlyCash {...monthlyCashProps} /></details>
-      : <OverviewMonthlyCash {...monthlyCashProps} />}
+    <details className="ov-details ov-more"><summary>Consultar fluxo de caixa PF e PJ</summary><OverviewMonthlyCash {...monthlyCashProps} /></details>
     <OverviewSetupGuide workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey} plan={sixMonths} onNavigate={onNavigate} />
     {planData && <OverviewSyncHealth sync={planData.sync} onOpenAutomation={ids => onNavigate('automation', { automationTab: 'connections', connectionIds: ids })} />}
 
     <details className="ov-details ov-more">
-      <summary>Resultado de caixa, composição e cheque especial{reconciliation?.state === 'Partial' ? ' · Conciliação com divergência' : reconciliation?.state === 'Unavailable' ? ' · Conciliação indisponível' : ''}</summary>
+      <summary>Conciliação do caixa{reconciliation?.state === 'Partial' ? ' · Divergência' : reconciliation?.state === 'Unavailable' ? ' · Indisponível' : ''}</summary>
     <OverviewDataQuality quality={data?.quality} />
     <div className="ov-top">
       <div className="ov-top__result"><OverviewResult competence={competence} result={data?.monthlyResult ?? null} decision={data?.decision ?? null} plan={planData} block={overviewBlock}>

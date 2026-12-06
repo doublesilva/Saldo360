@@ -47,11 +47,14 @@ function Body({ control, fixedTarget, queriedAt, onOpenBudget, workspaceId, comp
       : row.key === 'cards' ? { open: open === 'cards', onToggle: () => toggle('cards'), hint: null, content: <OverviewBudgetCardDetails id="ov-card-details-cards" workspaceId={workspaceId} competence={competence} onOpenCards={onOpenCards} /> } : null
   return <>
     <ul className="ov-goal-rows">{rows.map(row => <GoalRow key={row.key} row={row} global={global} panel={panel(row)} />)}</ul>
+    <details className="ov-details">
+    <summary>{control.state === 'Partial' ? 'Cobertura parcial · ver detalhes' : 'Como o orçamento é calculado'}</summary>
     <p className="ov-meta">Meta, realizado, comprometido e estimado: o disponível e os percentuais consideram o projetado (realizado + comprometido + estimado).</p>
     <CoverageLine partial={control.state === 'Partial'} reasons={[...control.cards.reasons, ...control.outsideCards.reasons, ...control.notes]} />
     <SourceLine source={control.source} updatedAt={control.dataUpdatedAt} queriedAt={queriedAt} />
     <p className="ov-meta">O orçamento PF considera todas as contas PF, independentemente da conta escolhida no topo. Pagamentos de fatura não entram como novo consumo.</p>
     {global && <p className="ov-meta">A meta mensal vale para todas as contas: aqui aparece só o consumo desta conta.</p>}
+    </details>
     {!global && !total.targetDefined && <button type="button" onClick={onOpenBudget}>Configurar orçamento</button>}
     {!global && fixedTarget !== null && <p className="ov-budget__fixed"><span>Meta complementar: despesas fixas</span><strong className="ov-mono">{money(fixedTarget)}</strong></p>}
   </>

@@ -19,7 +19,7 @@ describe('Composição responsiva da Visão Geral', () => {
   it('mobile: competência e escopo no topo, no máximo dois alertas iniciais e detalhes sob demanda', () => {
     expect(overview.indexOf('ov-filters')).toBeLessThan(overview.indexOf('ov-dashboard-lead'))
     expect(alerts).toContain('items.slice(0, 2)')
-    expect(overview).toMatch(/compact \? <details className="ov-details ov-more"><summary>Consultar fluxo de caixa PF e PJ/)
+    expect(overview).toMatch(/<details className="ov-details ov-more"><summary>Consultar fluxo de caixa PF e PJ/)
   })
 
   it('mobile: navegação inferior com um atalho por área', () => {

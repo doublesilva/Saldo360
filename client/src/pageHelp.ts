@@ -1,7 +1,7 @@
 import type { RouteSection } from './routing'
 
 export const pageHelp: Record<RouteSection, string> = {
-  overview: 'Compare o consumo do orçamento, o resultado de caixa e o saldo bancário projetado. Escolha a competência e a conta para conferir os próximos compromissos.',
+  overview: 'Compare o consumo do orçamento, o resultado de caixa e o saldo bancário projetado. O consumo realizado inclui compras no cartão. Abra os detalhes de cada bloco para conferir a composição, a cobertura e a origem dos dados.',
   calendar: 'Consulte o realizado e os próximos compromissos por data. As compras de cartão entram no orçamento. O caixa projetado inclui uma saída por fatura no vencimento.',
   transactions: 'Consulte receitas, despesas e compromissos realizados ou previstos. Use os filtros para separar conta, competência e tipo.',
   accounts: 'A projeção inclui previsões pendentes vencidas e as que vencem até a data escolhida. Transferências próprias movimentam as duas contas e mantêm o saldo consolidado.',

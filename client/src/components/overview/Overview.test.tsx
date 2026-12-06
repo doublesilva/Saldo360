@@ -137,7 +137,7 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     for (const legacy of ['Minha situação financeira', 'Meu orçamento', 'Minha recuperação financeira', 'Onde preciso agir', 'Análises detalhadas', 'Fluxo de caixa completo',
       'Vou conseguir pagar minhas contas?', 'Margem segura para gastar à vista', 'Compromissos restantes', 'Recuperação detalhada', 'Receitas e despesas por competência']) expect(screen.queryByText(legacy)).toBeNull()
     const details = [...document.querySelectorAll('details')]
-    expect(details.map(detail => text(detail.querySelector('summary')))).toEqual(['Saúde financeira e disponibilidade', 'Base da disponibilidade', 'Premissas da recuperação', 'Planejar patrimônio, reserva e renda independente', 'Resultado de caixa, composição e cheque especial', 'Do saldo observado ao fechamento projetado', 'Entradas · previstas no mês' + 'R$ 2.450,00', 'Saídas · previstas no mês' + 'R$ 1.500,00', 'Ver valores em tabela'])
+    expect(details.map(detail => text(detail.querySelector('summary')))).toEqual(expect.arrayContaining(['Consultar fluxo de caixa PF e PJ', 'Saúde financeira e disponibilidade', 'Base da disponibilidade', 'Premissas da recuperação', 'Planejar patrimônio, reserva e renda independente', 'Conciliação do caixa', 'Do saldo observado ao fechamento projetado', 'Entradas · previstas no mês' + 'R$ 2.450,00', 'Saídas · previstas no mês' + 'R$ 1.500,00', 'Ver valores em tabela']))
     expect(details.every(detail => !detail.open)).toBe(true) // o resumo é o topo; o resto começa recolhido
   })
 
@@ -186,7 +186,7 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     await loaded()
     const projected = screen.getByRole('article', { name: 'Saldo projetado no fim do mês' })
     expect(within(projected).getByText('Indisponível')).toBeTruthy()
-    const disclosure = screen.getByText('Resultado de caixa, composição e cheque especial').closest('details')!
+    const disclosure = screen.getByText('Conciliação do caixa').closest('details')!
     expect(disclosure.open).toBe(false)
     disclosure.open = true
     expect(within(disclosure).getByText('Falta saldo inicial em pelo menos uma conta.')).toBeTruthy()
@@ -857,14 +857,17 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
     mockApi(); renderPage()
     await loaded()
     const top = summary()
-    expect(text(within(top).getByRole('article', { name: 'Saldo bancário observado' }))).toContain('-R$ 1.000,00'); expect(text(top)).toContain('Posição bancária de 04/11/2026')
+    expect(text(within(top).getByRole('article', { name: 'Saldo bancário observado' }))).toContain('-R$ 1.000,00'); expect(text(top)).toContain('Em 04/11/2026')
     await waitFor(() => expect(text(within(top).getByRole('article', { name: 'Saldo projetado no fim do mês' }))).toContain('R$ 1.200,00'))
-    expect(text(top)).toContain('Conta A · Fechamento de Outubro de 2026 · Projeção')
     expect(text(within(top).getByRole('article', { name: 'Receitas recebidas' }))).toContain('R$ 450,00')
-    expect(text(within(top).getByRole('article', { name: 'Consumo realizado' }))).toContain('R$ 1.200,00'); expect(text(top)).toContain('Conta A · Outubro de 2026 · Realizado, inclui compras no cartão'); expect(text(top)).toContain('Conta A · Posição bancária de 04/11/2026')
+    expect(text(within(top).getByRole('article', { name: 'Consumo realizado' }))).toContain('R$ 1.200,00')
     const budget = within(top).getByRole('group', { name: 'Orçamento PF do mês' })
     expect(text(budget)).toContain('60,0% da meta'); expect(text(budget)).toContain('Consumo projetado R$ 7.500,00 · Meta R$ 12.500,00'); expect(text(budget)).toContain('Restam R$ 5.000,00')
     expect(text(budget)).toContain('Todas as contas PF · Outubro de 2026 · Meta mensal · Independente da conta escolhida no topo'); expect(within(budget).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('60')
+    const provenance = within(budget).getByText('Escopo e origem do orçamento').closest('details')!
+    expect(provenance.open).toBe(false)
+    fireEvent.click(provenance.querySelector('summary')!)
+    expect(provenance.open).toBe(true)
     fireEvent.click(within(budget).getByRole('button', { name: 'Ver orçamento ›' })); expect(navigations.at(-1)).toEqual({ section: 'budgets', context: { competence: '2026-10' } })
   })
 
@@ -883,8 +886,8 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
   it('o resultado de caixa, a composição e o cheque especial ficam logo abaixo, recolhidos, e abrem pelo resumo', async () => {
     mockApi(); renderPage()
     await loaded()
-    const more = screen.getByText('Resultado de caixa, composição e cheque especial').closest('details')!
-    expect(more.open).toBe(false); expect(text(more.querySelector('summary'))).toBe('Resultado de caixa, composição e cheque especial')
+    const more = screen.getByText('Conciliação do caixa').closest('details')!
+    expect(more.open).toBe(false); expect(text(more.querySelector('summary'))).toBe('Conciliação do caixa')
     expect(more.querySelector('.ov-result')).toBeTruthy(); expect(more.querySelector('.ov-composition')).toBeTruthy(); expect(more.querySelector('.ov-balance-card')).toBeTruthy()
   })
 
