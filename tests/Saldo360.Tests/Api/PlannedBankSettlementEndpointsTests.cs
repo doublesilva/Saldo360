@@ -83,6 +83,34 @@ public sealed class PlannedBankSettlementEndpointsTests(PostgresFixture postgres
     }
 
     [Fact]
+    public async Task Unsettle_ReturnsThePlannedToPending_KeepsTheHistory_AndOffersTheDebitAgain()
+    {
+        await ArrangeAsync();
+        var planned = await CreatePlannedAsync("319.35", "IPTU Casa Salso — parcela 2/3 (estimada)");
+        var debit = await ImportAsync(_itau, BankDebit, 319.30m, Due.AddDays(2));
+        Assert.Equal(HttpStatusCode.Conflict, (await SendWithCsrfAsync(HttpMethod.Post, $"{PlannedUrl}/{planned}/unsettle", _owner, new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SendWithCsrfAsync(HttpMethod.Post, $"{PlannedUrl}/{planned}/settle", _owner, new { transactionId = debit })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendWithCsrfAsync(HttpMethod.Post, $"{PlannedUrl}/{planned}/unsettle", _outsider, new { })).StatusCode);
+
+        var undone = await SendWithCsrfAsync(HttpMethod.Post, $"{PlannedUrl}/{planned}/unsettle", _owner, new { });
+
+        Assert.Equal(HttpStatusCode.OK, undone.StatusCode);
+        var dto = await ReadAsync<PlannedDto>(undone);
+        Assert.Equal(("Pending", (RealizationDto?)null), (dto.Status, dto.Realization));
+        Assert.Equal(debit, Assert.Single(await CandidatesAsync(planned)).TransactionId);
+        Assert.Contains(await ListAsync(""), p => p.Id == planned);
+        Assert.Equal(HttpStatusCode.Conflict, (await SendWithCsrfAsync(HttpMethod.Post, $"{PlannedUrl}/{planned}/unsettle", _owner, new { })).StatusCode);
+        await using (var db = Db())
+        {
+            var removed = await db.FinancialObligationSettlements.SingleAsync();
+            Assert.NotNull(removed.RemovedAt); // histórico preservado
+            Assert.Equal(1, await db.FinancialTransactions.CountAsync(t => t.Id == debit && !t.IsCancelled)); // o débito não muda
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await SendWithCsrfAsync(HttpMethod.Post, $"{PlannedUrl}/{planned}/settle", _owner, new { transactionId = debit })).StatusCode);
+    }
+
+    [Fact]
     public async Task Settle_AcceptsOnlyCurrentCandidates_AndKeepsTheRealizationRules()
     {
         await ArrangeAsync();

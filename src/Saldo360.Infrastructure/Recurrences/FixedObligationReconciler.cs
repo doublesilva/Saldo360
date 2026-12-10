@@ -44,6 +44,16 @@ internal static class FixedObligationReconciler
             var evidence = await ReconciledSeriesEvidenceAsync(db, workspaceId, ct);
             pairs.AddRange(FixedObligationMatcher.UniquePlainPairs(plain, candidates.Where(c => !used.Contains(c.Id)).ToList(), evidence));
         }
+        if (pairs.Count > 0)
+        {
+            // Vínculo desfeito pelo usuário: o mesmo par (obrigação, movimentação) nunca volta automaticamente.
+            var rejected = await db.FinancialObligationSettlements.AsNoTracking()
+                .Where(s => s.WorkspaceId == workspaceId && s.RemovedAt != null)
+                .Select(s => new { s.PlannedTransactionId, s.RecurrenceId, s.Competence, s.FinancialTransactionId }).ToListAsync(ct);
+            pairs.RemoveAll(p => rejected.Any(r => r.FinancialTransactionId == p.Transaction.Id && (p.Obligation.PlannedTransactionId is { } plannedId
+                ? r.PlannedTransactionId == plannedId
+                : r.PlannedTransactionId == null && r.RecurrenceId == p.Obligation.RecurrenceId && r.Competence == p.Obligation.Competence)));
+        }
         foreach (var (o, t) in pairs)
             db.FinancialObligationSettlements.Add(FinancialObligationSettlement.Create(workspaceId, o.RecurrenceId, o.Competence, o.PlannedTransactionId, t.Id, SettlementOrigin.Auto, now));
         if (pairs.Count == 0) return 0;

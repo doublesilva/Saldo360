@@ -200,6 +200,11 @@ export function settlePlanned(workspaceId: string, id: string, transactionId: st
   return write('POST', `${plannedUrl(workspaceId, id)}/settle`, { transactionId }, 200)
 }
 
+/** Desfaz o vínculo com o débito importado: a previsão volta a pendente; o débito não muda. */
+export function unsettlePlanned(workspaceId: string, id: string): Promise<SavePlannedResult> {
+  return write('POST', `${plannedUrl(workspaceId, id)}/unsettle`, {}, 200)
+}
+
 /**
  * Realiza a previsão: cria um lançamento efetivo vinculado com o valor e a data informados. 201 = criado; 200 =
  * repetição com os mesmos dados (devolve o existente). 409 (cancelada ou já realizada com outros dados) e 400

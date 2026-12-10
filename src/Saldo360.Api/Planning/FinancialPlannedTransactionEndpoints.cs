@@ -21,6 +21,7 @@ public static class FinancialPlannedTransactionEndpoints
         planned.MapPost("/{plannedId:guid}/realize", Realize).AddEndpointFilter<ValidateCsrfTokenFilter>();
         planned.MapGet("/{plannedId:guid}/settlement-candidates", SettlementCandidates);
         planned.MapPost("/{plannedId:guid}/settle", Settle).AddEndpointFilter<ValidateCsrfTokenFilter>();
+        planned.MapPost("/{plannedId:guid}/unsettle", Unsettle).AddEndpointFilter<ValidateCsrfTokenFilter>();
         return app;
     }
 
@@ -171,6 +172,22 @@ public static class FinancialPlannedTransactionEndpoints
         }
 
         var result = await planned.SettleAsync(workspaceId, plannedId, userId, request?.TransactionId, cancellationToken);
+        return ToResponse(result, p => Results.Ok(PlannedTransactionResponse.From(p)));
+    }
+
+    /// <summary>
+    /// Desfaz o vínculo com o débito importado: a previsão volta a pendente e o débito volta a ser candidato; o vínculo fica registrado como removido.
+    /// 200 com a previsão; 409 se ela não estiver quitada por débito do banco.
+    /// </summary>
+    private static async Task<IResult> Unsettle(
+        Guid workspaceId, Guid plannedId, CurrentUser currentUser, FinancialPlannedTransactionService planned, CancellationToken cancellationToken)
+    {
+        if (await currentUser.GetUserIdAsync(cancellationToken) is not { } userId)
+        {
+            return Results.Unauthorized();
+        }
+
+        var result = await planned.UnsettleAsync(workspaceId, plannedId, userId, cancellationToken);
         return ToResponse(result, p => Results.Ok(PlannedTransactionResponse.From(p)));
     }
 

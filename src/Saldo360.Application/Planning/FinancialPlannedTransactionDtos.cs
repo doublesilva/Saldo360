@@ -108,6 +108,9 @@ public sealed record PlannedTransactionResult(
     public const string NotCandidateMessage =
         "Escolha um débito importado do banco, ainda sem vínculo, da mesma conta e próximo do vencimento e do valor previstos.";
 
+    public const string NotSettledMessage =
+        "Esta previsão não está vinculada a um débito importado do banco.";
+
     public const string SettlementRaceMessage =
         "O débito acabou de ser vinculado a outra obrigação. Atualize a tela e confira as opções.";
 

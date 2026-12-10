@@ -46,6 +46,9 @@ public interface IPlannedTransactionLock
 
     /// <summary>Vincula a movimentação à previsão como quitação manual, gravada na mesma transação.</summary>
     void AddBankSettlement(Guid transactionId, DateTimeOffset now);
+
+    /// <summary>Desfaz a quitação ativa (o vínculo é marcado como removido, não apagado), gravado na mesma transação.</summary>
+    Task RemoveBankSettlementAsync(DateTimeOffset now, CancellationToken cancellationToken);
 }
 
 /// <summary>O banco recusou o vínculo: a movimentação ou a previsão acabou de ser vinculada por outra operação.</summary>

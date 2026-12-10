@@ -234,5 +234,13 @@ internal sealed class FinancialPlannedTransactionRepository(Saldo360DbContext db
         public void AddBankSettlement(Guid transactionId, DateTimeOffset now) =>
             repository.db.FinancialObligationSettlements.Add(FinancialObligationSettlement.Create(planned.WorkspaceId, null,
                 new DateOnly(planned.DueDate.Year, planned.DueDate.Month, 1), planned.Id, transactionId, SettlementOrigin.Manual, now));
+
+        public async Task RemoveBankSettlementAsync(DateTimeOffset now, CancellationToken cancellationToken)
+        {
+            var active = await repository.db.FinancialObligationSettlements
+                .Where(s => s.WorkspaceId == planned.WorkspaceId && s.PlannedTransactionId == planned.Id && s.RemovedAt == null)
+                .ToListAsync(cancellationToken);
+            foreach (var settlement in active) settlement.Remove(now);
+        }
     }
 }

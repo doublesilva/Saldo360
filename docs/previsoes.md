@@ -74,7 +74,8 @@ Uma previsão também deixa de ser pendente quando um débito **já importado do
 - **Vínculo automático.** O conciliador de obrigações também avalia previsões avulsas (sem recorrência), mas só com evidência forte: identificador estável comum às duas descrições (6 dígitos ou mais) ou uma parcela da mesma série já vinculada a um débito com a mesma descrição bancária na mesma conta. A série ignora números e os marcadores "parcela" e "estimada". Exige ainda a janela do vencimento (10 dias antes a 20 depois), valor a até 1% do previsto e par único nos dois sentidos.
 - **Antes de realizar.** `GET …/planned-transactions/{id}/settlement-candidates` lista débitos importados, sem vínculo, da mesma conta e tipo, na mesma janela e com valor a até 10% do previsto. A tela de realização mostra esses débitos e oferece "Vincular a este débito". Realizar mesmo assim exige confirmar que será uma segunda despesa.
 - **Vincular.** `POST …/planned-transactions/{id}/settle` com `{ transactionId }`. Aceita só uma candidata atual (400 caso contrário) e roda com a previsão bloqueada, como realizar. Previsão cancelada, realizada ou já quitada: 409. Débito vinculado por outra operação no mesmo instante: 409.
-- **Depois de quitada.** Realizar, editar e cancelar a previsão dão 409. Desfazer o vínculo pela interface ainda não existe.
+- **Depois de quitada.** Realizar, editar e cancelar a previsão dão 409.
+- **Desfazer.** `POST …/planned-transactions/{id}/unsettle` (botão "Desfazer vínculo" na previsão quitada) marca o vínculo como removido, sem apagar o registro. A previsão volta a pendente e o débito, que não muda, volta a ser candidato. O conciliador automático não refaz o mesmo par (previsão ou competência da recorrência com o mesmo débito); vincular de novo depende do usuário. Previsão sem quitação por débito: 409.
 
 ## Persistência
 

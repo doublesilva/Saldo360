@@ -11,6 +11,7 @@ import {
   listSettlementCandidates,
   realizePlanned,
   settlePlanned,
+  unsettlePlanned,
   updatePlanned,
   type PlannedFilters,
   type PlannedPage,
@@ -268,7 +269,16 @@ export function Planned({
                     {planned.status === 'Realized' && <span className="badge badge--realized">Realizada</span>}
                     {planned.status === 'Cancelled' && <span className="badge badge--cancelled">Cancelada</span>}
                   </div>
-                  {planned.realization && <RealizationSummary workspaceId={workspaceId} planned={planned} />}
+                  {planned.realization && (
+                    <RealizationSummary
+                      workspaceId={workspaceId}
+                      planned={planned}
+                      onUnsettled={() => {
+                        reload()
+                        onChanged?.()
+                      }}
+                    />
+                  )}
                   {planned.status === 'Pending' && (
                     <div className="form__actions">
                       <button type="button" className="button--primary" onClick={() => setRealizing(planned)}>
@@ -312,9 +322,34 @@ export function Planned({
  * Previsão realizada: valor previsto e valor efetivo lado a lado (nunca somados ou subtraídos aqui), data efetiva
  * e acesso ao lançamento efetivo, carregado sob demanda.
  */
-function RealizationSummary({ workspaceId, planned }: { workspaceId: string; planned: PlannedTransaction }) {
+function RealizationSummary({
+  workspaceId,
+  planned,
+  onUnsettled,
+}: {
+  workspaceId: string
+  planned: PlannedTransaction
+  onUnsettled: () => void
+}) {
   const [details, setDetails] = useState<Load<FinancialTransaction> | null>(null)
+  const [unsettle, setUnsettle] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null })
   const realization = planned.realization!
+
+  const undo = async () => {
+    if (!window.confirm(`Desfazer o vínculo de "${planned.description}" com o débito do banco? A previsão volta a ficar pendente; o débito não muda.`)) return
+    setUnsettle({ busy: true, error: null })
+    try {
+      const result = await unsettlePlanned(workspaceId, planned.id)
+      if (result.ok) {
+        setUnsettle({ busy: false, error: null })
+        onUnsettled()
+      } else {
+        setUnsettle({ busy: false, error: Object.values(result.errors).flat()[0] ?? 'Não foi possível desfazer o vínculo.' })
+      }
+    } catch (error: unknown) {
+      setUnsettle({ busy: false, error: errorMessage(error) })
+    }
+  }
 
   const toggle = () => {
     if (details) {
@@ -335,6 +370,10 @@ function RealizationSummary({ workspaceId, planned }: { workspaceId: string; pla
           Paga pelo débito do banco de <strong className="amount">{formatBrlDecimal(realization.amount)}</strong> em{' '}
           {formatDate(realization.transactionDate)} · Previsto {formatBrlDecimal(planned.amount)}
         </p>
+        <button type="button" className="button--link" onClick={() => void undo()} disabled={unsettle.busy}>
+          {unsettle.busy ? 'Desfazendo…' : 'Desfazer vínculo'}
+        </button>
+        {unsettle.error && <p className="status status--down">{unsettle.error}</p>}
       </div>
     )
   }

@@ -354,6 +354,29 @@ public sealed class FixedObligationConsolidationTests(PostgresFixture postgres) 
     }
 
     [Fact]
+    public async Task Reconciler_DoesNotRelinkAPairTheUserUnlinked()
+    {
+        const string bank = "Débito automático DA PM P ALEGR 02584";
+        var first = await AddPlannedAsync("IPTU Casa Salso — parcela 1/3", 319.30m, new DateOnly(2026, 10, 8));
+        var second = await AddPlannedAsync("IPTU Casa Salso — parcela 2/3 (estimada)", 319.35m, new DateOnly(2026, 11, 8));
+        var octDebit = await AddPluggyTransactionAsync(bank, 319.30m, new DateOnly(2026, 10, 9));
+        await AddPluggyTransactionAsync(bank, 319.30m, new DateOnly(2026, 11, 10));
+        await LinkPlannedAsync(first.Id, new DateOnly(2026, 10, 1), octDebit.Id);
+        var run = new DateOnly(2026, 11, 20);
+        await using (var db = Db()) Assert.Equal(1, await FixedObligationReconciler.ReconcileAsync(db, _ws.Id, run, Now, default));
+
+        await using (var db = Db())
+        {
+            (await db.FinancialObligationSettlements.SingleAsync(s => s.PlannedTransactionId == second.Id && s.RemovedAt == null)).Remove(Now);
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = Db()) Assert.Equal(0, await FixedObligationReconciler.ReconcileAsync(db, _ws.Id, run, Now, default));
+        await using var verify = Db();
+        Assert.True(await verify.PendingPlanned(_ws.Id).AnyAsync(p => p.Id == second.Id)); // continua pendente até nova decisão do usuário
+    }
+
+    [Fact]
     public async Task Reconciler_LeavesPlainInstallmentPending_WhenTwoDebitsCouldSettleIt()
     {
         const string bank = "Débito automático DA PM P ALEGR 02584";

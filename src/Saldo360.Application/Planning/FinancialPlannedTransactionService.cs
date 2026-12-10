@@ -340,6 +340,36 @@ public sealed class FinancialPlannedTransactionService(
         return failure ?? PlannedTransactionResult.Ok((await planned.GetAsync(workspaceId, plannedId, cancellationToken))!);
     }
 
+    /// <summary>
+    /// Desfaz a quitação por débito importado (decisão do usuário): o vínculo é marcado como removido, a previsão volta a pendente e o débito volta a
+    /// ser candidato. O conciliador automático não refaz esse mesmo par. 409 se a previsão não estiver quitada por débito do banco.
+    /// </summary>
+    public async Task<PlannedTransactionResult> UnsettleAsync(Guid workspaceId, Guid plannedId, Guid userId, CancellationToken cancellationToken)
+    {
+        if (!await IsParticipantAsync(workspaceId, userId, cancellationToken))
+        {
+            return PlannedTransactionResult.NotFound;
+        }
+
+        var failure = await planned.RunLockedAsync<PlannedTransactionResult?>(workspaceId, plannedId, async locked =>
+        {
+            if (locked is null)
+            {
+                return PlannedTransactionResult.NotFound;
+            }
+
+            if (locked.BankSettlement is null)
+            {
+                return PlannedTransactionResult.Conflict(PlannedTransactionResult.NotSettledMessage);
+            }
+
+            await locked.RemoveBankSettlementAsync(timeProvider.GetUtcNow(), cancellationToken);
+            return null;
+        }, cancellationToken);
+
+        return failure ?? PlannedTransactionResult.Ok((await planned.GetAsync(workspaceId, plannedId, cancellationToken))!);
+    }
+
     // Realizar exige conta e categoria ATIVAS (não vale a regra de "manter inativa" da edição): a orientação é
     // ajustar a previsão antes.
     private async Task ValidateReferencesForRealizationAsync(

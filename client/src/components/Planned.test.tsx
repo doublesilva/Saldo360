@@ -543,6 +543,42 @@ describe('Planned — realização', () => {
     expect(within(item).queryByRole('button', { name: 'Ver lançamento' })).toBeNull()
   })
 
+  it('desfaz o vínculo com o débito do banco depois de confirmar e avisa os saldos', async () => {
+    const paga: PlannedTransaction = { ...realizada, id: 'p6', description: 'IPTU parcela 2/3',
+      realization: { transactionId: 't-banco', amount: '319.30', transactionDate: '2026-11-10', bankSettlement: true } }
+    const calls: Call[] = []
+    let undone = false
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      calls.push({ url, init })
+      if (url === '/auth/csrf') return Response.json({ token: 'csrf' })
+      if (url.includes('/accounts')) return Response.json([itau])
+      if (url.includes('/categories')) return Response.json([salario, aluguel])
+      if (url.endsWith('/unsettle')) {
+        undone = true
+        return Response.json({ ...paga, status: 'Pending', realization: null })
+      }
+      const items = undone ? [{ ...paga, status: 'Pending', realization: null }] : [paga]
+      return Response.json({ items, page: 1, pageSize: 20, totalCount: 1 })
+    }))
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true)
+    const onChanged = vi.fn()
+    render(<Planned workspaceId="f1" onChanged={onChanged} />)
+    const item = (await screen.findByText('IPTU parcela 2/3')).closest('li')!
+
+    fireEvent.click(within(item).getByRole('button', { name: 'Desfazer vínculo' }))
+    expect(calls.some((c) => c.url.endsWith('/unsettle'))).toBe(false)
+    fireEvent.click(within(item).getByRole('button', { name: 'Desfazer vínculo' }))
+
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringMatching(/volta a ficar pendente; o débito não muda/))
+    const post = calls.find((c) => c.url.endsWith('/unsettle'))!
+    expect(post.url).toBe('/api/financial-workspaces/f1/planned-transactions/p6/unsettle')
+    expect((post.init!.headers as Record<string, string>)['X-CSRF-TOKEN']).toBe('csrf')
+    const reopened = (await screen.findByRole('button', { name: 'Realizar' })).closest('li')!
+    expect(within(reopened).getByText('IPTU parcela 2/3')).toBeTruthy()
+  })
+
   it('recarrega quando outra seção muda as finanças (refreshKey)', async () => {
     const calls = mockRealization()
     const { rerender } = render(<Planned workspaceId="f1" refreshKey={0} />)
