@@ -46,6 +46,10 @@ Meta do usuário: o step de testes do backend em no máximo 5 minutos. Remover t
 
 Fator de segurança: a CI executou o FULL serial em 20 min 19 s contra 23 min 38 s locais (o runner foi ~14% mais rápido) e variou até ~29 min. Considerando variância de até 1,4×, uma fatia de ~3,3 min locais fica em ~4,6 min no pior caso: dentro dos 5 min. O teto do step (8 min) cobre degradação extra sem mascarar travamentos. Se uma fatia estourar 5 min de forma recorrente, regenerar o arquivo com um TRX novo ou subir para 10 fatias.
 
+### Regeneração de 10/12/2026
+
+A fatia 8 estourou o teto de 8 min duas vezes no FULL de `3478f41`. Já não havia travamento: em 07/12 ela levava 6 min 6 s, e a soma medida da suíte tinha subido de 1.844 s para 2.072 s. Cerca de 228 s vinham de 15 classes que nunca tinham sido listadas e caíam todas na última fatia. O arquivo foi regenerado com os TRX das 8 fatias do FULL de 07/12 (run 47875810812), unidos num só: 342 unidades, 259 s previstos por fatia. Nenhum teste foi removido. Classes criadas depois dessa medição continuam caindo na fatia 8.
+
 ### Custo e riscos residuais
 
 - Mais jobs paralelos (8 runners) e ~2 min de restore/build repetidos por fatia: o relógio da parede cai de ~20–29 min para ~6 min (3,3 min de teste + ~2,5 min de preparação), com mais minutos de runner.
