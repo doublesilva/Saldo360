@@ -123,6 +123,44 @@ public sealed class FixedObligationMatcherTests
         Assert.Single(FixedObligationMatcher.UniquePairs([next], [debit with { Date = debit.Date.AddMonths(1) }]));
     }
 
+    [Theory]
+    [InlineData("IPTU Casa Salso — parcela 2/3 (estimada)", "IPTU CASA SALSO")]
+    [InlineData("IPTU Casa Salso — parcela 1/3", "IPTU CASA SALSO")]
+    [InlineData("Seguro auto - parcela 3 de 10", "SEGURO AUTO")]
+    [InlineData("DMAE — outubro/2026", "DMAE")]
+    public void SeriesKey_IgnoresInstallmentAndEstimateMarkers(string description, string expected) =>
+        Assert.Equal(expected, FixedObligationMatcher.SeriesKey(description));
+
+    [Fact]
+    public void PlainPlanned_MatchesOnlyWithReconciledSeriesEvidence()
+    {
+        var due = new DateOnly(2026, 11, 8);
+        var installment = Plain("IPTU Casa Salso — parcela 2/3 (estimada)", 319.35m, due);
+        var debit = Tx("Débito automático DA PM P ALEGR 02584", 319.30m, due.AddDays(2));
+        IReadOnlyCollection<ReconciledSeriesEvidence> evidence = [new(Account, CategoryType.Expense, "IPTU CASA SALSO", FixedObligationMatcher.BankSignature("Débito automático DA PM P ALEGR 02584"))];
+
+        Assert.Single(FixedObligationMatcher.UniquePlainPairs([installment], [debit], evidence));
+        Assert.Empty(FixedObligationMatcher.UniquePlainPairs([installment], [debit], [])); // sem série conciliada: descrição e valor parecidos não bastam
+        Assert.Empty(FixedObligationMatcher.UniquePlainPairs([installment], [debit], [evidence.Single() with { AccountId = Guid.NewGuid() }]));
+        Assert.Empty(FixedObligationMatcher.UniquePlainPairs([installment], [debit with { Description = "Débito automático DA PM P ALEGR 99999" }], evidence));
+        Assert.Empty(FixedObligationMatcher.UniquePlainPairs([installment], [debit with { Amount = 330m }], evidence)); // acima de 1%
+        Assert.Empty(FixedObligationMatcher.UniquePlainPairs([installment], [debit with { Date = due.AddDays(21) }], evidence));
+        Assert.Empty(FixedObligationMatcher.UniquePlainPairs([installment], [debit, debit with { Id = Guid.NewGuid(), Date = due.AddDays(3) }], evidence)); // ambíguo
+        Assert.Empty(FixedObligationMatcher.UniquePlainPairs([Obligation("IPTU Casa Salso", 319.35m, due: due)], [debit], evidence)); // obrigação de recorrência segue a regra própria
+    }
+
+    [Fact]
+    public void PlainPlanned_AcceptsSharedStableIdentifierWithoutSeries()
+    {
+        var contract = Plain("Condomínio contrato 4455667", 850m, Due);
+        Assert.Single(FixedObligationMatcher.UniquePlainPairs([contract], [Tx("PAGAMENTO BOLETO COND 4455667", 851m)], []));
+        Assert.Empty(FixedObligationMatcher.UniquePlainPairs([contract], [Tx("PAGAMENTO BOLETO COND 4455668", 851m)], []));
+    }
+
+    private static FixedObligation Plain(string description, decimal planned, DateOnly due) =>
+        new(Guid.NewGuid(), null, null, new DateOnly(due.Year, due.Month, 1), Guid.NewGuid(), Account, Guid.NewGuid(), CategoryType.Expense, ExpenseNature.Undefined, description,
+            planned, false, due, ObligationSituation.Planned, false);
+
     [Fact]
     public void Ambiguity_InEitherDirection_StaysForManualReview()
     {

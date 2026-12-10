@@ -166,6 +166,8 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 
 Implementação local. O caixa usa as transferências previstas da Agenda. A ponte do saldo detalha movimentos por data e separa o ajuste no corte bancário de diferenças remanescentes. O cheque especial usa o saldo projetado da Agenda para o fechamento. Débitos com cancelamento ou exclusão explícita no registro Pluggy ficam fora das projeções. Segue pendente a homologação dos valores relatados e a identificação do registro do Pix de R$ 4.200,00 com dados bancários do caso.
 
+Auditoria de 10/12/2026 (leitura em produção). A diferença entre os dois valores de cheque especial corresponde a uma parcela de IPTU contada duas vezes: o débito automático importado e uma realização manual da previsão avulsa. As previsões avulsas ficavam fora do conciliador, que só avaliava obrigações de recorrência. Os dados foram corrigidos com autorização (realização duplicada cancelada e parcelas vinculadas aos débitos) e a [quitação por débito importado](previsoes.md#quitação-por-débito-importado-do-banco) evita a repetição. A diferença de conciliação relatada não foi reproduzida, porque o estado das contas mudou desde a avaliação.
+
 ### P0 — Baixa automática de débitos recorrentes
 
 - Validar em produção autorizada a baixa da Vivo de 17/11/2026 (R$ 361,00 efetivados para R$ 380,00 previstos) pelo reprocessamento Pluggy. Conferir agenda, projeções seguintes e outros vencidos já pagos. Para outros fornecedores, conferir os identificadores bancários antes de ampliar a cobertura. Ver [PROJ-05](PROJ-05-confirmacao-automatica-pluggy.md#baixa-do-débito-automático-efetivado).

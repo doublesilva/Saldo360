@@ -19,6 +19,8 @@ public static class FinancialPlannedTransactionEndpoints
         planned.MapPut("/{plannedId:guid}", Update).AddEndpointFilter<ValidateCsrfTokenFilter>();
         planned.MapPost("/{plannedId:guid}/cancel", Cancel).AddEndpointFilter<ValidateCsrfTokenFilter>();
         planned.MapPost("/{plannedId:guid}/realize", Realize).AddEndpointFilter<ValidateCsrfTokenFilter>();
+        planned.MapGet("/{plannedId:guid}/settlement-candidates", SettlementCandidates);
+        planned.MapPost("/{plannedId:guid}/settle", Settle).AddEndpointFilter<ValidateCsrfTokenFilter>();
         return app;
     }
 
@@ -138,6 +140,40 @@ public static class FinancialPlannedTransactionEndpoints
         };
     }
 
+    /// <summary>
+    /// Débitos importados do banco, ainda sem vínculo, que podem ser o pagamento da previsão pendente (mesma conta e tipo, perto do vencimento e
+    /// do valor). Consultado antes de realizar para evitar uma segunda despesa. Previsão realizada, quitada ou cancelada devolve lista vazia.
+    /// </summary>
+    private static async Task<IResult> SettlementCandidates(
+        Guid workspaceId, Guid plannedId, CurrentUser currentUser, FinancialPlannedTransactionService planned, CancellationToken cancellationToken)
+    {
+        if (await currentUser.GetUserIdAsync(cancellationToken) is not { } userId)
+        {
+            return Results.Unauthorized();
+        }
+
+        return await planned.ListSettlementCandidatesAsync(workspaceId, plannedId, userId, cancellationToken) is { } items
+            ? Results.Ok(new SettlementCandidatesResponse(items.Select(SettlementCandidateResponse.From).ToList()))
+            : Results.NotFound();
+    }
+
+    /// <summary>
+    /// Vincula um débito importado (candidato atual) à previsão como quitação: nenhum lançamento é criado. 200 com a previsão quitada;
+    /// 400 se o débito não for candidato; 409 se a previsão estiver cancelada, realizada ou já quitada, ou se o débito acabou de ser vinculado.
+    /// </summary>
+    private static async Task<IResult> Settle(
+        Guid workspaceId, Guid plannedId, SettleRequest? request, CurrentUser currentUser, FinancialPlannedTransactionService planned,
+        CancellationToken cancellationToken)
+    {
+        if (await currentUser.GetUserIdAsync(cancellationToken) is not { } userId)
+        {
+            return Results.Unauthorized();
+        }
+
+        var result = await planned.SettleAsync(workspaceId, plannedId, userId, request?.TransactionId, cancellationToken);
+        return ToResponse(result, p => Results.Ok(PlannedTransactionResponse.From(p)));
+    }
+
     private static IResult ToResponse(PlannedTransactionResult result, Func<FinancialPlannedTransactionDto, IResult> ok) =>
         result.Access switch
         {
@@ -201,7 +237,7 @@ public sealed record PlannedTransactionResponse(
         dto.Account,
         dto.Category,
         dto.Status,
-        dto.Realization is { } r ? new PlannedRealizationResponse(r.TransactionId, Money.Format(r.Amount), r.TransactionDate) : null,
+        dto.Realization is { } r ? new PlannedRealizationResponse(r.TransactionId, Money.Format(r.Amount), r.TransactionDate, r.BankSettlement) : null,
         dto.IsCancelled,
         dto.Currency,
         dto.CreatedAt,
@@ -216,5 +252,19 @@ public sealed record PlannedTransactionPageResponse(IReadOnlyList<PlannedTransac
         new(page.Items.Select(PlannedTransactionResponse.From).ToList(), page.Page, page.PageSize, page.TotalCount);
 }
 
-/// <summary>Lançamento efetivo ativo de uma previsão realizada: valor efetivo como texto exato.</summary>
-public sealed record PlannedRealizationResponse(Guid TransactionId, string Amount, DateOnly TransactionDate);
+/// <summary>
+/// Lançamento que realiza a previsão: valor efetivo como texto exato. <c>bankSettlement</c> = débito importado do banco vinculado à previsão
+/// (quitação), e não um lançamento criado ao realizar.
+/// </summary>
+public sealed record PlannedRealizationResponse(Guid TransactionId, string Amount, DateOnly TransactionDate, bool BankSettlement = false);
+
+/// <summary>Quitação: só o débito importado escolhido.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SettleRequest(Guid? TransactionId);
+
+public sealed record SettlementCandidateResponse(Guid TransactionId, DateOnly TransactionDate, string Description, string Amount)
+{
+    public static SettlementCandidateResponse From(PlannedSettlementCandidateDto dto) => new(dto.TransactionId, dto.TransactionDate, dto.Description, Money.Format(dto.Amount));
+}
+
+public sealed record SettlementCandidatesResponse(IReadOnlyList<SettlementCandidateResponse> Items);

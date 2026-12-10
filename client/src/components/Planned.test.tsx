@@ -92,6 +92,7 @@ function mockApi(
       if (url === '/auth/csrf') return Response.json({ token: 'csrf' })
       if (url.includes('/accounts')) return Response.json(options.accounts ?? [itau, antiga])
       if (url.includes('/categories')) return Response.json(options.categories ?? [salario, aluguel, lazer])
+      if (url.endsWith('/settlement-candidates')) return Response.json({ items: [] })
       if (init?.method === 'POST' || init?.method === 'PUT') {
         if (options.saveStatus) return Response.json(options.saveBody ?? {}, { status: options.saveStatus })
         if (url.endsWith('/cancel')) return Response.json({ ...vencida, isCancelled: true })
@@ -375,7 +376,9 @@ describe('Planned — realização', () => {
     plannedTransactionId: 'p5',
   }
 
-  function mockRealization(options: { realizeStatus?: number; realizeBody?: unknown } = {}) {
+  const debito = { transactionId: 't-banco', transactionDate: '2026-10-12', description: 'Débito automático DA PM P ALEGR 02584', amount: '1799.50' }
+
+  function mockRealization(options: { realizeStatus?: number; realizeBody?: unknown; candidates?: unknown[]; settleStatus?: number } = {}) {
     const calls: Call[] = []
     vi.stubGlobal(
       'fetch',
@@ -385,6 +388,10 @@ describe('Planned — realização', () => {
         if (url === '/auth/csrf') return Response.json({ token: 'csrf' })
         if (url.includes('/accounts')) return Response.json([itau])
         if (url.includes('/categories')) return Response.json([salario, aluguel])
+        if (url.endsWith('/settlement-candidates')) return Response.json({ items: options.candidates ?? [] })
+        if (url.endsWith('/settle')) return Response.json(options.settleStatus ? { title: 'O débito acabou de ser vinculado a outra obrigação.' } : {
+          ...vencida, status: 'Realized', realization: { transactionId: 't-banco', amount: '1799.50', transactionDate: '2026-10-12', bankSettlement: true },
+        }, { status: options.settleStatus ?? 200 })
         if (url.endsWith('/realize')) return Response.json(options.realizeBody ?? efetivo, { status: options.realizeStatus ?? 201 })
         if (url.includes('/transactions/t-efetivo')) return Response.json(efetivo)
         const items = url.includes('includeRealized=true') ? [vencida, realizada] : [vencida]
@@ -476,6 +483,64 @@ describe('Planned — realização', () => {
     fireEvent.click(within(item).getByRole('button', { name: 'Ver lançamento' }))
     expect(await within(item).findByText(/Lançamento efetivo: Aluguel de setembro · R\$\s210,00 · 10\/09\/2026 · Itaú PF · Aluguel/)).toBeTruthy()
     expect(calls.some((c) => c.url === '/api/financial-workspaces/f1/transactions/t-efetivo')).toBe(true)
+  })
+
+  it('oferece vincular o débito do banco já importado em vez de criar outra despesa', async () => {
+    const calls = mockRealization({ candidates: [debito] })
+    const onChanged = vi.fn()
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<Planned workspaceId="f1" onChanged={onChanged} />)
+    fireEvent.click(within((await screen.findByText('Aluguel de outubro')).closest('li')!).getByRole('button', { name: 'Realizar' }))
+
+    const notice = await screen.findByRole('status', { name: /O banco já registrou este pagamento\?/ })
+    expect(notice.textContent).toMatch(/12\/10\/2026 · Débito automático DA PM P ALEGR 02584 · R\$\s1\.799,50/)
+    fireEvent.click(within(notice).getByRole('button', { name: 'Vincular a este débito' }))
+
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/Nenhum lançamento novo é criado/))
+    const post = calls.find((c) => c.url.endsWith('/settle'))!
+    expect(post.url).toBe('/api/financial-workspaces/f1/planned-transactions/p1/settle')
+    expect(JSON.parse(String(post.init!.body))).toEqual({ transactionId: 't-banco' })
+    expect(realizeCalls(calls)).toHaveLength(0)
+  })
+
+  it('realizar mesmo com débito importado exige confirmar a segunda despesa', async () => {
+    mockRealization({ candidates: [debito] })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    render(<Planned workspaceId="f1" />)
+    fireEvent.click(within((await screen.findByText('Aluguel de outubro')).closest('li')!).getByRole('button', { name: 'Realizar' }))
+    await screen.findByRole('status', { name: /O banco já registrou/ })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Realizar' }))
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/^Já existe um débito do banco .*SEGUNDA despesa/))
+  })
+
+  it('mostra a recusa do vínculo sem avisar os saldos', async () => {
+    mockRealization({ candidates: [debito], settleStatus: 409 })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const onChanged = vi.fn()
+    render(<Planned workspaceId="f1" onChanged={onChanged} />)
+    fireEvent.click(within((await screen.findByText('Aluguel de outubro')).closest('li')!).getByRole('button', { name: 'Realizar' }))
+    fireEvent.click(within(await screen.findByRole('status', { name: /O banco já registrou/ })).getByRole('button', { name: 'Vincular a este débito' }))
+
+    expect(await screen.findByText('O débito acabou de ser vinculado a outra obrigação.')).toBeTruthy()
+    expect(onChanged).not.toHaveBeenCalled()
+  })
+
+  it('previsão paga pelo débito do banco aparece como quitada, sem ações', async () => {
+    const paga: PlannedTransaction = { ...realizada, id: 'p6', description: 'IPTU parcela 2/3',
+      realization: { transactionId: 't-banco', amount: '319.30', transactionDate: '2026-11-10', bankSettlement: true } }
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/accounts')) return Response.json([itau])
+      if (url.includes('/categories')) return Response.json([salario, aluguel])
+      return Response.json({ items: [paga], page: 1, pageSize: 20, totalCount: 1 })
+    }))
+    render(<Planned workspaceId="f1" />)
+    const item = (await screen.findByText('IPTU parcela 2/3')).closest('li')!
+    expect(item.textContent).toMatch(/Paga pelo débito do banco de R\$\s319,30 em 10\/11\/2026 · Previsto R\$\s200,00/)
+    expect(within(item).queryByRole('button', { name: 'Realizar' })).toBeNull()
+    expect(within(item).queryByRole('button', { name: 'Ver lançamento' })).toBeNull()
   })
 
   it('recarrega quando outra seção muda as finanças (refreshKey)', async () => {

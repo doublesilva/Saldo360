@@ -3,6 +3,7 @@ using Npgsql;
 using Saldo360.Application.Planning;
 using Saldo360.Application.Transactions;
 using Saldo360.Domain.Planning;
+using Saldo360.Domain.Recurrences;
 using Saldo360.Domain.Transactions;
 using Saldo360.Infrastructure.Persistence;
 using Saldo360.Infrastructure.Persistence.Configurations;
@@ -11,6 +12,8 @@ namespace Saldo360.Infrastructure.Planning;
 
 internal sealed class FinancialPlannedTransactionRepository(Saldo360DbContext db) : IFinancialPlannedTransactionRepository
 {
+    private readonly Saldo360DbContext db = db;
+
     public async Task AddAsync(FinancialPlannedTransaction planned, CancellationToken cancellationToken)
     {
         db.FinancialPlannedTransactions.Add(planned);
@@ -24,13 +27,14 @@ internal sealed class FinancialPlannedTransactionRepository(Saldo360DbContext db
     {
         var query = db.FinancialPlannedTransactions.Where(p => p.WorkspaceId == workspaceId);
 
-        // Situação derivada: pendentes sempre; realizadas (lançamento ativo vinculado) e canceladas só se pedidas.
+        // Situação derivada: pendentes sempre; realizadas (lançamento ativo vinculado ou débito bancário vinculado) e canceladas só se pedidas.
         var includeRealized = filter.IncludeRealized;
         var includeCancelled = filter.IncludeCancelled;
         query = query.Where(p => p.IsCancelled
             ? includeCancelled
-            : includeRealized || !db.FinancialTransactions.Any(t =>
-                t.WorkspaceId == p.WorkspaceId && t.PlannedTransactionId == p.Id && !t.IsCancelled));
+            : includeRealized || (!db.FinancialTransactions.Any(t =>
+                    t.WorkspaceId == p.WorkspaceId && t.PlannedTransactionId == p.Id && !t.IsCancelled)
+                && !db.FinancialObligationSettlements.Any(s => s.WorkspaceId == p.WorkspaceId && s.PlannedTransactionId == p.Id && s.RemovedAt == null)));
 
         if (filter.From is { } from)
         {
@@ -92,7 +96,8 @@ internal sealed class FinancialPlannedTransactionRepository(Saldo360DbContext db
             {
                 var active = await db.FinancialTransactions.SingleOrDefaultAsync(
                     t => t.WorkspaceId == workspaceId && t.PlannedTransactionId == plannedId && !t.IsCancelled, cancellationToken);
-                locked = new Lock(db, planned, active);
+                var settlement = await SettledBy(workspaceId, plannedId).FirstOrDefaultAsync(cancellationToken);
+                locked = new Lock(this, planned, active, settlement);
             }
 
             var result = await work(locked);
@@ -109,6 +114,16 @@ internal sealed class FinancialPlannedTransactionRepository(Saldo360DbContext db
             await transaction.RollbackAsync(cancellationToken);
             db.ChangeTracker.Clear();
             throw new RealizationConflictException(exception);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: "ux_obligation_settlement_transaction" or "ux_obligation_settlement_planned",
+        })
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            db.ChangeTracker.Clear();
+            throw new BankSettlementConflictException(exception);
         }
         catch
         {
@@ -131,6 +146,40 @@ internal sealed class FinancialPlannedTransactionRepository(Saldo360DbContext db
                 || db.FinancialCategories.Any(p => p.Id == c.ParentCategoryId && p.IsActive))))
             .SingleOrDefaultAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<PlannedSettlementCandidateDto>> ListSettlementCandidatesAsync(Guid workspaceId, Guid plannedId, CancellationToken cancellationToken)
+    {
+        var planned = await db.FinancialPlannedTransactions.AsNoTracking().SingleOrDefaultAsync(p => p.WorkspaceId == workspaceId && p.Id == plannedId, cancellationToken);
+        if (planned is null) return [];
+        var expected = planned.EffectiveAmount;
+        var rows = await Candidates(planned).ToListAsync(cancellationToken);
+        return rows.OrderBy(c => Math.Abs(c.Amount - expected)).ThenBy(c => Math.Abs(c.TransactionDate.DayNumber - planned.DueDate.DayNumber)).ToList();
+    }
+
+    /// <summary>Movimentação importada do banco que quita a previsão por vínculo ativo (automático ou manual), ainda não cancelada.</summary>
+    private IQueryable<PlannedRealizationDto> SettledBy(Guid workspaceId, Guid plannedId) =>
+        from s in db.FinancialObligationSettlements.AsNoTracking()
+        join t in db.FinancialTransactions.AsNoTracking() on new { s.WorkspaceId, Id = s.FinancialTransactionId } equals new { t.WorkspaceId, t.Id }
+        where s.WorkspaceId == workspaceId && s.PlannedTransactionId == plannedId && s.RemovedAt == null && !t.IsCancelled
+        orderby s.CreatedAt
+        select new PlannedRealizationDto(t.Id, t.Amount, t.TransactionDate, true);
+
+    /// <summary>
+    /// Candidatas a quitar a previsão: importadas do banco, ativas, sem previsão nem vínculo, mesma conta e tipo, na janela do vencimento e com valor
+    /// a até <see cref="PlannedSettlementCandidateRule.AmountTolerance"/> do previsto (confirmado, se houver).
+    /// </summary>
+    private IQueryable<PlannedSettlementCandidateDto> Candidates(FinancialPlannedTransaction planned, Guid? onlyTransactionId = null)
+    {
+        var expected = planned.EffectiveAmount;
+        var tolerance = expected * PlannedSettlementCandidateRule.AmountTolerance;
+        var (from, through) = (planned.DueDate.AddDays(-PlannedSettlementCandidateRule.DaysBefore), planned.DueDate.AddDays(PlannedSettlementCandidateRule.DaysAfter));
+        var linked = db.FinancialObligationSettlements.Where(s => s.WorkspaceId == planned.WorkspaceId && s.RemovedAt == null).Select(s => s.FinancialTransactionId);
+        return db.FinancialTransactions.AsNoTracking()
+            .Where(t => (onlyTransactionId == null || t.Id == onlyTransactionId) && t.WorkspaceId == planned.WorkspaceId && t.AccountId == planned.AccountId && t.Type == planned.Type && !t.IsCancelled
+                && t.Origin == FinancialTransactionOrigin.PluggyImport && t.PlannedTransactionId == null && !linked.Contains(t.Id)
+                && t.TransactionDate >= from && t.TransactionDate <= through && t.Amount >= expected - tolerance && t.Amount <= expected + tolerance)
+            .Select(t => new PlannedSettlementCandidateDto(t.Id, t.TransactionDate, t.Description, t.Amount));
+    }
+
     // Conta e categoria pela mesma família (as FKs garantem que existem) e o lançamento efetivo ATIVO, se houver
     // (o índice único garante no máximo um, então a junção não duplica linhas). Ordena antes de projetar: data
     // prevista crescente e Id crescente, estável entre páginas.
@@ -141,6 +190,12 @@ internal sealed class FinancialPlannedTransactionRepository(Saldo360DbContext db
         join r in db.FinancialTransactions.Where(t => !t.IsCancelled)
             on new { p.WorkspaceId, Id = (Guid?)p.Id } equals new { r.WorkspaceId, Id = r.PlannedTransactionId } into realizations
         from r in realizations.DefaultIfEmpty()
+        // Quitação por débito bancário vinculado (conciliação de obrigação): a previsão está paga sem lançamento próprio.
+        let settled = (from s in db.FinancialObligationSettlements
+                       join t in db.FinancialTransactions on new { s.WorkspaceId, Id = s.FinancialTransactionId } equals new { t.WorkspaceId, t.Id }
+                       where s.WorkspaceId == p.WorkspaceId && s.PlannedTransactionId == p.Id && s.RemovedAt == null && !t.IsCancelled
+                       orderby s.CreatedAt
+                       select new { t.Id, t.Amount, t.TransactionDate }).FirstOrDefault()
         orderby p.DueDate, p.Id
         select new FinancialPlannedTransactionDto(
             p.Id,
@@ -152,8 +207,9 @@ internal sealed class FinancialPlannedTransactionRepository(Saldo360DbContext db
             new TransactionReferenceDto(c.Id, c.Name, c.IsActive, db.FinancialCategories.Where(p => p.Id == c.ParentCategoryId).Select(p => p.Name).FirstOrDefault()),
             p.IsCancelled
                 ? PlannedTransactionStatus.Cancelled
-                : r != null ? PlannedTransactionStatus.Realized : PlannedTransactionStatus.Pending,
-            r != null ? new PlannedRealizationDto(r.Id, r.Amount, r.TransactionDate) : null,
+                : r != null || settled != null ? PlannedTransactionStatus.Realized : PlannedTransactionStatus.Pending,
+            r != null ? new PlannedRealizationDto(r.Id, r.Amount, r.TransactionDate, false)
+                : settled != null ? new PlannedRealizationDto(settled.Id, settled.Amount, settled.TransactionDate, true) : null,
             p.IsCancelled,
             p.Currency,
             p.CreatedAt,
@@ -161,13 +217,22 @@ internal sealed class FinancialPlannedTransactionRepository(Saldo360DbContext db
             p.CancelledAt,
             p.Nature);
 
-    private sealed class Lock(Saldo360DbContext db, FinancialPlannedTransaction planned, FinancialTransaction? active)
-        : IPlannedTransactionLock
+    private sealed class Lock(FinancialPlannedTransactionRepository repository, FinancialPlannedTransaction planned, FinancialTransaction? active,
+        PlannedRealizationDto? settlement) : IPlannedTransactionLock
     {
         public FinancialPlannedTransaction Planned => planned;
 
         public FinancialTransaction? ActiveRealization => active;
 
-        public void AddRealization(FinancialTransaction transaction) => db.FinancialTransactions.Add(transaction);
+        public PlannedRealizationDto? BankSettlement => settlement;
+
+        public void AddRealization(FinancialTransaction transaction) => repository.db.FinancialTransactions.Add(transaction);
+
+        public Task<PlannedSettlementCandidateDto?> FindSettlementCandidateAsync(Guid transactionId, CancellationToken cancellationToken) =>
+            repository.Candidates(planned, transactionId).FirstOrDefaultAsync(cancellationToken);
+
+        public void AddBankSettlement(Guid transactionId, DateTimeOffset now) =>
+            repository.db.FinancialObligationSettlements.Add(FinancialObligationSettlement.Create(planned.WorkspaceId, null,
+                new DateOnly(planned.DueDate.Year, planned.DueDate.Month, 1), planned.Id, transactionId, SettlementOrigin.Manual, now));
     }
 }

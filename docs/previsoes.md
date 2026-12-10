@@ -67,6 +67,15 @@ Respostas:
 3. **Garantia no PostgreSQL.** O índice único parcial `ux_financial_transactions_active_realization ON financial_transactions (planned_transaction_id) WHERE planned_transaction_id IS NOT NULL AND NOT is_cancelled` impede dois lançamentos ativos para a mesma previsão, mesmo fora do caminho da aplicação. Se a aplicação perder uma corrida contra ele, a violação é capturada e a realização é reexecutada uma vez. Na segunda tentativa, ela devolve o lançamento existente ou `409`.
 4. **Repetições.** Com o mesmo valor e data, a realização devolve o lançamento existente sem tocar na auditoria. Cancelar de novo um lançamento antigo, já cancelado, não altera nada e não afeta uma realização nova.
 
+## Quitação por débito importado do banco
+
+Uma previsão também deixa de ser pendente quando um débito **já importado do banco** é vinculado a ela (`financial_obligation_settlements`). Nenhum lançamento novo é criado: o débito existente passa a representar o pagamento. A API devolve `status = Realized` e `realization.bankSettlement = true`, com o valor e a data do débito.
+
+- **Vínculo automático.** O conciliador de obrigações também avalia previsões avulsas (sem recorrência), mas só com evidência forte: identificador estável comum às duas descrições (6 dígitos ou mais) ou uma parcela da mesma série já vinculada a um débito com a mesma descrição bancária na mesma conta. A série ignora números e os marcadores "parcela" e "estimada". Exige ainda a janela do vencimento (10 dias antes a 20 depois), valor a até 1% do previsto e par único nos dois sentidos.
+- **Antes de realizar.** `GET …/planned-transactions/{id}/settlement-candidates` lista débitos importados, sem vínculo, da mesma conta e tipo, na mesma janela e com valor a até 10% do previsto. A tela de realização mostra esses débitos e oferece "Vincular a este débito". Realizar mesmo assim exige confirmar que será uma segunda despesa.
+- **Vincular.** `POST …/planned-transactions/{id}/settle` com `{ transactionId }`. Aceita só uma candidata atual (400 caso contrário) e roda com a previsão bloqueada, como realizar. Previsão cancelada, realizada ou já quitada: 409. Débito vinculado por outra operação no mesmo instante: 409.
+- **Depois de quitada.** Realizar, editar e cancelar a previsão dão 409. Desfazer o vínculo pela interface ainda não existe.
+
 ## Persistência
 
 - `financial_transactions.planned_transaction_id` aceita nulo, e lançamentos antigos ficam sem vínculo. A FK composta `(family_id, planned_transaction_id) → financial_planned_transactions (family_id, id)` garante que o vínculo é com uma previsão da **mesma família**. Ela é `RESTRICT`: a previsão com lançamentos não é apagada por cascata.

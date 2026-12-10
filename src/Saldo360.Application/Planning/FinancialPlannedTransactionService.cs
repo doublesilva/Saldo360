@@ -139,6 +139,11 @@ public sealed class FinancialPlannedTransactionService(
                 return PlannedTransactionResult.Conflict(PlannedTransactionResult.RealizedMessage);
             }
 
+            if (locked.BankSettlement is not null)
+            {
+                return PlannedTransactionResult.Conflict(PlannedTransactionResult.SettledMessage);
+            }
+
             var (details, errors) = await ValidateAsync(workspaceId, input, locked.Planned, cancellationToken);
             if (details is null)
             {
@@ -174,6 +179,11 @@ public sealed class FinancialPlannedTransactionService(
             if (locked.ActiveRealization is not null)
             {
                 return PlannedTransactionResult.Conflict(PlannedTransactionResult.RealizedMessage);
+            }
+
+            if (locked.BankSettlement is not null)
+            {
+                return PlannedTransactionResult.Conflict(PlannedTransactionResult.SettledMessage);
             }
 
             locked.Planned.Cancel(userId, timeProvider.GetUtcNow());
@@ -234,6 +244,11 @@ public sealed class FinancialPlannedTransactionService(
                     : (RealizeAccess.Conflict, null, null, RealizeResult.AlreadyRealizedMessage);
             }
 
+            if (locked.BankSettlement is not null)
+            {
+                return (RealizeAccess.Conflict, null, null, RealizeResult.AlreadySettledMessage);
+            }
+
             var now = timeProvider.GetUtcNow();
             var details = locked.Planned.ToRealizationDetails(amount, transactionDate, BusinessCalendar.Today(now), out var errors);
             await ValidateReferencesForRealizationAsync(workspaceId, locked.Planned, errors, cancellationToken);
@@ -246,6 +261,84 @@ public sealed class FinancialPlannedTransactionService(
             locked.AddRealization(transaction);
             return (RealizeAccess.Created, transaction.Id, null, null);
         }, cancellationToken);
+
+    /// <summary>
+    /// Débitos importados do banco que podem ser o pagamento desta previsão pendente. É o aviso exibido antes de realizar: se o pagamento já veio do
+    /// banco, o usuário vincula em vez de criar outra despesa. Previsão realizada, quitada ou cancelada não tem candidatas. Null = fora do acesso.
+    /// </summary>
+    public async Task<IReadOnlyList<PlannedSettlementCandidateDto>?> ListSettlementCandidatesAsync(
+        Guid workspaceId, Guid plannedId, Guid userId, CancellationToken cancellationToken)
+    {
+        if (!await IsParticipantAsync(workspaceId, userId, cancellationToken)
+            || await planned.GetAsync(workspaceId, plannedId, cancellationToken) is not { } dto)
+        {
+            return null;
+        }
+
+        return dto.Status == PlannedTransactionStatus.Pending
+            ? await planned.ListSettlementCandidatesAsync(workspaceId, plannedId, cancellationToken)
+            : [];
+    }
+
+    /// <summary>
+    /// Vincula um débito importado do banco à previsão pendente como quitação (decisão do usuário). Não cria lançamento nem altera o débito:
+    /// a previsão deixa de ser pendente e o débito existente passa a representá-la. Só aceita uma candidata atual; previsão cancelada, realizada
+    /// ou já quitada dá 409.
+    /// </summary>
+    public async Task<PlannedTransactionResult> SettleAsync(
+        Guid workspaceId, Guid plannedId, Guid userId, Guid? transactionId, CancellationToken cancellationToken)
+    {
+        if (!await IsParticipantAsync(workspaceId, userId, cancellationToken))
+        {
+            return PlannedTransactionResult.NotFound;
+        }
+
+        if (transactionId is not { } chosen)
+        {
+            return PlannedTransactionResult.Invalid(new Dictionary<string, string[]> { ["transactionId"] = [PlannedTransactionResult.NotCandidateMessage] });
+        }
+
+        PlannedTransactionResult? failure;
+        try
+        {
+            failure = await planned.RunLockedAsync<PlannedTransactionResult?>(workspaceId, plannedId, async locked =>
+            {
+                if (locked is null)
+                {
+                    return PlannedTransactionResult.NotFound;
+                }
+
+                if (locked.Planned.IsCancelled)
+                {
+                    return PlannedTransactionResult.Conflict(PlannedTransactionResult.CancelledMessage);
+                }
+
+                if (locked.ActiveRealization is not null)
+                {
+                    return PlannedTransactionResult.Conflict(PlannedTransactionResult.RealizedMessage);
+                }
+
+                if (locked.BankSettlement is not null)
+                {
+                    return PlannedTransactionResult.Conflict(PlannedTransactionResult.SettledMessage);
+                }
+
+                if (await locked.FindSettlementCandidateAsync(chosen, cancellationToken) is null)
+                {
+                    return PlannedTransactionResult.Invalid(new Dictionary<string, string[]> { ["transactionId"] = [PlannedTransactionResult.NotCandidateMessage] });
+                }
+
+                locked.AddBankSettlement(chosen, timeProvider.GetUtcNow());
+                return null;
+            }, cancellationToken);
+        }
+        catch (BankSettlementConflictException)
+        {
+            return PlannedTransactionResult.Conflict(PlannedTransactionResult.SettlementRaceMessage);
+        }
+
+        return failure ?? PlannedTransactionResult.Ok((await planned.GetAsync(workspaceId, plannedId, cancellationToken))!);
+    }
 
     // Realizar exige conta e categoria ATIVAS (não vale a regra de "manter inativa" da edição): a orientação é
     // ajustar a previsão antes.

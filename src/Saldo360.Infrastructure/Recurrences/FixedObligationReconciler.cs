@@ -20,7 +20,8 @@ internal static class FixedObligationReconciler
         options ??= new();
         var from = today.AddDays(-LookbackDays); var through = today.AddDays(35);
         var obligations = (await FixedObligationReader.LoadAsync(db, workspaceId, from, through, today, ct)).Where(o => o.Situation != ObligationSituation.Realized).ToList();
-        if (obligations.Count == 0) return 0;
+        var plain = await PlainPlannedObligationsAsync(db, workspaceId, from, through, obligations.Select(o => o.StableId).ToHashSet(), ct);
+        if (obligations.Count == 0 && plain.Count == 0) return 0;
         var linked = db.FinancialObligationSettlements.Where(s => s.WorkspaceId == workspaceId && s.RemovedAt == null).Select(s => s.FinancialTransactionId);
         var candidates = await db.FinancialTransactions.AsNoTracking()
             .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && t.Origin == FinancialTransactionOrigin.PluggyImport && t.PlannedTransactionId == null
@@ -36,6 +37,13 @@ internal static class FixedObligationReconciler
             .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && t.Origin == FinancialTransactionOrigin.PluggyImport && t.TransactionDate >= historyFrom && t.TransactionDate <= through)
             .Select(t => new SettlementCandidate(t.Id, t.AccountId, t.Type, t.Description, t.Amount, t.TransactionDate)).ToListAsync(ct);
         var pairs = byLink.Concat(FixedObligationMatcher.UniquePairs(obligations.Where(o => !linkedObligations.Contains(o.StableId)).ToList(), candidates.Where(c => !linkedTransactions.Contains(c.Id)).ToList(), history, options)).ToList();
+        if (plain.Count > 0)
+        {
+            // Previsões avulsas: depois das obrigações fixas e só com evidência forte (identificador estável ou série já conciliada). Uma movimentação quita uma única obrigação.
+            var used = pairs.Select(p => p.Transaction.Id).ToHashSet();
+            var evidence = await ReconciledSeriesEvidenceAsync(db, workspaceId, ct);
+            pairs.AddRange(FixedObligationMatcher.UniquePlainPairs(plain, candidates.Where(c => !used.Contains(c.Id)).ToList(), evidence));
+        }
         foreach (var (o, t) in pairs)
             db.FinancialObligationSettlements.Add(FinancialObligationSettlement.Create(workspaceId, o.RecurrenceId, o.Competence, o.PlannedTransactionId, t.Id, SettlementOrigin.Auto, now));
         if (pairs.Count == 0) return 0;
@@ -74,6 +82,36 @@ internal static class FixedObligationReconciler
             posting?.RecordClassification(obligation.CategoryId, PluggyCategorySource.Rule, "rule:settled-automatic-debit:v1",
                 "Categoria herdada da obrigação conciliada", false, now);
         }
+    }
+
+    /// <summary>
+    /// Previsões avulsas de despesa ainda pendentes (mesma regra de pendência da Agenda), sem recorrência nem ocorrência materializada, que o leitor de
+    /// obrigações fixas não cobre. Valor = confirmado ou previsto; o vínculo só nasce em <see cref="FixedObligationMatcher.MatchesPlainPlanned"/>.
+    /// </summary>
+    private static async Task<List<FixedObligation>> PlainPlannedObligationsAsync(Saldo360DbContext db, Guid workspaceId, DateOnly from, DateOnly through,
+        IReadOnlySet<Guid> covered, CancellationToken ct)
+    {
+        var rows = await db.PendingPlanned(workspaceId)
+            .Where(p => p.Type == Saldo360.Domain.Categories.CategoryType.Expense && p.DueDate >= from && p.DueDate <= through && p.ExceptionRecurrenceId == null
+                && !db.FinancialRecurrenceMaterializations.Any(m => m.WorkspaceId == p.WorkspaceId && m.PlannedTransactionId == p.Id))
+            .ToListAsync(ct);
+        return rows.Where(p => !covered.Contains(p.Id))
+            .Select(p => new FixedObligation(workspaceId, null, null, new DateOnly(p.DueDate.Year, p.DueDate.Month, 1), p.Id, p.AccountId, p.CategoryId, p.Type, p.Nature,
+                p.Description, p.EffectiveAmount, false, p.DueDate, ObligationSituation.Planned, false))
+            .ToList();
+    }
+
+    /// <summary>Parcelas de séries avulsas já vinculadas (automática ou manualmente) a uma movimentação: a descrição bancária que as quitou é a evidência da série.</summary>
+    private static async Task<List<ReconciledSeriesEvidence>> ReconciledSeriesEvidenceAsync(Saldo360DbContext db, Guid workspaceId, CancellationToken ct)
+    {
+        var rows = await (from s in db.FinancialObligationSettlements.AsNoTracking()
+                          join p in db.FinancialPlannedTransactions.AsNoTracking() on s.PlannedTransactionId equals (Guid?)p.Id
+                          join t in db.FinancialTransactions.AsNoTracking() on s.FinancialTransactionId equals t.Id
+                          where s.WorkspaceId == workspaceId && s.RemovedAt == null && p.WorkspaceId == workspaceId && t.WorkspaceId == workspaceId && !t.IsCancelled
+                              && t.AccountId == p.AccountId && t.Type == p.Type
+                          select new { p.AccountId, p.Type, Planned = p.Description, Bank = t.Description }).ToListAsync(ct);
+        return rows.Select(r => new ReconciledSeriesEvidence(r.AccountId, r.Type, FixedObligationMatcher.SeriesKey(r.Planned), FixedObligationMatcher.BankSignature(r.Bank)))
+            .Where(e => e.SeriesKey.Length > 0).Distinct().ToList();
     }
 
     /// <summary>Obrigações com transação bancária de referência cuja movimentação efetivada (postagem aplicada) existe, está livre e é do mesmo tipo e conta: quitação por vínculo.</summary>

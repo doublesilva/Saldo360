@@ -22,6 +22,8 @@ public interface IFinancialPlannedTransactionRepository : IReferenceLookup
     Task<T> RunLockedAsync<T>(
         Guid workspaceId, Guid plannedId, Func<IPlannedTransactionLock?, Task<T>> work, CancellationToken cancellationToken);
 
+    /// <summary>Movimentações importadas, sem vínculo, que podem quitar a previsão (<see cref="PlannedSettlementCandidateRule"/>); mais próximas do valor primeiro.</summary>
+    Task<IReadOnlyList<PlannedSettlementCandidateDto>> ListSettlementCandidatesAsync(Guid workspaceId, Guid plannedId, CancellationToken cancellationToken);
 }
 
 /// <summary>Previsão bloqueada e seu lançamento efetivo ativo, ambos carregados depois do bloqueio (dados atuais).</summary>
@@ -35,7 +37,20 @@ public interface IPlannedTransactionLock
 
     /// <summary>Inclui o lançamento efetivo novo, gravado na mesma transação.</summary>
     void AddRealization(FinancialTransaction transaction);
+
+    /// <summary>Movimentação importada do banco vinculada à previsão (quitação ativa), ou null.</summary>
+    PlannedRealizationDto? BankSettlement { get; }
+
+    /// <summary>A movimentação, se ainda for candidata a quitar esta previsão (relida dentro da transação).</summary>
+    Task<PlannedSettlementCandidateDto?> FindSettlementCandidateAsync(Guid transactionId, CancellationToken cancellationToken);
+
+    /// <summary>Vincula a movimentação à previsão como quitação manual, gravada na mesma transação.</summary>
+    void AddBankSettlement(Guid transactionId, DateTimeOffset now);
 }
+
+/// <summary>O banco recusou o vínculo: a movimentação ou a previsão acabou de ser vinculada por outra operação.</summary>
+public sealed class BankSettlementConflictException(Exception inner)
+    : Exception("A movimentação ou a previsão já tem vínculo ativo.", inner);
 
 /// <summary>O banco recusou uma segunda realização ativa da mesma previsão (corrida perdida).</summary>
 public sealed class RealizationConflictException(Exception inner)

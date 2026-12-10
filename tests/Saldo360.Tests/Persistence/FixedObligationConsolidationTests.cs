@@ -330,6 +330,46 @@ public sealed class FixedObligationConsolidationTests(PostgresFixture postgres) 
     }
 
     [Fact]
+    public async Task Reconciler_LinksPlainInstallment_WhenTheSameSeriesWasAlreadySettledByThatBankDebit()
+    {
+        const string bank = "Débito automático DA PM P ALEGR 02584";
+        var first = await AddPlannedAsync("IPTU Casa Salso — parcela 1/3", 319.30m, new DateOnly(2026, 10, 8));
+        var second = await AddPlannedAsync("IPTU Casa Salso — parcela 2/3 (estimada)", 319.35m, new DateOnly(2026, 11, 8));
+        var octDebit = await AddPluggyTransactionAsync(bank, 319.30m, new DateOnly(2026, 10, 9));
+        var novDebit = await AddPluggyTransactionAsync(bank, 319.30m, new DateOnly(2026, 11, 10));
+        var run = new DateOnly(2026, 11, 20);
+
+        // Sem parcela conciliada da série, a previsão avulsa não é quitada por descrição e valor parecidos.
+        await using (var db = Db()) Assert.Equal(0, await FixedObligationReconciler.ReconcileAsync(db, _ws.Id, run, Now, default));
+
+        await LinkPlannedAsync(first.Id, new DateOnly(2026, 10, 1), octDebit.Id);
+        await using (var db = Db()) Assert.Equal(1, await FixedObligationReconciler.ReconcileAsync(db, _ws.Id, run, Now, default));
+        await using (var db = Db()) Assert.Equal(0, await FixedObligationReconciler.ReconcileAsync(db, _ws.Id, run, Now, default)); // idempotente
+
+        await using var verify = Db();
+        var settlement = await verify.FinancialObligationSettlements.AsNoTracking().SingleAsync(s => s.PlannedTransactionId == second.Id);
+        Assert.Equal((novDebit.Id, (Guid?)null, NovFirst, SettlementOrigin.Auto), (settlement.FinancialTransactionId, settlement.RecurrenceId, settlement.Competence, settlement.Origin));
+        Assert.False(await verify.PendingPlanned(_ws.Id).AnyAsync(p => p.Id == second.Id)); // sai das pendências da Agenda e da projeção
+        Assert.Equal(2, await verify.FinancialTransactions.CountAsync()); // nenhuma despesa nova
+    }
+
+    [Fact]
+    public async Task Reconciler_LeavesPlainInstallmentPending_WhenTwoDebitsCouldSettleIt()
+    {
+        const string bank = "Débito automático DA PM P ALEGR 02584";
+        var first = await AddPlannedAsync("IPTU Casa Salso — parcela 1/3", 319.30m, new DateOnly(2026, 10, 8));
+        var second = await AddPlannedAsync("IPTU Casa Salso — parcela 2/3 (estimada)", 319.35m, new DateOnly(2026, 11, 8));
+        var octDebit = await AddPluggyTransactionAsync(bank, 319.30m, new DateOnly(2026, 10, 9));
+        await AddPluggyTransactionAsync(bank, 319.30m, new DateOnly(2026, 11, 10));
+        await AddPluggyTransactionAsync(bank, 319.31m, new DateOnly(2026, 11, 12));
+        await LinkPlannedAsync(first.Id, new DateOnly(2026, 10, 1), octDebit.Id);
+
+        await using (var db = Db()) Assert.Equal(0, await FixedObligationReconciler.ReconcileAsync(db, _ws.Id, new DateOnly(2026, 11, 20), Now, default));
+        await using var verify = Db();
+        Assert.True(await verify.PendingPlanned(_ws.Id).AnyAsync(p => p.Id == second.Id));
+    }
+
+    [Fact]
     public async Task LinkingDoesNotChangeTheBankTransactionOrTheRealizedBalance()
     {
         var recurrence = await AddRecurrenceAsync("Aluguel", 200m, new DateOnly(2026, 10, 10), estimated: true);
@@ -370,6 +410,20 @@ public sealed class FixedObligationConsolidationTests(PostgresFixture postgres) 
         var tx = FinancialTransaction.CreateFromPluggy(_ws.Id, _account.Id, uncategorized ? null : _category.Id, CategoryType.Expense, description, amount, date, _user, Now);
         await using var db = Db(); db.FinancialTransactions.Add(tx); await db.SaveChangesAsync();
         return tx;
+    }
+
+    private async Task<FinancialPlannedTransaction> AddPlannedAsync(string description, decimal amount, DateOnly due)
+    {
+        var planned = FinancialPlannedTransaction.Create(_ws.Id, Details(amount, due, description), _user, Now);
+        await using var db = Db(); db.FinancialPlannedTransactions.Add(planned); await db.SaveChangesAsync();
+        return planned;
+    }
+
+    private async Task LinkPlannedAsync(Guid plannedId, DateOnly competence, Guid transactionId)
+    {
+        await using var db = Db();
+        db.FinancialObligationSettlements.Add(FinancialObligationSettlement.Create(_ws.Id, null, competence, plannedId, transactionId, SettlementOrigin.Manual, Now));
+        await db.SaveChangesAsync();
     }
 
     private async Task LinkAsync(Guid recurrenceId, DateOnly competence, Guid? plannedId, Guid transactionId)

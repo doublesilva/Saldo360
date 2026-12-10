@@ -7,6 +7,9 @@ namespace Saldo360.Application.Recurrences;
 /// <summary>Movimentação bancária candidata a quitar uma obrigação mensal (apenas leitura: nunca é alterada).</summary>
 public sealed record SettlementCandidate(Guid Id, Guid AccountId, CategoryType Type, string Description, decimal Amount, DateOnly Date);
 
+/// <summary>Parcela de uma série de previsões avulsas já vinculada a uma movimentação: conta, tipo, série e descrição bancária normalizada que a quitou.</summary>
+public sealed record ReconciledSeriesEvidence(Guid AccountId, CategoryType Type, string SeriesKey, string BankSignature);
+
 /// <summary>
 /// Regras de vínculo automático obrigação x movimentação. Valor igual NUNCA confirma sozinho: exige mesma conta, mesmo tipo, descrição compatível,
 /// data dentro da janela da competência e valor esperado (exato; ou aproximado, se a obrigação é estimada). Só pares ÚNICOS em ambos os sentidos
@@ -119,6 +122,44 @@ public static class FixedObligationMatcher
             || history is not null && MatchesWithSeries(o, t, history)).Select(t => (o, t))).ToList();
         return edges.Where(e => edges.Count(x => ReferenceEquals(x.o, e.o)) == 1 && edges.Count(x => x.t.Id == e.t.Id) == 1).ToList();
     }
+
+    /// <summary>
+    /// Previsão avulsa (sem recorrência) quitada por movimentação JÁ importada, só com evidência forte de identidade: identificador estável comum às duas
+    /// descrições ou uma parcela da mesma série (<see cref="SeriesKey"/>) já vinculada a uma movimentação com a mesma descrição bancária na mesma conta.
+    /// Exige ainda a janela da competência e o valor a até <see cref="SeriesAmountTolerance"/> do previsto. Descrição parecida e valor igual NÃO bastam.
+    /// </summary>
+    public static bool MatchesPlainPlanned(FixedObligation o, SettlementCandidate t, IReadOnlyCollection<ReconciledSeriesEvidence> evidence)
+    {
+        if (o.RecurrenceId is not null || o.PlannedTransactionId is null) return false;
+        if (t.AccountId != o.AccountId || t.Type != o.Type || t.Amount <= 0m || o.PlannedAmount <= 0m) return false;
+        if (t.Date < o.DueDate.AddDays(-DaysBefore) || t.Date > o.DueDate.AddDays(DaysAfter)) return false;
+        if (Math.Abs(t.Amount - o.PlannedAmount) > o.PlannedAmount * SeriesAmountTolerance) return false;
+        if (SharesStableIdentifier(o.Description, t.Description)) return true;
+        var key = SeriesKey(o.Description);
+        var bank = BankSignature(t.Description);
+        return key.Length > 0 && evidence.Any(e => e.AccountId == o.AccountId && e.Type == o.Type && e.SeriesKey == key && e.BankSignature == bank);
+    }
+
+    /// <summary>Pares únicos nos dois sentidos para previsões avulsas (<see cref="MatchesPlainPlanned"/>).</summary>
+    public static IReadOnlyList<(FixedObligation Obligation, SettlementCandidate Transaction)> UniquePlainPairs(IReadOnlyList<FixedObligation> obligations,
+        IReadOnlyList<SettlementCandidate> transactions, IReadOnlyCollection<ReconciledSeriesEvidence> evidence)
+    {
+        var edges = obligations.SelectMany(o => transactions.Where(t => MatchesPlainPlanned(o, t, evidence)).Select(t => (o, t))).ToList();
+        return edges.Where(e => edges.Count(x => ReferenceEquals(x.o, e.o)) == 1 && edges.Count(x => x.t.Id == e.t.Id) == 1).ToList();
+    }
+
+    /// <summary>
+    /// Identidade de uma série de previsões avulsas: a descrição normalizada sem números, sufixo de competência e marcadores de parcela/estimativa.
+    /// "IPTU Casa Salso — parcela 2/3 (estimada)" e "IPTU Casa Salso — parcela 1/3" pertencem à série "IPTU CASA SALSO".
+    /// </summary>
+    public static string SeriesKey(string description) =>
+        string.Join(' ', Normalize(StripCompetenceSuffix(description)).Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(w => !w.All(char.IsDigit) && !SeriesMarkers.Contains(w)));
+
+    /// <summary>Descrição bancária normalizada (maiúsculas, sem acentos e pontuação), usada para comparar a mesma origem de cobrança.</summary>
+    public static string BankSignature(string description) => Normalize(description);
+
+    private static readonly HashSet<string> SeriesMarkers = ["PARCELA", "PARC", "DE", "ESTIMADA", "ESTIMADO", "ESTIMATIVA"];
 
     /// <summary>Remove o sufixo administrativo de competência ("DMAE — outubro/2026", "CEEE - 10/2026"), que nunca consta na descrição bancária.</summary>
     private static string StripCompetenceSuffix(string text)

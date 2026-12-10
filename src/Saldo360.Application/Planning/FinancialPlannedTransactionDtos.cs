@@ -14,8 +14,25 @@ public enum PlannedTransactionStatus
     Cancelled,
 }
 
-/// <summary>Lançamento efetivo ativo que realiza a previsão: valor e data efetivos, separados dos previstos.</summary>
-public sealed record PlannedRealizationDto(Guid TransactionId, decimal Amount, DateOnly TransactionDate);
+/// <summary>
+/// Lançamento que realiza a previsão: valor e data efetivos, separados dos previstos. <see cref="BankSettlement"/> = é uma movimentação
+/// importada do banco vinculada à previsão (quitação), não um lançamento criado ao realizar.
+/// </summary>
+public sealed record PlannedRealizationDto(Guid TransactionId, decimal Amount, DateOnly TransactionDate, bool BankSettlement = false);
+
+/// <summary>Movimentação importada do banco, ainda sem vínculo, que pode ser o pagamento de uma previsão pendente (mesma conta e tipo, perto do vencimento e do valor).</summary>
+public sealed record PlannedSettlementCandidateDto(Guid TransactionId, DateOnly TransactionDate, string Description, decimal Amount);
+
+/// <summary>
+/// Regra das candidatas a quitar uma previsão: mesma janela de vencimento do conciliador e valor a até <see cref="AmountTolerance"/> do previsto.
+/// É um aviso para o usuário decidir; o vínculo automático continua exigindo evidência forte.
+/// </summary>
+public static class PlannedSettlementCandidateRule
+{
+    public const decimal AmountTolerance = 0.10m;
+    public const int DaysBefore = Saldo360.Application.Recurrences.FixedObligationMatcher.DaysBefore;
+    public const int DaysAfter = Saldo360.Application.Recurrences.FixedObligationMatcher.DaysAfter;
+}
 
 /// <summary>
 /// Previsão como exibida aos integrantes da família. Amount e DueDate são sempre os PREVISTOS; a realização,
@@ -85,6 +102,15 @@ public sealed record PlannedTransactionResult(
     public const string RealizedMessage =
         "Previsão realizada não pode ser editada nem cancelada. Para corrigir, cancele o lançamento efetivo: a previsão volta a ficar pendente.";
 
+    public const string SettledMessage =
+        "Esta previsão já está quitada por um débito importado do banco e não pode ser alterada.";
+
+    public const string NotCandidateMessage =
+        "Escolha um débito importado do banco, ainda sem vínculo, da mesma conta e próximo do vencimento e do valor previstos.";
+
+    public const string SettlementRaceMessage =
+        "O débito acabou de ser vinculado a outra obrigação. Atualize a tela e confira as opções.";
+
 
     public static PlannedTransactionResult NotFound { get; } = new(PlannedTransactionAccess.NotFound, null, null);
 
@@ -125,5 +151,8 @@ public sealed record RealizeResult(
 
     public const string AlreadyRealizedMessage =
         "A previsão já foi realizada com outro valor ou data. Para corrigir, cancele o lançamento efetivo e realize de novo.";
+
+    public const string AlreadySettledMessage =
+        "Esta previsão já está quitada por um débito importado do banco. Realizar criaria uma segunda despesa.";
 
 }

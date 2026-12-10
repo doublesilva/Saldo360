@@ -965,6 +965,32 @@ button {
   margin: 0 0 0.25rem;
 }
 
+/* Aviso antes de realizar: débito do banco que pode já ser o pagamento. */
+.planned-settlement {
+  margin: 0 0 1rem;
+  overflow-wrap: anywhere;
+}
+
+.planned-settlement h4 {
+  margin: 0 0 0.25rem;
+}
+
+.planned-settlement ul {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.planned-settlement li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
 .badge--cancelled {
   color: var(--fail);
 }

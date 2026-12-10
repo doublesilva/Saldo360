@@ -8,11 +8,14 @@ import {
   emptyPlannedFilters,
   isOverdue,
   listPlanned,
+  listSettlementCandidates,
   realizePlanned,
+  settlePlanned,
   updatePlanned,
   type PlannedFilters,
   type PlannedPage,
   type PlannedTransaction,
+  type SettlementCandidate,
 } from '../api/planned'
 import { getTransaction, type FinancialTransaction } from '../api/transactions'
 import { todayInSaoPaulo } from '../dates'
@@ -325,6 +328,17 @@ function RealizationSummary({ workspaceId, planned }: { workspaceId: string; pla
       .catch((error: unknown) => setDetails({ kind: 'error', message: errorMessage(error) }))
   }
 
+  if (realization.bankSettlement) {
+    return (
+      <div className="planned-realization">
+        <p>
+          Paga pelo débito do banco de <strong className="amount">{formatBrlDecimal(realization.amount)}</strong> em{' '}
+          {formatDate(realization.transactionDate)} · Previsto {formatBrlDecimal(planned.amount)}
+        </p>
+      </div>
+    )
+  }
+
   return (
     <div className="planned-realization">
       <p>
@@ -368,7 +382,32 @@ export function RealizeForm({
   const [date, setDate] = useState(today)
   const [errors, setErrors] = useState<Record<string, string[]>>({})
   const [busy, setBusy] = useState(false)
+  const [candidates, setCandidates] = useState<SettlementCandidate[] | 'error' | null>(null)
   const singular = planned.type === 'Income' ? 'recebimento' : 'pagamento'
+  const found = Array.isArray(candidates) && candidates.length > 0
+
+  useEffect(() => {
+    const controller = new AbortController()
+    listSettlementCandidates(workspaceId, planned.id, controller.signal)
+      .then(setCandidates)
+      .catch(() => { if (!controller.signal.aborted) setCandidates('error') })
+    return () => controller.abort()
+  }, [workspaceId, planned.id])
+
+  const settle = async (candidate: SettlementCandidate) => {
+    if (!window.confirm(`Vincular "${planned.description}" ao débito de ${formatBrlDecimal(candidate.amount)} em ${formatDate(candidate.transactionDate)}? Nenhum lançamento novo é criado.`)) return
+    setBusy(true)
+    setErrors({})
+    try {
+      const result = await settlePlanned(workspaceId, planned.id, candidate.transactionId)
+      if (result.ok) onRealized()
+      else setErrors(result.errors)
+    } catch (error: unknown) {
+      setErrors({ form: [errorMessage(error)] })
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -386,6 +425,7 @@ export function RealizeForm({
     }
 
     const question =
+      (found ? 'Já existe um débito do banco que pode ser este pagamento. Realizar cria uma SEGUNDA despesa. ' : '') +
       `Realizar "${planned.description}" por ${formatBrlDecimal(toDecimalText(amount.text))} em ${formatDate(date)}? ` +
       `Será criado um lançamento efetivo na conta ${planned.account.name}, que passa a contar no saldo. ` +
       `O valor previsto (${formatBrlDecimal(planned.amount)}) é mantido na previsão.`
@@ -418,6 +458,26 @@ export function RealizeForm({
         <strong>{planned.description}</strong> — {typeLabels[planned.type]} de {formatBrlDecimal(planned.amount)} prevista
         para {formatDate(planned.dueDate)}, em {planned.account.name} ({planned.category.name}).
       </p>
+      {found && (
+        <section className="notice planned-settlement" role="status" aria-labelledby="planned-settlement-title">
+          <h4 id="planned-settlement-title">O banco já registrou este {singular}?</h4>
+          <p className="meta">Vincule o débito importado em vez de realizar: assim a despesa não é contada duas vezes.</p>
+          <ul>
+            {candidates.map((candidate) => (
+              <li key={candidate.transactionId}>
+                <span>
+                  {formatDate(candidate.transactionDate)} · {candidate.description} · <strong className="amount">{formatBrlDecimal(candidate.amount)}</strong>
+                </span>
+                <button type="button" className="button--primary" disabled={busy} onClick={() => void settle(candidate)}>
+                  Vincular a este débito
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {candidates === 'error' && <p className="meta">Não foi possível verificar os débitos importados do banco.</p>}
+      {fieldError('transactionId')}
       <p className="meta">
         Informe o valor e a data em que o {singular} realmente aconteceu. Eles podem diferir do previsto; a previsão
         guarda o valor original.

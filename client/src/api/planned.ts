@@ -12,11 +12,23 @@ export const PLANNED_PAGE_SIZE = 20
  */
 export type PlannedStatus = 'Pending' | 'Realized' | 'Cancelled'
 
-/** Lançamento efetivo ativo: valor e data efetivos, separados dos previstos. amount em texto exato. */
+/**
+ * Lançamento que realiza a previsão: valor e data efetivos, separados dos previstos. amount em texto exato.
+ * bankSettlement = débito importado do banco vinculado à previsão (quitação), não um lançamento criado ao realizar.
+ */
 export interface PlannedRealization {
   transactionId: string
   amount: string
   transactionDate: string
+  bankSettlement?: boolean
+}
+
+/** Débito importado do banco, ainda sem vínculo, que pode ser o pagamento de uma previsão pendente. amount em texto exato. */
+export interface SettlementCandidate {
+  transactionId: string
+  transactionDate: string
+  description: string
+  amount: string
 }
 
 /**
@@ -174,6 +186,18 @@ export function updatePlanned(workspaceId: string, id: string, input: PlannedInp
 /** Cancela sem excluir; repetir é seguro (idempotente). */
 export function cancelPlanned(workspaceId: string, id: string): Promise<SavePlannedResult> {
   return write('POST', `${plannedUrl(workspaceId, id)}/cancel`, undefined, 200)
+}
+
+/** Débitos importados que podem já ser o pagamento desta previsão (consultado antes de realizar). */
+export async function listSettlementCandidates(workspaceId: string, id: string, signal?: AbortSignal): Promise<SettlementCandidate[]> {
+  const response = await fetch(`${plannedUrl(workspaceId, id)}/settlement-candidates`, { signal, headers: jsonHeaders })
+  if (!response.ok) throw new Error(`Falha ao verificar débitos importados (HTTP ${response.status}).`)
+  return ((await response.json()) as { items: SettlementCandidate[] }).items
+}
+
+/** Vincula o débito importado à previsão como quitação: nenhum lançamento novo é criado. */
+export function settlePlanned(workspaceId: string, id: string, transactionId: string): Promise<SavePlannedResult> {
+  return write('POST', `${plannedUrl(workspaceId, id)}/settle`, { transactionId }, 200)
 }
 
 /**
