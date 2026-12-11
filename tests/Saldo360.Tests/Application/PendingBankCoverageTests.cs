@@ -150,4 +150,32 @@ public sealed class PendingBankCoverageTests
         decimal Sum(PendingBankCoverageState state) => result.Where(r => r.State == state).Sum(r => r.Debit.Amount);
         Assert.Equal((0m, 138.60m, 888.31m), (Sum(PendingBankCoverageState.Uncovered), Sum(PendingBankCoverageState.Covered), Sum(PendingBankCoverageState.Ambiguous)));
     }
+    [Theory]
+    [InlineData(5, 7, true)]   // venceu dia 5, banco debita dia 7 (hoje = 6): agendado, não vencido
+    [InlineData(7, 8, false)]  // ainda não venceu: nada a mudar
+    [InlineData(4, 5, true)]   // a data do banco já passou e o débito segue pendente: pagamento em processamento, não vencido
+    public void AnOverdueObligationWhoseDebitTheBankStillListsAsPendingIsNotOverdue(int dueDay, int debitDay, bool scheduled)
+    {
+        var today = Nov(6);
+        var obligation = Obligation("Crediário", 748.31m, Nov(dueDay));
+        var debit = Debit("SAIDA CREDIARIO AUTOM", 748.31m, Nov(debitDay));
+
+        var classified = PendingBankCoverage.Classify([debit], [obligation], []);
+        var result = PendingBankCoverage.ScheduledOverdue(classified, [obligation], today);
+
+        Assert.Equal(PendingBankCoverageState.Covered, State(classified, debit));
+        Assert.Equal(scheduled, result.TryGetValue(obligation.StableId, out var found) && found == debit);
+    }
+
+    [Fact]
+    public void AnAmbiguousDebitNeverMakesAnOverdueObligationScheduled()
+    {
+        var obligation = Obligation("Condomínio", 900m, Nov(5));
+        var debit = Debit("PAGAMENTO DE BOLETO", 900m, Nov(7));
+
+        var classified = PendingBankCoverage.Classify([debit], [obligation], []);
+
+        Assert.NotEqual(PendingBankCoverageState.Covered, State(classified, debit));
+        Assert.Empty(PendingBankCoverage.ScheduledOverdue(classified, [obligation], Nov(6)));
+    }
 }

@@ -7,6 +7,7 @@ using Saldo360.Application.Pluggy;
 using Saldo360.Application.Transactions;
 using Saldo360.Application.Transfers;
 using Saldo360.Application.Workspaces;
+using Saldo360.Domain.Accounts;
 using Saldo360.Domain.Categories;
 using Saldo360.Domain.Common;
 using Saldo360.Domain.Goals;
@@ -78,7 +79,9 @@ public sealed record OverviewTransferLineDto(string Direction, string Counterpar
 /// </summary>
 public sealed record OverviewTransfersDto(string State, string Received, string Sent, string Net, int Count, IReadOnlyList<OverviewTransferLineDto> Items,
     string? ExternalIncome = null, string? ExternalExpenses = null, string? TotalInflows = null, string? TotalOutflows = null, string? Available = null, string? InternalMoved = null,
-    string? Refunds = null, string? CashExpenses = null);
+    string? Refunds = null, string? CashExpenses = null,
+    /// <summary>Com uma conta PF no escopo: quanto das transferências recebidas veio de contas PJ (repasse PJ → PF). Não é receita da PF; nulo no consolidado.</summary>
+    string? ReceivedFromPj = null);
 
 public sealed record OverviewQualityBlockDto(string State, IReadOnlyList<string> Reasons);
 
@@ -264,10 +267,15 @@ public sealed partial class DashboardOverviewService(
     {
         // Conjunto selecionado: a conta escolhida ou, no consolidado, TODAS as contas do orçamento (inclusive inativas com movimentação), para que uma transferência
         // entre contas do mesmo orçamento seja sempre interna e neutralizada.
-        var selected = accountId is null
-            ? ((await accountService.ListAsync(workspaceId, userId, includeInactive: true, ct)) ?? []).Select(a => a.Id).ToHashSet()
-            : new HashSet<Guid> { accountId.Value };
+        var workspaceAccounts = (await accountService.ListAsync(workspaceId, userId, includeInactive: true, ct)) ?? [];
+        var selected = accountId is null ? workspaceAccounts.Select(a => a.Id).ToHashSet() : new HashSet<Guid> { accountId.Value };
         var flows = await BuildTransferFlowsAsync(workspaceId, month, selected, ct);
+        if (flows.State == "Complete" && accountId is { } single && workspaceAccounts.FirstOrDefault(a => a.Id == single)?.FinancialScope == FinancialScope.PF)
+        {
+            // Repasse PJ → PF: o que a conta PF recebeu de contas PJ do orçamento (inclusive inativas). Continua transferência; só é destacado ao lado da receita.
+            var pj = workspaceAccounts.Where(a => a.FinancialScope == FinancialScope.PJ).Select(a => a.Id).ToHashSet();
+            flows = flows with { ReceivedFromPj = Money.Format(await ReceivedFromAsync(workspaceId, month, single, pj, ct)) };
+        }
         if (flows.State != "Complete") return flows;
         string? external = null, expenses = null, inflows = null, outflows = null, available = null, refunds = null, cashExpenses = null;
         var inScope = accounts.Items.Where(a => a.InScope && a.BalanceAvailable && a.Balance is not null).ToList();
@@ -303,6 +311,14 @@ public sealed partial class DashboardOverviewService(
     /// Transferências do mês pela perspectiva do conjunto de contas selecionado (<see cref="TransferPerspective"/>): as que entram no conjunto são ENTRADAS, as que saem são SAÍDAS e as que
     /// ficam dentro dele são neutralizadas (só informativas em <c>InternalMoved</c>). Receitas e despesas externas nunca incluem transferências.
     /// </summary>
+    private async Task<decimal> ReceivedFromAsync(Guid workspaceId, string month, Guid destination, IReadOnlySet<Guid> sources, CancellationToken ct)
+    {
+        if (sources.Count == 0) return 0m;
+        var first = new DateOnly(int.Parse(month[..4]), int.Parse(month[5..]), 1);
+        return (await LoadTransfersAsync(workspaceId, first, first.AddMonths(1).AddDays(-1), ct))
+            .Where(t => t.DestinationAccount.Id == destination && sources.Contains(t.SourceAccount.Id)).Sum(t => t.Amount);
+    }
+
     private async Task<OverviewTransfersDto> BuildTransferFlowsAsync(Guid workspaceId, string month, IReadOnlySet<Guid> selected, CancellationToken ct)
     {
         var zero = Money.Format(0m);
@@ -389,13 +405,15 @@ public sealed partial class DashboardOverviewService(
             var result = await calendar.ListAsync(workspaceId, userId, new(today.AddDays(-OverdueLookbackDays), through, accountId, "Expense"), ct);
             if (result.Calendar is null) return new("Unavailable", today, through, HorizonDays, empty, empty);
             var pending = result.Calendar.Items.Where(i => i.Type == CategoryType.Expense && i.Status is FinancialCalendarStatus.Pending or FinancialCalendarStatus.Overdue).ToList();
+            // Vencida com débito já no banco: entra entre os próximos, na data agendada (ou hoje, se o pagamento está em processamento). Não está atrasada.
+            DateOnly When(FinancialCalendarItemDto i) => i.BankScheduledDate is { } bank ? (bank < today ? today : bank) : i.Date;
             OverviewCommitmentGroupDto Group(IEnumerable<FinancialCalendarItemDto> source)
             {
-                var list = source.OrderBy(i => i.Date).ThenBy(i => i.Description, StringComparer.CurrentCultureIgnoreCase).ThenBy(i => i.Id).ToList();
+                var list = source.OrderBy(When).ThenBy(i => i.Description, StringComparer.CurrentCultureIgnoreCase).ThenBy(i => i.Id).ToList();
                 return new(list.Count, Money.Format(list.Sum(i => i.Amount)),
-                    list.Take(MaxItems).Select(i => new OverviewCommitmentDto(i.Id, i.Source.ToString(), i.Description, i.Date, Money.Format(i.Amount), i.Account?.Name, i.Date.DayNumber - today.DayNumber)).ToList());
+                    list.Take(MaxItems).Select(i => new OverviewCommitmentDto(i.Id, i.Source.ToString(), i.Description, When(i), Money.Format(i.Amount), i.Account?.Name, When(i).DayNumber - today.DayNumber)).ToList());
             }
-            return new("Complete", today, through, HorizonDays, Group(pending.Where(i => i.Date < today)), Group(pending.Where(i => i.Date >= today)));
+            return new("Complete", today, through, HorizonDays, Group(pending.Where(i => When(i) < today)), Group(pending.Where(i => When(i) >= today)));
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {

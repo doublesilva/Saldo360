@@ -157,6 +157,17 @@ internal sealed class FinancialCalendarRepository(Saldo360DbContext db) : IFinan
             pendingTotals.OverdueExpense + virtualPending.Where(o => o.Type == CategoryType.Expense && o.DueDate < filter.Today).Sum(o => o.PlannedAmount));
         await transaction.CommitAsync(cancellationToken);
 
+        // Despesa vencida com débito já no banco (agendado ou em processamento): não está atrasada. Fica pendente, com a data do banco, e sai das vencidas (mesma regra do saldo projetado).
+        var bankScheduled = filter.Type == CategoryType.Income ? new Dictionary<Guid, PendingBankDebit>()
+            : await PendingBankReader.ScheduledOverdueAsync(db, workspaceId, filter.AccountId, filter.Through, filter.Today, cancellationToken);
+        FinancialCalendarItemDto Scheduled(FinancialCalendarItemDto item) =>
+            item.Status == FinancialCalendarStatus.Overdue && item.Type == CategoryType.Expense && bankScheduled.TryGetValue(item.Id, out var debit)
+                ? item with { Status = FinancialCalendarStatus.Pending, BankScheduledDate = debit.Date } : item;
+        obligationItems = obligationItems.Select(Scheduled).ToList();
+        plannedItems = plannedItems.Select(Scheduled).ToList();
+        var scheduledOverdue = obligationItems.Concat(plannedItems).Where(i => i.BankScheduledDate is not null).Sum(i => i.Amount);
+        pendingTotals = pendingTotals with { OverdueExpense = pendingTotals.OverdueExpense - scheduledOverdue };
+
         var items = effectiveItems
             .Concat(obligationItems)
             .Concat(plannedItems.Select(i => obligationById.TryGetValue(i.Id, out var o) ? i with { RecurrenceId = i.RecurrenceId ?? o.RecurrenceId, BaseAmount = o.BaseAmount, AmountSource = o.AmountSource.ToString(), ConfirmationSource = o.ConfirmationSource } : i))

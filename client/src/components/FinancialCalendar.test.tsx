@@ -7,6 +7,7 @@ import type {
   FinancialCalendarMonthlyProjectionResponse,
   FinancialCalendarResponse,
 } from '../api/financialCalendar'
+import { bankScheduleLabel } from '../api/financialCalendar'
 import { addCalendarMonths } from '../dates'
 import { PersonalFinance } from './PersonalFinance'
 import { FinancialCalendarPage } from './FinancialCalendar'
@@ -245,6 +246,26 @@ describe('FinancialCalendarPage — mês, calendário e compromissos', () => {
 
     fireEvent.click(screen.getByRole('gridcell', { name: /10\/12\/2026/ }))
     expect(within(screen.getByLabelText(/Compromissos de 10\/12\/2026/)).getByText('Vencido')).toBeTruthy()
+  })
+
+  it('despesa vencida com débito já agendado no banco aparece como agendada para a data do banco, não como vencida', async () => {
+    const vivo = item({ id: 'vivo', source: 'PlannedTransaction', status: 'Pending', type: 'Expense', amount: '361.00', date: '2026-12-10', description: 'Vivo', bankScheduledDate: '2026-12-17' })
+    mockApi(() => Response.json(response({ items: [vivo] })))
+    render(<FinancialCalendarPage workspaceId="family-1" />)
+    await screen.findByLabelText('Resumo financeiro do mês')
+
+    fireEvent.click(screen.getByRole('gridcell', { name: /10\/12\/2026/ }))
+    const events = screen.getByLabelText(/Compromissos de 10\/12\/2026/)
+    expect(await within(events).findByText('Agendado no banco para 17/12/2026')).toBeTruthy()
+    expect(within(events).getByText('Vivo')).toBeTruthy()
+    expect(within(events).queryByText('Vencido')).toBeNull()
+  })
+
+  it('o rótulo diz "agendado" para data futura e "em processamento" quando a data do banco já passou', () => {
+    expect(bankScheduleLabel({ bankScheduledDate: '2026-12-17' }, '2026-12-11')).toBe('Agendado no banco para 17/12/2026')
+    expect(bankScheduleLabel({ bankScheduledDate: '2026-12-11' }, '2026-12-11')).toBe('Agendado no banco para 11/12/2026')
+    expect(bankScheduleLabel({ bankScheduledDate: '2026-12-10' }, '2026-12-11')).toBe('Em processamento no banco desde 10/12/2026')
+    expect(bankScheduleLabel({ bankScheduledDate: null }, '2026-12-11')).toBeNull()
   })
 
   it('permite selecionar dia vazio e anuncia ausência de acontecimentos', async () => {

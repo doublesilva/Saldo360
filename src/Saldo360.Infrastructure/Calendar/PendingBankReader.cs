@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Saldo360.Application.Calendar;
 using Saldo360.Domain.Pluggy;
 using Saldo360.Infrastructure.Persistence;
+using Saldo360.Infrastructure.Recurrences;
 
 namespace Saldo360.Infrastructure.Calendar;
 
@@ -25,8 +26,41 @@ internal static class PendingBankReader
                                  && p.State == PluggyPostingState.Ignored && (p.Reason == "UserCancelled" || p.Reason == "UserIgnored" || p.Reason == "UserDiscardedSchedule"))
                           select new { t.Id, t.Type, t.Amount, t.Date, t.Description, t.DescriptionRaw, AccountId = l.FinancialAccountId!.Value, l.ImportFrom }).ToListAsync(ct);
         return rows.Where(r => string.Equals(r.Type, "DEBIT", StringComparison.OrdinalIgnoreCase))
-            .Select(r => new { r.Id, r.Amount, Description = $"{r.Description} {r.DescriptionRaw}".Trim(), r.AccountId, r.ImportFrom, Date = Saldo360.Application.Pluggy.PluggyFinancialMapper.BusinessDate(r.Date!.Value) })
+            .Select(r => new { r.Id, r.Amount, Description = $"{r.Description} {r.DescriptionRaw}".Trim(), BankDescription = r.Description ?? r.DescriptionRaw, r.AccountId, r.ImportFrom, Date = Saldo360.Application.Pluggy.PluggyFinancialMapper.BusinessDate(r.Date!.Value) })
             .Where(r => r.ImportFrom is not { } from || r.Date >= from)
-            .Select(r => new PendingBankDebit(r.Id, r.AccountId, Math.Abs(r.Amount!.Value), r.Date, r.Description)).ToList();
+            .Select(r => new PendingBankDebit(r.Id, r.AccountId, Math.Abs(r.Amount!.Value), r.Date, r.Description, r.BankDescription)).ToList();
+    }
+
+    /// <summary>
+    /// Obrigações de despesa da agenda que um débito pendente pode cobrir: recorrências/previsões fixas (leitor único) + previsões avulsas pendentes das contas escolhidas (mesma regra de
+    /// pendência da agenda), no intervalo em que um par é possível. Cada uma conta uma vez.
+    /// </summary>
+    public static async Task<List<Saldo360.Application.Recurrences.FixedObligation>> LoadCoverageObligationsAsync(
+        Saldo360DbContext db, Guid workspaceId, IReadOnlyCollection<Guid>? accountIds, IReadOnlyList<PendingBankDebit> debits, DateOnly through, DateOnly today, CancellationToken ct)
+    {
+        if (debits.Count == 0) return [];
+        var lower = debits.Min(d => d.Date).AddDays(-Saldo360.Application.Recurrences.FixedObligationMatcher.DaysAfter - 1);
+        var upper = through.AddDays(Saldo360.Application.Recurrences.FixedObligationMatcher.DaysBefore);
+        var plainPlanned = await db.PendingPlanned(workspaceId).Where(p => p.Type == Saldo360.Domain.Categories.CategoryType.Expense && p.DueDate >= lower && p.DueDate <= upper
+            && (accountIds == null || accountIds.Contains(p.AccountId))).ToListAsync(ct);
+        return (await Saldo360.Infrastructure.Recurrences.FixedObligationReader.LoadAsync(db, workspaceId, lower, upper, today, ct))
+            .Concat(plainPlanned.Select(p => new Saldo360.Application.Recurrences.FixedObligation(workspaceId, null, null, new(p.DueDate.Year, p.DueDate.Month, 1), p.Id, p.AccountId, p.CategoryId, p.Type, p.Nature,
+                p.Description, p.ConfirmedAmount ?? p.Amount, false, p.DueDate, Saldo360.Application.Recurrences.ObligationSituation.Planned, false)))
+            .GroupBy(o => o.StableId).Select(g => g.First()).ToList();
+    }
+
+    /// <summary>
+    /// Agenda: obrigações vencidas cujo débito já está agendado no banco (<see cref="PendingBankCoverage.ScheduledOverdue"/>), com a mesma leitura e regra de cobertura do saldo
+    /// projetado. Os débitos pendentes já reconhecidos como pagamento de fatura de cartão não são lidos aqui; eles só casam com obrigação de descrição compatível.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<Guid, PendingBankDebit>> ScheduledOverdueAsync(
+        Saldo360DbContext db, Guid workspaceId, Guid? accountId, DateOnly through, DateOnly today, CancellationToken ct)
+    {
+        if (through < today) return new Dictionary<Guid, PendingBankDebit>();
+        IReadOnlyCollection<Guid>? accounts = accountId is { } single ? [single] : null;
+        var debits = await LoadDebitsAsync(db, workspaceId, accounts, through, ct);
+        if (debits.Count == 0) return new Dictionary<Guid, PendingBankDebit>();
+        var obligations = await LoadCoverageObligationsAsync(db, workspaceId, accounts, debits, through, today, ct);
+        return PendingBankCoverage.ScheduledOverdue(PendingBankCoverage.Classify(debits, obligations, []), obligations, today);
     }
 }

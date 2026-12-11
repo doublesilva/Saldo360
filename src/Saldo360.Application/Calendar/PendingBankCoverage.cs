@@ -16,7 +16,9 @@ public enum PendingBankCoverageState
     Ignored,
 }
 
-public sealed record PendingBankDebit(Guid Id, Guid AccountId, decimal Amount, DateOnly Date, string Description);
+/// <param name="Description">Descrição e descrição bruta do banco, juntas (usadas na comparação de nomes).</param>
+/// <param name="BankDescription">Só a descrição principal do banco, como veio: a descrição bruta às vezes chega cortada e não serve para comparar textos idênticos.</param>
+public sealed record PendingBankDebit(Guid Id, Guid AccountId, decimal Amount, DateOnly Date, string Description, string? BankDescription = null);
 
 /// <summary>Compromisso já representado na agenda que pode ser o mesmo débito (usado só para detectar ambiguidade, nunca para confirmar).</summary>
 public sealed record PendingBankCandidate(Guid Id, Guid AccountId, decimal Amount, DateOnly Date, string Kind);
@@ -58,6 +60,18 @@ public static class PendingBankCoverage
             var near = candidates.Where(c => IsCandidate(d, c)).Select(c => c.Id).Distinct().ToList();
             return new PendingBankClassification(d, near.Count == 0 ? PendingBankCoverageState.Uncovered : PendingBankCoverageState.Ambiguous, null, near);
         }).ToList();
+    }
+
+    /// <summary>
+    /// Obrigações VENCIDAS cujo débito o banco já registrou como pendente (par seguro ou vínculo, ver <see cref="Classify"/>): chave = obrigação, valor = débito.
+    /// Não estão atrasadas: agendado para hoje em diante, o dinheiro sai na data do banco; com data passada, o pagamento está em processamento no banco (sai hoje no
+    /// saldo projetado). Enquanto o banco listar o débito como pendente, a obrigação sai dos vencidos.
+    /// </summary>
+    public static IReadOnlyDictionary<Guid, PendingBankDebit> ScheduledOverdue(IReadOnlyList<PendingBankClassification> classified, IReadOnlyList<FixedObligation> obligations, DateOnly today)
+    {
+        var overdue = obligations.Where(o => o.Type == CategoryType.Expense && o.DueDate < today).GroupBy(o => o.StableId).ToDictionary(g => g.Key, g => g.First());
+        return classified.Where(c => c.State == PendingBankCoverageState.Covered && c.CoveredBy is { } id && overdue.ContainsKey(id))
+            .GroupBy(c => c.CoveredBy!.Value).ToDictionary(g => g.Key, g => g.First().Debit);
     }
 
     private static bool IsCandidate(PendingBankDebit d, PendingBankCandidate c) =>

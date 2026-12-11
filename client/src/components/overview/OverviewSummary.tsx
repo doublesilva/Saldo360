@@ -10,10 +10,10 @@ import { CoverageLine, SourceLine } from './OverviewProvenance'
 import { FinancialAmount } from '../FinancialAmount'
 
 // T14.3 — topo da Visão Geral: os dois saldos em destaque, o que entrou como receita e o consumo do mês, e o orçamento PF com a barra. É só leitura: todo valor, percentual e
-// "restam" vem do servidor. O consumo é a perspectiva orçamentária (inclui compras no cartão) e por isso não é chamado de saída de caixa.
+// "restam" vem do servidor. Na conta PF, o repasse recebido da PJ aparece abaixo da receita, separado: é transferência e não soma na receita. O consumo é a perspectiva orçamentária (inclui compras no cartão) e por isso não é chamado de saída de caixa.
 
-export function OverviewSummary({ competence, result, decision, plan, planLoading, control, block, queriedAt, onNavigate }: {
-  queriedAt: number | null; competence: string; result: MonthlyResult | null; decision: FinancialDecision | null; plan: PlanActualDashboard | null; planLoading: boolean; control: BudgetControl | null; block: ResultBlock; onNavigate: Go
+export function OverviewSummary({ competence, result, decision, plan, planLoading, control, repassePj = null, block, queriedAt, onNavigate }: {
+  repassePj?: string | null; queriedAt: number | null; competence: string; result: MonthlyResult | null; decision: FinancialDecision | null; plan: PlanActualDashboard | null; planLoading: boolean; control: BudgetControl | null; block: ResultBlock; onNavigate: Go
 }) {
   const kind = result?.periodKind ?? plan?.periodKind ?? null
   const past = kind === 'Past'
@@ -35,7 +35,8 @@ export function OverviewSummary({ competence, result, decision, plan, planLoadin
           caption={closing == null && !planLoading ? explain(plan?.situation.reasons ?? [])[0] ?? 'Ainda não é possível calcular' : undefined} />
       </div>
       <div className="ov-summary__flows">
-        <Figure label="Receitas recebidas" loading={loading} value={result ? result.budget.income : null} tone="income" boxed />
+        <Figure label="Receitas recebidas" loading={loading} value={result ? result.budget.income : null} tone="income" boxed
+          caption={repassePj && !isZeroAmount(repassePj) ? `+ ${money(repassePj)} de repasse da PJ (transferência, não é receita da PF)` : undefined} />
         <Figure label="Consumo realizado" loading={loading} value={result ? result.budget.consumption : null} boxed />
       </div>
       {!loading && <details className="ov-details">

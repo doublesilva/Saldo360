@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { listAccounts, type FinancialAccount } from '../api/accounts'
 import { listCategories, type FinancialCategory } from '../api/categories'
-import type { FinancialCalendarItem } from '../api/financialCalendar'
+import { bankScheduleLabel, type FinancialCalendarItem } from '../api/financialCalendar'
+import { todayInSaoPaulo } from '../dates'
 import { cancelPlanned, getPlanned, type PlannedTransaction } from '../api/planned'
 import { cancelTransaction, getTransaction, type FinancialTransaction } from '../api/transactions'
 import { formatBrlDecimal, formatDate, subtractMoneyDecimal } from '../money'
@@ -358,7 +359,7 @@ function DetailFields({ item, status }: { item: FinancialCalendarItem; status?: 
       <div><dt>Conta financeira</dt><dd>{item.account?.name ?? 'Sem conta atribuída'}{item.account && !item.account.isActive ? ' (inativa)' : ''}</dd></div>
       {item.category && <div><dt>Categoria</dt><dd>{item.category.name}{item.category.isActive ? '' : ' (inativa)'}</dd></div>}
       <div><dt>Origem</dt><dd>{item.source === 'DebtInstallment' ? 'Parcela de dívida' : item.source === 'Transaction' ? 'Lançamento' : 'Previsão'}</dd></div>
-      <div><dt>Situação</dt><dd>{status ?? statusLabels[item.status]}</dd></div>
+      <div><dt>Situação</dt><dd>{status ?? bankScheduleLabel(item, todayInSaoPaulo()) ?? statusLabels[item.status]}</dd></div>
       {item.recurrenceId && item.baseAmount && <AmountBreakdown item={item} />}
     </dl>
   )

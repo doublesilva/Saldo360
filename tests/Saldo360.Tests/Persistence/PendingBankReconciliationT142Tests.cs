@@ -169,6 +169,38 @@ public sealed class PendingBankReconciliationT142Tests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task AnOverdueForecastWhoseDebitIsAlreadyScheduledInTheBank_IsNotOverdue_ItLeavesOnTheBankDateInTheAgendaAndTheBalance()
+    {
+        // Produção, dez/2026: CEEE, Vivo e ASTTI venceram dia 10 e o banco já tinha agendado os débitos (10, 15 e 17/12); a Visão Geral acusava R$ 640,71 vencidos.
+        var due = new DateOnly(2026, 10, 30); var scheduled = new DateOnly(2026, 11, 2);
+        var planned = await AddStandaloneAsync("Seguro do carro", 320.00m, due);
+        await AddBankAsync("seguro", "SEGURO DO CARRO", 320.00m, scheduled, PluggyTransactionStatus.Pending);
+        await ProcessAsync();
+
+        await using var db = Db();
+        var agenda = await new FinancialCalendarRepository(db).ListAsync(_ws.Id, new(new DateOnly(2026, 10, 1), new DateOnly(2026, 11, 30), null, null, Today), default);
+        var item = Assert.Single(agenda.Items, i => i.Id == planned);
+        Assert.Equal((FinancialCalendarStatus.Pending, due, (DateOnly?)scheduled), (item.Status, item.Date, item.BankScheduledDate));
+        Assert.Equal(0m, agenda.Summary.OverdueExpense);
+
+        var balance = (await new FinancialCalendarBalanceRepository(db).ReadAsync(_ws.Id, null, new DateOnly(2026, 11, 30), Today, default))!;
+        Assert.Equal(PendingBankCoverageState.Covered, Assert.Single(balance.PendingBank!).State);
+        Assert.Equal([(scheduled, 320.00m)], balance.Pending.Where(p => p.Expense != 0m).Select(p => (p.Date, p.Expense)).ToList()); // uma vez, na data do banco; nada vencido
+    }
+
+    [Fact]
+    public async Task AnOverdueForecastWithoutAScheduledDebitStaysOverdue()
+    {
+        var planned = await AddStandaloneAsync("Seguro do carro", 320.00m, new DateOnly(2026, 10, 30));
+
+        await using var db = Db();
+        var agenda = await new FinancialCalendarRepository(db).ListAsync(_ws.Id, new(new DateOnly(2026, 10, 1), new DateOnly(2026, 11, 30), null, null, Today), default);
+        var item = Assert.Single(agenda.Items, i => i.Id == planned);
+        Assert.Equal((FinancialCalendarStatus.Overdue, (DateOnly?)null), (item.Status, item.BankScheduledDate));
+        Assert.Equal(320.00m, agenda.Summary.OverdueExpense);
+    }
+
+    [Fact]
     public async Task AFiveCentDifferenceAloneNeverAssociatesAStandaloneForecast_WhenTheDescriptionHasNoEvidence()
     {
         var planned = await AddStandaloneAsync("IPTU Casa Salso — parcela 10/10", 319.35m, new DateOnly(2026, 11, 8));

@@ -250,7 +250,7 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
             var item = cardItems[index];
             if (scheduledBills.TryGetValue(index, out var scheduled))
             {
-                // Fatura estimada com pagamento agendado no banco: sai o valor agendado, na data do banco, uma vez só (nem a estimativa nem o débito avulso).
+                // Fatura com pagamento agendado no banco (estimada, ou com total do banco e valor exato): sai o valor agendado, na data do banco, uma vez só (nem a estimativa nem o débito avulso).
                 if (scheduled.Debit.Date <= through && item.PayerAccountId is { } schedulePayer && selectedAccountIds.Contains(schedulePayer))
                     cardPending.Add(new FinancialCalendarDailyTotals(scheduled.Debit.Date, 0m, scheduled.Debit.Amount, 0m, 0m));
                 continue;
@@ -267,18 +267,25 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
         IReadOnlyList<PendingBankClassification> pendingBank = [];
         if (pendingDebits.Count > 0)
         {
-            var lower = pendingDebits.Min(d => d.Date).AddDays(-Saldo360.Application.Recurrences.FixedObligationMatcher.DaysAfter - 1);
-            var upper = through.AddDays(Saldo360.Application.Recurrences.FixedObligationMatcher.DaysBefore);
             // Obrigações da agenda: recorrências/previsões fixas (leitor único) + previsões avulsas pendentes (mesma regra de pendência da agenda). Cada uma conta uma vez.
-            var plainPlanned = await db.PendingPlanned(workspaceId).Where(p => p.Type == CategoryType.Expense && p.DueDate >= lower && p.DueDate <= upper && selectedAccountIds.Contains(p.AccountId)).ToListAsync(cancellationToken);
-            var fixedObligations = (await FixedObligationReader.LoadAsync(db, workspaceId, lower, upper, today, cancellationToken))
-                .Concat(plainPlanned.Select(p => new Saldo360.Application.Recurrences.FixedObligation(workspaceId, null, null, new(p.DueDate.Year, p.DueDate.Month, 1), p.Id, p.AccountId, p.CategoryId, p.Type, p.Nature,
-                    p.Description, p.ConfirmedAmount ?? p.Amount, false, p.DueDate, Saldo360.Application.Recurrences.ObligationSituation.Planned, false)))
-                .GroupBy(o => o.StableId).Select(g => g.First()).ToList();
+            var fixedObligations = await PendingBankReader.LoadCoverageObligationsAsync(db, workspaceId, selectedAccountIds, pendingDebits, through, today, cancellationToken);
             var otherCandidates = debtRows.Where(r => r.ResponsibleAccountId != null).Select(r => new PendingBankCandidate(r.Id, r.ResponsibleAccountId!.Value, r.remaining, r.DueDate, "DebtInstallment"))
                 .Concat(plannedTransfers.Select(t => new PendingBankCandidate(Guid.Empty, t.SourceAccountId, t.Amount, t.DueDate, "PlannedTransfer")))
                 .Concat(cardCandidates).ToList();
             pendingBank = PendingBankCoverage.Classify(pendingDebits, fixedObligations, otherCandidates);
+            // Vencida com débito já no banco: não está atrasada; sai na data agendada, ou hoje se o pagamento está em processamento (valor da obrigação, contado uma vez).
+            var obligationsById = fixedObligations.ToDictionary(o => o.StableId);
+            var shifted = pending.ToList();
+            foreach (var (obligationId, debit) in PendingBankCoverage.ScheduledOverdue(pendingBank, fixedObligations, today))
+            {
+                var obligation = obligationsById[obligationId];
+                if (!selectedAccountIds.Contains(obligation.AccountId)) continue;
+                var row = shifted.FindIndex(r => r.Date == obligation.DueDate && r.Expense >= obligation.PlannedAmount);
+                if (row < 0) continue;
+                shifted[row] = shifted[row] with { Expense = shifted[row].Expense - obligation.PlannedAmount };
+                shifted.Add(new FinancialCalendarDailyTotals(debit.Date < today ? today : debit.Date, 0m, obligation.PlannedAmount, 0m, 0m));
+            }
+            pending = shifted;
             pending = pending.Concat(pendingBank.Where(c => c.State == PendingBankCoverageState.Uncovered).GroupBy(c => c.Debit.Date)
                 .Select(g => new FinancialCalendarDailyTotals(g.Key, 0m, g.Sum(c => c.Debit.Amount), 0m, 0m))).ToList();
         }
@@ -315,15 +322,16 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
         return new FinancialCalendarBalanceSnapshot(accounts, realized, pending, periodRealized, cardPending, allCardObligations, debtPending, hasUnallocatedDebt, cardPayments, budgets, pendingBank, inferred, cardWithoutPayer, debtWithoutResponsible);
     }
 
-    /// <summary>Faturas estimadas (sem total do banco) cujo pagamento já está agendado no banco, pela evidência de <see cref="CardBillScheduleMatcher"/>. Chave = posição do item.</summary>
+    /// <summary>Faturas cujo pagamento já está agendado no banco, pela evidência de <see cref="CardBillScheduleMatcher"/>. Chave = posição do item.</summary>
     private async Task<IReadOnlyDictionary<int, CardBillSchedule>> ScheduledCardBillsAsync(
         Guid workspaceId, IReadOnlyList<Saldo360.Application.CreditCards.Projection.CardObligationItem> items, IReadOnlyList<PendingBankDebit> debits, CancellationToken cancellationToken)
     {
         var invoices = items.Select((item, index) => (item, index))
             .Where(x => x.item.Kind == Saldo360.Application.CreditCards.Projection.ObligationKind.Invoice
-                && x.item.Basis is not (null or Saldo360.Application.CreditCards.Projection.ObligationBasis.BankTotal)
+                && x.item.Basis is not null
                 && x.item.PayerAccountId is not null && x.item.DueDate is not null && x.item.Remaining > 0m)
-            .Select(x => new CardBillInvoice(x.index, x.item.CardId, x.item.PayerAccountId!.Value, x.item.DueDate!.Value, x.item.Remaining)).ToList();
+            .Select(x => new CardBillInvoice(x.index, x.item.CardId, x.item.PayerAccountId!.Value, x.item.DueDate!.Value, x.item.Remaining,
+                x.item.Basis == Saldo360.Application.CreditCards.Projection.ObligationBasis.BankTotal)).ToList();
         if (debits.Count == 0 || invoices.Count == 0) return new Dictionary<int, CardBillSchedule>();
         var cardIds = invoices.Select(i => i.CardId).Distinct().ToList();
         var accountIds = invoices.Select(i => i.PayerAccountId).Distinct().ToList();
@@ -333,9 +341,9 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
                               join imported in db.PluggyImportedTransactions.AsNoTracking() on posting.ImportedTransactionId equals imported.Id
                               where posting.WorkspaceId == workspaceId && payment.WorkspaceId == workspaceId && invoice.WorkspaceId == workspaceId && imported.WorkspaceId == workspaceId
                                   && payment.CancelledAt == null && cardIds.Contains(invoice.CreditCardId) && accountIds.Contains(payment.FinancialAccountId)
-                              select new { invoice.CreditCardId, payment.FinancialAccountId, imported.Description, imported.DescriptionRaw })
+                              select new { invoice.CreditCardId, payment.FinancialAccountId, Description = imported.Description ?? imported.DescriptionRaw })
                           .Distinct().ToListAsync(cancellationToken))
-            .Select(h => new CardBillPaymentHistory(h.CreditCardId, h.FinancialAccountId, $"{h.Description} {h.DescriptionRaw}".Trim())).ToList();
+            .Where(h => !string.IsNullOrWhiteSpace(h.Description)).Select(h => new CardBillPaymentHistory(h.CreditCardId, h.FinancialAccountId, h.Description!)).ToList();
         return CardBillScheduleMatcher.Match(debits, invoices, history).ToDictionary(s => s.Invoice.Index);
     }
 }

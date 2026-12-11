@@ -402,6 +402,8 @@ public sealed record FinancialCalendarItemResponse(
     /// <summary>Lançamento que quita a competência de uma recorrência sem previsão própria: a recorrência e a competência (yyyy-MM). Nulos nos demais.</summary>
     public Guid? SettledRecurrenceId { get; init; }
     public string? SettledCompetence { get; init; }
+    /// <summary>Despesa vencida cujo débito o banco já lista como pendente: a data do débito (futura = agendado; passada = em processamento). Não conta como vencida (status Pending).</summary>
+    public DateOnly? BankScheduledDate { get; init; }
 
     public static FinancialCalendarItemResponse From(FinancialCalendarItemDto item) => new(
         item.Id,
@@ -419,5 +421,5 @@ public sealed record FinancialCalendarItemResponse(
         item.RecurrenceId,
         item.OccurrenceNumber,
         item.ScheduledDate,
-        item.AllowedActions) { PlannedTransferId = item.PlannedTransferId, ReconciliationStatus = item.ReconciliationStatus, ActualAmount = item.ActualAmount is { } a ? Money.Format(a) : null, ActualDate = item.ActualDate, TransactionId = item.TransactionId, BaseAmount = item.BaseAmount is { } b ? Money.Format(b) : null, AmountSource = item.AmountSource, SettledRecurrenceId = item.SettledRecurrenceId, SettledCompetence = item.SettledCompetence?.ToString("yyyy-MM"), ConfirmationSource = item.ConfirmationSource };
+        item.AllowedActions) { PlannedTransferId = item.PlannedTransferId, ReconciliationStatus = item.ReconciliationStatus, ActualAmount = item.ActualAmount is { } a ? Money.Format(a) : null, ActualDate = item.ActualDate, TransactionId = item.TransactionId, BaseAmount = item.BaseAmount is { } b ? Money.Format(b) : null, AmountSource = item.AmountSource, SettledRecurrenceId = item.SettledRecurrenceId, SettledCompetence = item.SettledCompetence?.ToString("yyyy-MM"), BankScheduledDate = item.BankScheduledDate, ConfirmationSource = item.ConfirmationSource };
 }

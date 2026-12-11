@@ -5,6 +5,7 @@ import { cancelPlannedTransfer } from '../api/plannedTransfers'
 import {
   getFinancialCalendar,
   getFinancialCalendarBalances,
+  bankScheduleLabel,
   getSixMonthPlanning,
   type FinancialCalendarBalanceDay,
   type FinancialCalendarBalanceResponse,
@@ -802,7 +803,7 @@ export function FinancialCalendarEvents({
                 {item.source === 'PendingBankDebit' && <span>Débito bancário incluído na projeção do saldo</span>}
                 {item.category && <span>{item.category.name}{item.category.isActive ? '' : ' (inativa)'}</span>}
               </div>
-              <span className={`badge badge--calendar-${item.status.toLowerCase()}`}>{statusLabels[item.status]}</span>
+              <span className={`badge badge--calendar-${item.status.toLowerCase()}`}>{bankScheduleLabel(item, todayInSaoPaulo()) ?? statusLabels[item.status]}</span>
               {item.source === 'Transfer' && item.plannedTransferId && item.allowedActions?.includes('CancelPlannedTransfer') && onCancelPlannedTransfer && (
                 <button type="button" onClick={() => onCancelPlannedTransfer(item.plannedTransferId!)}>Cancelar previsão de transferência</button>
               )}

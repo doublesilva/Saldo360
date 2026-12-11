@@ -853,6 +853,24 @@ describe('Visão Geral — saldo e cheque especial (T14.3)', () => {
 describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
   const summary = () => card('Resumo do mês')
 
+  it('na conta PF, mostra o repasse recebido da PJ abaixo das receitas, sem somá-lo à receita', async () => {
+    const transfers = { state: 'Complete' as const, received: '15000.00', sent: '0.00', net: '15000.00', count: 1, items: [], receivedFromPj: '15000.00' }
+    mockApi({ overview: withSummary({ transfers }) }); renderPage()
+    await loaded()
+    const income = within(summary()).getByRole('article', { name: 'Receitas recebidas' })
+    expect(text(income)).toContain('R$ 450,00')
+    expect(text(income)).toContain('+ R$ 15.000,00 de repasse da PJ (transferência, não é receita da PF)')
+  })
+
+  it('sem repasse da PJ (consolidado ou nada recebido), as receitas aparecem sem a linha do repasse', async () => {
+    for (const receivedFromPj of [null, '0.00']) {
+      cleanup()
+      mockApi({ overview: withSummary({ transfers: { state: 'Complete', received: '0.00', sent: '0.00', net: '0.00', count: 0, items: [], receivedFromPj } }) }); renderPage()
+      await loaded()
+      expect(text(within(summary()).getByRole('article', { name: 'Receitas recebidas' }))).not.toContain('repasse')
+    }
+  })
+
   it('mostra os dois saldos em destaque, receitas recebidas, consumo realizado e o orçamento PF com barra e "Restam"', async () => {
     mockApi(); renderPage()
     await loaded()

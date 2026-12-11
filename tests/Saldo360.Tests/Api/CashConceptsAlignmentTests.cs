@@ -141,6 +141,26 @@ public sealed class CashConceptsAlignmentTests(PostgresFixture postgres) : Postg
     }
 
     [Fact]
+    public async Task APfAccountShowsHowMuchOfWhatItReceivedCameFromPjAccountsWithoutTurningItIntoIncome()
+    {
+        _session = await SignInAsync("conceitos-repasse-pj");
+        _workspace = await CreateWorkspaceAsync(_session);
+        var opening = ThisMonth.AddMonths(-1);
+        async Task<Guid> Account(string name, string scope, bool primary = false) => await PostAsync("accounts", new { name, type = "Checking", financialScope = scope, isPrimary = primary, openingBalance = "1000.00", openingBalanceDate = opening });
+        var (pf1, pf2, pj) = (await Account("PF 1", "PF", true), await Account("PF 2", "PF"), await Account("PJ", "PJ"));
+        async Task Move(Guid from, Guid to, decimal amount) => await PostAsync("transfers", new { sourceAccountId = from, destinationAccountId = to, amount, transferDate = Today, description = "Entre contas" });
+        await Move(pj, pf1, 300m); await Move(pf2, pf1, 40m); await Move(pf1, pj, 25m); // repasse PJ → PF, PF → PF e PF → PJ
+
+        var primary = (await OverviewAsync("primary")).GetProperty("transfers");
+        Assert.Equal(["340.00", "300.00", "0.00"], [S(primary, "received"), S(primary, "receivedFromPj"), S(primary, "externalIncome")]);
+        Assert.Equal("0.00", S((await OverviewAsync("account", pf2)).GetProperty("transfers"), "receivedFromPj"));
+        // Só a conta PF destaca o repasse; a PJ e o consolidado não têm o campo preenchido.
+        static bool Empty(JsonElement t) => !t.TryGetProperty("receivedFromPj", out var v) || v.ValueKind == JsonValueKind.Null;
+        Assert.True(Empty((await OverviewAsync("account", pj)).GetProperty("transfers")));
+        Assert.True(Empty((await OverviewAsync("all")).GetProperty("transfers")));
+    }
+
+    [Fact]
     public async Task TheBudgetControlOnlyReportsASourceTimeWhenThereIsAnIntegrationNeverInventingOne()
     {
         await ArrangeAsync("conceitos-origem");

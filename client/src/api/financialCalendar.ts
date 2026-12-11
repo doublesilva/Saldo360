@@ -40,6 +40,16 @@ export interface FinancialCalendarItem {
   /** Lançamento que quita a competência (yyyy-MM) de uma recorrência sem previsão própria. */
   settledRecurrenceId?: string | null
   settledCompetence?: string | null
+  /** Despesa vencida cujo débito o banco já lista como pendente: data do débito (futura = agendado; passada = em processamento). Vem como pendente, não como vencida. */
+  bankScheduledDate?: string | null
+}
+
+/** Situação de uma despesa vencida que o banco já vai debitar (ou está processando); nulo nos demais casos. */
+export function bankScheduleLabel(item: { bankScheduledDate?: string | null }, today: string): string | null {
+  const date = item.bankScheduledDate
+  if (!date) return null
+  const [y, m, d] = date.split('-')
+  return date < today ? `Em processamento no banco desde ${d}/${m}/${y}` : `Agendado no banco para ${d}/${m}/${y}`
 }
 
 /** Totais calculados pela API. A UI apenas os formata. */

@@ -50,6 +50,8 @@ export interface OverviewTransfers {
   state: BlockState; received: string; sent: string; net: string; count: number; items: OverviewTransferLine[]
   externalIncome?: string | null; externalExpenses?: string | null; totalInflows?: string | null; totalOutflows?: string | null; available?: string | null; internalMoved?: string | null
   refunds?: string | null; cashExpenses?: string | null
+  /** Conta PF no escopo: transferências recebidas de contas PJ (repasse). Não é receita; nulo no consolidado. */
+  receivedFromPj?: string | null
 }
 
 /** Fluxo de caixa (aditivo): ponte de saldo, posição bancária e conciliação. Todos os valores vêm calculados do servidor. */

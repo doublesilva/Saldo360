@@ -47,6 +47,29 @@ public sealed class CardBillScheduleMatcherTests
     }
 
     [Fact]
+    public void TheMainBankDescriptionDecidesEvenWhenTheRawDescriptionCameCutOff()
+    {
+        // Produção, dez/2026: o débito de novembro veio com a descrição bruta cortada ("...Mult Bla"); o agendamento de dezembro, em maiúsculas e completo.
+        var debit = new PendingBankDebit(Guid.NewGuid(), Pf, 7389.30m, Due, "Débito automático FATURA PERSON MULT BLACK Débito automático FATURA PERSON MULT BLACK",
+            "Débito automático FATURA PERSON MULT BLACK");
+        var invoice = new CardBillInvoice(0, Credicard, Pf, Due, 7389.30m, BankTotal: true);
+
+        Assert.Single(CardBillScheduleMatcher.Match([debit], [invoice], [new(Credicard, Pf, "Débito automático Fatura Person Mult Black")]));
+    }
+
+    [Theory]
+    [InlineData("7389.30", true)]
+    [InlineData("7389.29", false)]
+    [InlineData("738.93", false)]
+    public void AnInvoiceWithTheBankTotalOnlyTakesTheScheduleOfTheExactAmountDue(string scheduled, bool matches)
+    {
+        var debit = Debit(NuBoleto, decimal.Parse(scheduled, System.Globalization.CultureInfo.InvariantCulture));
+        var invoice = new CardBillInvoice(0, Nubank, Pf, Due, 7389.30m, BankTotal: true);
+
+        Assert.Equal(matches, CardBillScheduleMatcher.Match([debit], [invoice], [new(Nubank, Pf, NuBoleto)]).Count == 1);
+    }
+
+    [Fact]
     public void TwoScheduledBoletosForOneInvoiceDecideNothing()
     {
         var invoice = new CardBillInvoice(0, Nubank, Pf, Due, 1738.71m);
