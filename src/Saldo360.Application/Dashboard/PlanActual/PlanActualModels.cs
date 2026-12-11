@@ -59,7 +59,7 @@ public sealed record CardTargetDto(
 public sealed record SituationDto(
     string State, string? RealizedBalance, string? PartialRealizedBalance, int ConsideredAccounts, int UnavailableAccounts, string? ProjectedClosing, string? MinimumProjected,
     DateOnly? MinimumProjectedDate, string PendingExpense, string PendingIncome, string CarryoverExpense, string CarryoverIncome, DateOnly? NegativeRiskDate, DateTimeOffset? LatestBankUpdate, IReadOnlyList<string> Reasons,
-    decimal PendingTransferIn = 0m, decimal PendingTransferOut = 0m);
+    decimal PendingTransferIn = 0m, decimal PendingTransferOut = 0m, string? ProjectedOpening = null);
 
 public sealed record CoverageAccountDto(Guid AccountId, string Name, string? ReconciliationStatus, int ReviewCount, int ReviewInMonth, string? ReferenceReliability, bool BalanceAvailable, bool PartialPeriod);
 

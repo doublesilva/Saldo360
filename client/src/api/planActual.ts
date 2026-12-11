@@ -40,6 +40,8 @@ export interface PlanSituation {
   state: PlanActualState; realizedBalance: string | null; partialRealizedBalance: string | null; consideredAccounts: number; unavailableAccounts: number
   projectedClosing: string | null; minimumProjected: string | null; minimumProjectedDate: string | null; pendingExpense: string; pendingIncome: string; carryoverExpense: string; carryoverIncome: string
   negativeRiskDate: string | null; latestBankUpdate: string | null; reasons: string[]
+  /** Saldo com que o mês começa (fechamento projetado do mês anterior); referência do resumo num mês futuro. */
+  projectedOpening?: string | null
 }
 export interface CoverageAccount {
   accountId: string; name: string; reconciliationStatus: string | null; reviewCount: number; reviewInMonth: number; referenceReliability: string | null

@@ -10,13 +10,17 @@ import { CoverageLine, SourceLine } from './OverviewProvenance'
 import { FinancialAmount } from '../FinancialAmount'
 
 // T14.3 — topo da Visão Geral: os dois saldos em destaque, o que entrou como receita e o consumo do mês, e o orçamento PF com a barra. É só leitura: todo valor, percentual e
-// "restam" vem do servidor. Na conta PF, o repasse recebido da PJ aparece abaixo da receita, separado: é transferência e não soma na receita. O consumo é a perspectiva orçamentária (inclui compras no cartão) e por isso não é chamado de saída de caixa.
+// "restam" vem do servidor. Na conta PF, o repasse recebido da PJ é receita e aparece destacado na legenda dela. Num mês futuro, o primeiro saldo é o de início do mês (projetado) e receitas e consumo são os previstos. O consumo é a perspectiva orçamentária (inclui compras no cartão) e por isso não é chamado de saída de caixa.
 
 export function OverviewSummary({ competence, result, decision, plan, planLoading, control, repassePj = null, naoReceita = null, block, queriedAt, onNavigate }: {
   repassePj?: string | null; naoReceita?: string | null; queriedAt: number | null; competence: string; result: MonthlyResult | null; decision: FinancialDecision | null; plan: PlanActualDashboard | null; planLoading: boolean; control: BudgetControl | null; block: ResultBlock; onNavigate: Go
 }) {
   const kind = result?.periodKind ?? plan?.periodKind ?? null
   const past = kind === 'Past'
+  // Mês futuro: o saldo do banco é de hoje e nada foi realizado ainda. A referência é o saldo com que o mês começa (fechamento projetado do mês anterior)
+  // e as receitas e o consumo são os previstos.
+  const future = kind === 'Future'
+  const opening = plan ? plan.situation.projectedOpening ?? null : null
   const bank = decision?.context.bankBalance ?? null
   const closing = plan ? plan.situation.projectedClosing : undefined
   const loading = block.loading
@@ -29,15 +33,23 @@ export function OverviewSummary({ competence, result, decision, plan, planLoadin
     </header>
     {block.error ? <OperationalError error={block.error} onRetry={block.retry} retryLabel="Recarregar o resumo" /> : <>
       <div className="ov-summary__balances">
-        <Figure label="Saldo bancário observado" loading={loading} value={bank}
-          caption={bank === null ? 'O banco ainda não informou o saldo' : ctx?.bankPositionDate ? `Em ${formatDate(ctx.bankPositionDate)}` : 'Data da posição indisponível'} />
+        {future
+          ? <Figure label={`Saldo projetado no fim de ${previousMonthName(competence)}`} loading={loading || planLoading} value={opening}
+            caption={opening === null && !planLoading ? 'Ainda não é possível calcular' : `Saldo com que ${monthName(competence)} começa`} />
+          : <Figure label="Saldo bancário observado" loading={loading} value={bank}
+            caption={bank === null ? 'O banco ainda não informou o saldo' : ctx?.bankPositionDate ? `Em ${formatDate(ctx.bankPositionDate)}` : 'Data da posição indisponível'} />}
         <Figure label={past ? 'Saldo no fechamento' : 'Saldo projetado no fim do mês'} loading={loading || planLoading} value={closing ?? null}
           caption={closing == null && !planLoading ? explain(plan?.situation.reasons ?? [])[0] ?? 'Ainda não é possível calcular' : undefined} />
       </div>
       <div className="ov-summary__flows">
-        <Figure label="Receitas recebidas" loading={loading} value={result ? result.budget.income : null} tone="income" boxed
-          caption={incomeCaption(repassePj, naoReceita)} />
-        <Figure label="Consumo realizado" loading={loading} value={result ? result.budget.consumption : null} boxed />
+        {future ? <>
+          <Figure label="Receitas previstas" loading={loading} value={result ? result.budget.projectedIncome ?? null : null} tone="income" boxed />
+          <Figure label="Consumo previsto" loading={loading} value={result ? result.budget.projectedConsumption ?? null : null} boxed />
+        </> : <>
+          <Figure label="Receitas recebidas" loading={loading} value={result ? result.budget.income : null} tone="income" boxed
+            caption={incomeCaption(repassePj, naoReceita)} />
+          <Figure label="Consumo realizado" loading={loading} value={result ? result.budget.consumption : null} boxed />
+        </>}
       </div>
       {!loading && <details className="ov-details">
       <summary>{partial ? 'Cobertura parcial · ver motivos' : 'Origem dos dados'}</summary>
@@ -49,6 +61,10 @@ export function OverviewSummary({ competence, result, decision, plan, planLoadin
     </>}
   </section>
 }
+
+const monthFormat = new Intl.DateTimeFormat('pt-BR', { month: 'long' })
+const monthName = (competence: string) => { const [y, m] = competence.split('-').map(Number); return monthFormat.format(new Date(y, m - 1, 1)) }
+const previousMonthName = (competence: string) => { const [y, m] = competence.split('-').map(Number); return monthFormat.format(new Date(y, m - 2, 1)) }
 
 function Figure({ label, value, caption, loading, tone, boxed }: { label: string; value: string | null; caption?: string; loading: boolean; tone?: 'income'; boxed?: boolean }) {
   return <article className={`ov-figure${boxed ? ' ov-figure--boxed' : ''}`} aria-label={label}>

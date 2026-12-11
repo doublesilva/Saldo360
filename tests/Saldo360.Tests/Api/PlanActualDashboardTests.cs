@@ -429,6 +429,21 @@ public sealed class PlanActualDashboardTests(PostgresFixture postgres) : Postgre
     }
 
     [Fact]
+    public async Task AFutureMonthStartsFromThePreviousMonthProjectedClosing()
+    {
+        var s = await ArrangeAsync("pa-opening", pfOpening: "100.00");
+        await PlannedAsync(s, s.Pf, "Expense", "500.00", Today);
+        var next = new DateOnly(Today.Year, Today.Month, 1).AddMonths(1);
+        await PlannedAsync(s, s.Pf, "Income", "300.00", next.AddDays(4));
+
+        var current = (await DashboardAsync(s)).GetProperty("situation");
+        var future = (await DashboardAsync(s, month: next)).GetProperty("situation");
+
+        // O saldo com que o mês futuro começa é o fechamento projetado do mês corrente; o fechamento dele soma o que é previsto no mês.
+        Assert.Equal(("-400.00", "-400.00", "-100.00"), (Text(current, "projectedClosing"), Text(future, "projectedOpening"), Text(future, "projectedClosing")));
+    }
+
+    [Fact]
     public async Task AnAccountWithoutAnOpeningBalanceIsUnavailableNotZeroAndOtherIndicatorsRemain()
     {
         var s = await ArrangeAsync("pa-nobalance", pfOpening: null);

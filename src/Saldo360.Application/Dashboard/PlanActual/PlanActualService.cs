@@ -283,7 +283,9 @@ public sealed class PlanActualService(
         return new(state, unavailable == 0 && known.Count > 0 ? PlanActualCalculator.Cents(known.Sum()) : null, known.Count > 0 ? PlanActualCalculator.Cents(known.Sum()) : null, known.Count, unavailable,
             PlanActualCalculator.Cents(window.Closing), PlanActualCalculator.Cents(minimum), minimumDate, PlanActualCalculator.Cents(m.PendingExpense), PlanActualCalculator.Cents(m.PendingIncome),
             PlanActualCalculator.Cents(carryExpense), PlanActualCalculator.Cents(carryIncome), window.FirstNegative, latestBank == default ? null : latestBank, reasons,
-            m.PendingTransferIn, m.PendingTransferOut);
+            m.PendingTransferIn, m.PendingTransferOut,
+            // Saldo com que o mês começa: o fechamento projetado do mês anterior. É o saldo de referência de um mês futuro (o saldo do banco é de hoje).
+            m.OpeningBalance is { } opening ? PlanActualCalculator.Cents(opening) : null);
     }
 
     /// <summary>
