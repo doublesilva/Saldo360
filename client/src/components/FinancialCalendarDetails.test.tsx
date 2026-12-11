@@ -292,7 +292,7 @@ describe('FinancialCalendarDetails', () => {
       const stubFetch = (calls: Call[]) => vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         calls.push({ url: String(input), init })
         if (String(input).includes('/csrf')) return Response.json({ token: 't' })
-        if (String(input).includes('/review-candidates')) return Response.json([{ transactionId: 'tx-pago', date: '2025-11-23', amount: '1906.44', description: 'Pagamento efetuado|ITAUBANCO' }])
+        if (String(input).includes('/review-candidates')) return Response.json([{ transactionId: 'tx-pago', date: '2025-11-23', amount: '1906.44', description: 'Pagamento efetuado|ITAUBANCO', accountName: 'Nubank PJ' }])
         return new Response(null, { status: 204 })
       }))
 

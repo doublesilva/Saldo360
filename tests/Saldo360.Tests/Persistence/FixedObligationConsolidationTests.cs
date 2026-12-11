@@ -471,6 +471,32 @@ public sealed class FixedObligationConsolidationTests(PostgresFixture postgres) 
         Assert.False(await verify.FinancialObligationSettlements.AnyAsync(s => s.WorkspaceId == _ws.Id));
     }
 
+    [Fact]
+    public async Task ReviewSettlement_OffersDebitsFromTheWorkspacesOtherAccounts_SoAMonthPaidByThePreviousAccountCanBeSettled()
+    {
+        // A recorrência foi movida para a conta atual depois de novembro, pago pela conta anterior (encerrada) com outra descrição.
+        var december = new DateOnly(2026, 12, 11);
+        var recurrence = await AddRecurrenceAsync("PRONAMPE", 1900m, new DateOnly(2026, 10, 10));
+        var previous = Account(_ws);
+        await using (var db = Db()) { db.FinancialAccounts.Add(previous); await db.SaveChangesAsync(); }
+        var fromPrevious = await AddPluggyTransactionAsync("PARCELA GIRO 05/48", 1886.22m, new DateOnly(2026, 11, 21), account: previous);
+        var fromCurrent = await AddPluggyTransactionAsync("Pagamento efetuado|ITAUBANCO", 1906.44m, new DateOnly(2026, 11, 2));
+        var otherFamily = FinancialTransaction.CreateFromPluggy(_other.Id, _otherAccount.Id, _otherCategory.Id, CategoryType.Expense, "PARCELA GIRO", 1900m, new DateOnly(2026, 11, 10), _user, Now);
+        await using (var db = Db()) { db.FinancialTransactions.Add(otherFamily); await db.SaveChangesAsync(); }
+
+        await using (var db = Db())
+        {
+            var candidates = await ReviewSettlementWriter.CandidatesAsync(db, await db.FinancialRecurrences.SingleAsync(r => r.Id == recurrence.Id), NovFirst, december, default);
+            // A conta da despesa vem primeiro, mesmo mais longe do vencimento; outro orçamento nunca aparece.
+            Assert.Equal([(fromCurrent.Id, _account.Name), (fromPrevious.Id, previous.Name)], candidates.Select(c => (c.TransactionId, c.AccountName)).ToList());
+        }
+
+        Assert.Equal(ReviewSettlementStatus.Ok, (await SettleReviewAsync(recurrence, NovFirst, fromPrevious.Id, december)).Status);
+        var settled = await NovemberAsync(recurrence, december);
+        Assert.Equal((ObligationSituation.Realized, fromPrevious.Id, 1886.22m), (settled.Situation, settled.TransactionId, settled.ActualAmount));
+        Assert.Equal((ReviewSettlementStatus.Invalid, ReviewSettlementRule.NotCandidate), Pair(await SettleReviewAsync(recurrence, new DateOnly(2026, 10, 1), otherFamily.Id, december)));
+    }
+
     private async Task<FixedObligation> NovemberAsync(FinancialRecurrence recurrence, DateOnly today)
     {
         await using var db = Db();
@@ -510,9 +536,9 @@ public sealed class FixedObligationConsolidationTests(PostgresFixture postgres) 
         return recurrence;
     }
 
-    private async Task<FinancialTransaction> AddPluggyTransactionAsync(string description, decimal amount, DateOnly date, bool uncategorized = false)
+    private async Task<FinancialTransaction> AddPluggyTransactionAsync(string description, decimal amount, DateOnly date, bool uncategorized = false, FinancialAccount? account = null)
     {
-        var tx = FinancialTransaction.CreateFromPluggy(_ws.Id, _account.Id, uncategorized ? null : _category.Id, CategoryType.Expense, description, amount, date, _user, Now);
+        var tx = FinancialTransaction.CreateFromPluggy(_ws.Id, (account ?? _account).Id, uncategorized ? null : _category.Id, CategoryType.Expense, description, amount, date, _user, Now);
         await using var db = Db(); db.FinancialTransactions.Add(tx); await db.SaveChangesAsync();
         return tx;
     }

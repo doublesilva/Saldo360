@@ -1,7 +1,7 @@
 namespace Saldo360.Application.Recurrences;
 
 /// <summary>Movimentação já lançada na conta da despesa fixa que pode quitar uma competência "a revisar" de mês fechado.</summary>
-public sealed record ReviewSettlementCandidate(Guid TransactionId, DateOnly Date, decimal Amount, string Description);
+public sealed record ReviewSettlementCandidate(Guid TransactionId, DateOnly Date, decimal Amount, string Description, Guid AccountId, string AccountName);
 
 public enum ReviewSettlementStatus { Ok, Invalid, Conflict }
 

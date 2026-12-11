@@ -44,7 +44,7 @@ public static class FinancialRecurrenceEndpoints
         var r = await service.ReviewSettlementCandidatesAsync(workspaceId, id, uid, competence, ct);
         if (r.NotFound) return Results.NotFound();
         if (r.Errors is not null) return Results.ValidationProblem(r.Errors);
-        return Results.Ok(r.Items!.Select(x => new ReviewCandidateResponse(x.TransactionId, x.Date, Money.Format(x.Amount), x.Description)));
+        return Results.Ok(r.Items!.Select(x => new ReviewCandidateResponse(x.TransactionId, x.Date, Money.Format(x.Amount), x.Description, x.AccountName)));
     }
     private static async Task<IResult> SettleReview(Guid workspaceId,Guid id,string competence,SettleReviewRequest? request,CurrentUser user,FinancialRecurrenceService service,CancellationToken ct)
     {
@@ -88,5 +88,5 @@ public sealed record CompetenceAmountResponse(Guid RecurrenceId,string Competenc
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record LinkBankTransactionRequest(Guid? TransactionId);
 public sealed record SettleReviewRequest(Guid? TransactionId);
-public sealed record ReviewCandidateResponse(Guid TransactionId,DateOnly Date,string Amount,string Description);
+public sealed record ReviewCandidateResponse(Guid TransactionId,DateOnly Date,string Amount,string Description,string AccountName);
 public sealed record BankCandidateResponse(Guid TransactionId,DateOnly Date,string Amount,string Description,string Status);

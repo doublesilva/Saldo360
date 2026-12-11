@@ -39,15 +39,15 @@ export function ReviewSettlementPanel({ workspaceId, recurrenceId, competence, d
 
   return (
     <section aria-label="Marcar como paga por uma movimentação">
-      <p className="notice">Movimentações da conta compatíveis com {competence.slice(5)}/{competence.slice(0, 4)}. Escolha a que pagou esta despesa: nenhuma despesa nova é criada e o vínculo pode ser desfeito.</p>
+      <p className="notice">Movimentações compatíveis com {competence.slice(5)}/{competence.slice(0, 4)}. As da conta da despesa aparecem primeiro; a despesa pode ter sido paga por outra conta, como uma conta já encerrada. Escolha a que pagou esta despesa: nenhuma despesa nova é criada e o vínculo pode ser desfeito.</p>
       {state.kind === 'loading' && <p className="status status--pending" role="status">Carregando movimentações…</p>}
       {state.kind === 'error' && <p className="status status--down" role="alert">{state.message}</p>}
-      {state.kind === 'loaded' && state.items.length === 0 && <p className="notice">Nenhuma movimentação compatível encontrada (mesma conta, até 10 dias antes ou 20 depois do vencimento e valor a até 10% do previsto).</p>}
+      {state.kind === 'loaded' && state.items.length === 0 && <p className="notice">Nenhuma movimentação compatível encontrada (até 10 dias antes ou 20 depois do vencimento e valor a até 10% do previsto).</p>}
       {state.kind === 'loaded' && state.items.length > 0 && (
         <ul className="calendar-detail-candidates">
           {state.items.map((item) => (
             <li key={item.transactionId}>
-              <span>{formatDate(item.date)} — {item.description} — {formatBrlDecimal(item.amount)}</span>
+              <span>{formatDate(item.date)} — {item.description} — {formatBrlDecimal(item.amount)} · {item.accountName}</span>
               <button type="button" onClick={() => void settle(item)} disabled={busy !== null}>{busy === item.transactionId ? 'Marcando…' : 'Foi este'}</button>
             </li>
           ))}

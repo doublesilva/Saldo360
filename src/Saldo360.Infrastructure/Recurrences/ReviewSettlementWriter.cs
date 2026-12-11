@@ -106,17 +106,21 @@ internal static class ReviewSettlementWriter
     private static Task<bool> SettledAsync(Saldo360DbContext db, FinancialRecurrence recurrence, DateOnly competence, CancellationToken ct) =>
         db.FinancialObligationSettlements.AnyAsync(s => s.WorkspaceId == recurrence.WorkspaceId && s.RecurrenceId == recurrence.Id && s.Competence == competence && s.RemovedAt == null, ct);
 
-    /// <summary>Débitos importados do banco na conta da despesa, na janela de vencimento do conciliador, a até 10% do valor e ainda sem vínculo com obrigação ou previsão.</summary>
+    /// <summary>
+    /// Débitos importados do banco na janela de vencimento do conciliador, a até 10% do valor e ainda sem vínculo com obrigação ou previsão. Qualquer conta do
+    /// orçamento: a recorrência guarda só a conta atual, e um mês fechado pode ter sido pago pela conta anterior (ex.: PRONAMPE movido da Itaú PJ encerrada
+    /// para o Nubank PJ). Os da conta da despesa vêm primeiro; a escolha é sempre do usuário.
+    /// </summary>
     private static async Task<IReadOnlyList<ReviewSettlementCandidate>> CandidatesAsync(Saldo360DbContext db, FinancialRecurrence recurrence, Eligible eligible, CancellationToken ct)
     {
         var from = eligible.Due.AddDays(-FixedObligationMatcher.DaysBefore); var through = eligible.Due.AddDays(FixedObligationMatcher.DaysAfter);
         var linked = db.FinancialObligationSettlements.Where(s => s.WorkspaceId == recurrence.WorkspaceId && s.RemovedAt == null).Select(s => s.FinancialTransactionId);
         var rows = await db.FinancialTransactions.AsNoTracking()
-            .Where(t => t.WorkspaceId == recurrence.WorkspaceId && t.AccountId == eligible.AccountId && t.Type == CategoryType.Expense && !t.IsCancelled
+            .Where(t => t.WorkspaceId == recurrence.WorkspaceId && t.Type == CategoryType.Expense && !t.IsCancelled
                 && t.Origin == FinancialTransactionOrigin.PluggyImport && t.PlannedTransactionId == null && t.TransactionDate >= from && t.TransactionDate <= through && !linked.Contains(t.Id))
-            .Select(t => new ReviewSettlementCandidate(t.Id, t.TransactionDate, t.Amount, t.Description)).ToListAsync(ct);
+            .Join(db.FinancialAccounts, t => t.AccountId, a => a.Id, (t, a) => new ReviewSettlementCandidate(t.Id, t.TransactionDate, t.Amount, t.Description, a.Id, a.Name)).ToListAsync(ct);
         var tolerance = recurrence.Amount * ReviewSettlementRule.AmountTolerance;
         return rows.Where(c => Math.Abs(c.Amount - recurrence.Amount) <= tolerance)
-            .OrderBy(c => Math.Abs(c.Date.DayNumber - eligible.Due.DayNumber)).ThenBy(c => Math.Abs(c.Amount - recurrence.Amount)).ToList();
+            .OrderBy(c => c.AccountId != eligible.AccountId).ThenBy(c => Math.Abs(c.Date.DayNumber - eligible.Due.DayNumber)).ThenBy(c => Math.Abs(c.Amount - recurrence.Amount)).ToList();
     }
 }

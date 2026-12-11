@@ -56,7 +56,7 @@ Como último recurso, o usuário pode vincular na Agenda ("Vincular agendamento 
 
 O vínculo bancário acima só vale para competência aberta. Em mês **fechado**, a ocorrência sem pagamento vinculado fica "a revisar" (nunca dívida vencida), e o conciliador só a quita com descrição compatível e valor exato. Quando o pagamento foi feito com atraso, juros ou descrição diferente do banco (ex.: PRONAMPE pago como "Pagamento efetuado ITAUBANCO" R$ 1.906,44 em vez de R$ 1.900,00), o usuário escolhe na Agenda ("Marcar como paga") a movimentação que pagou:
 
-- `GET …/recurrences/{id}/competences/{yyyy-MM}/review-candidates`: débitos importados da conta da despesa, na janela do conciliador (10 dias antes a 20 depois do vencimento), a até 10% do valor e ainda sem vínculo com outra obrigação ou previsão.
+- `GET …/recurrences/{id}/competences/{yyyy-MM}/review-candidates`: débitos importados de qualquer conta do orçamento (os da conta da despesa primeiro, com o nome da conta), porque a recorrência guarda só a conta atual e um mês fechado pode ter sido pago pela anterior; na janela do conciliador (10 dias antes a 20 depois do vencimento), a até 10% do valor e ainda sem vínculo com outra obrigação ou previsão.
 - `POST …/settle` `{ "transactionId" }`: grava só a linha de vínculo (`financial_obligation_settlements`, origem `Manual`). A movimentação, o valor-base e as outras competências não mudam; nenhuma despesa é criada. 204; 400 para mês aberto ou movimentação incompatível; 409 se a competência já está paga ou tem previsão própria (que se quita pela previsão).
 - `POST …/unsettle`: desfaz (remoção lógica); a competência volta a "a revisar" e o conciliador nunca refaz o mesmo par.
 

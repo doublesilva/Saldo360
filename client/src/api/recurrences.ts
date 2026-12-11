@@ -42,8 +42,8 @@ export interface BankCandidate { transactionId: string; date: string; amount: st
 export async function listBankCandidates(workspaceId: string, id: string, competence: string, signal?: AbortSignal) { const response = await fetch(`${base(workspaceId, id)}/competences/${encodeURIComponent(competence)}/bank-candidates`, { signal, headers }); if (!response.ok) throw new Error(`Falha ao carregar os débitos do banco (HTTP ${response.status}).`); return await response.json() as BankCandidate[] }
 /** Vincula a competência a uma transação bancária: o valor do banco passa a valer na competência, sem segunda confirmação. */
 export async function linkBankTransaction(workspaceId: string, id: string, competence: string, transactionId: string) { return mutate<CompetenceAmountResult>(`${base(workspaceId, id)}/competences/${encodeURIComponent(competence)}/bank-link`, 'POST', { transactionId }) }
-export interface ReviewCandidate { transactionId: string; date: string; amount: string; description: string }
-/** Movimentações lançadas que podem quitar uma competência fechada "a revisar" (mesma conta, janela de vencimento, valor a até 10%). */
+export interface ReviewCandidate { transactionId: string; date: string; amount: string; description: string; accountName: string }
+/** Movimentações lançadas que podem quitar uma competência fechada "a revisar" (qualquer conta, as da despesa primeiro; janela de vencimento; valor a até 10%). */
 export async function listReviewCandidates(workspaceId: string, id: string, competence: string, signal?: AbortSignal): Promise<ReviewCandidate[]> {
   const response = await fetch(`${base(workspaceId, id)}/competences/${encodeURIComponent(competence)}/review-candidates`, { signal, headers })
   if (!response.ok) throw new Error(`Falha ao carregar as movimentações (HTTP ${response.status}).`)
