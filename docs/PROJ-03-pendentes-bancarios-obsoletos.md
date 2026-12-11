@@ -8,6 +8,12 @@ A Visão Geral recarrega os resultados e a projeção após o descarte. O backen
 
 O Pluggy documenta que a remoção de um agendamento cancelado pode aparecer na primeira sincronização após a data prevista. Antes disso, se o banco já confirmou o cancelamento, use o descarte do agendamento na Visão Geral. [Referência da Pluggy](https://v2.docs.pluggy.ai/en/docs/open-finance/considerations-faq)
 
+## Pagamento de fatura agendado no banco
+
+Um boleto ou débito agendado que paga uma fatura de cartão ainda estimada (sem total do banco) substitui a estimativa no saldo projetado: sai o valor agendado, na data do banco, uma vez só. Exemplo: a fatura de dezembro/2026 do cartão Nubank PJ estava estimada em R$ 1.738,71 e o Itaú PF já tinha agendado "Pagamento de boleto NU PAGAMENTOS SA" de R$ 1.421,57 para 14/12; antes, os dois eram somados.
+
+A evidência é a própria história da conta (`CardBillScheduleMatcher`): a conta pagadora já pagou fatura **deste** cartão com um movimento de mesma descrição, e o agendamento cai a até 3 dias do vencimento. Só pares únicos nos dois sentidos: uma descrição usada para dois cartões com vencimentos próximos (ex.: "ITAU UNIBANCO HOLDING" para Credicard e Iti) ou dois agendamentos para uma fatura não decidem nada. Fatura com total do banco segue a regra geral de candidatos (valor a até 10%). Sem evidência, fatura e débito continuam separados. O cartão continua mostrando a própria estimativa; quando o boleto é efetivado, o reconhecimento normal do pagamento de fatura assume.
+
 ## Homologação de dezembro de 2026
 
 Conferir o retorno da integração e o registro importado do Pix agendado para 14/12 na Itaú PF. A regra compara identificadores e estado do registro. Após a reconciliação, conferir os valores mantendo os demais lançamentos e premissas.

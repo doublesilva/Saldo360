@@ -85,7 +85,9 @@ public sealed record CardInvoiceProjection(
 /// <summary>Obrigação consumida por Agenda, saldo projetado e Dashboard. Uma por fatura, mais uma por obrigação conhecida sem fatura.</summary>
 public sealed record CardObligationItem(
     Guid CardId, Guid? PayerAccountId, DateOnly? DueDate, decimal Obligation, decimal Paid, decimal Remaining,
-    ObligationKind Kind, InvoicePhase? Phase, Guid? InvoiceId, string? Competence);
+    ObligationKind Kind, InvoicePhase? Phase, Guid? InvoiceId, string? Competence,
+    /// <summary>Origem do valor da fatura (total do banco ou projeção). Nula para obrigação conhecida sem fatura.</summary>
+    ObligationBasis? Basis = null);
 
 public sealed record CardCoverage(bool Complete, IReadOnlyList<string> Reasons);
 

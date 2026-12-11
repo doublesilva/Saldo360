@@ -236,8 +236,25 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
         var cardCandidates = new List<PendingBankCandidate>();
         var allCardObligations = false;
         var cardWithoutPayer = false;
-        foreach (var item in await Saldo360.Infrastructure.CreditCards.CardProjectionRepository.ReadItemsAsync(db, workspaceId, today, cancellationToken))
+        var cardItems = await Saldo360.Infrastructure.CreditCards.CardProjectionRepository.ReadItemsAsync(db, workspaceId, today, cancellationToken);
+        // PendingBank (PROJ-03): débito bancário pendente da Pluggy. Lido antes dos cartões porque um agendamento de pagamento de fatura substitui a estimativa dela.
+        var pendingDebits = await PendingBankReader.LoadDebitsAsync(db, workspaceId, selectedAccountIds, through, cancellationToken);
+        var scheduledBills = await ScheduledCardBillsAsync(workspaceId, cardItems, pendingDebits, cancellationToken);
+        if (scheduledBills.Count > 0)
         {
+            var scheduledDebits = scheduledBills.Values.Select(s => s.Debit.Id).ToHashSet();
+            pendingDebits = pendingDebits.Where(d => !scheduledDebits.Contains(d.Id)).ToList();
+        }
+        for (var index = 0; index < cardItems.Count; index++)
+        {
+            var item = cardItems[index];
+            if (scheduledBills.TryGetValue(index, out var scheduled))
+            {
+                // Fatura estimada com pagamento agendado no banco: sai o valor agendado, na data do banco, uma vez só (nem a estimativa nem o débito avulso).
+                if (scheduled.Debit.Date <= through && item.PayerAccountId is { } schedulePayer && selectedAccountIds.Contains(schedulePayer))
+                    cardPending.Add(new FinancialCalendarDailyTotals(scheduled.Debit.Date, 0m, scheduled.Debit.Amount, 0m, 0m));
+                continue;
+            }
             if (item.PayerAccountId is null && item.Remaining > 0m && (item.DueDate is null || item.DueDate <= through)) cardWithoutPayer = true;
             if (item.DueDate is { } candidateDue && item.PayerAccountId is { } candidatePayer && item.Remaining > 0m) cardCandidates.Add(new(Guid.Empty, candidatePayer, item.Remaining, candidateDue, "CardInvoice"));
             if (item.DueDate is { } itemDue && itemDue > through) continue;
@@ -246,8 +263,7 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
             if (allocated && item.DueDate is { } due && item.Remaining > 0m) cardPending.Add(new FinancialCalendarDailyTotals(due, 0m, item.Remaining, 0m, 0m));
         }
 
-        // PendingBank (PROJ-03): débito bancário pendente da Pluggy. Coberto pela agenda = nada a somar; sem candidata = entra uma única vez; ambíguo = fica fora do saldo e é sinalizado.
-        var pendingDebits = await PendingBankReader.LoadDebitsAsync(db, workspaceId, selectedAccountIds, through, cancellationToken);
+        // Coberto pela agenda = nada a somar; sem candidata = entra uma única vez; ambíguo = fica fora do saldo e é sinalizado.
         IReadOnlyList<PendingBankClassification> pendingBank = [];
         if (pendingDebits.Count > 0)
         {
@@ -297,5 +313,29 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
         }
 
         return new FinancialCalendarBalanceSnapshot(accounts, realized, pending, periodRealized, cardPending, allCardObligations, debtPending, hasUnallocatedDebt, cardPayments, budgets, pendingBank, inferred, cardWithoutPayer, debtWithoutResponsible);
+    }
+
+    /// <summary>Faturas estimadas (sem total do banco) cujo pagamento já está agendado no banco, pela evidência de <see cref="CardBillScheduleMatcher"/>. Chave = posição do item.</summary>
+    private async Task<IReadOnlyDictionary<int, CardBillSchedule>> ScheduledCardBillsAsync(
+        Guid workspaceId, IReadOnlyList<Saldo360.Application.CreditCards.Projection.CardObligationItem> items, IReadOnlyList<PendingBankDebit> debits, CancellationToken cancellationToken)
+    {
+        var invoices = items.Select((item, index) => (item, index))
+            .Where(x => x.item.Kind == Saldo360.Application.CreditCards.Projection.ObligationKind.Invoice
+                && x.item.Basis is not (null or Saldo360.Application.CreditCards.Projection.ObligationBasis.BankTotal)
+                && x.item.PayerAccountId is not null && x.item.DueDate is not null && x.item.Remaining > 0m)
+            .Select(x => new CardBillInvoice(x.index, x.item.CardId, x.item.PayerAccountId!.Value, x.item.DueDate!.Value, x.item.Remaining)).ToList();
+        if (debits.Count == 0 || invoices.Count == 0) return new Dictionary<int, CardBillSchedule>();
+        var cardIds = invoices.Select(i => i.CardId).Distinct().ToList();
+        var accountIds = invoices.Select(i => i.PayerAccountId).Distinct().ToList();
+        var history = (await (from posting in db.PluggyPostings.AsNoTracking()
+                              join payment in db.FinancialCreditCardInvoicePayments.AsNoTracking() on posting.CreditCardInvoicePaymentId equals payment.Id
+                              join invoice in db.FinancialCreditCardInvoices.AsNoTracking() on payment.InvoiceId equals invoice.Id
+                              join imported in db.PluggyImportedTransactions.AsNoTracking() on posting.ImportedTransactionId equals imported.Id
+                              where posting.WorkspaceId == workspaceId && payment.WorkspaceId == workspaceId && invoice.WorkspaceId == workspaceId && imported.WorkspaceId == workspaceId
+                                  && payment.CancelledAt == null && cardIds.Contains(invoice.CreditCardId) && accountIds.Contains(payment.FinancialAccountId)
+                              select new { invoice.CreditCardId, payment.FinancialAccountId, imported.Description, imported.DescriptionRaw })
+                          .Distinct().ToListAsync(cancellationToken))
+            .Select(h => new CardBillPaymentHistory(h.CreditCardId, h.FinancialAccountId, $"{h.Description} {h.DescriptionRaw}".Trim())).ToList();
+        return CardBillScheduleMatcher.Match(debits, invoices, history).ToDictionary(s => s.Invoice.Index);
     }
 }

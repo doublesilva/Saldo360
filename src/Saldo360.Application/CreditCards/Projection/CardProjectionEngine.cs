@@ -176,7 +176,7 @@ public static class CardProjectionEngine
 
         var items = new List<CardObligationItem>();
         foreach (var invoice in invoices.Where(i => i.Obligation > 0m || i.Paid > 0m))
-            items.Add(new(card.Id, card.PayerAccountId, invoice.Due, invoice.Obligation, invoice.Paid, invoice.Remaining, ObligationKind.Invoice, invoice.Phase, invoice.InvoiceId, invoice.Competence));
+            items.Add(new(card.Id, card.PayerAccountId, invoice.Due, invoice.Obligation, invoice.Paid, invoice.Remaining, ObligationKind.Invoice, invoice.Phase, invoice.InvoiceId, invoice.Competence, invoice.Basis));
         foreach (var known in facts.KnownImported)
             items.Add(new(card.Id, card.PayerAccountId, known.DueDate, known.Amount, 0m, known.Amount, ObligationKind.KnownImported, null, null, known.DueDate?.ToString("yyyy-MM")));
 
