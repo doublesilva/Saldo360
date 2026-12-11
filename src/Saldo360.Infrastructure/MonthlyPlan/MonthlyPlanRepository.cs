@@ -101,6 +101,9 @@ internal sealed class MonthlyPlanRepository(Saldo360DbContext db) : IMonthlyPlan
     public async Task<IReadOnlyList<ProjectedPjTransfer>> ProjectedPjTransfersAsync(Guid workspaceId, DateOnly today, CancellationToken cancellationToken, DateOnly? through = null) =>
         (await Saldo360.Infrastructure.Calendar.PjTransferProjection.PlanAsync(db, workspaceId, today, through ?? Saldo360.Infrastructure.Calendar.PjTransferProjection.Horizon(today), cancellationToken))?.Transfers ?? [];
 
+    public async Task<ProjectedPjTransferRoute?> ProjectedPjTransferRouteAsync(Guid workspaceId, DateOnly today, CancellationToken cancellationToken) =>
+        await Saldo360.Infrastructure.Calendar.PjTransferProjection.PlanAsync(db, workspaceId, today, cancellationToken) is { } plan ? new(plan.PjAccountId, plan.PfAccountId) : null;
+
     public async Task<bool> AreExpenseCategoriesAsync(Guid workspaceId, IReadOnlyCollection<Guid> categoryIds, CancellationToken ct) =>
         await db.FinancialCategories.AsNoTracking().CountAsync(c => c.WorkspaceId == workspaceId && c.Type == Saldo360.Domain.Categories.CategoryType.Expense && categoryIds.Contains(c.Id), ct) == categoryIds.Count;
 

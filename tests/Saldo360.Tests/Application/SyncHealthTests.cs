@@ -24,6 +24,24 @@ public sealed class SyncHealthTests
     }
 
     [Fact]
+    public void AnImportThatWorksButBringsBankDataOlderThanThreeDaysNeedsAttention()
+    {
+        var source = Now.AddDays(-45);
+        var stale = SyncHealth.Evaluate("SourceNotUpdated", Now.AddHours(-6), Now.AddHours(-1), Daily, Now, source);
+        var completed = SyncHealth.Evaluate("Completed", Now.AddHours(-1), Now.AddHours(-1), Daily, Now, source);
+        var automationOff = SyncHealth.Evaluate("Completed", Now.AddHours(-1), Now.AddHours(-1), new SyncCadence(false, false, 24), Now, source);
+        var withinThreeDays = SyncHealth.Evaluate("SourceNotUpdated", Now.AddHours(-6), Now.AddHours(-1), Daily, Now, Now.AddDays(-3));
+
+        Assert.Equal((SyncHealthStates.NeedsAttention, "SourceStale", source), (stale.State, stale.Reason, stale.SourceUpdatedAt));
+        Assert.Equal((SyncHealthStates.NeedsAttention, "SourceStale"), (completed.State, completed.Reason));
+        Assert.Equal((SyncHealthStates.NeedsAttention, "SourceStale"), (automationOff.State, automationOff.Reason));
+        Assert.Equal((SyncHealthStates.UpToDate, null), (withinThreeDays.State, withinThreeDays.Reason));
+        // Falha e autorização expirada continuam com o próprio motivo: a ação do usuário é outra.
+        Assert.Equal("RunFailed", SyncHealth.Evaluate("Failed", Now.AddDays(-1), Now.AddHours(-1), Daily, Now, source).Reason);
+        Assert.Equal("ConsentExpired", SyncHealth.Evaluate("ConsentExpired", Now.AddDays(-1), Now.AddHours(-1), Daily, Now, source).Reason);
+    }
+
+    [Fact]
     public void OnlyAConfiguredCadenceWithAnExpiredDeadlineIsDelayed()
     {
         var onTime = Evaluate("Completed", Now.AddHours(-36));

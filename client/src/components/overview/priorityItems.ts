@@ -193,6 +193,12 @@ function syncAttentionItem(plan: PlanActualDashboard | null): PriorityItem | nul
   const rank = affected.some(c => c.health) ? 2 : 3
   if (affected.length === 1) {
     const c = affected[0]
+    // A importação funciona, mas o banco parou de enviar dados: o último sucesso é recente e não explica o problema.
+    if (c.health?.reason === 'SourceStale') return {
+      key: 'sync-attention', rank, title: `Banco sem dados novos · ${name(c)}`,
+      impact: `${c.health.sourceUpdatedAt ? `Última atualização no banco em ${formatDate(c.health.sourceUpdatedAt.slice(0, 10))}. ` : ''}Atualize a conexão no Meu Pluggy; se a conta foi encerrada, desative-a.`,
+      action: { label: 'Ver conexão', to: { section: 'automation', context: { automationTab: 'connections', connectionIds: ids } } },
+    }
     return {
       key: 'sync-attention', rank, title: `${syncProblem[c.status] ?? 'Sincronização bancária atrasada'} · ${name(c)}`,
       impact: `${lastSuccess(c.lastSuccessAt)} Os dados dessa conexão requerem atenção.`, action: { label: 'Ver conexão', to: { section: 'automation', context: { automationTab: 'connections', connectionIds: ids } } },

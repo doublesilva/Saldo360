@@ -256,5 +256,51 @@ public sealed partial class PluggyFinancialIntegrationTests
         Assert.Equal((1, false), (primary.GetProperty("connections").GetArrayLength(), primary.GetProperty("stale").GetBoolean()));
     }
 
+    [Fact]
+    public async Task ThePfAccountThatReceivesTheProjectedPjTransferAlsoShowsThePjConnection_AndABankWithoutNewDataNeedsAttention()
+    {
+        var c = await ArrangeAutoAsync("t101-sync-pj-route", autoEnabled: true);
+        var pf = (await LinkBankAsync(c)).GetProperty("link").GetProperty("financialAccountId").GetGuid();
+        var second = await LinkAsync(c.Client, c.Session, c.Workspace, ItemB, "Nubank PJ");
+        Pluggy.AccountsByItem[ItemB] = [BankAccount(BankB, ItemB, 10m)];
+        Pluggy.TransactionsByAccount[BankB] = [Tx("n1", BankB, DaysAgo(MonthStart), 10m, description: "PIX", category: "Salary")];
+        var link = await PostAsync(c, $"{Integration(c.Workspace)}/links", new { connectionId = second, pluggyAccountId = BankB, mode = "CreateNew", name = "Nubank PJ", financialScope = "PJ" });
+        Assert.Equal(HttpStatusCode.Created, link.StatusCode);
+        var pj = (await JsonOf(link)).GetProperty("link").GetProperty("financialAccountId").GetGuid();
+        await SyncAsync(c);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(c, $"{Root(c.Workspace)}/connections/{second}/sync")).StatusCode);
+        await R05PutAsync(c, $"/api/financial-workspaces/{c.Workspace}/monthly-plan/income-forecast", new
+        {
+            accountId = pj, hourlyRate = "100.00", hoursPerDay = "8", paymentDay = 28, paymentOffsetMonths = 1, taxReservePercent = "11.00", operationalReserve = "0.00", isActive = true,
+        });
+        // A instituição parou de atualizar os dados da PJ há uma semana, embora a importação continue "dando certo"; os da PF estão em dia (o item simulado tem data fixa).
+        await using (var db = Db())
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE pluggy_sync_states SET source_updated_at = now() - interval '1 hour' WHERE connection_id = {c.Connection}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE pluggy_sync_states SET source_updated_at = now() - interval '7 days' WHERE connection_id = {second}");
+        }
+
+        var primary = (await PlanActualAsync(c, $"?scope=account&accountId={pf}")).GetProperty("sync");
+
+        // O saldo projetado da PF conta com o repasse estimado da PJ: a conexão da PJ entra no aviso e o resumo não diz "em dia".
+        var connections = primary.GetProperty("connections").EnumerateArray().ToList();
+        Assert.Equal(2, connections.Count);
+        var pjHealth = connections.Single(x => x.GetProperty("connectionId").GetGuid() == second).GetProperty("health");
+        Assert.Equal(("NeedsAttention", "SourceStale"), (Text(pjHealth, "state"), Text(pjHealth, "reason")));
+        Assert.False(IsNullJson(pjHealth, "sourceUpdatedAt"));
+        var summary = primary.GetProperty("health");
+        Assert.Equal("NeedsAttention", Text(summary, "state"));
+        Assert.Equal([second], summary.GetProperty("affectedConnectionIds").EnumerateArray().Select(x => x.GetGuid()).ToList());
+
+        // Sem repasse projetado (previsão desativada), a PF volta a depender só da própria conexão.
+        await R05PutAsync(c, $"/api/financial-workspaces/{c.Workspace}/monthly-plan/income-forecast", new
+        {
+            accountId = pj, hourlyRate = "100.00", hoursPerDay = "8", paymentDay = 28, paymentOffsetMonths = 1, taxReservePercent = "11.00", operationalReserve = "0.00", isActive = false,
+        });
+        var alone = (await PlanActualAsync(c, $"?scope=account&accountId={pf}")).GetProperty("sync");
+        Assert.Equal(1, alone.GetProperty("connections").GetArrayLength());
+        Assert.Equal("UpToDate", Text(alone.GetProperty("health"), "state"));
+    }
+
     private static bool IsNullJson(JsonElement element, string property) => element.GetProperty(property).ValueKind == JsonValueKind.Null;
 }

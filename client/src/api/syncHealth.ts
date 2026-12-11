@@ -4,7 +4,7 @@
  */
 export type SyncHealthState = 'UpToDate' | 'Delayed' | 'Blocked' | 'NeedsAttention' | 'AwaitingFirstImport' | 'AutomationDisabled'
 
-export interface SyncHealth { state: SyncHealthState; reason: string | null; lastSuccessAt: string | null; overdueSince: string | null }
+export interface SyncHealth { state: SyncHealthState; reason: string | null; lastSuccessAt: string | null; overdueSince: string | null; sourceUpdatedAt?: string | null }
 export interface SyncHealthSummary { state: SyncHealthState; connections: number; inState: number; upToDate: number; affectedConnectionIds: string[] }
 
 export const syncHealthLabel: Record<SyncHealthState, string> = {
@@ -21,6 +21,7 @@ export function syncHealthReason(health: SyncHealth, formatDate: (iso: string) =
     case 'ConsentExpired': return 'A autorização do banco expirou. Renove-a no Meu Pluggy; enquanto isso nada é atualizado.'
     case 'RunFailed': return 'A última importação falhou.'
     case 'RunCompletedWithErrors': return 'A última importação terminou com erros.'
+    case 'SourceStale': return health.sourceUpdatedAt ? `O banco não envia dados novos desde ${formatDate(health.sourceUpdatedAt)}.` : 'O banco não envia dados novos há dias.'
     case 'ImportOverdue': return health.overdueSince ? `A importação esperada até ${formatDate(health.overdueSince)} não aconteceu.` : 'A importação esperada não aconteceu no prazo.'
     case 'NoImportYet': return 'Nenhuma importação foi concluída ainda.'
     case 'AutomationPaused': return 'A sincronização automática está pausada para este orçamento.'
@@ -33,7 +34,7 @@ export function syncHealthReason(health: SyncHealth, formatDate: (iso: string) =
 export function syncHealthNextStep(health: SyncHealth, autoEnabled: boolean): string | null {
   switch (health.state) {
     case 'Blocked': return 'Renove a autorização no Meu Pluggy.'
-    case 'NeedsAttention': return 'Use "Sincronizar agora" para tentar de novo.'
+    case 'NeedsAttention': return health.reason === 'SourceStale' ? 'Atualize a conexão no Meu Pluggy; se a conta foi encerrada, desative-a no Saldo360.' : 'Use "Sincronizar agora" para tentar de novo.'
     case 'Delayed': return 'O Saldo360 tenta de novo sozinho; você também pode usar "Sincronizar agora".'
     case 'AwaitingFirstImport': return autoEnabled ? 'A primeira importação acontece na próxima janela automática; ou use "Sincronizar agora".' : 'Use "Sincronizar agora" para fazer a primeira importação.'
     case 'AutomationDisabled': return health.reason === 'AutomationPaused' ? 'Reative a sincronização automática na aba Automações.' : 'Use "Sincronizar agora" quando quiser atualizar.'

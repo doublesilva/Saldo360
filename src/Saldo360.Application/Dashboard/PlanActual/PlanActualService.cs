@@ -228,7 +228,7 @@ public sealed class PlanActualService(
         var situation = await BuildSituationAsync(workspaceId, inScope, today, m, window, openings, overview, periodKind, carryRows.Sum(r => r.Expense), carryRows.Sum(r => r.Income), ct);
 
         // ---- Sincronização -------------------------------------------------------------------------------------------------
-        var sync = await BuildSyncAsync(workspaceId, userId, selected, facts, ct);
+        var sync = await BuildSyncAsync(workspaceId, userId, selected, facts, periodKind, today, ct);
 
         var scopeDto = new PlanActualScopeDto(requested, kind, selected?.Id, selected?.Name, selected?.FinancialScope.ToString(), primary?.Id, primary?.Name,
             requested == PlanActualScopes.Primary && primary is null, ScopeOptions(all, facts.AccountsWithActivity.Concat(planAccounts).ToHashSet(), selected));
@@ -286,13 +286,23 @@ public sealed class PlanActualService(
             m.PendingTransferIn, m.PendingTransferOut);
     }
 
-    private async Task<SyncSummaryDto?> BuildSyncAsync(Guid workspaceId, Guid userId, FinancialAccountDto? selected, PlanActualFacts facts, CancellationToken ct)
+    /// <summary>
+    /// Conexões que alimentam o recorte. Com uma conta selecionada, entram também as da conta PJ cujo repasse projetado (PROJ-06) cai nela: o saldo projetado depende desses
+    /// dados, então uma conexão PJ com falha ou parada não pode ficar fora do aviso enquanto o painel diz "em dia".
+    /// </summary>
+    private async Task<SyncSummaryDto?> BuildSyncAsync(Guid workspaceId, Guid userId, FinancialAccountDto? selected, PlanActualFacts facts, string periodKind, DateOnly today, CancellationToken ct)
     {
         var monitor = await syncMonitor.GetAsync(workspaceId, userId, ct);
         if (monitor.Access != PluggyAccess.Allowed || monitor.Value is not { } view) return null;
-        var ids = facts.Connections.Where(c => selected is null || c.AccountId == selected.Id || c.CardPayerAccountId == selected.Id).Select(c => c.ConnectionId).ToHashSet();
+        var feeding = new HashSet<Guid>();
+        if (selected is not null)
+        {
+            feeding.Add(selected.Id);
+            if (periodKind != "Past" && await monthlyPlan.ProjectedPjTransferRouteAsync(workspaceId, today, ct) is { } route && route.PfAccountId == selected.Id) feeding.Add(route.PjAccountId);
+        }
+        var ids = facts.Connections.Where(c => selected is null || c.AccountId is { } account && feeding.Contains(account) || c.CardPayerAccountId == selected.Id).Select(c => c.ConnectionId).ToHashSet();
         var connections = view.Connections.Where(c => ids.Contains(c.ConnectionId))
-            .Select(c => new SyncConnectionDto(c.ConnectionId, c.Label, c.Status, c.LastSuccessAt, c.LastAttemptAt, c.NextAttemptAt, c.ConsentExpiringSoon)).ToList();
+            .Select(c => new SyncConnectionDto(c.ConnectionId, c.Label, c.Status, c.LastSuccessAt, c.LastAttemptAt, c.NextAttemptAt, c.ConsentExpiringSoon, SourceUpdatedAt: c.SourceUpdatedAt)).ToList();
         return connections.Count == 0 ? null : PlanActualCalculator.Sync(connections, view.Auto.Enabled, view.Auto.EffectiveIntervalHours, view.Now, view.Auto.Paused);
     }
 

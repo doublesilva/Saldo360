@@ -53,6 +53,9 @@ public sealed record PjTransferCalculation(DateOnly WindowEnd, DateOnly MinimumB
 
 public sealed record ProjectedPjTransfer(DateOnly Date, decimal Amount, bool DependsOnInferredIncome, PjTransferCalculation? Calculation = null);
 
+/// <summary>Contas do repasse PJ → PF projetado (PROJ-06): a projeção da conta PF de destino depende dos dados da conta PJ de origem.</summary>
+public sealed record ProjectedPjTransferRoute(Guid PjAccountId, Guid PfAccountId);
+
 /// <summary>
 /// Repasse PJ → PF projetado. Gatilho financeiro: cada recebimento previsto que ainda projeta caixa (nunca "hoje" só porque a consulta o inclui). No dia do recebimento, transfere o que a
 /// PJ pode ceder: o menor saldo projetado já líquido da reserva tributária aplicável a cada dia da janela, menos a reserva operacional.

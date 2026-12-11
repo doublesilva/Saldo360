@@ -263,7 +263,7 @@ public static class PlanActualCalculator
         var limit = StaleAfter(autoEnabled, intervalHours);
         // Saúde: regra única do contrato SyncHealth (a mesma da Central de Automação). "Stale" acima continua como antes, para quem já o consome.
         var cadence = new SyncCadence(autoEnabled && !paused, paused, intervalHours);
-        var marked = connections.Select(c => c with { Stale = c.LastSuccessAt is null || now - c.LastSuccessAt.Value > limit, Health = SyncHealth.Evaluate(c.Status, c.LastSuccessAt, c.LastAttemptAt, cadence, now) }).ToList();
+        var marked = connections.Select(c => c with { Stale = c.LastSuccessAt is null || now - c.LastSuccessAt.Value > limit, Health = SyncHealth.Evaluate(c.Status, c.LastSuccessAt, c.LastAttemptAt, cadence, now, c.SourceUpdatedAt) }).ToList();
         return new(autoEnabled, intervalHours, oldest, latest, same, stale, state, next, marked, SyncHealth.Summarize(marked.Select(c => (c.ConnectionId, c.Health!)).ToList()));
     }
 }

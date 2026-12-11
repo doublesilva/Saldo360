@@ -55,7 +55,7 @@ public sealed class PluggySyncMonitorService(IFinancialWorkspaceRepository works
                 lastRun is { FinishedAt: { } finished } ? (int)Math.Max(0, (finished - lastRun.StartedAt).TotalSeconds) : null, lastRun?.Created ?? 0, lastRun?.Updated ?? 0,
                 state?.LastError ?? lastRun?.ErrorSummary, state?.ConsecutiveFailures ?? 0, state?.ConsentExpiresAt,
                 PluggyAutoSyncPolicy.ConsentExpiringSoon(state?.ConsentExpiresAt, now, auto), state?.SourceUpdatedAt, runs,
-                SyncHealth.Evaluate(status, state?.LastSuccessAt, lastAttemptAt, cadence, now)));
+                SyncHealth.Evaluate(status, state?.LastSuccessAt, lastAttemptAt, cadence, now, state?.SourceUpdatedAt)));
         }
         return PluggyResult<PluggySyncMonitorView>.Ok(new(now, new(auto.Enabled, auto.IntervalHours, auto.WindowStartHour, auto.WindowEndHour, auto.MaxConnectionsPerRun, auto.PollIntervalMinutes,
             Math.Max(1, preferred ?? auto.IntervalHours), preferred is null ? "ServerDefault" : "WorkspacePreference", paused), views));

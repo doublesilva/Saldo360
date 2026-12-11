@@ -52,6 +52,9 @@ public interface IMonthlyPlanRepository
     /// <summary>Repasse PJ → PF projetado pela automação (PROJ-06), no horizonte fixo de seis meses. Somente leitura: nada é gravado e nenhuma transferência é executada.</summary>
     Task<IReadOnlyList<ProjectedPjTransfer>> ProjectedPjTransfersAsync(Guid workspaceId, DateOnly today, CancellationToken cancellationToken, DateOnly? through = null);
 
+    /// <summary>Contas de origem e destino do repasse PJ → PF projetado (mesma regra de <see cref="ProjectedPjTransfersAsync"/>); nulo quando não há repasse a projetar. Somente leitura.</summary>
+    Task<ProjectedPjTransferRoute?> ProjectedPjTransferRouteAsync(Guid workspaceId, DateOnly today, CancellationToken cancellationToken);
+
     /// <summary>Provisão de alimentação no cartão (Entrega 2): parâmetros do orçamento e o já reconhecido nas faturas por competência (somente leitura).</summary>
     Task<FoodProvisionFacts> FoodProvisionAsync(Guid workspaceId, DateOnly from, DateOnly through, CancellationToken cancellationToken);
     Task<bool> AreExpenseCategoriesAsync(Guid workspaceId, IReadOnlyCollection<Guid> categoryIds, CancellationToken cancellationToken);

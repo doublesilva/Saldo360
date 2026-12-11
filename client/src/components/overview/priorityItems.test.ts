@@ -169,10 +169,10 @@ describe('pontos de atenção — sincronização bancária por conexão', () =>
 })
 
 describe('pontos de atenção — contrato de saúde da automação', () => {
-  const withHealth = (connections: { state: 'UpToDate' | 'Delayed' | 'Blocked' | 'NeedsAttention' | 'AwaitingFirstImport' | 'AutomationDisabled'; status?: string; stale?: boolean }[]) => ({
+  const withHealth = (connections: { state: 'UpToDate' | 'Delayed' | 'Blocked' | 'NeedsAttention' | 'AwaitingFirstImport' | 'AutomationDisabled'; status?: string; stale?: boolean; reason?: string; sourceUpdatedAt?: string }[]) => ({
     ...calm(), plan: { ...planActual, sync: { ...planActual.sync!, stale: connections.some(c => c.stale), health: { state: connections[0].state, connections: connections.length, inState: 1, upToDate: 0, affectedConnectionIds: [] }, connections: connections.map((c, i) => ({
       connectionId: `c${i + 1}`, label: `Banco ${i + 1}`, status: c.status ?? 'Completed', lastSuccessAt: '2026-11-11T12:00:00Z', lastAttemptAt: '2026-11-11T12:00:00Z', nextAttemptAt: null, consentExpiringSoon: false, stale: c.stale ?? false,
-      health: { state: c.state, reason: null, lastSuccessAt: '2026-11-11T12:00:00Z', overdueSince: null },
+      health: { state: c.state, reason: c.reason ?? null, lastSuccessAt: '2026-11-11T12:00:00Z', overdueSince: null, sourceUpdatedAt: c.sourceUpdatedAt ?? null },
     })) } },
   }) as PriorityInput
   const find = (input: PriorityInput) => buildPriorityItems(input).find(item => item.key === 'sync-attention')
@@ -190,6 +190,13 @@ describe('pontos de atenção — contrato de saúde da automação', () => {
   })
 
   it('requer atenção (falha) também pede intervenção', () => expect(find(withHealth([{ state: 'NeedsAttention', status: 'Failed' }]))?.title).toBe('Falha na sincronização bancária · Banco 1'))
+
+  it('banco sem dados novos: diz desde quando e que a correção é no Meu Pluggy, sem citar o último sucesso recente da importação', () => {
+    const item = find(withHealth([{ state: 'NeedsAttention', status: 'SourceNotUpdated', reason: 'SourceStale', sourceUpdatedAt: '2026-10-27T22:23:56Z' }]))!
+    expect(item.title).toBe('Banco sem dados novos · Banco 1')
+    expect(plain(item.impact)).toBe('Última atualização no banco em 27/10/2026. Atualize a conexão no Meu Pluggy; se a conta foi encerrada, desative-a.')
+    expect(item.rank).toBe(2)
+  })
 })
 
 describe('Cheque especial, vencimentos e ordenação', () => {
