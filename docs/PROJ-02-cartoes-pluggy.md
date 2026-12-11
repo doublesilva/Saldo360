@@ -95,3 +95,14 @@ Nova aba em Cartões: lista só cartões das conexões, com instituição, nome,
 **Meta "Todos os cartões" (R$ 5.000,00 por mês), a aplicar depois, pelo usuário**, por competência, no Orçamento: criar o orçamento do mês (`POST /budgets` com `competence`) e adicionar a meta (`POST /budgets/{id}/targets` com `groupingType = AllCards` e `plannedAmount = 5000.00`). É uma única meta por orçamento (a API recusa a segunda e recusa meta por cartão). Ela é meta de consumo, não fatura.
 
 **Roteiro de vínculo controlado, um cartão por vez:** (1) abrir a aba "Cartões Pluggy" e conferir a prévia com o corte; (2) vincular o cartão na tela de contas, escolhendo a conta pagadora; (3) aguardar a sincronização e conferir fatura aberta/fechada, parcelas e ciclo; (4) só então o próximo cartão.
+
+## FAT-01: pagamento de fatura histórica é consumo (11/12/2026)
+
+A fatura que fechou antes da data inicial de importação do cartão (`ImportFrom` do vínculo) é histórico: a composição não foi importada e a projeção
+do cartão a ignora, então o consumo do cartão naquela competência é zero. O pagamento dela é a única evidência do gasto. Por isso o pagamento
+(lançamento de origem `CreditCardInvoicePayment` ligado a essa fatura) não é descontado como "pagamento de fatura" (`CardPayments` do snapshot) e entra como
+despesa bancária no consumo (Plano × Realizado, plano integrado, seis meses). Regra única em `CardHistoricalInvoices.Payments`.
+
+- A fatura acompanhada (fechada no corte ou depois) continua contando pelo total do banco, e o pagamento dela segue fora do consumo (sem dobra).
+- Saldo e caixa não mudam: o lançamento já era saída. Muda só o que é consumo.
+- Pagamento antigo lançado como despesa comum (ex.: Credicard antes do corte, categoria "Cartão de crédito (antes do acompanhamento)") já era consumo.

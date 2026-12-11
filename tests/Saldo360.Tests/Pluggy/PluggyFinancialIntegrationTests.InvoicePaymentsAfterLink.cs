@@ -76,4 +76,30 @@ public sealed partial class PluggyFinancialIntegrationTests
         // Só a fatura que fechou depois do corte (190) é obrigação em atraso; a de antes do corte (10) é histórico e não soma.
         Assert.Equal("190.00", projection.GetProperty("carryover").GetString());
     }
+    [Fact]
+    public async Task ThePaymentOfAnInvoiceClosedBeforeTheImportStartDateIsConsumptionWhileTheTrackedInvoicePaymentIsNot()
+    {
+        var c = await ArrangeAsync("fat01-history-consumption", seed: false);
+        SeedCycle(190m); // bill-0 (10,00) fechou há 46 dias, antes do corte; bill-1 (190,00) fechou há 15 dias, depois do corte
+        var payer = (await JsonOf(await PostAsync(c, $"/api/financial-workspaces/{c.Workspace}/accounts", new { name = "Pagadora", type = "Checking", financialScope = "PF" }))).GetProperty("id").GetGuid();
+        var link = await JsonOf(await PostAsync(c, $"{Integration(c.Workspace)}/links", new
+        {
+            connectionId = c.Connection, pluggyAccountId = CardA, mode = "CreateNew", name = "Cartão", closingDay = Today.AddDays(-15).Day, dueDay = Today.AddDays(-8).Day, paymentAccountId = payer, importFrom = D(30),
+        }));
+        await SyncAsync(c);
+        var card = link.GetProperty("link").GetProperty("creditCardId").GetGuid();
+        Guid InvoiceClosing(int daysAgo) { using var db = Db(); return db.FinancialCreditCardInvoices.AsNoTracking().Single(i => i.ClosingDate == Today.AddDays(-daysAgo)).Id; }
+        async Task Pay(Guid invoice, string amount) => Assert.Equal(System.Net.HttpStatusCode.Created, (await PostAsync(c, $"/api/financial-workspaces/{c.Workspace}/credit-cards/{card}/invoices/{invoice}/payments",
+            new { operationId = Guid.NewGuid(), financialAccountId = payer, paymentDate = Today, amount })).StatusCode);
+        await Pay(InvoiceClosing(46), "10.00");
+        await Pay(InvoiceClosing(15), "190.00");
+
+        // A fatura histórica não entra no consumo do cartão (FAT-01): o pagamento dela é a evidência do gasto e conta como consumo (despesa bancária).
+        // A fatura acompanhada entra pelo total do banco; o pagamento dela continua sendo só pagamento de fatura, sem consumo em dobro.
+        var plan = await JsonGetAsync(c, $"/api/financial-workspaces/{c.Workspace}/financial-dashboard/plan-actual?competence={Today:yyyy-MM}&scope=account&accountId={payer}");
+        static string Component(JsonElement indicator, string code) => indicator.GetProperty("components").EnumerateArray().Single(x => x.GetProperty("code").GetString() == code).GetProperty("amount").GetString()!;
+        var cash = plan.GetProperty("expenses").GetProperty("cashFlow");
+        Assert.Equal(("200.00", "10.00", "190.00"), (cash.GetProperty("realized").GetString(), Component(cash, "BankExpenses"), Component(cash, "CardInvoicePayments")));
+        Assert.Equal("10.00", Component(plan.GetProperty("expenses").GetProperty("consumption"), "BankExpenses"));
+    }
 }

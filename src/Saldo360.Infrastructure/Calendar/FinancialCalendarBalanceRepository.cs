@@ -346,7 +346,18 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
                 periodRealized = periodRealized.Concat(realizedRepasse).OrderBy(r => r.Date).ToList();
                 pjRepasse.AddRange(realizedRepasse);
             }
-            cardPayments = periodRows.Select(row => new FinancialCalendarDailyTotals(row.Date, 0m, row.CardPayments, 0m, 0m)).ToList();
+            // Pagamento de fatura histórica (FAT-01, fora do corte de importação) é consumo: a fatura não entra no consumo do cartão, então não é descontado aqui.
+            var historicalPayments = (await (
+                    from payment in Saldo360.Infrastructure.CreditCards.CardHistoricalInvoices.Payments(db, workspaceId).AsNoTracking()
+                    join t in db.FinancialTransactions.AsNoTracking() on payment.TransactionId equals t.Id
+                    join account in selectedAccounts on new { t.WorkspaceId, Id = t.AccountId } equals new { account.WorkspaceId, account.Id }
+                    where !t.IsCancelled && t.Origin == Saldo360.Domain.Transactions.FinancialTransactionOrigin.CreditCardInvoicePayment
+                        && t.TransactionDate >= firstPeriodDate && t.TransactionDate <= through
+                    group payment.Amount by t.TransactionDate into g
+                    select new { Date = g.Key, Amount = g.Sum() })
+                .ToListAsync(cancellationToken)).ToDictionary(x => x.Date, x => x.Amount);
+            cardPayments = periodRows.Select(row => new FinancialCalendarDailyTotals(row.Date, 0m,
+                Math.Max(0m, row.CardPayments - historicalPayments.GetValueOrDefault(row.Date)), 0m, 0m)).ToList();
             budgets = await Saldo360.Infrastructure.Budgets.FinancialBudgetExecutionRepository.ReadRangeAsync(
                 db, workspaceId, firstPeriodDate, through.AddDays(1), null, cancellationToken, today);
         }
