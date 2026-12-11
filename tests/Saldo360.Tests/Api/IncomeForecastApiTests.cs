@@ -271,6 +271,26 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
     // ---- Transferências PJ → PF ----------------------------------------------------------------------------------------------------------------
 
     [Fact]
+    public async Task DeactivatingThePjAccount_StopsTheAutomaticTransferToThePf()
+    {
+        var s = await ArrangeAsync();
+        await JsonAsync(await SaveForecastAsync(s));
+        var before = await SixMonthsAsync(s);
+        var transferred = Num(Integrated(before, 0), "transfers", "autoProjectedPjToPf");
+        Assert.True(transferred > 0m);
+
+        await JsonAsync(await SendWithCsrfAsync(HttpMethod.Put, $"{s.Root}/accounts/{s.Pj}", s.Session, new
+        {
+            name = "Itaú PJ", type = "Checking", financialScope = "PJ", openingBalance = "500.00", openingBalanceDate = ThisMonth.AddMonths(-1), isActive = false,
+        }));
+
+        // Sem conta PJ ativa não há visão integrada nem repasse; a PF deixa de contar com o dinheiro que a conta encerrada não vai mais repassar.
+        var after = await SixMonthsAsync(s);
+        Assert.Equal(JsonValueKind.Null, after.GetProperty("integrated").ValueKind);
+        Assert.Equal(Num(before.GetProperty("months")[0], "closingBalance") - transferred, Num(after.GetProperty("months")[0], "closingBalance"));
+    }
+
+    [Fact]
     public async Task PlannedTransfer_ReplacesPartOfTheAutomaticTransfer_AndLeavesTheConsolidatedUntouched()
     {
         var s = await ArrangeAsync();

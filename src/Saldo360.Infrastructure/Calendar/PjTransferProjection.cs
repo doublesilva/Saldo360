@@ -33,6 +33,8 @@ internal static class PjTransferProjection
         var forecast = await IncomeForecastLoader.LoadAsync(db, workspaceId, new DateOnly(today.Year, today.Month, 1), dataThrough, today, ct);
         if (!forecast.Effective) return null;
         var pjId = forecast.Settings!.AccountId;
+        // Conta da receita PJ desativada (ex.: encerrada no banco): sem ela não há recebimento nem repasse a projetar para a PF.
+        if (!await db.FinancialAccounts.AsNoTracking().AnyAsync(a => a.WorkspaceId == workspaceId && a.Id == pjId && a.IsActive, ct)) return null;
         var pfId = await db.FinancialAccounts.AsNoTracking().Where(a => a.WorkspaceId == workspaceId && a.IsActive && a.Scope == FinancialScope.PF)
             .OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Id).Select(a => (Guid?)a.Id).FirstOrDefaultAsync(ct);
         if (pfId is null || pfId == pjId) return null;
