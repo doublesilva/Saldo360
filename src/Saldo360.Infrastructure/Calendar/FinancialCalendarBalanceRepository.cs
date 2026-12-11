@@ -101,17 +101,19 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
                     from t in db.FinancialTransactions.AsNoTracking()
                     join account in selectedAccounts on new { t.WorkspaceId, Id = t.AccountId } equals new { account.WorkspaceId, account.Id }
                     where !t.IsCancelled && account.OpeningBalanceDate != null && t.TransactionDate >= account.OpeningBalanceDate.Value && t.TransactionDate <= lastRealizedDate
-                    select t)
+                    select t, db.FinancialCategories.AsNoTracking())
                 group movement by movement.Date into daily
                 select new
                 {
                     Date = daily.Key,
                     Income = daily.Sum(item => item.Revenue),
                     Expense = daily.Sum(item => item.NetExpense),
+                    NonRevenue = daily.Sum(item => item.NonRevenue),
                 })
             .ToListAsync(cancellationToken);
+        // Entrada que não é receita (resgate, crédito do cartão para Pix): soma no saldo como uma transferência recebida.
         var transactionTotals = transactionRows
-            .Select(row => new FinancialCalendarDailyTotals(row.Date, row.Income, row.Expense, 0m, 0m))
+            .Select(row => new FinancialCalendarDailyTotals(row.Date, row.Income, row.Expense, row.NonRevenue, 0m))
             .ToList();
 
         // Respect each account's own reference date, as T06.3 does. With different opening dates,
@@ -300,7 +302,7 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
                         from t in db.FinancialTransactions.AsNoTracking()
                         join account in selectedAccounts on new { t.WorkspaceId, Id = t.AccountId } equals new { account.WorkspaceId, account.Id }
                         where !t.IsCancelled && t.TransactionDate >= firstPeriodDate && t.TransactionDate <= through
-                        select t)
+                        select t, db.FinancialCategories.AsNoTracking())
                     group movement by movement.Date into daily
                     select new
                     {
@@ -308,11 +310,12 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
                         Income = daily.Sum(item => item.Revenue),
                         Expense = daily.Sum(item => item.NetExpense),
                         CardPayments = daily.Sum(item => item.CardPayment),
+                        NonRevenue = daily.Sum(item => item.NonRevenue),
                     })
                 .OrderBy(row => row.Date)
                 .ToListAsync(cancellationToken);
             periodRealized = periodRows
-                .Select(row => new FinancialCalendarDailyTotals(row.Date, row.Income, row.Expense, 0m, 0m))
+                .Select(row => new FinancialCalendarDailyTotals(row.Date, row.Income, row.Expense, row.NonRevenue, 0m))
                 .ToList();
             cardPayments = periodRows.Select(row => new FinancialCalendarDailyTotals(row.Date, 0m, row.CardPayments, 0m, 0m)).ToList();
             budgets = await Saldo360.Infrastructure.Budgets.FinancialBudgetExecutionRepository.ReadRangeAsync(

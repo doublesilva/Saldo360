@@ -267,9 +267,10 @@ public static class PluggyFinancialMapper
 
 /// <summary>
 /// Categoria do Saldo360 existente no orçamento (somente leitura para o mapeamento). Subcategoria traz a principal em <c>ParentId</c>/<c>ParentName</c>;
-/// ela só está disponível para classificar algo novo quando ela e a principal estão ativas.
+/// ela só está disponível para classificar algo novo quando ela e a principal estão ativas. <c>ExcludedFromRevenue</c> é o efeito real (a principal vale para as subcategorias).
 /// </summary>
-public sealed record MappableCategory(Guid Id, string Name, CategoryType Type, bool IsActive, Guid? ParentId = null, string? ParentName = null, bool ParentIsActive = true)
+public sealed record MappableCategory(Guid Id, string Name, CategoryType Type, bool IsActive, Guid? ParentId = null, string? ParentName = null, bool ParentIsActive = true,
+    bool ExcludedFromRevenue = false)
 {
     public bool IsSubcategory => ParentId is not null;
     public bool IsAvailable => IsActive && (ParentId is null || ParentIsActive);

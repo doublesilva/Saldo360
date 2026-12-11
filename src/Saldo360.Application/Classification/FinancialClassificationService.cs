@@ -38,6 +38,12 @@ public sealed class FinancialClassificationService(IFinancialClassificationModel
                 result.Add(new(input.Key, manual, FinancialClassificationSource.Manual, null, null, false, "Categoria escolhida pelo usuário", "manual"));
                 continue;
             }
+            if (!input.IsCardPurchase && FinancialExternalCategoryCatalog.ResolveNonRevenue(input.OperationType, input.Description, type, categories) is { } nonRevenue)
+            {
+                result.Add(new(input.Key, nonRevenue, FinancialClassificationSource.Rule, null, null, false,
+                    FinancialExternalCategoryCatalog.NonRevenueReason, FinancialExternalCategoryCatalog.NonRevenueMethod));
+                continue;
+            }
             if (FinancialClassificationRules.Evaluate(input) is { } rule)
             {
                 result.Add(new(input.Key, null, FinancialClassificationSource.Rule, null, null, rule.NeedsReview, rule.Reason, FinancialClassificationVersions.Rules));

@@ -258,3 +258,35 @@ describe('Categories: Adicionar categorias padrão', () => {
     expect((within(region).getByRole('button', { name: 'Adicionar ao orçamento' }) as HTMLButtonElement).disabled).toBe(true)
   })
 })
+
+describe('Categories: entrada que não é receita', () => {
+  const resgates: FinancialCategory = { id: 'i1', name: 'Entradas que não são receita', type: 'Income', isActive: true, createdAt: '2026-10-10T00:00:00Z' }
+  const cdb: FinancialCategory = { ...resgates, id: 'i2', name: 'Resgate CDB', parentCategoryId: 'i1', parentName: resgates.name }
+
+  it('marca uma principal de receita como "não é receita" após confirmar, enviando nome e situação como estão', async () => {
+    const calls = mockApi({ categories: [moradia, resgates, cdb], putResponse: () => Response.json({ ...resgates, excludedFromRevenue: true }) })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<Categories workspaceId="f1" />)
+
+    const item = await itemOf('Entradas que não são receita')
+    // Só a principal de receita tem a opção: nem a subcategoria nem a despesa.
+    expect(within(item).getAllByRole('button', { name: 'Não é receita' })).toHaveLength(1)
+    expect(within(await itemOf('Moradia')).queryByRole('button', { name: 'Não é receita' })).toBeNull()
+    fireEvent.click(within(item).getAllByRole('button', { name: 'Não é receita' })[0])
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('continuam no saldo, mas saem de "Receitas"'))
+    const [request] = writes(calls)
+    expect(request.url).toBe(`${base}/i1`)
+    expect(JSON.parse(String(request.init?.body))).toEqual({ name: 'Entradas que não são receita', isActive: true, excludedFromRevenue: true })
+  })
+
+  it('mostra a marcação na principal e na subcategoria e oferece voltar a contar como receita', async () => {
+    mockApi({ categories: [{ ...resgates, excludedFromRevenue: true }, { ...cdb, excludedFromRevenue: true }] })
+    render(<Categories workspaceId="f1" />)
+
+    const item = await itemOf('Entradas que não são receita')
+    expect(within(item).getAllByText(/não é receita: fica no saldo, fora de Receitas/)).toHaveLength(2)
+    expect(within(item).getByRole('button', { name: 'Contar como receita' })).toBeTruthy()
+  })
+})

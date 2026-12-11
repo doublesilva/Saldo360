@@ -98,7 +98,7 @@ public sealed class FinancialCalendarService(
         var crossing = type is null;
         summary = summary with
         {
-            TotalInflows = summary.RealizedIncome + summary.RealizedRefunds + (crossing ? received : 0m),
+            TotalInflows = summary.RealizedIncome + summary.RealizedRefunds + summary.RealizedNonRevenue + (crossing ? received : 0m),
             TotalOutflows = summary.RealizedExpense + summary.RealizedRefunds + (crossing ? sent : 0m),
         };
         if (query.IncludeTransfers && type is null)

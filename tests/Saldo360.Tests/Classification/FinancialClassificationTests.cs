@@ -50,6 +50,37 @@ public sealed class FinancialClassificationTests
     }
 
     [Fact]
+    public void RedemptionsAndCardCreditForPixGoToTheCategoryMarkedAsNotRevenueOnlyWhenTheChoiceIsUnambiguous()
+    {
+        var (service, model) = Create();
+        var principalId = Guid.NewGuid();
+        var principal = new MappableCategory(principalId, "Entradas que não são receita", CategoryType.Income, true, ExcludedFromRevenue: true);
+        var resgate = new MappableCategory(Guid.NewGuid(), "Resgate de aplicação", CategoryType.Income, true, principalId, principal.Name, ExcludedFromRevenue: true);
+        var pix = new MappableCategory(Guid.NewGuid(), "Crédito do cartão para Pix", CategoryType.Income, true, principalId, principal.Name, ExcludedFromRevenue: true);
+        FinancialClassificationInput In(string key, string description, string? operation = "OUTROS", FinancialMovementKind kind = FinancialMovementKind.Income) =>
+            Input(key, description, kind, operation: operation);
+        var inputs = new[]
+        {
+            In("cdb", "Resgate RESGATE CDB Cofrinhos", "RESGATE_APLIC_FINANCEIRA"),
+            In("pix", "Crédito liberado para Pix PERSON MULTI 3987"),
+            In("salary", "Pix recebido EMPRESA LTDA"),
+            In("expense", "Crédito liberado para Pix", kind: FinancialMovementKind.Expense),
+        };
+
+        var withSubs = service.ClassifyLocal(inputs, [Salary, principal, resgate, pix]);
+        Assert.Equal(new Guid?[] { resgate.Id, pix.Id, null, null }, withSubs.Select(o => o.CategoryId));
+        Assert.All(withSubs.Take(2), o => Assert.Equal(FinancialExternalCategoryCatalog.NonRevenueMethod, o.Method));
+
+        // Só a principal marcada: as duas vão para ela. Nenhuma marcada: nada é adivinhado (o resgate continua sem categoria).
+        Assert.Equal(new Guid?[] { principal.Id, principal.Id }, service.ClassifyLocal(inputs[..2], [Salary, principal]).Select(o => o.CategoryId));
+        Assert.Equal(new Guid?[] { null, null }, service.ClassifyLocal(inputs[..2], [Salary, principal with { ExcludedFromRevenue = false }]).Select(o => o.CategoryId));
+        // Duas principais marcadas sem subcategoria que combine: ambíguo, sem categoria.
+        var other = new MappableCategory(Guid.NewGuid(), "Empréstimos recebidos", CategoryType.Income, true, ExcludedFromRevenue: true);
+        Assert.Equal(new Guid?[] { null, null }, service.ClassifyLocal(inputs[..2], [principal, other]).Select(o => o.CategoryId));
+        Assert.Equal(0, model.Calls);
+    }
+
+    [Fact]
     public void RestaurantMccIsAConservativeFallbackForCardPurchasesBeforeAi()
     {
         var (service, model) = Create();

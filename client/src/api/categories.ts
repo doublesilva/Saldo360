@@ -18,6 +18,11 @@ export interface FinancialCategory {
   parentCategoryId?: string | null
   parentName?: string | null
   isAvailable?: boolean
+  /**
+   * Entrada que não é receita (resgate, crédito do cartão para Pix, empréstimo recebido): o lançamento continua no saldo, mas fica fora de "Receitas".
+   * Marcada numa categoria principal de receita; numa subcategoria vem o efeito herdado da principal.
+   */
+  excludedFromRevenue?: boolean
   /** "Categoria / Subcategoria", ou só o nome numa categoria principal. */
   path?: string
 }
@@ -113,6 +118,15 @@ export function updateCategory(
   isActive: boolean,
 ): Promise<SaveCategoryResult> {
   return send('PUT', categoriesUrl(workspaceId, categoryId), { name, isActive }, 200)
+}
+
+/** Marca (ou desmarca) uma categoria principal de receita como "não é receita". Nome e situação vão como estão: só a opção muda. */
+export function setCategoryExcludedFromRevenue(
+  workspaceId: string,
+  category: FinancialCategory,
+  excludedFromRevenue: boolean,
+): Promise<SaveCategoryResult> {
+  return send('PUT', categoriesUrl(workspaceId, category.id), { name: category.name, isActive: category.isActive, excludedFromRevenue }, 200)
 }
 
 /** Efeito de excluir ou inativar a categoria (registros vinculados e configurações ativas dependentes). */

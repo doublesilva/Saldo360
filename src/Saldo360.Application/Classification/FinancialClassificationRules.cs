@@ -60,6 +60,28 @@ public static class FinancialExternalCategoryCatalog
 
     public const string CardMccMethod = "rule:card-mcc:v1";
     public const string BankOperationMethod = "rule:bank-operation:v1";
+    public const string NonRevenueMethod = "rule:non-revenue:v1";
+    public const string NonRevenueReason = "Entrada que não é receita (resgate de aplicação ou crédito do cartão para Pix)";
+
+    /// <summary>
+    /// Resgate de aplicação e crédito do cartão liberado para Pix são entradas de caixa que NÃO são receita. Vão para a categoria do orçamento marcada como
+    /// "fora das receitas": a subcategoria marcada cujo nome combina com o movimento ("resgate" ou "pix"); senão, a única principal marcada. Sem categoria
+    /// marcada, ou com mais de uma candidata, devolve null e o movimento segue o fluxo normal (nada é adivinhado).
+    /// </summary>
+    public static Guid? ResolveNonRevenue(string? operation, string? description, CategoryType type, IReadOnlyCollection<Pluggy.MappableCategory> categories)
+    {
+        if (type != CategoryType.Income) return null;
+        var text = FinancialCategoryMatching.Key(description);
+        var hint = Saldo360.Domain.Pluggy.PluggyOperationCodes.Normalize(operation) == "RESGATE_APLIC_FINANCEIRA" || text.StartsWith("resgate", StringComparison.Ordinal) ? "resgate"
+            : text.StartsWith("credito liberado para pix", StringComparison.Ordinal) ? "pix"
+            : null;
+        if (hint is null) return null;
+        var marked = categories.Where(c => c.IsAvailable && c.Type == CategoryType.Income && c.ExcludedFromRevenue).ToList();
+        var matching = marked.Where(c => c.IsSubcategory && FinancialCategoryMatching.Key(c.Name).Split(' ').Contains(hint)).ToList();
+        if (matching.Count == 1) return matching[0].Id;
+        var principal = marked.Where(c => !c.IsSubcategory).ToList();
+        return matching.Count == 0 && principal.Count == 1 ? principal[0].Id : null;
+    }
 
     public static Guid? ResolveBankOperation(string? operation, string? externalCategory, CategoryType type, IReadOnlyCollection<Pluggy.MappableCategory> categories)
     {

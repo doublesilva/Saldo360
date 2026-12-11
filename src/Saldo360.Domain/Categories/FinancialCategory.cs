@@ -33,6 +33,14 @@ public sealed class FinancialCategory : Entity
 
     public bool IsActive { get; private set; }
 
+    /// <summary>
+    /// Entrada que NÃO é receita (resgate de aplicação, crédito do cartão liberado para Pix, dinheiro emprestado recebido): o lançamento continua no saldo,
+    /// mas fica fora de "Receitas" em todos os indicadores. Só uma categoria PRINCIPAL de receita pode ser marcada; as subcategorias seguem a principal.
+    /// </summary>
+    public bool ExcludedFromRevenue { get; private set; }
+
+    public bool CanBeExcludedFromRevenue => Type == CategoryType.Income && !IsSubcategory;
+
     public DateTimeOffset CreatedAt { get; private init; }
 
     public Guid CreatedByUserId { get; private init; }
@@ -71,6 +79,12 @@ public sealed class FinancialCategory : Entity
     {
         Name = name;
         IsActive = isActive;
+    }
+
+    public void SetExcludedFromRevenue(bool excluded)
+    {
+        if (excluded && !CanBeExcludedFromRevenue) throw new InvalidOperationException("Só uma categoria principal de receita pode ficar fora das receitas.");
+        ExcludedFromRevenue = excluded;
     }
 
     /// <summary>

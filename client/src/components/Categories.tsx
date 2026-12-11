@@ -6,6 +6,7 @@ import {
   getCategoryImpact,
   listCategories,
   updateCategory,
+  setCategoryExcludedFromRevenue,
   type CategoryImpact,
   type CategoryType,
   type FinancialCategory,
@@ -170,6 +171,23 @@ function CategorySection({
     }
   }
 
+  const handleRevenueToggle = async (category: FinancialCategory) => {
+    const exclude = !category.excludedFromRevenue
+    const question = exclude
+      ? `Marcar "${category.name}" como entrada que não é receita? Os lançamentos dela (e das subcategorias) continuam no saldo, mas saem de "Receitas" em todas as telas.`
+      : `Voltar a contar "${category.name}" como receita?`
+    if (!window.confirm(question)) return
+
+    setFeedback(null)
+    try {
+      const result = await setCategoryExcludedFromRevenue(workspaceId, category, exclude)
+      if (!result.ok) setFeedback({ text: firstError(result.errors) })
+      onChanged()
+    } catch (failure: unknown) {
+      setFeedback({ text: errorMessage(failure) })
+    }
+  }
+
   const handleDelete = async (category: FinancialCategory, hasSubcategories = false) => {
     setFeedback(null)
     try {
@@ -250,6 +268,7 @@ function CategorySection({
               renamingId={renamingId}
               setRenamingId={setRenamingId}
               onToggle={handleToggle}
+              onRevenueToggle={handleRevenueToggle}
               onDelete={handleDelete}
               onChanged={onChanged}
             />
@@ -286,6 +305,7 @@ function CategoryGroupItem({
   renamingId,
   setRenamingId,
   onToggle,
+  onRevenueToggle,
   onDelete,
   onChanged,
 }: {
@@ -295,6 +315,7 @@ function CategoryGroupItem({
   renamingId: string | null
   setRenamingId: (id: string | null) => void
   onToggle: (category: FinancialCategory, hasSubcategories?: boolean) => Promise<void>
+  onRevenueToggle: (category: FinancialCategory) => Promise<void>
   onDelete: (category: FinancialCategory, hasSubcategories?: boolean) => Promise<void>
   onChanged: () => void
 }) {
@@ -320,6 +341,7 @@ function CategoryGroupItem({
           {category.isActive && isSub && !isAvailable(category) && (
             <span className="meta"> (indisponível: categoria principal inativa)</span>
           )}
+          {category.excludedFromRevenue && <span className="meta"> (não é receita: fica no saldo, fora de Receitas)</span>}
         </span>
         <span className="category__actions">
           <button type="button" onClick={() => setRenamingId(category.id)}>
@@ -331,6 +353,11 @@ function CategoryGroupItem({
           <button type="button" onClick={() => void onDelete(category, !isSub && subs.length > 0)}>
             Excluir
           </button>
+          {!isSub && category.type === 'Income' && (
+            <button type="button" onClick={() => void onRevenueToggle(category)}>
+              {category.excludedFromRevenue ? 'Contar como receita' : 'Não é receita'}
+            </button>
+          )}
           {!isSub && category.isActive && (
             <button type="button" aria-expanded={adding} onClick={() => setAdding((open) => !open)}>
               Nova subcategoria

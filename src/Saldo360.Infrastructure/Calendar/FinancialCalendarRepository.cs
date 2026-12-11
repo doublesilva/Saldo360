@@ -109,10 +109,11 @@ internal sealed class FinancialCalendarRepository(Saldo360DbContext db) : IFinan
             FinancialTransaction.DefaultCurrency, null, FinancialTransactionOrigin.DebtInstallmentPayment,
             null, null, x.i.DueDate)).ToList();
         // Regra única dos indicadores: devolução bancária não é receita e reduz a despesa realizada (ver FinancialTransactionKpi).
-        var effectiveTotals = await Saldo360.Infrastructure.Transactions.FinancialTransactionKpi.Project(effectiveTransactions)
+        var effectiveTotals = await Saldo360.Infrastructure.Transactions.FinancialTransactionKpi.Project(effectiveTransactions, db.FinancialCategories.AsNoTracking())
             .GroupBy(_ => 1)
-            .Select(group => new TypeTotals(group.Sum(item => item.Revenue), filter.Type == CategoryType.Income ? 0m : group.Sum(item => item.NetExpense), group.Sum(item => item.Refund)))
-            .SingleOrDefaultAsync(cancellationToken) ?? new TypeTotals(0m, 0m, 0m);
+            .Select(group => new TypeTotals(group.Sum(item => item.Revenue), filter.Type == CategoryType.Income ? 0m : group.Sum(item => item.NetExpense), group.Sum(item => item.Refund),
+                group.Sum(item => item.NonRevenue)))
+            .SingleOrDefaultAsync(cancellationToken) ?? new TypeTotals(0m, 0m, 0m, 0m);
         var pendingTotals = await pendingPlannedTransactions
             .GroupBy(_ => 1)
             .Select(group => new PendingTotals(
@@ -186,9 +187,9 @@ internal sealed class FinancialCalendarRepository(Saldo360DbContext db) : IFinan
                 pendingTotals.Expense + debtPending,
                 pendingTotals.OverdueIncome,
                 pendingTotals.OverdueExpense + debtOverdue)
-            { RealizedRefunds = effectiveTotals.Refunds });
+            { RealizedRefunds = effectiveTotals.Refunds, RealizedNonRevenue = effectiveTotals.NonRevenue });
     }
 
-    private sealed record TypeTotals(decimal Income, decimal Expense, decimal Refunds);
+    private sealed record TypeTotals(decimal Income, decimal Expense, decimal Refunds, decimal NonRevenue);
     private sealed record PendingTotals(decimal Income, decimal Expense, decimal OverdueIncome, decimal OverdueExpense);
 }

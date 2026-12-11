@@ -52,6 +52,8 @@ export interface OverviewTransfers {
   refunds?: string | null; cashExpenses?: string | null
   /** Conta PF no escopo: transferências recebidas de contas PJ (repasse). Não é receita; nulo no consolidado. */
   receivedFromPj?: string | null
+  /** Entradas do mês classificadas como "não é receita" (resgate, crédito do cartão para Pix): no caixa, fora de Receitas. */
+  nonRevenue?: string | null
 }
 
 /** Fluxo de caixa (aditivo): ponte de saldo, posição bancária e conciliação. Todos os valores vêm calculados do servidor. */

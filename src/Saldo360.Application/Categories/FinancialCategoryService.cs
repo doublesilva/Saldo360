@@ -17,9 +17,11 @@ public sealed class FinancialCategoryService(
     TimeProvider timeProvider)
 {
     private const string NameField = "name";
+    private const string ExcludedFromRevenueField = "excludedFromRevenue";
+    private const string ExcludedFromRevenueError = "Só uma categoria principal de receita pode ficar fora das receitas; as subcategorias seguem a principal.";
 
     public async Task<CategoryResult> CreateAsync(
-        Guid workspaceId, Guid userId, string? name, string? type, Guid? parentCategoryId, CancellationToken cancellationToken)
+        Guid workspaceId, Guid userId, string? name, string? type, Guid? parentCategoryId, CancellationToken cancellationToken, bool excludedFromRevenue = false)
     {
         if (!await IsParticipantAsync(workspaceId, userId, cancellationToken))
         {
@@ -64,6 +66,11 @@ public sealed class FinancialCategoryService(
             errors["type"] = ["Tipo inválido. Use Income ou Expense."];
         }
 
+        if (excludedFromRevenue && (parent is not null || parsedType != CategoryType.Income))
+        {
+            errors[ExcludedFromRevenueField] = [ExcludedFromRevenueError];
+        }
+
         if (errors.Count > 0)
         {
             return CategoryResult.Invalid(errors);
@@ -77,6 +84,7 @@ public sealed class FinancialCategoryService(
         var category = parent is null
             ? FinancialCategory.Create(workspaceId, normalized, parsedType, userId, timeProvider.GetUtcNow())
             : FinancialCategory.CreateSubcategory(parent, normalized, userId, timeProvider.GetUtcNow());
+        category.SetExcludedFromRevenue(excludedFromRevenue);
         return await categories.TryAddAsync(category, cancellationToken)
             ? CategoryResult.Ok((await categories.GetAsync(workspaceId, category.Id, cancellationToken))!)
             : CategoryResult.Conflict;
@@ -94,11 +102,11 @@ public sealed class FinancialCategoryService(
             : null;
 
     /// <summary>
-    /// Renomeia e ativa/desativa. O tipo e a categoria principal não são editáveis. Desativar uma principal torna as subcategorias indisponíveis para novas
+    /// Renomeia, ativa/desativa e marca (só principal de receita) se é entrada que não é receita. O tipo e a categoria principal não são editáveis. Desativar uma principal torna as subcategorias indisponíveis para novas
     /// classificações (sem alterá-las); registros já classificados continuam legíveis.
     /// </summary>
     public async Task<CategoryResult> UpdateAsync(
-        Guid workspaceId, Guid categoryId, Guid userId, string? name, bool? isActive, CancellationToken cancellationToken)
+        Guid workspaceId, Guid categoryId, Guid userId, string? name, bool? isActive, CancellationToken cancellationToken, bool? excludedFromRevenue = null)
     {
         if (!await IsParticipantAsync(workspaceId, userId, cancellationToken)
             || await categories.FindAsync(workspaceId, categoryId, cancellationToken) is not { } category)
@@ -115,6 +123,11 @@ public sealed class FinancialCategoryService(
         if (isActive is null)
         {
             errors["isActive"] = ["Informe se a categoria está ativa."];
+        }
+
+        if (excludedFromRevenue is true && !category.CanBeExcludedFromRevenue)
+        {
+            errors[ExcludedFromRevenueField] = [ExcludedFromRevenueError];
         }
 
         if (errors.Count > 0)
@@ -134,6 +147,8 @@ public sealed class FinancialCategoryService(
         }
 
         category.Update(normalized, isActive!.Value);
+        // Nulo = mantém: o cliente antigo, que não conhece a opção, não a desliga sem querer.
+        if (excludedFromRevenue is { } excluded) category.SetExcludedFromRevenue(excluded);
         return await categories.TrySaveChangesAsync(cancellationToken)
             ? CategoryResult.Ok((await categories.GetAsync(workspaceId, category.Id, cancellationToken))!)
             : CategoryResult.Conflict;

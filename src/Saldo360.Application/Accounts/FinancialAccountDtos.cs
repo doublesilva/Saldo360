@@ -76,17 +76,22 @@ public sealed record AccountPeriodCashDto(Guid AccountId, string Name, bool IsAc
 }
 
 /// <summary>Totais de uma conta no período: lançamentos (receita/despesa) e transferências (recebidas/enviadas).</summary>
-/// <c>Refunds</c> é a parte de <c>Income</c> que são devoluções bancárias confirmadas (informativo: o saldo continua somando todo o <c>Income</c>).
-public sealed record AccountTotals(decimal Income, decimal Expense, decimal TransferIn, decimal TransferOut, decimal Refunds = 0m);
+/// <c>Refunds</c> é a parte de <c>Income</c> que são devoluções bancárias confirmadas e <c>NonRevenue</c> a parte classificada numa categoria que não é receita
+/// (informativos: o saldo continua somando todo o <c>Income</c>).
+public sealed record AccountTotals(decimal Income, decimal Expense, decimal TransferIn, decimal TransferOut, decimal Refunds = 0m, decimal NonRevenue = 0m);
 
 /// <summary>
 /// Entradas e saídas de uma conta no período: <c>Income</c>/<c>Expense</c> são receitas e despesas (sem transferências), <c>TransfersReceived</c>/<c>TransfersSent</c> as transferências da
 /// conta, e <c>TotalInflows</c>/<c>TotalOutflows</c> a soma dos dois grupos (mostrados sempre separados). Mesmos movimentos e mesma regra do saldo realizado.
 /// </summary>
-public sealed record AccountFlowDto(Guid AccountId, string Name, bool IsActive, decimal Income, decimal Expense, decimal TransfersReceived, decimal TransfersSent, decimal Refunds = 0m)
+public sealed record AccountFlowDto(Guid AccountId, string Name, bool IsActive, decimal Income, decimal Expense, decimal TransfersReceived, decimal TransfersSent, decimal Refunds = 0m,
+    decimal NonRevenue = 0m)
 {
-    /// <summary><c>Income</c> inclui as devoluções bancárias (entrada de caixa que não é receita): <c>Revenue</c> é a receita de verdade, a mesma da Agenda e da Visão Geral.</summary>
-    public decimal Revenue => Income - Refunds;
+    /// <summary>
+    /// <c>Income</c> inclui as devoluções bancárias e as entradas que não são receita (resgate, crédito do cartão para Pix): <c>Revenue</c> é a receita de verdade,
+    /// a mesma da Agenda e da Visão Geral.
+    /// </summary>
+    public decimal Revenue => Income - Refunds - NonRevenue;
     public decimal TotalInflows => Income + TransfersReceived;
     public decimal TotalOutflows => Expense + TransfersSent;
 }

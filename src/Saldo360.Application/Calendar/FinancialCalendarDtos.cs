@@ -93,6 +93,9 @@ public sealed record FinancialCalendarSummaryDto(
     /// <summary>Devoluções bancárias do período: entradas de caixa que NÃO são receita e que já estão abatidas da despesa realizada (informativo).</summary>
     public decimal RealizedRefunds { get; init; }
 
+    /// <summary>Entradas do período classificadas numa categoria que não é receita (resgate, crédito do cartão para Pix): entram no caixa, fora de <c>RealizedIncome</c>.</summary>
+    public decimal RealizedNonRevenue { get; init; }
+
     /// <summary>
     /// Transferências do período pela perspectiva da conta (ou do conjunto de todas): recebidas e enviadas são entradas/saídas da conta, SEPARADAS de receitas/despesas;
     /// as internas ao conjunto (sem conta escolhida, origem e destino no orçamento) são neutralizadas e só informadas.

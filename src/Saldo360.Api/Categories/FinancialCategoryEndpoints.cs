@@ -102,7 +102,7 @@ public static class FinancialCategoryEndpoints
             return Results.Unauthorized();
         }
 
-        var result = await categories.CreateAsync(workspaceId, userId, request?.Name, request?.Type, request?.ParentCategoryId, cancellationToken);
+        var result = await categories.CreateAsync(workspaceId, userId, request?.Name, request?.Type, request?.ParentCategoryId, cancellationToken, request?.ExcludedFromRevenue ?? false);
         return ToResponse(result, category => Results.Created($"/api/financial-workspaces/{workspaceId}/categories/{category.Id}", category));
     }
 
@@ -145,7 +145,7 @@ public static class FinancialCategoryEndpoints
             return Results.Unauthorized();
         }
 
-        var result = await categories.UpdateAsync(workspaceId, categoryId, userId, request?.Name, request?.IsActive, cancellationToken);
+        var result = await categories.UpdateAsync(workspaceId, categoryId, userId, request?.Name, request?.IsActive, cancellationToken, request?.ExcludedFromRevenue);
         return ToResponse(result, Results.Ok);
     }
 
@@ -173,8 +173,8 @@ public sealed record CategoryProblem(string Code, string Title, CategoryImpactDt
 /// campos como workspaceId, createdByUserId, isActive ou createdAt são recusados (400).
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record CreateCategoryRequest(string? Name, string? Type, Guid? ParentCategoryId = null);
+public sealed record CreateCategoryRequest(string? Name, string? Type, Guid? ParentCategoryId = null, bool? ExcludedFromRevenue = null);
 
 /// <summary>Edição: nome e situação. O tipo é imutável: enviá-lo (ou qualquer campo do servidor) dá 400.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record UpdateCategoryRequest(string? Name, bool? IsActive);
+public sealed record UpdateCategoryRequest(string? Name, bool? IsActive, bool? ExcludedFromRevenue = null);

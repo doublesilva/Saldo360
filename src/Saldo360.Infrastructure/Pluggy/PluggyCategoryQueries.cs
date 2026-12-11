@@ -11,5 +11,6 @@ internal static class PluggyCategoryQueries
         categories.Select(c => new MappableCategory(
             c.Id, c.Name, c.Type, c.IsActive, c.ParentCategoryId,
             db.FinancialCategories.Where(p => p.Id == c.ParentCategoryId).Select(p => p.Name).FirstOrDefault(),
-            c.ParentCategoryId == null || db.FinancialCategories.Where(p => p.Id == c.ParentCategoryId).Select(p => p.IsActive).FirstOrDefault()));
+            c.ParentCategoryId == null || db.FinancialCategories.Where(p => p.Id == c.ParentCategoryId).Select(p => p.IsActive).FirstOrDefault(),
+            c.ExcludedFromRevenue || db.FinancialCategories.Any(p => p.Id == c.ParentCategoryId && p.ExcludedFromRevenue)));
 }

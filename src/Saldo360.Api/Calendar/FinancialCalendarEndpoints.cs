@@ -208,6 +208,8 @@ public sealed record FinancialCalendarSummaryResponse(
 {
     /// <summary>Devoluções bancárias do período, já abatidas de <c>RealizedExpense</c> e fora de <c>RealizedIncome</c>.</summary>
     public string RealizedRefunds { get; init; } = "0.00";
+    /// <summary>Entradas do período que não são receita (categoria marcada): no caixa e em <c>TotalInflows</c>, fora de <c>RealizedIncome</c>.</summary>
+    public string RealizedNonRevenue { get; init; } = "0.00";
     /// <summary>Transferências do período, sempre separadas de receitas/despesas (recebidas/enviadas da conta; internas ao conjunto quando não há conta).</summary>
     public string TransfersReceived { get; init; } = "0.00";
     public string TransfersSent { get; init; } = "0.00";
@@ -226,7 +228,7 @@ public sealed record FinancialCalendarSummaryResponse(
         Money.Format(summary.PendingExpense),
         Money.Format(summary.OverdueIncome),
         Money.Format(summary.OverdueExpense))
-    { RealizedRefunds = Money.Format(summary.RealizedRefunds), TransfersReceived = Money.Format(summary.TransfersReceived), TransfersSent = Money.Format(summary.TransfersSent), TransfersInternal = Money.Format(summary.TransfersInternal), PlannedTransfersReceived = Money.Format(summary.PlannedTransfersReceived), PlannedTransfersSent = Money.Format(summary.PlannedTransfersSent), TotalInflows = Money.Format(summary.TotalInflows), TotalOutflows = Money.Format(summary.TotalOutflows) };
+    { RealizedRefunds = Money.Format(summary.RealizedRefunds), RealizedNonRevenue = Money.Format(summary.RealizedNonRevenue), TransfersReceived = Money.Format(summary.TransfersReceived), TransfersSent = Money.Format(summary.TransfersSent), TransfersInternal = Money.Format(summary.TransfersInternal), PlannedTransfersReceived = Money.Format(summary.PlannedTransfersReceived), PlannedTransfersSent = Money.Format(summary.PlannedTransfersSent), TotalInflows = Money.Format(summary.TotalInflows), TotalOutflows = Money.Format(summary.TotalOutflows) };
 }
 
 public sealed record FinancialCalendarBalancesResponse(

@@ -122,16 +122,17 @@ internal sealed class FinancialAccountRepository(Saldo360DbContext db, AccountLi
     public async Task<AccountTotals> SumMovementsAsync(
         Guid workspaceId, Guid accountId, DateOnly from, DateOnly to, CancellationToken cancellationToken)
     {
-        var transactions = await db.FinancialTransactions
-            .Where(t => t.WorkspaceId == workspaceId && t.AccountId == accountId && !t.IsCancelled
-                && t.TransactionDate >= from && t.TransactionDate <= to)
+        // Regra única dos indicadores (FinancialTransactionKpi): Income aqui é o crédito de caixa inteiro; devolução e entrada que não é receita são as partes informadas.
+        var transactions = await Saldo360.Infrastructure.Transactions.FinancialTransactionKpi.Project(
+                db.FinancialTransactions.Where(t => t.WorkspaceId == workspaceId && t.AccountId == accountId && !t.IsCancelled
+                    && t.TransactionDate >= from && t.TransactionDate <= to), db.FinancialCategories.AsNoTracking())
             .GroupBy(t => t.AccountId)
             .Select(g => new
             {
-                Income = g.Sum(t => t.Type == CategoryType.Income ? t.Amount : 0m),
-                Expense = g.Sum(t => t.Type == CategoryType.Expense ? t.Amount : 0m),
-                // Mesma regra de FinancialTransactionKpi: devolução bancária confirmada = origem PluggyRefund (entra no Income do caixa, mas não é receita).
-                Refunds = g.Sum(t => t.Origin == Saldo360.Domain.Transactions.FinancialTransactionOrigin.PluggyRefund ? t.Amount : 0m),
+                Income = g.Sum(t => t.Revenue + t.Refund + t.NonRevenue),
+                Expense = g.Sum(t => t.NetExpense + t.Refund),
+                Refunds = g.Sum(t => t.Refund),
+                NonRevenue = g.Sum(t => t.NonRevenue),
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -147,7 +148,7 @@ internal sealed class FinancialAccountRepository(Saldo360DbContext db, AccountLi
             .SingleOrDefaultAsync(cancellationToken);
 
         return new AccountTotals(
-            transactions?.Income ?? 0m, transactions?.Expense ?? 0m, transfers?.In ?? 0m, transfers?.Out ?? 0m, transactions?.Refunds ?? 0m);
+            transactions?.Income ?? 0m, transactions?.Expense ?? 0m, transfers?.In ?? 0m, transfers?.Out ?? 0m, transactions?.Refunds ?? 0m, transactions?.NonRevenue ?? 0m);
     }
 
     // Uma consulta: SUM condicional por tipo e por vencimento (antes da data-base = vencida) sobre as previsões

@@ -48,8 +48,10 @@ internal static class IncomeForecastLoader
         // Entradas da conta (a mesma regra dos indicadores: devolução bancária não é receita; transferência não é lançamento), com descrição para a conciliação por evidência.
         // O histórico anterior (seis meses antes da janela) identifica o pagador; entrada sem pagador reconhecido nunca liquida a competência.
         var historyFrom = new DateOnly(from.Year, from.Month, 1).AddMonths(-1 - IncomeInference.WindowMonths);
+        var nonRevenue = Saldo360.Infrastructure.Transactions.FinancialTransactionKpi.NonRevenueCategoryIds(db.FinancialCategories.AsNoTracking());
         var receiptRows = await db.FinancialTransactions.AsNoTracking()
             .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && t.AccountId == settings.AccountId && t.Type == CategoryType.Income
+                && (t.CategoryId == null || !nonRevenue.Contains(t.CategoryId))
                 && t.Origin != Saldo360.Domain.Transactions.FinancialTransactionOrigin.PluggyRefund && t.TransactionDate >= historyFrom && t.TransactionDate <= through && t.TransactionDate <= today)
             .Select(t => new IncomeReceipt(t.TransactionDate, t.Amount, t.Description)).ToListAsync(ct);
 
@@ -96,8 +98,10 @@ internal static class IncomeForecastLoader
         var start = currentMonth.AddMonths(-IncomeInference.WindowMonths); var end = currentMonth.AddDays(-1);
         var pjAccounts = await db.FinancialAccounts.AsNoTracking().Where(a => a.WorkspaceId == workspaceId && a.IsActive && a.Scope == Saldo360.Domain.Accounts.FinancialScope.PJ).Select(a => a.Id).ToListAsync(ct);
         if (pjAccounts.Count == 0) return null;
+        var nonRevenue = Saldo360.Infrastructure.Transactions.FinancialTransactionKpi.NonRevenueCategoryIds(db.FinancialCategories.AsNoTracking());
         var incomes = await db.FinancialTransactions.AsNoTracking()
             .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && t.Type == CategoryType.Income && t.Origin != Saldo360.Domain.Transactions.FinancialTransactionOrigin.PluggyRefund
+                && (t.CategoryId == null || !nonRevenue.Contains(t.CategoryId))
                 && pjAccounts.Contains(t.AccountId) && t.TransactionDate >= start && t.TransactionDate <= end)
             .Select(t => new { t.AccountId, t.TransactionDate, t.Amount, t.Description }).ToListAsync(ct);
         if (incomes.Count == 0) return null;

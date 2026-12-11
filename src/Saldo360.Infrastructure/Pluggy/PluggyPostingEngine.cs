@@ -208,8 +208,8 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
         var accountIds = accounts.Select(a => a.AccountId).ToList();
         // Receita e despesa pela regra única dos indicadores (devolução bancária: nem receita, e abate a despesa).
         var transactions = await Saldo360.Infrastructure.Transactions.FinancialTransactionKpi.Project(
-                db.FinancialTransactions.AsNoTracking().Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && accountIds.Contains(t.AccountId)))
-            .GroupBy(t => t.AccountId).Select(g => new { AccountId = g.Key, Revenue = g.Sum(x => x.Revenue), Net = g.Sum(x => x.NetExpense) }).ToListAsync(ct);
+                db.FinancialTransactions.AsNoTracking().Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && accountIds.Contains(t.AccountId)), db.FinancialCategories.AsNoTracking())
+            .GroupBy(t => t.AccountId).Select(g => new { AccountId = g.Key, Revenue = g.Sum(x => x.Revenue + x.NonRevenue), Net = g.Sum(x => x.NetExpense) }).ToListAsync(ct);
         var transfers = await db.FinancialTransfers.AsNoTracking().Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && (accountIds.Contains(t.SourceAccountId) || accountIds.Contains(t.DestinationAccountId)))
             .Select(t => new { t.SourceAccountId, t.DestinationAccountId, t.Amount }).ToListAsync(ct);
         var result = new Dictionary<Guid, PluggyFigures>();
@@ -418,6 +418,12 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
             var input = new FinancialClassificationInput(posting.Id.ToString("N"), movement.Description, movement.Amount, movement.Date,
                 direction == CategoryType.Income ? FinancialMovementKind.Income : FinancialMovementKind.Expense, t.Category, t.OperationType, "Pluggy",
                 IsCardPurchase: link.Kind == PluggyLinkedAccountKind.Card);
+            if (movement.Disposition == PluggyDisposition.BankMovement
+                && FinancialExternalCategoryCatalog.ResolveNonRevenue(t.OperationType, movement.Description, direction, categories) is { } nonRevenue)
+            {
+                posting.RecordClassification(nonRevenue, PluggyCategorySource.Rule, FinancialExternalCategoryCatalog.NonRevenueMethod, FinancialExternalCategoryCatalog.NonRevenueReason, false, now);
+                return;
+            }
             if (FinancialClassificationRules.Evaluate(input) is { } rule)
             {
                 posting.RecordClassification(null, PluggyCategorySource.Rule, FinancialClassificationVersions.Rules, rule.Reason, rule.NeedsReview, now);

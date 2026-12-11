@@ -112,6 +112,63 @@ public sealed class CashConceptsAlignmentTests(PostgresFixture postgres) : Postg
     }
 
     [Fact]
+    public async Task AnInflowInACategoryMarkedAsNotRevenueStaysInTheBalanceButOutOfRevenueInEveryScreen()
+    {
+        await ArrangeAsync("conceitos-nao-receita");
+        var day = Today.ToString("yyyy-MM-dd");
+        var before = (await GetAsync($"financial-calendar/balances?from={day}&through={day}&accountId={_pf}")).GetProperty("days").EnumerateArray().Single();
+        // Principal marcada como "não é receita"; a subcategoria segue a principal.
+        var principal = await PostAsync("categories", new { name = "Entradas que não são receita", type = "Income", excludedFromRevenue = true });
+        var resgate = await PostAsync("categories", new { name = "Resgate de aplicação", parentCategoryId = principal });
+        await PostAsync("transactions", new { accountId = _pf, categoryId = resgate, type = "Income", description = "Resgate CDB", amount = "500.00", transactionDate = Today });
+
+        var contas = await FlowsOfAsync(_pf); var agenda = await AgendaAsync(_pf);
+        var overview = await OverviewAsync("account", _pf); var transfers = overview.GetProperty("transfers");
+        var plan = await GetAsync($"financial-dashboard/plan-actual?competence={Month}&scope=account&accountId={_pf}");
+        // Caixa: o resgate entra (3000 + 100 de devolução + 500) nas três telas.
+        Assert.Equal(["3600.00", "3600.00", "3600.00", "3600.00"], [S(contas, "totalInflows"), S(contas, "income"), S(agenda, "totalInflows"), S(transfers, "totalInflows")]);
+        // Receita: fora dela em Contas, Agenda, Visão Geral e Plano × Realizado; a parte "não é receita" aparece à parte.
+        Assert.Equal(["3000.00", "3000.00", "3000.00", "3000.00"], [S(contas, "revenue"), S(agenda, "realizedIncome"), S(transfers, "externalIncome"), S(plan.GetProperty("income"), "realized")]);
+        Assert.Equal(["500.00", "500.00", "500.00"], [S(contas, "nonRevenue"), S(agenda, "realizedNonRevenue"), S(transfers, "nonRevenue")]);
+        // Nem receita nem abatimento de despesa: o consumo não muda.
+        Assert.Equal(["1200.00", "1200.00"], [S(agenda, "realizedExpense"), S(transfers, "externalExpenses")]);
+        // Saldo: + 500 no disponível e no saldo diário, que leva o resgate como entrada separada (não como receita do dia).
+        Assert.Equal("7250.00", S(transfers, "available"));
+        var after = (await GetAsync($"financial-calendar/balances?from={day}&through={day}&accountId={_pf}")).GetProperty("days").EnumerateArray().Single();
+        Assert.Equal(S(before, "income"), S(after, "income"));
+        Assert.Equal(decimal.Parse(S(before, "closingBalance"), System.Globalization.CultureInfo.InvariantCulture) + 500m,
+            decimal.Parse(S(after, "closingBalance"), System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(decimal.Parse(S(before, "transferIn"), System.Globalization.CultureInfo.InvariantCulture) + 500m,
+            decimal.Parse(S(after, "transferIn"), System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public async Task OnlyAMainIncomeCategoryCanBeMarkedAsNotRevenueAndUnmarkingCountsItAgain()
+    {
+        await ArrangeAsync("conceitos-nao-receita-regras");
+        var expense = await SendWithCsrfAsync(HttpMethod.Post, $"{Root}/categories", _session, new { name = "Saque", type = "Expense", excludedFromRevenue = true });
+        Assert.Equal(HttpStatusCode.BadRequest, expense.StatusCode);
+        var principal = await PostAsync("categories", new { name = "Empréstimo recebido", type = "Income" });
+        var sub = await PostAsync("categories", new { name = "Família", parentCategoryId = principal });
+        var subMarked = await SendWithCsrfAsync(HttpMethod.Put, $"{Root}/categories/{sub}", _session, new { name = "Família", isActive = true, excludedFromRevenue = true });
+        Assert.Equal(HttpStatusCode.BadRequest, subMarked.StatusCode);
+        await PostAsync("transactions", new { accountId = _pf, categoryId = sub, type = "Income", description = "Pix do irmão", amount = "400.00", transactionDate = Today });
+        Assert.Equal("3400.00", S(await AgendaAsync(_pf), "realizedIncome"));
+
+        var marked = await SendWithCsrfAsync(HttpMethod.Put, $"{Root}/categories/{principal}", _session, new { name = "Empréstimo recebido", isActive = true, excludedFromRevenue = true });
+        Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
+        var subDto = await GetAsync($"categories/{sub}");
+        Assert.True(subDto.GetProperty("excludedFromRevenue").GetBoolean());
+        Assert.Equal(["3000.00", "400.00"], [S(await AgendaAsync(_pf), "realizedIncome"), S(await AgendaAsync(_pf), "realizedNonRevenue")]);
+        // Renomear sem enviar a opção (cliente antigo) não a desliga.
+        Assert.Equal(HttpStatusCode.OK, (await SendWithCsrfAsync(HttpMethod.Put, $"{Root}/categories/{principal}", _session, new { name = "Empréstimos recebidos", isActive = true })).StatusCode);
+        Assert.Equal("3000.00", S(await AgendaAsync(_pf), "realizedIncome"));
+
+        Assert.Equal(HttpStatusCode.OK, (await SendWithCsrfAsync(HttpMethod.Put, $"{Root}/categories/{principal}", _session, new { name = "Empréstimos recebidos", isActive = true, excludedFromRevenue = false })).StatusCode);
+        Assert.Equal(["3400.00", "0.00"], [S(await AgendaAsync(_pf), "realizedIncome"), S(await AgendaAsync(_pf), "realizedNonRevenue")]);
+    }
+
+    [Fact]
     public async Task TransfersAppearOnBothAccountsAndNetToZeroInTheConsolidatedForEveryScopeCombination()
     {
         _session = await SignInAsync("conceitos-transferencias");

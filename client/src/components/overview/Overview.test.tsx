@@ -862,6 +862,22 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
     expect(text(income)).toContain('+ R$ 15.000,00 de repasse da PJ (transferência, não é receita da PF)')
   })
 
+  it('mostra as entradas que não são receita (resgate, crédito para Pix) abaixo das receitas, sem somá-las, junto com o repasse', async () => {
+    const transfers = { state: 'Complete' as const, received: '15000.00', sent: '0.00', net: '15000.00', count: 1, items: [], receivedFromPj: '15000.00', nonRevenue: '1236.10' }
+    mockApi({ overview: withSummary({ transfers }) }); renderPage()
+    await loaded()
+    const income = within(summary()).getByRole('article', { name: 'Receitas recebidas' })
+    expect(text(income)).toContain('R$ 450,00')
+    expect(text(income)).toContain('+ R$ 15.000,00 de repasse da PJ (transferência, não é receita da PF); + R$ 1.236,10 de entradas que não são receita (resgates, crédito para Pix)')
+  })
+
+  it('sem entradas que não são receita, a linha delas não aparece', async () => {
+    const transfers = { state: 'Complete' as const, received: '0.00', sent: '0.00', net: '0.00', count: 0, items: [], nonRevenue: '0.00' }
+    mockApi({ overview: withSummary({ transfers }) }); renderPage()
+    await loaded()
+    expect(text(within(summary()).getByRole('article', { name: 'Receitas recebidas' }))).not.toContain('não são receita')
+  })
+
   it('sem repasse da PJ (consolidado ou nada recebido), as receitas aparecem sem a linha do repasse', async () => {
     for (const receivedFromPj of [null, '0.00']) {
       cleanup()

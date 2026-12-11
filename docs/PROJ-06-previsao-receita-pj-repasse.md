@@ -62,3 +62,20 @@ Residual com data de recebimento anterior a hoje fica `Overdue`: continua identi
 - A ponte em Visão Geral compara as bases do mesmo recorte, separa a diferença entre compras por competência e faturas por vencimento e expõe o residual. O total do Orçamento PF pode abranger mais contas que o caixa da conta principal.
 - A comparação de compromissos no fluxo integrado abre uma nova janela de seis meses a partir do mês escolhido. Ela separa recorrências e demais pendências, dívidas, faturas e débitos pendentes. Cada mês abre o recorte PF correspondente na Agenda. Um débito coberto não é somado outra vez. Uma candidata ambígua fica fora do total e é sinalizada.
 - A explicação de uma queda fora dos cartões e a classificação de cada débito exigem os registros do recorte auditado. Os testes usam dados sintéticos.
+
+## Entrada que não é receita (categoria marcada)
+
+Resgate de aplicação, crédito do cartão liberado para Pix e dinheiro emprestado recebido são entradas de caixa que não são receita. Uma categoria
+**principal de receita** pode ser marcada como "não é receita" (`excluded_from_revenue`, botão "Não é receita" em Categorias); as subcategorias
+seguem a principal.
+
+- Regra única em `FinancialTransactionKpi`: o lançamento de entrada nessa categoria vira `NonRevenue` — fora de `Revenue`, sem abater despesa.
+  Identidade: Revenue + NonRevenue − NetExpense = Entradas − Saídas.
+- Contas: `income` e `totalInflows` continuam com o crédito inteiro; `revenue` o exclui e `nonRevenue` o informa. Agenda: fora de
+  `realizedIncome`, em `realizedNonRevenue` e `totalInflows`. Visão Geral: fora de "Receitas recebidas", com a linha "+ R$ X de entradas que
+  não são receita". Plano × Realizado e previsão da receita PJ também o excluem.
+- Saldo diário e projeção mensal: a entrada soma como transferência recebida do dia (o saldo não muda; a receita do dia, sim).
+- Classificação automática (`ResolveNonRevenue`, método `rule:non-revenue:v1`): movimento bancário de entrada com operação
+  `RESGATE_APLIC_FINANCEIRA` ou descrição "Resgate…" vai para a subcategoria marcada com "resgate" no nome; "Crédito liberado para Pix…", para a
+  com "pix"; sem subcategoria que combine, para a única principal marcada. Nenhuma ou mais de uma candidata: nada é adivinhado.
+- O "Pix enviado com cartão" que acompanha o crédito continua despesa na categoria dele (é o gasto real).

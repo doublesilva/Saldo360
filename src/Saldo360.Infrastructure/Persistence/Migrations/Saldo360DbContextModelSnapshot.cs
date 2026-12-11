@@ -738,6 +738,10 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by_user_id");
 
+                    b.Property<bool>("ExcludedFromRevenue")
+                        .HasColumnType("boolean")
+                        .HasColumnName("excluded_from_revenue");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");

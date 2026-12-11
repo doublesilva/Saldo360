@@ -81,7 +81,9 @@ public sealed record OverviewTransfersDto(string State, string Received, string 
     string? ExternalIncome = null, string? ExternalExpenses = null, string? TotalInflows = null, string? TotalOutflows = null, string? Available = null, string? InternalMoved = null,
     string? Refunds = null, string? CashExpenses = null,
     /// <summary>Com uma conta PF no escopo: quanto das transferências recebidas veio de contas PJ (repasse PJ → PF). Não é receita da PF; nulo no consolidado.</summary>
-    string? ReceivedFromPj = null);
+    string? ReceivedFromPj = null,
+    /// <summary>Entradas do mês classificadas numa categoria que não é receita (resgate, crédito do cartão para Pix): no caixa, fora de <c>ExternalIncome</c>.</summary>
+    string? NonRevenue = null);
 
 public sealed record OverviewQualityBlockDto(string State, IReadOnlyList<string> Reasons);
 
@@ -277,7 +279,7 @@ public sealed partial class DashboardOverviewService(
             flows = flows with { ReceivedFromPj = Money.Format(await ReceivedFromAsync(workspaceId, month, single, pj, ct)) };
         }
         if (flows.State != "Complete") return flows;
-        string? external = null, expenses = null, inflows = null, outflows = null, available = null, refunds = null, cashExpenses = null;
+        string? external = null, expenses = null, inflows = null, outflows = null, available = null, refunds = null, cashExpenses = null, nonRevenue = null;
         var inScope = accounts.Items.Where(a => a.InScope && a.BalanceAvailable && a.Balance is not null).ToList();
         if (inScope.Count > 0) available = Money.Format(inScope.Sum(a => decimal.Parse(a.Balance!, System.Globalization.CultureInfo.InvariantCulture)));
         try
@@ -301,10 +303,14 @@ public sealed partial class DashboardOverviewService(
                 cashExpenses = Money.Format(debits);
             }
             var agenda = await calendar.ListAsync(workspaceId, userId, new(first, first.AddMonths(1).AddDays(-1), accountId, null), ct);
-            if (agenda.Calendar is { } calendarData) refunds = Money.Format(calendarData.Summary.RealizedRefunds);
+            if (agenda.Calendar is { } calendarData)
+            {
+                refunds = Money.Format(calendarData.Summary.RealizedRefunds);
+                nonRevenue = Money.Format(calendarData.Summary.RealizedNonRevenue);
+            }
         }
         catch (Exception) when (!ct.IsCancellationRequested) { /* os totais ficam nulos; as transferências continuam exibidas */ }
-        return flows with { ExternalIncome = external, ExternalExpenses = expenses, TotalInflows = inflows, TotalOutflows = outflows, Available = available, Refunds = refunds, CashExpenses = cashExpenses };
+        return flows with { ExternalIncome = external, ExternalExpenses = expenses, TotalInflows = inflows, TotalOutflows = outflows, Available = available, Refunds = refunds, CashExpenses = cashExpenses, NonRevenue = nonRevenue };
     }
 
     /// <summary>
