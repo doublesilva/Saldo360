@@ -409,6 +409,85 @@ public sealed class FixedObligationConsolidationTests(PostgresFixture postgres) 
         Assert.Equal(realizedBefore, realizedAfter);
     }
 
+    [Fact]
+    public async Task ReviewSettlement_PaysAClosedCompetenceWithTheChosenDebit_WithoutTouchingIt_AndCanBeUndone()
+    {
+        // Pago com atraso, juros e descrição do banco diferente: o conciliador não acha par seguro e novembro fica "a revisar".
+        var december = new DateOnly(2026, 12, 11);
+        var recurrence = await AddRecurrenceAsync("PRONAMPE", 1900m, new DateOnly(2026, 10, 10));
+        var paid = await AddPluggyTransactionAsync("Pagamento efetuado|ITAUBANCO", 1906.44m, new DateOnly(2026, 11, 23));
+        var tax = await AddPluggyTransactionAsync("Transferência enviada pelo Pix|MINISTERIO DA FAZENDA", 1990.31m, new DateOnly(2026, 11, 19));
+        await AddPluggyTransactionAsync("Mercado", 500m, new DateOnly(2026, 11, 15));
+        await using (var db = Db()) Assert.Equal(0, await FixedObligationReconciler.ReconcileAsync(db, _ws.Id, december, Now, default));
+        Assert.Equal(ObligationSituation.NeedsReview, (await NovemberAsync(recurrence, december)).Situation);
+
+        // Só débitos da conta, na janela de vencimento e a até 10% do valor: a compra de R$ 500,00 não é candidata.
+        await using (var db = Db())
+            Assert.Equal([tax.Id, paid.Id], (await ReviewSettlementWriter.CandidatesAsync(db, await db.FinancialRecurrences.SingleAsync(r => r.Id == recurrence.Id), NovFirst, december, default)).Select(c => c.TransactionId).ToList());
+
+        Assert.Equal(ReviewSettlementStatus.Ok, (await SettleReviewAsync(recurrence, NovFirst, paid.Id, december)).Status);
+
+        var settled = await NovemberAsync(recurrence, december);
+        Assert.Equal((ObligationSituation.Realized, paid.Id, 1906.44m), (settled.Situation, settled.TransactionId, settled.ActualAmount));
+        await using (var db = Db())
+        {
+            var persisted = await db.FinancialTransactions.AsNoTracking().SingleAsync(t => t.Id == paid.Id);
+            Assert.Equal((1906.44m, new DateOnly(2026, 11, 23), false, (Guid?)null), (persisted.Amount, persisted.TransactionDate, persisted.IsCancelled, persisted.PlannedTransactionId));
+            Assert.Equal(SettlementOrigin.Manual, (await db.FinancialObligationSettlements.SingleAsync(s => s.RecurrenceId == recurrence.Id && s.RemovedAt == null)).Origin);
+            Assert.Equal(1900m, (await db.FinancialRecurrences.SingleAsync(r => r.Id == recurrence.Id)).Amount);
+        }
+        // Uma competência, um pagamento.
+        Assert.Equal((ReviewSettlementStatus.Conflict, ReviewSettlementRule.AlreadySettled), Pair(await SettleReviewAsync(recurrence, NovFirst, tax.Id, december)));
+
+        Assert.Equal(ReviewSettlementStatus.Ok, (await UnsettleReviewAsync(recurrence, NovFirst, december)).Status);
+        Assert.Equal(ObligationSituation.NeedsReview, (await NovemberAsync(recurrence, december)).Situation);
+        Assert.Equal((ReviewSettlementStatus.Conflict, ReviewSettlementRule.NotSettled), Pair(await UnsettleReviewAsync(recurrence, NovFirst, december)));
+    }
+
+    [Fact]
+    public async Task ReviewSettlement_RefusesTheOpenMonth_AnIncompatibleDebit_AndACompetenceWithItsOwnPlanned()
+    {
+        var december = new DateOnly(2026, 12, 11);
+        var recurrence = await AddRecurrenceAsync("PRONAMPE", 1900m, new DateOnly(2026, 10, 10));
+        var paid = await AddPluggyTransactionAsync("Pagamento efetuado|ITAUBANCO", 1906.44m, new DateOnly(2026, 12, 10));
+        var unrelated = await AddPluggyTransactionAsync("Mercado", 500m, new DateOnly(2026, 11, 15));
+        var october = new DateOnly(2026, 10, 1);
+        await using (var db = Db())
+        {
+            var exception = FinancialPlannedTransaction.Create(_ws.Id, Details(1900m, new DateOnly(2026, 10, 10), "PRONAMPE"), _user, Now);
+            exception.MarkAsCompetenceException(recurrence.Id, october);
+            db.FinancialPlannedTransactions.Add(exception);
+            await db.SaveChangesAsync();
+        }
+
+        // Mês corrente: segue o fluxo normal (vínculo bancário/confirmação), nunca a quitação de histórico.
+        Assert.Equal((ReviewSettlementStatus.Invalid, ReviewSettlementRule.OpenCompetence), Pair(await SettleReviewAsync(recurrence, new DateOnly(2026, 12, 1), paid.Id, december)));
+        Assert.Equal((ReviewSettlementStatus.Invalid, ReviewSettlementRule.NotCandidate), Pair(await SettleReviewAsync(recurrence, NovFirst, unrelated.Id, december)));
+        Assert.Equal((ReviewSettlementStatus.Conflict, ReviewSettlementRule.HasPlanned), Pair(await SettleReviewAsync(recurrence, october, paid.Id, december)));
+        await using var verify = Db();
+        Assert.False(await verify.FinancialObligationSettlements.AnyAsync(s => s.WorkspaceId == _ws.Id));
+    }
+
+    private async Task<FixedObligation> NovemberAsync(FinancialRecurrence recurrence, DateOnly today)
+    {
+        await using var db = Db();
+        return (await FixedObligationReader.LoadAsync(db, _ws.Id, NovFirst, NovLast, today, default)).Single(o => o.RecurrenceId == recurrence.Id);
+    }
+
+    private async Task<ReviewSettlementOutcome> SettleReviewAsync(FinancialRecurrence recurrence, DateOnly competence, Guid transactionId, DateOnly today)
+    {
+        await using var db = Db();
+        return await ReviewSettlementWriter.SettleAsync(db, await db.FinancialRecurrences.SingleAsync(r => r.Id == recurrence.Id), competence, transactionId, today, Now, default);
+    }
+
+    private async Task<ReviewSettlementOutcome> UnsettleReviewAsync(FinancialRecurrence recurrence, DateOnly competence, DateOnly today)
+    {
+        await using var db = Db();
+        return await ReviewSettlementWriter.UnsettleAsync(db, await db.FinancialRecurrences.SingleAsync(r => r.Id == recurrence.Id), competence, today, Now, default);
+    }
+
+    private static (ReviewSettlementStatus, string?) Pair(ReviewSettlementOutcome outcome) => (outcome.Status, outcome.Message);
+
     // ----- apoio -----
     private static FinancialCalendarFilter Filter() => new(NovFirst, NovLast, null, null, Today);
     private Saldo360DbContext Db() => PostgresFixture.CreateDbContext(_cs);

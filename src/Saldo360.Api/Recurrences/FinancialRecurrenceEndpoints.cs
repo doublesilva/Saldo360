@@ -21,6 +21,10 @@ public static class FinancialRecurrenceEndpoints
         g.MapPut("/{id:guid}/competences/{competence}/confirmed-amount",ConfirmCompetenceAmount).AddEndpointFilter<ValidateCsrfTokenFilter>();
         g.MapPost("/{id:guid}/competences/{competence}/bank-link",LinkBankTransaction).AddEndpointFilter<ValidateCsrfTokenFilter>();
         g.MapGet("/{id:guid}/competences/{competence}/bank-candidates",BankCandidates);
+        // Competência fechada "a revisar": o usuário escolhe a movimentação que a pagou (e pode desfazer).
+        g.MapGet("/{id:guid}/competences/{competence}/review-candidates",ReviewCandidates);
+        g.MapPost("/{id:guid}/competences/{competence}/settle",SettleReview).AddEndpointFilter<ValidateCsrfTokenFilter>();
+        g.MapPost("/{id:guid}/competences/{competence}/unsettle",UnsettleReview).AddEndpointFilter<ValidateCsrfTokenFilter>();
         return app;
     }
     private static async Task<IResult> Create(Guid workspaceId,RecurrenceRequest? request,CurrentUser user,FinancialRecurrenceService service,CancellationToken ct){if(await user.GetUserIdAsync(ct) is not{ } uid)return Results.Unauthorized();var r=await service.CreateAsync(workspaceId,uid,ToInput(request),ct);return Result(r,x=>Results.Created($"/api/financial-workspaces/{workspaceId}/recurrences/{x.Id}",RecurrenceResponse.From(x)));}
@@ -34,6 +38,35 @@ public static class FinancialRecurrenceEndpoints
     private static async Task<IResult> ConfirmCompetenceAmount(Guid workspaceId,Guid id,string competence,ConfirmCompetenceAmountRequest? request,CurrentUser user,FinancialRecurrenceService service,CancellationToken ct){if(await user.GetUserIdAsync(ct) is not{ } uid)return Results.Unauthorized();var r=await service.ConfirmCompetenceAmountAsync(workspaceId,id,uid,competence,request?.Amount,ct);if(r.NotFound)return Results.NotFound();if(r.Errors is not null)return Results.ValidationProblem(r.Errors);if(r.Conflict is not null)return Results.Problem(statusCode:409,title:r.Conflict);var v=r.Result!;return Results.Ok(new CompetenceAmountResponse(v.RecurrenceId,v.Competence.ToString("yyyy-MM"),v.PlannedTransactionId,v.DueDate,Money.Format(v.BaseAmount),Money.Format(v.AdjustedAmount),Money.Format(v.ConfirmedAmount),v.ConfirmedAt,v.Created,v.Source));}
     private static async Task<IResult> LinkBankTransaction(Guid workspaceId,Guid id,string competence,LinkBankTransactionRequest? request,CurrentUser user,FinancialRecurrenceService service,CancellationToken ct){if(await user.GetUserIdAsync(ct) is not{ } uid)return Results.Unauthorized();var r=await service.LinkBankTransactionAsync(workspaceId,id,uid,competence,request?.TransactionId,ct);if(r.NotFound)return Results.NotFound();if(r.Errors is not null)return Results.ValidationProblem(r.Errors);if(r.Conflict is not null)return Results.Problem(statusCode:409,title:r.Conflict);var v=r.Result!;return Results.Ok(new CompetenceAmountResponse(v.RecurrenceId,v.Competence.ToString("yyyy-MM"),v.PlannedTransactionId,v.DueDate,Money.Format(v.BaseAmount),Money.Format(v.AdjustedAmount),Money.Format(v.ConfirmedAmount),v.ConfirmedAt,v.Created,v.Source));}
     private static async Task<IResult> BankCandidates(Guid workspaceId,Guid id,string competence,CurrentUser user,FinancialRecurrenceService service,CancellationToken ct){if(await user.GetUserIdAsync(ct) is not{ } uid)return Results.Unauthorized();var r=await service.BankCandidatesAsync(workspaceId,id,uid,competence,ct);if(r.NotFound)return Results.NotFound();if(r.Errors is not null)return Results.ValidationProblem(r.Errors);return Results.Ok(r.Items!.Select(x=>new BankCandidateResponse(x.TransactionId,x.Date,Money.Format(x.Amount),x.Description,x.Status)));}
+    private static async Task<IResult> ReviewCandidates(Guid workspaceId,Guid id,string competence,CurrentUser user,FinancialRecurrenceService service,CancellationToken ct)
+    {
+        if (await user.GetUserIdAsync(ct) is not { } uid) return Results.Unauthorized();
+        var r = await service.ReviewSettlementCandidatesAsync(workspaceId, id, uid, competence, ct);
+        if (r.NotFound) return Results.NotFound();
+        if (r.Errors is not null) return Results.ValidationProblem(r.Errors);
+        return Results.Ok(r.Items!.Select(x => new ReviewCandidateResponse(x.TransactionId, x.Date, Money.Format(x.Amount), x.Description)));
+    }
+    private static async Task<IResult> SettleReview(Guid workspaceId,Guid id,string competence,SettleReviewRequest? request,CurrentUser user,FinancialRecurrenceService service,CancellationToken ct)
+    {
+        if (await user.GetUserIdAsync(ct) is not { } uid) return Results.Unauthorized();
+        var r = await service.SettleReviewAsync(workspaceId, id, uid, competence, request?.TransactionId, ct);
+        return ReviewOutcome(r.Outcome, r.Errors, r.NotFound, "transactionId");
+    }
+    private static async Task<IResult> UnsettleReview(Guid workspaceId,Guid id,string competence,CurrentUser user,FinancialRecurrenceService service,CancellationToken ct)
+    {
+        if (await user.GetUserIdAsync(ct) is not { } uid) return Results.Unauthorized();
+        var r = await service.UnsettleReviewAsync(workspaceId, id, uid, competence, ct);
+        return ReviewOutcome(r.Outcome, r.Errors, r.NotFound, "competence");
+    }
+    private static IResult ReviewOutcome(ReviewSettlementOutcome? outcome, IDictionary<string,string[]>? errors, bool notFound, string field) =>
+        notFound ? Results.NotFound()
+        : errors is not null ? Results.ValidationProblem(errors)
+        : outcome!.Status switch
+        {
+            ReviewSettlementStatus.Ok => Results.NoContent(),
+            ReviewSettlementStatus.Invalid => Results.ValidationProblem(new Dictionary<string,string[]> { [field] = [outcome.Message!] }),
+            _ => Results.Problem(statusCode: 409, title: outcome.Message),
+        };
     private static IResult Result(RecurrenceOperationResult r,Func<RecurrenceDto,IResult> ok)=>r.Access switch{RecurrenceAccess.NotFound=>Results.NotFound(),RecurrenceAccess.Invalid=>Results.ValidationProblem(r.Errors!),RecurrenceAccess.Conflict=>Results.Problem(statusCode:409,title:r.Message),_=>ok(r.Recurrence!)};
     private static RecurrenceInput ToInput(RecurrenceRequest? x)=>new(x?.AccountId,x?.CategoryId,x?.Type,x?.Description,x?.Amount,x?.IsEstimated??false,x?.Frequency,x?.Interval,x?.StartDate,x?.EndDate,x?.OccurrenceCount,x?.DayOfMonth,x?.CreditCardId,x?.ExpenseNature);
 }
@@ -54,4 +87,6 @@ public sealed record ConfirmCompetenceAmountRequest(decimal? Amount);
 public sealed record CompetenceAmountResponse(Guid RecurrenceId,string Competence,Guid PlannedTransactionId,DateOnly DueDate,string BaseAmount,string AdjustedAmount,string ConfirmedAmount,DateTimeOffset ConfirmedAt,bool Created,string Source = "Manual");
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record LinkBankTransactionRequest(Guid? TransactionId);
+public sealed record SettleReviewRequest(Guid? TransactionId);
+public sealed record ReviewCandidateResponse(Guid TransactionId,DateOnly Date,string Amount,string Description);
 public sealed record BankCandidateResponse(Guid TransactionId,DateOnly Date,string Amount,string Description,string Status);

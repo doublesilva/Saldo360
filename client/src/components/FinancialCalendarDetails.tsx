@@ -9,6 +9,8 @@ import { FinancialAmount } from './FinancialAmount'
 import { PlannedForm, RealizeForm } from './Planned'
 import { TransactionForm } from './Transactions'
 import { BankLinkPanel } from './BankLinkPanel'
+import { ReviewSettlementPanel } from './ReviewSettlementPanel'
+import { unsettleReview } from '../api/recurrences'
 import { CompetenceAmountForm } from './CompetenceAmountForm'
 
 type Detail =
@@ -17,7 +19,7 @@ type Detail =
 
 type Load<T> = { kind: 'loading' } | { kind: 'loaded'; data: T } | { kind: 'error'; message: string }
 type References = { accounts: FinancialAccount[]; categories: FinancialCategory[] }
-type Mode = 'details' | 'realize' | 'edit' | 'confirm' | 'link'
+type Mode = 'details' | 'realize' | 'edit' | 'confirm' | 'link' | 'settle'
 
 const confirmationLabels = { Manual: 'Confirmado manualmente', PluggyAuto: 'Banco (automático)', ManualLink: 'Vínculo manual com o banco' } as const
 const typeLabels = { Income: 'Receita', Expense: 'Despesa' } as const
@@ -157,6 +159,18 @@ export function FinancialCalendarDetails({
   // O banco é a fonte do valor quando há vínculo automático ou manual: a confirmação manual fica só para quem não tem fonte bancária confiável.
   const canConfirmAmount = unpaidRecurring && !hasBankSource
   const competence = (item.scheduledDate ?? item.date).slice(0, 7)
+  // Competência fechada da despesa fixa (ocorrência sem previsão própria): "a revisar" pode ser quitada por uma movimentação escolhida; a quitação pode ser desfeita.
+  const virtualRecurring = !!item.recurrenceId && item.type === 'Expense' && item.source === 'RecurrenceOccurrence'
+  const canSettleReview = virtualRecurring && (item.status === 'NeedsReview' || item.reconciliationStatus === 'NeedsReview')
+  const canUnsettleReview = virtualRecurring && item.reconciliationStatus === 'Reconciled' && competence < currentCompetence()
+
+  const undoSettlement = async () => {
+    if (!item.recurrenceId || !window.confirm(`Desfazer o pagamento de ${item.description} de ${competence.slice(5)}/${competence.slice(0, 4)}? A competência volta a ficar "a revisar"; a movimentação não muda.`)) return
+    setBusy(true); setActionError(null)
+    try { await unsettleReview(workspaceId, item.recurrenceId, competence); finish() }
+    catch (error: unknown) { setActionError(errorMessage(error)) }
+    finally { setBusy(false) }
+  }
 
   const viewOrigin = async () => {
     if (!loaded || loaded.source !== 'Transaction' || !loaded.value.plannedTransactionId) return
@@ -202,6 +216,12 @@ export function FinancialCalendarDetails({
             {item.recurrenceId && <p className="notice">Origem: recorrência {item.recurrenceId}, ocorrência {item.occurrenceNumber}. Alterações afetam somente esta ocorrência, nunca a definição recorrente.</p>}
             {origin && <section aria-label="Previsão de origem"><h3>Previsão de origem</h3><p>{origin.description} — {formatBrlDecimal(origin.amount)} — {formatDate(origin.dueDate)} — {origin.status}</p></section>}
 {unpaidRecurring && (              <div className="form__actions calendar-detail-panel__actions">                {canConfirmAmount && (                  <button type="button" onClick={() => setMode('confirm')} disabled={busy}>                    {item.amountSource === 'Confirmed' ? 'Corrigir valor real' : 'Confirmar valor real'}                  </button>                )}                {!hasBankSource && <button type="button" onClick={() => setMode('link')} disabled={busy}>Vincular agendamento do banco</button>}              </div>            )}
+            {(canSettleReview || canUnsettleReview) && (
+              <div className="form__actions calendar-detail-panel__actions">
+                {canSettleReview && <button type="button" className="button--primary" onClick={() => setMode('settle')} disabled={busy}>Marcar como paga</button>}
+                {canUnsettleReview && <button type="button" onClick={() => void undoSettlement()} disabled={busy}>{busy ? 'Desfazendo…' : 'Desfazer pagamento'}</button>}
+              </div>
+            )}
             {canAct && (
               <div className="form__actions calendar-detail-panel__actions">
                 {actions.includes('Realize') && loaded.source === 'PlannedTransaction' && (
@@ -231,6 +251,10 @@ export function FinancialCalendarDetails({
             onSaved={finish}
             onCancel={() => setMode('details')}
           />
+        )}
+
+        {mode === 'settle' && item.recurrenceId && (
+          <ReviewSettlementPanel workspaceId={workspaceId} recurrenceId={item.recurrenceId} competence={competence} description={item.description} amount={item.amount} onSettled={finish} onCancel={() => setMode('details')} />
         )}
 
         {mode === 'link' && item.recurrenceId && (
@@ -336,4 +360,10 @@ function DetailFields({ item, status }: { item: FinancialCalendarItem; status?: 
       {item.recurrenceId && item.baseAmount && <AmountBreakdown item={item} />}
     </dl>
   )
+}
+
+/** Competência corrente (yyyy-MM) no fuso do navegador: só meses anteriores são "fechados". */
+function currentCompetence(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }

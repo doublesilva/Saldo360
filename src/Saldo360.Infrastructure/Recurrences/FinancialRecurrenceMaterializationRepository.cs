@@ -82,6 +82,15 @@ internal sealed class FinancialRecurrenceMaterializationRepository(Saldo360DbCon
     public Task<CompetenceAmountOutcome> LinkBankTransactionAsync(FinancialRecurrence recurrence, DateOnly competence, Guid pluggyTransactionId, Guid userId, DateTimeOffset now, CancellationToken ct) =>
         CompetenceAmountWriter.LinkBankTransactionAsync(db, recurrence, competence, pluggyTransactionId, userId, now, ct);
 
+    public Task<IReadOnlyList<ReviewSettlementCandidate>> ReviewSettlementCandidatesAsync(FinancialRecurrence recurrence, DateOnly competence, DateOnly today, CancellationToken ct) =>
+        ReviewSettlementWriter.CandidatesAsync(db, recurrence, competence, today, ct);
+
+    public Task<ReviewSettlementOutcome> SettleReviewAsync(FinancialRecurrence recurrence, DateOnly competence, Guid transactionId, DateOnly today, DateTimeOffset now, CancellationToken ct) =>
+        ReviewSettlementWriter.SettleAsync(db, recurrence, competence, transactionId, today, now, ct);
+
+    public Task<ReviewSettlementOutcome> UnsettleReviewAsync(FinancialRecurrence recurrence, DateOnly competence, DateOnly today, DateTimeOffset now, CancellationToken ct) =>
+        ReviewSettlementWriter.UnsettleAsync(db, recurrence, competence, today, now, ct);
+
     public Task<IReadOnlyList<BankTransactionCandidate>> BankCandidatesAsync(FinancialRecurrence recurrence, DateOnly competence, CancellationToken ct) =>
         CompetenceAmountWriter.BankCandidatesAsync(db, recurrence, competence, ct);
 

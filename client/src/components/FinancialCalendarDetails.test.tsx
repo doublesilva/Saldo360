@@ -285,6 +285,60 @@ describe('FinancialCalendarDetails', () => {
       expect(post.init?.method).toBe('POST')
       expect(JSON.parse(String(post.init?.body))).toEqual({ transactionId: 'tx-1' })
     })
+    describe('competência fechada "a revisar"', () => {
+      const review = (overrides: Partial<FinancialCalendarItem> = {}) => recurrenceItem({
+        description: 'PRONAMPE', amount: '1900.00', baseAmount: '1900.00', date: '2025-11-10', scheduledDate: '2025-11-10', status: 'NeedsReview', reconciliationStatus: 'NeedsReview', ...overrides,
+      })
+      const stubFetch = (calls: Call[]) => vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push({ url: String(input), init })
+        if (String(input).includes('/csrf')) return Response.json({ token: 't' })
+        if (String(input).includes('/review-candidates')) return Response.json([{ transactionId: 'tx-pago', date: '2025-11-23', amount: '1906.44', description: 'Pagamento efetuado|ITAUBANCO' }])
+        return new Response(null, { status: 204 })
+      }))
+
+      it('marca como paga pela movimentação escolhida, sem criar despesa, e recarrega a agenda', async () => {
+        const calls: Call[] = []
+        stubFetch(calls)
+        const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+        const onChanged = vi.fn()
+        render(<FinancialCalendarDetails workspaceId="family-1" item={review()} returnFocus={null} onClose={vi.fn()} onChanged={onChanged} />)
+        expect(screen.queryByRole('button', { name: /valor real/ })).toBeNull()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Marcar como paga' }))
+        const panel = await screen.findByRole('region', { name: 'Marcar como paga por uma movimentação' })
+        expect(await within(panel).findByText(/Pagamento efetuado\|ITAUBANCO/)).toBeTruthy()
+        fireEvent.click(within(panel).getByRole('button', { name: 'Foi este' }))
+
+        await waitFor(() => expect(onChanged).toHaveBeenCalled())
+        expect(confirm.mock.calls[0][0]).toContain('Nenhuma despesa nova é criada')
+        const post = callsFor(calls, '/recurrences/rec-1/competences/2025-11/settle')[0]
+        expect(post.init?.method).toBe('POST')
+        expect(JSON.parse(String(post.init?.body))).toEqual({ transactionId: 'tx-pago' })
+        confirm.mockRestore()
+      })
+
+      it('a competência fechada já paga pode ter o pagamento desfeito; a do mês corrente não', async () => {
+        const calls: Call[] = []
+        stubFetch(calls)
+        const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+        const onChanged = vi.fn()
+        const now = new Date()
+        const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-05`
+        const { unmount } = render(<FinancialCalendarDetails workspaceId="family-1" item={review({ status: 'Realized', reconciliationStatus: 'Reconciled', date: thisMonth, scheduledDate: thisMonth })} returnFocus={null} onClose={vi.fn()} onChanged={vi.fn()} />)
+        expect(screen.queryByRole('button', { name: 'Desfazer pagamento' })).toBeNull()
+        unmount()
+
+        render(<FinancialCalendarDetails workspaceId="family-1" item={review({ status: 'Realized', reconciliationStatus: 'Reconciled' })} returnFocus={null} onClose={vi.fn()} onChanged={onChanged} />)
+        expect(screen.queryByRole('button', { name: 'Marcar como paga' })).toBeNull()
+        fireEvent.click(screen.getByRole('button', { name: 'Desfazer pagamento' }))
+
+        await waitFor(() => expect(onChanged).toHaveBeenCalled())
+        expect(confirm.mock.calls[0][0]).toContain('volta a ficar "a revisar"')
+        expect(callsFor(calls, '/recurrences/rec-1/competences/2025-11/unsettle')[0].init?.method).toBe('POST')
+        confirm.mockRestore()
+      })
+    })
+
     it('confirma o valor somente da competência, envia o decimal exato e recarrega a agenda', async () => {
       const { calls } = mockApi()
       const onChanged = vi.fn()

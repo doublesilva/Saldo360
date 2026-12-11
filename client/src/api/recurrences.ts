@@ -42,3 +42,22 @@ export interface BankCandidate { transactionId: string; date: string; amount: st
 export async function listBankCandidates(workspaceId: string, id: string, competence: string, signal?: AbortSignal) { const response = await fetch(`${base(workspaceId, id)}/competences/${encodeURIComponent(competence)}/bank-candidates`, { signal, headers }); if (!response.ok) throw new Error(`Falha ao carregar os débitos do banco (HTTP ${response.status}).`); return await response.json() as BankCandidate[] }
 /** Vincula a competência a uma transação bancária: o valor do banco passa a valer na competência, sem segunda confirmação. */
 export async function linkBankTransaction(workspaceId: string, id: string, competence: string, transactionId: string) { return mutate<CompetenceAmountResult>(`${base(workspaceId, id)}/competences/${encodeURIComponent(competence)}/bank-link`, 'POST', { transactionId }) }
+export interface ReviewCandidate { transactionId: string; date: string; amount: string; description: string }
+/** Movimentações lançadas que podem quitar uma competência fechada "a revisar" (mesma conta, janela de vencimento, valor a até 10%). */
+export async function listReviewCandidates(workspaceId: string, id: string, competence: string, signal?: AbortSignal): Promise<ReviewCandidate[]> {
+  const response = await fetch(`${base(workspaceId, id)}/competences/${encodeURIComponent(competence)}/review-candidates`, { signal, headers })
+  if (!response.ok) throw new Error(`Falha ao carregar as movimentações (HTTP ${response.status}).`)
+  return await response.json() as ReviewCandidate[]
+}
+async function reviewAction(url: string, body?: unknown): Promise<void> {
+  const response = await fetch(url, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', [CSRF_HEADER]: await getCsrfToken() }, body: JSON.stringify(body ?? {}) })
+  if (!response.ok) throw new Error(Object.values(await problem(response)).flat()[0] ?? `Falha na operação (HTTP ${response.status}).`)
+}
+/** Quita a competência fechada "a revisar" com a movimentação escolhida. Nada é criado além do vínculo, que pode ser desfeito. */
+export async function settleReview(workspaceId: string, id: string, competence: string, transactionId: string) {
+  return reviewAction(`${base(workspaceId, id)}/competences/${encodeURIComponent(competence)}/settle`, { transactionId })
+}
+/** Desfaz a quitação de uma competência fechada: ela volta a "a revisar" e o mesmo par nunca é refeito automaticamente. */
+export async function unsettleReview(workspaceId: string, id: string, competence: string) {
+  return reviewAction(`${base(workspaceId, id)}/competences/${encodeURIComponent(competence)}/unsettle`)
+}

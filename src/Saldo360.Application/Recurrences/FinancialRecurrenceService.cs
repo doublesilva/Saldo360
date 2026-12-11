@@ -89,6 +89,35 @@ public sealed class FinancialRecurrenceService(IFinancialWorkspaceRepository wor
         var entity = await repository.FindEntityAsync(workspaceId,id,ct); if (entity is null) return (null,null,true);
         return (await materializations.BankCandidatesAsync(entity,month,ct),null,false);
     }
+    public async Task<(IReadOnlyList<ReviewSettlementCandidate>? Items, IDictionary<string,string[]>? Errors, bool NotFound)> ReviewSettlementCandidatesAsync(Guid workspaceId, Guid id, Guid userId, string? competence, CancellationToken ct)
+    {
+        if (!await IsParticipant(workspaceId,userId,ct)) return (null,null,true);
+        if (!TryCompetence(competence, out var month)) return (null,CompetenceError,false);
+        var entity = await repository.FindEntityAsync(workspaceId,id,ct); if (entity is null) return (null,null,true);
+        return (await materializations.ReviewSettlementCandidatesAsync(entity,month,Today(),ct),null,false);
+    }
+    /// <summary>Quita uma competência fechada "a revisar" com a movimentação escolhida pelo usuário (<see cref="ReviewSettlementRule"/>).</summary>
+    public async Task<(ReviewSettlementOutcome? Outcome, IDictionary<string,string[]>? Errors, bool NotFound)> SettleReviewAsync(Guid workspaceId, Guid id, Guid userId, string? competence, Guid? transactionId, CancellationToken ct)
+    {
+        if (!await IsParticipant(workspaceId,userId,ct)) return (null,null,true);
+        var errors = new Dictionary<string,string[]>();
+        if (!TryCompetence(competence, out var month)) errors["competence"]=CompetenceError["competence"];
+        if (transactionId is null || transactionId == Guid.Empty) errors["transactionId"]=["Informe a movimentação que pagou a despesa."];
+        if (errors.Count>0) return (null,errors,false);
+        var entity = await repository.FindEntityAsync(workspaceId,id,ct); if (entity is null) return (null,null,true);
+        return (await materializations.SettleReviewAsync(entity,month,transactionId!.Value,Today(),time.GetUtcNow(),ct),null,false);
+    }
+    public async Task<(ReviewSettlementOutcome? Outcome, IDictionary<string,string[]>? Errors, bool NotFound)> UnsettleReviewAsync(Guid workspaceId, Guid id, Guid userId, string? competence, CancellationToken ct)
+    {
+        if (!await IsParticipant(workspaceId,userId,ct)) return (null,null,true);
+        if (!TryCompetence(competence, out var month)) return (null,CompetenceError,false);
+        var entity = await repository.FindEntityAsync(workspaceId,id,ct); if (entity is null) return (null,null,true);
+        return (await materializations.UnsettleReviewAsync(entity,month,Today(),time.GetUtcNow(),ct),null,false);
+    }
+    private static bool TryCompetence(string? competence, out DateOnly month) => DateOnly.TryParseExact(competence is null ? null : competence + "-01", "yyyy-MM-dd", out month);
+    private static readonly IReadOnlyDictionary<string,string[]> CompetenceErrorTemplate = new Dictionary<string,string[]> { ["competence"]=["Informe a competência no formato yyyy-MM."] };
+    private static IDictionary<string,string[]> CompetenceError => new Dictionary<string,string[]>(CompetenceErrorTemplate);
+    private DateOnly Today() => DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
     public async Task<(IReadOnlyList<MaterializationQueryItem>? Items, string? Error, bool NotFound)> MaterializationsAsync(Guid workspaceId, Guid id, Guid userId, DateOnly? from, DateOnly? through, CancellationToken ct)
     {
         if (!await IsParticipant(workspaceId,userId,ct)) return (null,null,true);

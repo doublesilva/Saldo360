@@ -52,6 +52,14 @@ Débito com candidatos mas sem par seguro **não é associado** (e continua fora
 
 Como último recurso, o usuário pode vincular na Agenda ("Vincular agendamento do banco"): `GET …/recurrences/{id}/competences/{yyyy-MM}/bank-candidates` e `POST …/bank-link` `{ "transactionId" }`. O valor do banco passa a valer na competência **sem segunda confirmação** (`ManualLink`). "Confirmar valor real" fica só para competências sem fonte bancária.
 
+## Competência fechada "a revisar": quitação manual
+
+O vínculo bancário acima só vale para competência aberta. Em mês **fechado**, a ocorrência sem pagamento vinculado fica "a revisar" (nunca dívida vencida), e o conciliador só a quita com descrição compatível e valor exato. Quando o pagamento foi feito com atraso, juros ou descrição diferente do banco (ex.: PRONAMPE pago como "Pagamento efetuado ITAUBANCO" R$ 1.906,44 em vez de R$ 1.900,00), o usuário escolhe na Agenda ("Marcar como paga") a movimentação que pagou:
+
+- `GET …/recurrences/{id}/competences/{yyyy-MM}/review-candidates`: débitos importados da conta da despesa, na janela do conciliador (10 dias antes a 20 depois do vencimento), a até 10% do valor e ainda sem vínculo com outra obrigação ou previsão.
+- `POST …/settle` `{ "transactionId" }`: grava só a linha de vínculo (`financial_obligation_settlements`, origem `Manual`). A movimentação, o valor-base e as outras competências não mudam; nenhuma despesa é criada. 204; 400 para mês aberto ou movimentação incompatível; 409 se a competência já está paga ou tem previsão própria (que se quita pela previsão).
+- `POST …/unsettle`: desfaz (remoção lógica); a competência volta a "a revisar" e o conciliador nunca refaz o mesmo par.
+
 ## Fonte única dos cálculos
 
 O valor persistido é lido por todos os consumidores da PROJ-04 (Agenda, orçamento, planejamento de seis meses, saldo projetado, recuperação do limite). `PendingBankCoverage` trata o débito referenciado por uma obrigação como `Covered`: não soma de novo.
