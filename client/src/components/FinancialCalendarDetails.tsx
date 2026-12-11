@@ -159,15 +159,17 @@ export function FinancialCalendarDetails({
   // O banco é a fonte do valor quando há vínculo automático ou manual: a confirmação manual fica só para quem não tem fonte bancária confiável.
   const canConfirmAmount = unpaidRecurring && !hasBankSource
   const competence = (item.scheduledDate ?? item.date).slice(0, 7)
-  // Competência fechada da despesa fixa (ocorrência sem previsão própria): "a revisar" pode ser quitada por uma movimentação escolhida; a quitação pode ser desfeita.
-  const virtualRecurring = !!item.recurrenceId && item.type === 'Expense' && item.source === 'RecurrenceOccurrence'
-  const canSettleReview = virtualRecurring && (item.status === 'NeedsReview' || item.reconciliationStatus === 'NeedsReview')
-  const canUnsettleReview = virtualRecurring && item.reconciliationStatus === 'Reconciled' && competence < currentCompetence()
+  // Competência fechada da despesa fixa (ocorrência sem previsão própria): "a revisar" pode ser quitada por uma movimentação escolhida. Depois de quitada, a Agenda
+  // mostra o lançamento do banco (não mais a ocorrência), e é nele que o pagamento pode ser desfeito.
+  const canSettleReview = !!item.recurrenceId && item.type === 'Expense' && item.source === 'RecurrenceOccurrence'
+    && (item.status === 'NeedsReview' || item.reconciliationStatus === 'NeedsReview')
+  const settled = item.source === 'Transaction' && item.settledRecurrenceId && item.settledCompetence ? { recurrenceId: item.settledRecurrenceId, competence: item.settledCompetence } : null
+  const canUnsettleReview = !!settled && settled.competence < currentCompetence()
 
   const undoSettlement = async () => {
-    if (!item.recurrenceId || !window.confirm(`Desfazer o pagamento de ${item.description} de ${competence.slice(5)}/${competence.slice(0, 4)}? A competência volta a ficar "a revisar"; a movimentação não muda.`)) return
+    if (!settled || !window.confirm(`Desfazer o pagamento da competência ${settled.competence.slice(5)}/${settled.competence.slice(0, 4)} feito por este lançamento? A competência volta a ficar "a revisar"; o lançamento não muda.`)) return
     setBusy(true); setActionError(null)
-    try { await unsettleReview(workspaceId, item.recurrenceId, competence); finish() }
+    try { await unsettleReview(workspaceId, settled.recurrenceId, settled.competence); finish() }
     catch (error: unknown) { setActionError(errorMessage(error)) }
     finally { setBusy(false) }
   }

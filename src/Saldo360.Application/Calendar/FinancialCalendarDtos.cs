@@ -58,7 +58,9 @@ public sealed record FinancialCalendarItemDto(
     Guid? TransactionId = null,
     decimal? BaseAmount = null,
     string? AmountSource = null,
-    string? ConfirmationSource = null)
+    string? ConfirmationSource = null,
+    Guid? SettledRecurrenceId = null,
+    DateOnly? SettledCompetence = null)
 {
     // Advisory capabilities only. Existing commands revalidate state under their own locks.
     public IReadOnlyList<string> AllowedActions => Source switch

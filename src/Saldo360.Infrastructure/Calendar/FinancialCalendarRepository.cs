@@ -143,7 +143,12 @@ internal sealed class FinancialCalendarRepository(Saldo360DbContext db) : IFinan
             o.Type, o.PlannedAmount, o.DueDate, o.Description, accountRefs.GetValueOrDefault(o.AccountId), categoryRefs.GetValueOrDefault(o.CategoryId), "BRL", null,
             FinancialTransactionOrigin.Manual, o.RecurrenceId, o.OccurrenceNumber, o.DueDate, null, o.ReconciliationStatus, BaseAmount: o.BaseAmount, AmountSource: o.AmountSource.ToString(), ConfirmationSource: o.ConfirmationSource)).ToList();
         effectiveItems = effectiveItems.Select(i => reconciled.TryGetValue(i.Id, out var o)
-            ? i with { ReconciliationStatus = "Reconciled", ActualAmount = i.Amount, ActualDate = i.Date, TransactionId = i.Id } : i).ToList();
+            ? i with
+            {
+                ReconciliationStatus = "Reconciled", ActualAmount = i.Amount, ActualDate = i.Date, TransactionId = i.Id,
+                // Competência de recorrência sem previsão própria quitada por este lançamento: é o que a Agenda oferece desfazer (mês fechado).
+                SettledRecurrenceId = o.PlannedTransactionId is null ? o.RecurrenceId : null, SettledCompetence = o.PlannedTransactionId is null ? o.Competence : null,
+            } : i).ToList();
         var virtualPending = obligations.Where(o => o.IsVirtual && o.IsPendingCashFlow && o.DueDate >= filter.From && o.DueDate <= filter.Through).ToList();
         pendingTotals = new PendingTotals(
             pendingTotals.Income + virtualPending.Where(o => o.Type == CategoryType.Income).Sum(o => o.PlannedAmount),

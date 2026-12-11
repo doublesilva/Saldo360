@@ -37,6 +37,9 @@ export interface FinancialCalendarItem {
   amountSource?: 'Base' | 'Adjustment' | 'Confirmed' | null
   /** Origem do valor confirmado: Manual, PluggyAuto (banco, automático) ou ManualLink (vínculo manual). */
   confirmationSource?: 'Manual' | 'PluggyAuto' | 'ManualLink' | null
+  /** Lançamento que quita a competência (yyyy-MM) de uma recorrência sem previsão própria. */
+  settledRecurrenceId?: string | null
+  settledCompetence?: string | null
 }
 
 /** Totais calculados pela API. A UI apenas os formata. */

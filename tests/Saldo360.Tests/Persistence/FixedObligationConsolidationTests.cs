@@ -435,6 +435,9 @@ public sealed class FixedObligationConsolidationTests(PostgresFixture postgres) 
             Assert.Equal((1906.44m, new DateOnly(2026, 11, 23), false, (Guid?)null), (persisted.Amount, persisted.TransactionDate, persisted.IsCancelled, persisted.PlannedTransactionId));
             Assert.Equal(SettlementOrigin.Manual, (await db.FinancialObligationSettlements.SingleAsync(s => s.RecurrenceId == recurrence.Id && s.RemovedAt == null)).Origin);
             Assert.Equal(1900m, (await db.FinancialRecurrences.SingleAsync(r => r.Id == recurrence.Id)).Amount);
+            // Na Agenda, a competência aparece como o lançamento do banco, com a recorrência e a competência que ele quita (para oferecer o desfazer).
+            var item = (await new FinancialCalendarRepository(db).ListAsync(_ws.Id, new FinancialCalendarFilter(NovFirst, NovLast, null, null, december), default)).Items.Single(i => i.Id == paid.Id);
+            Assert.Equal(("Reconciled", (Guid?)recurrence.Id, (DateOnly?)NovFirst), (item.ReconciliationStatus, item.SettledRecurrenceId, item.SettledCompetence));
         }
         // Uma competência, um pagamento.
         Assert.Equal((ReviewSettlementStatus.Conflict, ReviewSettlementRule.AlreadySettled), Pair(await SettleReviewAsync(recurrence, NovFirst, tax.Id, december)));

@@ -317,18 +317,24 @@ describe('FinancialCalendarDetails', () => {
         confirm.mockRestore()
       })
 
-      it('a competência fechada já paga pode ter o pagamento desfeito; a do mês corrente não', async () => {
+      it('o lançamento que pagou uma competência fechada permite desfazer o pagamento; no mês corrente, não', async () => {
         const calls: Call[] = []
         stubFetch(calls)
         const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
         const onChanged = vi.fn()
         const now = new Date()
-        const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-05`
-        const { unmount } = render(<FinancialCalendarDetails workspaceId="family-1" item={review({ status: 'Realized', reconciliationStatus: 'Reconciled', date: thisMonth, scheduledDate: thisMonth })} returnFocus={null} onClose={vi.fn()} onChanged={vi.fn()} />)
+        const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+        // Quitada, a competência aparece na Agenda como o lançamento do banco (sem recorrência), com a recorrência e a competência que ele quita.
+        const paid = (competence: string): FinancialCalendarItem => ({
+          ...calendarItem(overdue), id: 'tx-pago', source: 'Transaction', status: 'Realized', origin: 'PluggyImport', amount: '1906.44', date: `${competence}-23`,
+          description: 'Pagamento efetuado|ITAUBANCO', recurrenceId: null, occurrenceNumber: null, scheduledDate: null, allowedActions: [], reconciliationStatus: 'Reconciled',
+          settledRecurrenceId: 'rec-1', settledCompetence: competence,
+        })
+        const { unmount } = render(<FinancialCalendarDetails workspaceId="family-1" item={paid(thisMonth)} returnFocus={null} onClose={vi.fn()} onChanged={vi.fn()} />)
         expect(screen.queryByRole('button', { name: 'Desfazer pagamento' })).toBeNull()
         unmount()
 
-        render(<FinancialCalendarDetails workspaceId="family-1" item={review({ status: 'Realized', reconciliationStatus: 'Reconciled' })} returnFocus={null} onClose={vi.fn()} onChanged={onChanged} />)
+        render(<FinancialCalendarDetails workspaceId="family-1" item={paid('2025-11')} returnFocus={null} onClose={vi.fn()} onChanged={onChanged} />)
         expect(screen.queryByRole('button', { name: 'Marcar como paga' })).toBeNull()
         fireEvent.click(screen.getByRole('button', { name: 'Desfazer pagamento' }))
 
