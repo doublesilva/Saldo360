@@ -89,10 +89,10 @@ function Budget({ control, loading, month, queriedAt, onOpen }: { control: Budge
   </div>
 }
 
-/** Entradas que somam no caixa mas não são receita: o repasse da PJ (transferência) e o que foi classificado como "não é receita" (resgate, crédito do cartão para Pix). */
+/** Composição das receitas da PF: quanto delas é repasse da PJ (já somado) e, à parte, as entradas que não são receita (resgate, crédito do cartão para Pix). */
 function incomeCaption(repassePj: string | null, naoReceita: string | null): string | undefined {
   const parts = [
-    repassePj && !isZeroAmount(repassePj) ? `+ ${money(repassePj)} de repasse da PJ (transferência, não é receita da PF)` : null,
+    repassePj && !isZeroAmount(repassePj) ? `inclui ${money(repassePj)} de repasse da PJ` : null,
     naoReceita && !isZeroAmount(naoReceita) ? `+ ${money(naoReceita)} de entradas que não são receita (resgates, crédito para Pix)` : null,
   ].filter((part): part is string => part !== null)
   return parts.length > 0 ? parts.join('; ') : undefined

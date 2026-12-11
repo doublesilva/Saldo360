@@ -92,6 +92,13 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
         }
         // Os mesmos IDs das contas já materializadas nesta transação: sem reler as selecionadas para transferências previstas, repasses, dívidas, cartões e pendências.
         var selectedAccountIds = accounts.Select(account => account.Id).ToList();
+        // Repasse PJ → PF (TransferPerspective.IsPfIncome): com UMA conta PF selecionada, o que ela recebe de contas PJ é receita da PF, não transferência recebida.
+        // O saldo não muda (receita e transferência recebida somam igual); no consolidado as duas pontas estão no conjunto e o repasse segue neutro.
+        var pfSelected = accountId is { } onlyAccount && await db.FinancialAccounts.AsNoTracking()
+            .AnyAsync(a => a.WorkspaceId == workspaceId && a.Id == onlyAccount && a.Scope == Saldo360.Domain.Accounts.FinancialScope.PF, cancellationToken);
+        var repasseSources = pfSelected
+            ? await db.FinancialAccounts.AsNoTracking().Where(a => a.WorkspaceId == workspaceId && a.Scope == Saldo360.Domain.Accounts.FinancialScope.PJ).Select(a => a.Id).ToListAsync(cancellationToken)
+            : [];
 
         var lastRealizedDate = through < today ? through : today;
         // Receita e despesa pela regra única dos indicadores (devolução bancária: entrada de caixa que reduz a despesa, nunca receita). O saldo não muda:
@@ -123,15 +130,16 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
         var incoming = from item in transfers
                        join account in selectedAccounts on new { item.WorkspaceId, Id = item.DestinationAccountId } equals new { account.WorkspaceId, account.Id }
                        where account.OpeningBalanceDate != null && item.TransferDate >= account.OpeningBalanceDate.Value
-                       select new { Date = item.TransferDate, In = item.Amount, Out = 0m };
+                       let repasse = repasseSources.Contains(item.SourceAccountId)
+                       select new { Date = item.TransferDate, In = repasse ? 0m : item.Amount, Out = 0m, Repasse = repasse ? item.Amount : 0m };
         var outgoing = from item in transfers
                        join account in selectedAccounts on new { item.WorkspaceId, Id = item.SourceAccountId } equals new { account.WorkspaceId, account.Id }
                        where account.OpeningBalanceDate != null && item.TransferDate >= account.OpeningBalanceDate.Value
-                       select new { Date = item.TransferDate, In = 0m, Out = item.Amount };
+                       select new { Date = item.TransferDate, In = 0m, Out = item.Amount, Repasse = 0m };
         var transferRows = await incoming.Concat(outgoing).GroupBy(row => row.Date)
-            .Select(daily => new { Date = daily.Key, In = daily.Sum(row => row.In), Out = daily.Sum(row => row.Out) })
+            .Select(daily => new { Date = daily.Key, In = daily.Sum(row => row.In), Out = daily.Sum(row => row.Out), Repasse = daily.Sum(row => row.Repasse) })
             .ToListAsync(cancellationToken);
-        var transferTotals = transferRows.Select(row => new FinancialCalendarDailyTotals(row.Date, 0m, 0m,
+        var transferTotals = transferRows.Select(row => new FinancialCalendarDailyTotals(row.Date, row.Repasse, 0m,
             accountId is null ? Math.Max(0m, row.In - row.Out) : row.In,
             accountId is null ? Math.Max(0m, row.Out - row.In) : row.Out)).ToList();
 
@@ -191,25 +199,35 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
                                       where item.WorkspaceId == workspaceId && !item.IsCancelled && item.RealizedTransferId == null && item.DueDate <= through
                                       select new { item.DueDate, item.SourceAccountId, item.DestinationAccountId, item.Amount }).ToListAsync(cancellationToken);
         var plannedTransferRows = plannedTransfers
-            .Select(item => new { item.DueDate, In = selectedAccountIds.Contains(item.DestinationAccountId) ? item.Amount : 0m, Out = selectedAccountIds.Contains(item.SourceAccountId) ? item.Amount : 0m })
+            .Select(item => new
+            {
+                item.DueDate,
+                In = selectedAccountIds.Contains(item.DestinationAccountId) && !repasseSources.Contains(item.SourceAccountId) ? item.Amount : 0m,
+                Out = selectedAccountIds.Contains(item.SourceAccountId) ? item.Amount : 0m,
+                Repasse = selectedAccountIds.Contains(item.DestinationAccountId) && repasseSources.Contains(item.SourceAccountId) ? item.Amount : 0m,
+            })
             .GroupBy(item => item.DueDate)
-            .Select(daily => new { Date = daily.Key, In = daily.Sum(item => item.In), Out = daily.Sum(item => item.Out) })
-            .Where(row => row.In != 0m || row.Out != 0m)
-            .Select(row => new FinancialCalendarDailyTotals(row.Date, 0m, 0m, accountId is null ? Math.Max(0m, row.In - row.Out) : row.In, accountId is null ? Math.Max(0m, row.Out - row.In) : row.Out))
+            .Select(daily => new { Date = daily.Key, In = daily.Sum(item => item.In), Out = daily.Sum(item => item.Out), Repasse = daily.Sum(item => item.Repasse) })
+            .Where(row => row.In != 0m || row.Out != 0m || row.Repasse != 0m)
+            .Select(row => new FinancialCalendarDailyTotals(row.Date, row.Repasse, 0m, accountId is null ? Math.Max(0m, row.In - row.Out) : row.In, accountId is null ? Math.Max(0m, row.Out - row.In) : row.Out))
             .ToList();
         pending = pending.Concat(plannedTransferRows).ToList();
+        var pjRepasse = plannedTransferRows.Where(row => row.Income != 0m).Select(row => new FinancialCalendarDailyTotals(row.Date, row.Income, 0m, 0m, 0m)).ToList();
 
         // Repasse PJ → PF PROJETADO (PROJ-06): saída na PJ e entrada na PF, só planejamento (nenhuma transferência real). Mesma regra das transferências previstas: numa conta, só a
-        // ponta dela; no consolidado as duas pontas se anulam (neutro). Nunca é receita nem despesa.
+        // ponta dela; no consolidado as duas pontas se anulam (neutro). Na conta PF sozinha é receita prevista; nunca é despesa.
         if (autoPlan is { Transfers.Count: > 0 })
         {
+            // Na conta PF sozinha, o repasse projetado é receita prevista da PF (mesma regra do realizado).
+            var autoIsIncome = pfSelected && repasseSources.Contains(autoPlan.PjAccountId);
             var autoRows = autoPlan.Transfers.GroupBy(item => item.Date)
                 .Select(daily => new { Date = daily.Key, Amount = daily.Sum(item => item.Amount) })
                 .Select(daily => new { daily.Date, In = selectedAccountIds.Contains(autoPlan.PfAccountId) ? daily.Amount : 0m, Out = selectedAccountIds.Contains(autoPlan.PjAccountId) ? daily.Amount : 0m })
                 .Where(row => row.In != 0m || row.Out != 0m)
-                .Select(row => new FinancialCalendarDailyTotals(row.Date, 0m, 0m, accountId is null ? Math.Max(0m, row.In - row.Out) : row.In, accountId is null ? Math.Max(0m, row.Out - row.In) : row.Out)).ToList();
+                .Select(row => autoIsIncome ? new FinancialCalendarDailyTotals(row.Date, row.In, 0m, 0m, row.Out) : new FinancialCalendarDailyTotals(row.Date, 0m, 0m, accountId is null ? Math.Max(0m, row.In - row.Out) : row.In, accountId is null ? Math.Max(0m, row.Out - row.In) : row.Out)).ToList();
             pending = pending.Concat(autoRows).ToList();
             inferred.AddRange(autoRows);
+            if (autoIsIncome) pjRepasse.AddRange(autoRows.Select(row => new FinancialCalendarDailyTotals(row.Date, row.Income, 0m, 0m, 0m)));
         }
 
         var debtRows = await (from installment in db.FinancialDebtInstallments.AsNoTracking()
@@ -317,12 +335,24 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
             periodRealized = periodRows
                 .Select(row => new FinancialCalendarDailyTotals(row.Date, row.Income, row.Expense, row.NonRevenue, 0m))
                 .ToList();
+            if (repasseSources.Count > 0)
+            {
+                // Repasse PJ → PF realizado no período: receita da conta PF sozinha (mesma regra do saldo diário).
+                var repasseRows = await db.FinancialTransfers.AsNoTracking()
+                    .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && t.DestinationAccountId == accountId && repasseSources.Contains(t.SourceAccountId)
+                        && t.TransferDate >= firstPeriodDate && t.TransferDate <= through)
+                    .GroupBy(t => t.TransferDate).Select(g => new { Date = g.Key, Amount = g.Sum(t => t.Amount) }).ToListAsync(cancellationToken);
+                var realizedRepasse = repasseRows.Select(r => new FinancialCalendarDailyTotals(r.Date, r.Amount, 0m, 0m, 0m)).ToList();
+                periodRealized = periodRealized.Concat(realizedRepasse).OrderBy(r => r.Date).ToList();
+                pjRepasse.AddRange(realizedRepasse);
+            }
             cardPayments = periodRows.Select(row => new FinancialCalendarDailyTotals(row.Date, 0m, row.CardPayments, 0m, 0m)).ToList();
             budgets = await Saldo360.Infrastructure.Budgets.FinancialBudgetExecutionRepository.ReadRangeAsync(
                 db, workspaceId, firstPeriodDate, through.AddDays(1), null, cancellationToken, today);
         }
 
-        return new FinancialCalendarBalanceSnapshot(accounts, realized, pending, periodRealized, cardPending, allCardObligations, debtPending, hasUnallocatedDebt, cardPayments, budgets, pendingBank, inferred, cardWithoutPayer, debtWithoutResponsible);
+        return new FinancialCalendarBalanceSnapshot(accounts, realized, pending, periodRealized, cardPending, allCardObligations, debtPending, hasUnallocatedDebt, cardPayments, budgets, pendingBank, inferred, cardWithoutPayer, debtWithoutResponsible)
+        { PjRepasse = pjRepasse };
     }
 
     /// <summary>Faturas cujo pagamento já está agendado no banco, pela evidência de <see cref="CardBillScheduleMatcher"/>. Chave = posição do item.</summary>

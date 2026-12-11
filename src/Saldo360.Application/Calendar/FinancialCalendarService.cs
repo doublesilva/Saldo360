@@ -10,6 +10,7 @@ public sealed class FinancialCalendarService(
     IFinancialCalendarRepository calendar,
     Saldo360.Application.Transfers.IFinancialTransferRepository transferRepository,
     Saldo360.Application.Transfers.IFinancialPlannedTransferRepository plannedTransferRepository,
+    Saldo360.Application.Accounts.IFinancialAccountRepository accountRepository,
     TimeProvider timeProvider)
 {
     public async Task<FinancialCalendarResult> ListAsync(
@@ -64,8 +65,13 @@ public sealed class FinancialCalendarService(
             transfers.AddRange(result.Items);
             if (transfers.Count >= result.TotalCount || result.Items.Count == 0) break;
         }
-        decimal received = 0m, sent = 0m, internalMoved = 0m;
+        decimal received = 0m, sent = 0m, internalMoved = 0m, repasse = 0m, plannedRepasse = 0m, overdueRepasse = 0m;
         var extra = new List<FinancialCalendarItemDto>();
+        // Repasse PJ → PF (TransferPerspective.IsPfIncome): com uma conta PF filtrada, o recebido de contas PJ é receita da PF; a ponta continua visível como transferência.
+        var scopes = query.AccountId is null ? new Dictionary<Guid, Saldo360.Domain.Accounts.FinancialScope>()
+            : (await accountRepository.ListAsync(workspaceId, true, cancellationToken)).ToDictionary(a => a.Id, a => a.FinancialScope);
+        bool IsRepasse(Guid source, Guid destination, Saldo360.Application.Transfers.TransferRelation relation) =>
+            scopes.TryGetValue(source, out var from) && scopes.TryGetValue(destination, out var to) && Saldo360.Application.Transfers.TransferPerspective.IsPfIncome(from, to, relation);
         // Conjunto da perspectiva: a conta filtrada ou, sem filtro, todas as contas do orçamento (inclusive inativas), que são as pontas de qualquer transferência.
         IReadOnlySet<Guid> perspective = query.AccountId is { } selectedAccount
             ? new HashSet<Guid> { selectedAccount }
@@ -74,6 +80,8 @@ public sealed class FinancialCalendarService(
         {
             switch (Saldo360.Application.Transfers.TransferPerspective.Classify(t.SourceAccount.Id, t.DestinationAccount.Id, perspective))
             {
+                case Saldo360.Application.Transfers.TransferRelation.Inbound when IsRepasse(t.SourceAccount.Id, t.DestinationAccount.Id, Saldo360.Application.Transfers.TransferRelation.Inbound):
+                    repasse += t.Amount; extra.Add(Item(t, true)); break;
                 case Saldo360.Application.Transfers.TransferRelation.Inbound: received += t.Amount; extra.Add(Item(t, true)); break;
                 case Saldo360.Application.Transfers.TransferRelation.Outbound: sent += t.Amount; extra.Add(Item(t, false)); break;
                 case Saldo360.Application.Transfers.TransferRelation.Internal:
@@ -89,10 +97,26 @@ public sealed class FinancialCalendarService(
                      .Where(p => p.Status is Saldo360.Application.Transfers.PlannedTransferStatus.Planned or Saldo360.Application.Transfers.PlannedTransferStatus.Overdue))
         {
             var status = p.Status == Saldo360.Application.Transfers.PlannedTransferStatus.Overdue ? FinancialCalendarStatus.Overdue : FinancialCalendarStatus.Pending;
-            if (query.AccountId is null || query.AccountId == p.DestinationAccount.Id) { plannedItems.Add(PlannedItem(p, status, true)); if (query.AccountId is not null) plannedReceived += p.Amount; }
+            if (query.AccountId is null || query.AccountId == p.DestinationAccount.Id)
+            {
+                plannedItems.Add(PlannedItem(p, status, true));
+                if (query.AccountId is not null && IsRepasse(p.SourceAccount.Id, p.DestinationAccount.Id, Saldo360.Application.Transfers.TransferRelation.Inbound))
+                {
+                    plannedRepasse += p.Amount;
+                    if (status == FinancialCalendarStatus.Overdue) overdueRepasse += p.Amount;
+                }
+                else if (query.AccountId is not null) plannedReceived += p.Amount;
+            }
             if (query.AccountId is null || query.AccountId == p.SourceAccount.Id) { plannedItems.Add(PlannedItem(p, status, false)); if (query.AccountId is not null) plannedSent += p.Amount; }
         }
-        summary = summary with { TransfersReceived = received, TransfersSent = sent, TransfersInternal = internalMoved, PlannedTransfersReceived = plannedReceived, PlannedTransfersSent = plannedSent };
+        // Com filtro de despesa a receita fica zerada: o repasse também.
+        if (type == CategoryType.Expense) repasse = plannedRepasse = overdueRepasse = 0m;
+        summary = summary with
+        {
+            RealizedIncome = summary.RealizedIncome + repasse, PendingIncome = summary.PendingIncome + plannedRepasse, OverdueIncome = summary.OverdueIncome + overdueRepasse,
+            RealizedPjRepasse = repasse,
+            TransfersReceived = received, TransfersSent = sent, TransfersInternal = internalMoved, PlannedTransfersReceived = plannedReceived, PlannedTransfersSent = plannedSent,
+        };
         // Totais de CAIXA realizados (mesma definição de Contas e Visão Geral): todos os créditos e débitos efetivos (devolução entra como crédito de caixa e volta ao débito bruto,
         // pois RealizedExpense já a abate) mais as transferências que cruzam o conjunto. Previstos e transferências previstas ficam de fora. Com filtro de tipo, transferências não entram.
         var crossing = type is null;

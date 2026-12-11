@@ -37,9 +37,9 @@ public sealed partial class PluggyFinancialIntegrationTests
         Assert.Equal(-200m, await CashEffectAsync(p.BusinessAccount));
         Assert.Equal(0m, await CashEffectAsync(p.PersonalAccount) + await CashEffectAsync(p.BusinessAccount));
 
-        // So PF: 200 e ENTRADA (transferencia recebida da PJ, externa ao conjunto), separada das receitas (0); so PJ: 200 e SAIDA.
+        // So PF: 200 e ENTRADA e, por ser repasse da PJ, receita da PF (fora de "recebidas"); so PJ: 200 e SAIDA (transferencia, nao despesa).
         var pf = (await TransferOverviewAsync(p.C, "account", p.PersonalAccount)).GetProperty("transfers");
-        Assert.Equal(("200.00", "0.00", "0.00", "200.00"), (pf.GetProperty("received").GetString(), pf.GetProperty("sent").GetString(), pf.GetProperty("externalIncome").GetString(), pf.GetProperty("totalInflows").GetString()));
+        Assert.Equal(("0.00", "0.00", "200.00", "200.00"), (pf.GetProperty("received").GetString(), pf.GetProperty("sent").GetString(), pf.GetProperty("externalIncome").GetString(), pf.GetProperty("totalInflows").GetString()));
         var pj = (await TransferOverviewAsync(p.C, "account", p.BusinessAccount)).GetProperty("transfers");
         Assert.Equal(("0.00", "200.00", "0.00", "200.00"), (pj.GetProperty("received").GetString(), pj.GetProperty("sent").GetString(), pj.GetProperty("externalExpenses").GetString(), pj.GetProperty("totalOutflows").GetString()));
 
@@ -47,10 +47,10 @@ public sealed partial class PluggyFinancialIntegrationTests
         var all = (await TransferOverviewAsync(p.C, "all")).GetProperty("transfers");
         Assert.Equal(("0.00", "0.00", "0.00", "0.00", "0.00", "200.00"), (all.GetProperty("received").GetString(), all.GetProperty("sent").GetString(), all.GetProperty("totalInflows").GetString(), all.GetProperty("totalOutflows").GetString(), all.GetProperty("net").GetString(), all.GetProperty("internalMoved").GetString()));
 
-        // Receitas/Despesas e consumo (orcamento) nao incluem a transferencia em nenhuma perspectiva.
-        foreach (var plan in new[] { await PlanAsync(p.C, "account", p.PersonalAccount), await PlanAsync(p.C, "account", p.BusinessAccount), await PlanAsync(p.C, "all") })
+        // Consumo nunca inclui a transferencia; receita so na conta PF sozinha (repasse), nunca na PJ nem no consolidado.
+        foreach (var (plan, income) in new[] { (await PlanAsync(p.C, "account", p.PersonalAccount), "200.00"), (await PlanAsync(p.C, "account", p.BusinessAccount), "0.00"), (await PlanAsync(p.C, "all"), "0.00") })
         {
-            Assert.Equal("0.00", plan.GetProperty("income").GetProperty("realized").GetString());
+            Assert.Equal(income, plan.GetProperty("income").GetProperty("realized").GetString());
             Assert.Equal("0.00", plan.GetProperty("expenses").GetProperty("consumption").GetProperty("realized").GetString());
         }
 

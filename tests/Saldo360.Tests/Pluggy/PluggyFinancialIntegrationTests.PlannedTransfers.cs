@@ -64,7 +64,7 @@ public sealed partial class PluggyFinancialIntegrationTests
         // Antes da data prevista a projecao ainda nao inclui a transferencia.
         Assert.Equal(pfBefore, await ProjectedClosingAsync(p, p.PersonalAccount, throughDays: 2));
 
-        // Agenda: as duas pontas (consolidado) ou so a da conta, como Pendente, e o resumo a parte de receitas/despesas.
+        // Agenda: as duas pontas (consolidado) ou so a da conta, como Pendente, e o resumo a parte de receitas/despesas. O repasse previsto PJ → PF e receita prevista da PF.
         var url = $"/api/financial-workspaces/{p.C.Workspace}/financial-calendar?from={Today:yyyy-MM-dd}&through={Today.AddDays(10):yyyy-MM-dd}&includeTransfers=true";
         var all = await JsonGetAsync(p.C, url);
         Assert.Equal(2, all.GetProperty("items").EnumerateArray().Count(i => i.GetProperty("source").GetString() == "Transfer" && i.GetProperty("status").GetString() == "Pending"));
@@ -72,7 +72,7 @@ public sealed partial class PluggyFinancialIntegrationTests
         var leg = pf.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("source").GetString() == "Transfer");
         Assert.Equal(("Income", "500.00", id), (leg.GetProperty("type").GetString(), leg.GetProperty("amount").GetString(), leg.GetProperty("plannedTransferId").GetGuid()));
         Assert.Contains("CancelPlannedTransfer", leg.GetProperty("allowedActions").EnumerateArray().Select(a => a.GetString()));
-        Assert.Equal(("500.00", "0.00", "0.00", "0.00"), (pf.GetProperty("summary").GetProperty("plannedTransfersReceived").GetString(), pf.GetProperty("summary").GetProperty("plannedTransfersSent").GetString(),
+        Assert.Equal(("0.00", "0.00", "500.00", "0.00"), (pf.GetProperty("summary").GetProperty("plannedTransfersReceived").GetString(), pf.GetProperty("summary").GetProperty("plannedTransfersSent").GetString(),
             pf.GetProperty("summary").GetProperty("pendingIncome").GetString(), pf.GetProperty("summary").GetProperty("pendingExpense").GetString()));
 
         // Cancelamento: a previsao deixa de projetar e de aparecer; o registro e preservado e a repeticao e idempotente.

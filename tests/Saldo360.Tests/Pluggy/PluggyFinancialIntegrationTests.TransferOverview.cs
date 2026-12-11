@@ -50,11 +50,10 @@ public sealed partial class PluggyFinancialIntegrationTests
         Assert.DoesNotContain(await CoreAsync(p.C.Workspace), t => t.AccountId == p.PersonalAccount);
         Assert.Equal((0m, 0m), await RealizedAsync(p.C));
 
-        // Visao Geral: PF mostra recebido (de Itau PJ) a parte; a PJ mostra enviado; consolidado: movimentado e liquido zero.
+        // Visao Geral: na PF o repasse da PJ e receita (destacado em receivedFromPj), fora das transferencias; a PJ mostra enviado; consolidado: movimentado e liquido zero.
         var pf = (await TransferOverviewAsync(p.C, "account", p.PersonalAccount)).GetProperty("transfers");
-        Assert.Equal(("12692.00", "0.00", "12692.00", 1), (pf.GetProperty("received").GetString(), pf.GetProperty("sent").GetString(), pf.GetProperty("net").GetString(), pf.GetProperty("count").GetInt32()));
-        var line = pf.GetProperty("items").EnumerateArray().Single();
-        Assert.Equal(("Received", "Itaú PJ", "12692.00"), (line.GetProperty("direction").GetString(), line.GetProperty("counterpart").GetString(), line.GetProperty("amount").GetString()));
+        Assert.Equal(("0.00", "0.00", 0, "12692.00", "12692.00", "12692.00"), (pf.GetProperty("received").GetString(), pf.GetProperty("sent").GetString(), pf.GetProperty("count").GetInt32(),
+            pf.GetProperty("receivedFromPj").GetString(), pf.GetProperty("externalIncome").GetString(), pf.GetProperty("totalInflows").GetString()));
         var pj = (await TransferOverviewAsync(p.C, "account", p.BusinessAccount)).GetProperty("transfers");
         Assert.Equal(("0.00", "12692.00", "-12692.00"), (pj.GetProperty("received").GetString(), pj.GetProperty("sent").GetString(), pj.GetProperty("net").GetString()));
         var consolidated = (await TransferOverviewAsync(p.C, "all")).GetProperty("transfers");
@@ -69,6 +68,6 @@ public sealed partial class PluggyFinancialIntegrationTests
         await PostAsync(p.C, $"{Integration(p.C.Workspace)}/reprocess");
         Assert.Equal(0, await ActiveTransfersAsync());
         var after = (await TransferOverviewAsync(p.C, "account", p.PersonalAccount)).GetProperty("transfers");
-        Assert.Equal(("0.00", 0), (after.GetProperty("received").GetString(), after.GetProperty("count").GetInt32()));
+        Assert.Equal(("0.00", 0, "0.00", "12692.00"), (after.GetProperty("received").GetString(), after.GetProperty("count").GetInt32(), after.GetProperty("receivedFromPj").GetString(), after.GetProperty("externalIncome").GetString()));
     }
 }

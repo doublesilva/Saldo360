@@ -376,10 +376,10 @@ public sealed record AccountProjectionResponse(
 }
 
 public sealed record AccountFlowResponse(Guid AccountId, string Name, bool IsActive, string Income, string Expense, string TransfersReceived, string TransfersSent, string TotalInflows, string TotalOutflows, string Revenue, string Refunds,
-    string NonRevenue)
+    string NonRevenue, string PjRepasse)
 {
     public static AccountFlowResponse From(AccountFlowDto f) => new(f.AccountId, f.Name, f.IsActive, Money.Format(f.Income), Money.Format(f.Expense), Money.Format(f.TransfersReceived),
-        Money.Format(f.TransfersSent), Money.Format(f.TotalInflows), Money.Format(f.TotalOutflows), Money.Format(f.Revenue), Money.Format(f.Refunds), Money.Format(f.NonRevenue));
+        Money.Format(f.TransfersSent), Money.Format(f.TotalInflows), Money.Format(f.TotalOutflows), Money.Format(f.Revenue), Money.Format(f.Refunds), Money.Format(f.NonRevenue), Money.Format(f.PjRepasse));
 }
 
 public sealed record AccountFlowsResponse(DateOnly From, DateOnly Through, IReadOnlyList<AccountFlowResponse> Accounts, string ConsolidatedIncome, string ConsolidatedExpense, string InternalTransfers, string ConsolidatedRefunds)

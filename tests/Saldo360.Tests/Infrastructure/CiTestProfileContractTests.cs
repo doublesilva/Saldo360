@@ -47,7 +47,7 @@ public sealed class CiTestProfileContractTests
             (typeof(FinancialWorkspaceEndpointsTests), nameof(FinancialWorkspaceEndpointsTests.SocialMembership_DoesNotGrantPersonalFinancialAccess_InEitherDirection)),
             (typeof(FinancialTransactionEndpointsTests), nameof(FinancialTransactionEndpointsTests.IncomeAndExpense_PersistWithExactCentsAndDate)),
             (typeof(FinancialTransactionEndpointsTests), nameof(FinancialTransactionEndpointsTests.Cancel_IsIdempotent_PreservesRow_HidesByDefault_AndBlocksEdit)),
-            (typeof(FinancialTransferEndpointsTests), nameof(FinancialTransferEndpointsTests.Acceptance_PJ2000_PF100_Transfer500_Gives1500And600_WithoutTouchingIncomeOrExpense)),
+            (typeof(FinancialTransferEndpointsTests), nameof(FinancialTransferEndpointsTests.Acceptance_PJ2000_PF100_Transfer500_Gives1500And600_AsPfIncomeWithoutCreatingTransactions)),
             (typeof(FinancialCreditCardIntegrationAuditTests), nameof(FinancialCreditCardIntegrationAuditTests.InstallmentsPaymentAndCancellationRemainConsistentAcrossFinancialModules)),
             (typeof(PlannedRealizationEndpointsTests), nameof(PlannedRealizationEndpointsTests.ConcurrentRealizations_CreateExactlyOneTransaction)),
             (typeof(FinancialBudgetExecutionPersistenceTests), nameof(FinancialBudgetExecutionPersistenceTests.ConcurrentRealizationCannotDisappearBetweenRealizedAndCommittedAggregates)),

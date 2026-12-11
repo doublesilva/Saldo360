@@ -83,7 +83,8 @@ public sealed partial class DashboardOverviewService
                 lines.Add(new(t.Id, t.TransferDate, t.Description, t.SourceAccount.Name, t.DestinationAccount.Name, Money.Format(t.Amount), relation.ToString(), Money.Format(effect)));
             }
 
-            var credits = set.Sum(p => p.Totals.Income); var debits = set.Sum(p => p.Totals.Expense);
+            // Visão de CAIXA: o repasse PJ → PF (receita na conta PF em Contas) aparece aqui como a transferência que é, contado uma vez em received/interno.
+            var credits = set.Sum(p => p.Totals.Income - p.Totals.PjRepasse); var debits = set.Sum(p => p.Totals.Expense);
             var inflows = credits + received; var outflows = debits + sent;
             string? refunds = null;
             try
@@ -104,7 +105,7 @@ public sealed partial class DashboardOverviewService
                 identity = computed == set.Sum(p => p.Closing!.Value);
             }
             // A soma das pontas das transferências (mesmo snapshot das contas) tem de bater com a perspectiva: senão algo mudou durante a leitura.
-            var snapshotConsistent = set.Sum(p => p.Totals.TransferIn) - set.Sum(p => p.Totals.TransferOut) == received - sent;
+            var snapshotConsistent = set.Sum(p => p.Totals.TransferIn + p.Totals.PjRepasse) - set.Sum(p => p.Totals.TransferOut) == received - sent;
             var state = set.Count > 0 && missing.Count == 0 && identity == true && snapshotConsistent ? "Complete" : "Partial";
             var bank = await BuildBankPositionAndReconciliationAsync(workspaceId, set, ct);
             // Recuperação do cheque especial: só para UMA conta (um conjunto não compensa saldos de contas diferentes) que abre a competência negativa.

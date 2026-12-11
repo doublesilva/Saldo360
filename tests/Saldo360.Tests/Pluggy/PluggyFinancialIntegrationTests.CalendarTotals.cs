@@ -57,9 +57,9 @@ public sealed partial class PluggyFinancialIntegrationTests
         var value = decimal.Parse(amount, Inv);
         var p = await ArrangeAgendaPairAsync("t-agenda-totals-" + amount, value);
 
-        // Destino (PF): a transferencia recebida e ENTRADA, separada; despesa externa de 40 e a unica saida.
+        // Destino (PF): o repasse da PJ e ENTRADA e receita da PF (fora de "recebidas"); despesa externa de 40 e a unica saida.
         var pf = await AgendaTotalsAsync(p.C, p.PersonalAccount);
-        Assert.Equal((amount, "40.00", amount, "0.00"), (pf.Inflows, pf.Outflows, pf.Received, pf.Sent));
+        Assert.Equal((amount, "40.00", "0.00", "0.00"), (pf.Inflows, pf.Outflows, pf.Received, pf.Sent));
         // Origem (PJ): a transferencia enviada e SAIDA; a receita externa de 100 e a unica entrada.
         var pj = await AgendaTotalsAsync(p.C, p.BusinessAccount);
         Assert.Equal(("100.00", amount, "0.00", amount), (pj.Inflows, pj.Outflows, pj.Received, pj.Sent));
@@ -73,10 +73,10 @@ public sealed partial class PluggyFinancialIntegrationTests
         Assert.Equal((pf.Inflows, pf.Outflows), await OverviewTotalsAsync(p.C, "account", p.PersonalAccount));
         Assert.Equal((pj.Inflows, pj.Outflows), await OverviewTotalsAsync(p.C, "account", p.BusinessAccount));
         Assert.Equal((all.Inflows, all.Outflows), await OverviewTotalsAsync(p.C, "all"));
-        // Nada disso vira receita/despesa: os indicadores operacionais seguem sem a transferencia.
+        // Na conta PF sozinha o repasse e receita realizada; nunca vira despesa.
         var month = MonthOfTransfers();
         var summary = (await JsonGetAsync(p.C, $"/api/financial-workspaces/{p.C.Workspace}/financial-calendar?from={month.From}&through={month.Through}&accountId={p.PersonalAccount}")).GetProperty("summary");
-        Assert.Equal(("0.00", "40.00"), (summary.GetProperty("realizedIncome").GetString(), summary.GetProperty("realizedExpense").GetString()));
+        Assert.Equal((amount, "40.00", amount), (summary.GetProperty("realizedIncome").GetString(), summary.GetProperty("realizedExpense").GetString(), summary.GetProperty("realizedPjRepasse").GetString()));
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed partial class PluggyFinancialIntegrationTests
         var pj = await AgendaTotalsAsync(p.C, p.BusinessAccount, from, through);
         Assert.Equal(("200.00", "0.00"), (pf.Inflows, pf.Outflows)); // so a realizada
         Assert.Equal(("0.00", "200.00"), (pj.Inflows, pj.Outflows));
-        Assert.Equal(("500.00", "0.00"), (pf.PlannedReceived, pf.PlannedSent));
+        Assert.Equal(("0.00", "0.00"), (pf.PlannedReceived, pf.PlannedSent)); // repasse previsto: receita prevista da PF, nao transferencia a receber
         Assert.Equal(("0.00", "500.00"), (pj.PlannedReceived, pj.PlannedSent));
         Assert.Equal((before.Item1.Inflows, before.Item1.Outflows, before.Item2.Inflows, before.Item2.Outflows), (pf.Inflows, pf.Outflows, pj.Inflows, pj.Outflows));
     }

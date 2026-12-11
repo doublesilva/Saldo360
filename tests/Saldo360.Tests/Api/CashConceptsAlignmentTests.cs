@@ -198,7 +198,7 @@ public sealed class CashConceptsAlignmentTests(PostgresFixture postgres) : Postg
     }
 
     [Fact]
-    public async Task APfAccountShowsHowMuchOfWhatItReceivedCameFromPjAccountsWithoutTurningItIntoIncome()
+    public async Task TheRepasseFromPjIsIncomeOfThePfAccountButStaysAnInternalTransferInTheConsolidated()
     {
         _session = await SignInAsync("conceitos-repasse-pj");
         _workspace = await CreateWorkspaceAsync(_session);
@@ -207,14 +207,38 @@ public sealed class CashConceptsAlignmentTests(PostgresFixture postgres) : Postg
         var (pf1, pf2, pj) = (await Account("PF 1", "PF", true), await Account("PF 2", "PF"), await Account("PJ", "PJ"));
         async Task Move(Guid from, Guid to, decimal amount) => await PostAsync("transfers", new { sourceAccountId = from, destinationAccountId = to, amount, transferDate = Today, description = "Entre contas" });
         await Move(pj, pf1, 300m); await Move(pf2, pf1, 40m); await Move(pf1, pj, 25m); // repasse PJ → PF, PF → PF e PF → PJ
+        await PostAsync("planned-transfers", new { sourceAccountId = pj, destinationAccountId = pf1, amount = 200m, dueDate = Today, description = "Repasse previsto" });
 
-        var primary = (await OverviewAsync("primary")).GetProperty("transfers");
-        Assert.Equal(["340.00", "300.00", "0.00"], [S(primary, "received"), S(primary, "receivedFromPj"), S(primary, "externalIncome")]);
+        // Conta PF: o repasse (300) é receita, fora de "transferências recebidas" (só os 40 da outra PF); o previsto (200) é receita prevista.
+        var primary = await OverviewAsync("primary"); var transfers = primary.GetProperty("transfers");
+        Assert.Equal(["40.00", "300.00", "300.00"], [S(transfers, "received"), S(transfers, "receivedFromPj"), S(transfers, "externalIncome")]);
+        var agenda = await AgendaAsync(pf1);
+        Assert.Equal(["300.00", "300.00", "40.00", "200.00", "0.00"],
+            [S(agenda, "realizedIncome"), S(agenda, "realizedPjRepasse"), S(agenda, "transfersReceived"), S(agenda, "pendingIncome"), S(agenda, "plannedTransfersReceived")]);
+        var contas = await FlowsOfAsync(pf1);
+        Assert.Equal(["300.00", "300.00", "300.00", "40.00"], [S(contas, "income"), S(contas, "revenue"), S(contas, "pjRepasse"), S(contas, "transfersReceived")]);
+        var plan = await GetAsync($"financial-dashboard/plan-actual?competence={Month}&scope=account&accountId={pf1}");
+        Assert.Equal(["300.00", "200.00"], [S(plan.GetProperty("income"), "realized"), S(plan.GetProperty("income"), "pending")]);
+        // Caixa: o mesmo dinheiro, contado uma vez (300 + 40 entram; 25 saem) nas três telas e no saldo.
+        Assert.Equal(["340.00", "340.00", "340.00"], [S(contas, "totalInflows"), S(agenda, "totalInflows"), S(transfers, "totalInflows")]);
+        Assert.Equal("340.00", S(primary.GetProperty("monthlyResult").GetProperty("inflows"), "realized"));
+        Assert.Equal("1315.00", S(transfers, "available"));
+
+        // A outra conta PF não recebeu repasse; a PJ continua com transferência enviada e sem receita.
         Assert.Equal("0.00", S((await OverviewAsync("account", pf2)).GetProperty("transfers"), "receivedFromPj"));
-        // Só a conta PF destaca o repasse; a PJ e o consolidado não têm o campo preenchido.
+        var pjAgenda = await AgendaAsync(pj);
+        Assert.Equal(["0.00", "300.00", "25.00"], [S(pjAgenda, "realizedIncome"), S(pjAgenda, "transfersSent"), S(pjAgenda, "transfersReceived")]);
         static bool Empty(JsonElement t) => !t.TryGetProperty("receivedFromPj", out var v) || v.ValueKind == JsonValueKind.Null;
         Assert.True(Empty((await OverviewAsync("account", pj)).GetProperty("transfers")));
-        Assert.True(Empty((await OverviewAsync("all")).GetProperty("transfers")));
+
+        // Consolidado: o repasse é interno (a receita seria a que entrou na PJ); nada vira receita e o efeito líquido é zero.
+        var all = (await OverviewAsync("all")).GetProperty("transfers");
+        Assert.True(Empty(all));
+        Assert.Equal(["0.00", "0.00", "0.00"], [S(all, "externalIncome"), S(all, "totalInflows"), S(all, "totalOutflows")]);
+        var allAgenda = await AgendaAsync(null);
+        Assert.Equal(["0.00", "0.00", "365.00"], [S(allAgenda, "realizedIncome"), S(allAgenda, "totalInflows"), S(allAgenda, "transfersInternal")]);
+        var flows = await GetAsync($"accounts/flows?competence={Month}");
+        Assert.Equal(["0.00", "365.00"], [S(flows, "consolidatedIncome"), S(flows, "internalTransfers")]);
     }
 
     [Fact]

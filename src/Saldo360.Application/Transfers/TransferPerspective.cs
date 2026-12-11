@@ -27,4 +27,11 @@ public static class TransferPerspective
         var to = selected.Contains(destinationAccountId);
         return from && to ? TransferRelation.Internal : to ? TransferRelation.Inbound : from ? TransferRelation.Outbound : TransferRelation.Outside;
     }
+
+    /// <summary>
+    /// Repasse PJ → PF: na perspectiva de UMA conta PF, a transferência recebida de uma conta PJ do orçamento é RECEITA da PF (sai de "transferências recebidas").
+    /// No consolidado as duas pontas estão no conjunto (interna): a receita é a que entrou na PJ, e o repasse não conta de novo. Na conta PJ continua transferência enviada.
+    /// </summary>
+    public static bool IsPfIncome(Saldo360.Domain.Accounts.FinancialScope source, Saldo360.Domain.Accounts.FinancialScope destination, TransferRelation relation) =>
+        relation == TransferRelation.Inbound && source == Saldo360.Domain.Accounts.FinancialScope.PJ && destination == Saldo360.Domain.Accounts.FinancialScope.PF;
 }

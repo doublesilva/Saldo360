@@ -79,3 +79,17 @@ seguem a principal.
   `RESGATE_APLIC_FINANCEIRA` ou descrição "Resgate…" vai para a subcategoria marcada com "resgate" no nome; "Crédito liberado para Pix…", para a
   com "pix"; sem subcategoria que combine, para a única principal marcada. Nenhuma ou mais de uma candidata: nada é adivinhado.
 - O "Pix enviado com cartão" que acompanha o crédito continua despesa na categoria dele (é o gasto real).
+
+## Repasse PJ → PF é receita da PF (decisão de 11/12/2026)
+
+Regra única `TransferPerspective.IsPfIncome`: na perspectiva de UMA conta PF, a transferência recebida de uma conta PJ do orçamento é receita da PF.
+
+- Conta PF sozinha: o repasse realizado entra em `realizedIncome` (Agenda, com `realizedPjRepasse` informativo), `income`/`revenue` de Contas
+  (`pjRepasse` informativo, fora de `transfersReceived`), Plano × Realizado (receita realizada) e "Receitas recebidas" da Visão Geral (legenda
+  "inclui R$ X de repasse da PJ", fora de `received`). O repasse previsto (transferência prevista PJ → PF e o projetado pela PROJ-06) é receita prevista.
+- Saldo e caixa não mudam: o mesmo dinheiro sai de "transferência recebida" e entra em "receita". O fluxo de caixa da Visão Geral continua mostrando
+  o repasse como a transferência que é.
+- Consolidado: as duas pontas estão no conjunto, então o repasse segue transferência interna (a receita é a que entrou na PJ). Contas consolidado
+  devolve o repasse a `internalTransfers`.
+- Conta PJ: o repasse continua transferência enviada; não vira despesa.
+- Substitui a decisão anterior do mesmo dia (repasse só destacado ao lado da receita).

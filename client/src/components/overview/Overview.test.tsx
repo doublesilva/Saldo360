@@ -853,22 +853,22 @@ describe('Visão Geral — saldo e cheque especial (T14.3)', () => {
 describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
   const summary = () => card('Resumo do mês')
 
-  it('na conta PF, mostra o repasse recebido da PJ abaixo das receitas, sem somá-lo à receita', async () => {
+  it('na conta PF, o repasse recebido da PJ é receita: a legenda diz quanto da receita é repasse', async () => {
     const transfers = { state: 'Complete' as const, received: '15000.00', sent: '0.00', net: '15000.00', count: 1, items: [], receivedFromPj: '15000.00' }
     mockApi({ overview: withSummary({ transfers }) }); renderPage()
     await loaded()
     const income = within(summary()).getByRole('article', { name: 'Receitas recebidas' })
     expect(text(income)).toContain('R$ 450,00')
-    expect(text(income)).toContain('+ R$ 15.000,00 de repasse da PJ (transferência, não é receita da PF)')
+    expect(text(income)).toContain('inclui R$ 15.000,00 de repasse da PJ')
   })
 
-  it('mostra as entradas que não são receita (resgate, crédito para Pix) abaixo das receitas, sem somá-las, junto com o repasse', async () => {
+  it('mostra as entradas que não são receita (resgate, crédito para Pix) abaixo das receitas, sem somá-las, junto com a parte de repasse', async () => {
     const transfers = { state: 'Complete' as const, received: '15000.00', sent: '0.00', net: '15000.00', count: 1, items: [], receivedFromPj: '15000.00', nonRevenue: '1236.10' }
     mockApi({ overview: withSummary({ transfers }) }); renderPage()
     await loaded()
     const income = within(summary()).getByRole('article', { name: 'Receitas recebidas' })
     expect(text(income)).toContain('R$ 450,00')
-    expect(text(income)).toContain('+ R$ 15.000,00 de repasse da PJ (transferência, não é receita da PF); + R$ 1.236,10 de entradas que não são receita (resgates, crédito para Pix)')
+    expect(text(income)).toContain('inclui R$ 15.000,00 de repasse da PJ; + R$ 1.236,10 de entradas que não são receita (resgates, crédito para Pix)')
   })
 
   it('sem entradas que não são receita, a linha delas não aparece', async () => {

@@ -136,19 +136,28 @@ internal sealed class FinancialAccountRepository(Saldo360DbContext db, AccountLi
             })
             .SingleOrDefaultAsync(cancellationToken);
 
-        var transfers = await db.FinancialTransfers
-            .Where(t => t.WorkspaceId == workspaceId && (t.SourceAccountId == accountId || t.DestinationAccountId == accountId)
-                && !t.IsCancelled && t.TransferDate >= from && t.TransferDate <= to)
-            .GroupBy(t => t.WorkspaceId)
-            .Select(g => new
-            {
-                In = g.Sum(t => t.DestinationAccountId == accountId ? t.Amount : 0m),
-                Out = g.Sum(t => t.SourceAccountId == accountId ? t.Amount : 0m),
-            })
+        // Repasse PJ → PF (TransferPerspective.IsPfIncome): numa conta PF, o recebido de contas PJ é receita (Income), não transferência recebida. O saldo não muda.
+        // Uma única consulta agregada: as pontas trazem só o escopo das contas.
+        var transfers = await (
+                from t in db.FinancialTransfers
+                where t.WorkspaceId == workspaceId && (t.SourceAccountId == accountId || t.DestinationAccountId == accountId)
+                    && !t.IsCancelled && t.TransferDate >= @from && t.TransferDate <= to
+                join source in db.FinancialAccounts on t.SourceAccountId equals source.Id
+                join destination in db.FinancialAccounts on t.DestinationAccountId equals destination.Id
+                let repasse = t.DestinationAccountId == accountId && source.Scope == Saldo360.Domain.Accounts.FinancialScope.PJ
+                    && destination.Scope == Saldo360.Domain.Accounts.FinancialScope.PF
+                group new { t.Amount, t.SourceAccountId, t.DestinationAccountId, Repasse = repasse } by t.WorkspaceId into g
+                select new
+                {
+                    In = g.Sum(x => x.DestinationAccountId == accountId && !x.Repasse ? x.Amount : 0m),
+                    Out = g.Sum(x => x.SourceAccountId == accountId ? x.Amount : 0m),
+                    Repasse = g.Sum(x => x.Repasse ? x.Amount : 0m),
+                })
             .SingleOrDefaultAsync(cancellationToken);
 
         return new AccountTotals(
-            transactions?.Income ?? 0m, transactions?.Expense ?? 0m, transfers?.In ?? 0m, transfers?.Out ?? 0m, transactions?.Refunds ?? 0m, transactions?.NonRevenue ?? 0m);
+            (transactions?.Income ?? 0m) + (transfers?.Repasse ?? 0m), transactions?.Expense ?? 0m, transfers?.In ?? 0m, transfers?.Out ?? 0m, transactions?.Refunds ?? 0m, transactions?.NonRevenue ?? 0m,
+            transfers?.Repasse ?? 0m);
     }
 
     // Uma consulta: SUM condicional por tipo e por vencimento (antes da data-base = vencida) sobre as previsões

@@ -70,7 +70,7 @@ A cadência não remove a proteção especializada. Mudanças de maior alcance l
 | Dinheiro, datas, parcelas e cancelamento no domínio | FinancialValueDomainTests e regras reais de cartão, calendário, recorrência, orçamento e objetivos |
 | CRUD e isolamento HTTP de lançamentos | IncomeAndExpense_PersistWithExactCentsAndDate, mudança de tipo/categoria, cancelamento estável, outsider e CSRF |
 | Constraints e FK composta reais | FinancialTransactionPersistenceTests: valores inválidos no PostgreSQL e conta de outra raiz recusada |
-| Transferência neutra e reversão | Acceptance_PJ2000_PF100_Transfer500_Gives1500And600_WithoutTouchingIncomeOrExpense; cancelamento e outsider |
+| Transferência neutra e reversão | Acceptance_PJ2000_PF100_Transfer500_Gives1500And600_AsPfIncomeWithoutCreatingTransactions; cancelamento e outsider |
 | Cartão sem dupla contagem | InstallmentsPaymentAndCancellationRemainConsistentAcrossFinancialModules: parcelas, fatura, pagamento concorrente/idempotente, conta, limite, orçamento e projeção |
 | Realização e snapshot | Realização concorrente/reabertura e SQL RepeatableRead/read-only de projeção e orçamento com writer independente |
 | Importação documental atômica | Nove parcelas/datas desconhecidas, confirmação concorrente e rollback no save final; provider sintético, nenhum parser tradicional nesse caminho |

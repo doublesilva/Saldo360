@@ -33,6 +33,9 @@ public sealed record FinancialCalendarMonthlyProjectionMonth(
     decimal PendingTransferIn = 0m,
     decimal PendingTransferOut = 0m)
 {
+    /// <summary>Conta PF sozinha: parte de <see cref="TotalIncome"/> que é repasse recebido de contas PJ (realizado + previsto + projetado).</summary>
+    public decimal PjRepasseIncome { get; init; }
+
     public decimal TotalIncome => RealizedIncome + PendingIncome;
     public decimal TotalExpense => RealizedExpense + PendingExpense;
     public decimal? FixedExpenses => null; // Recurrence is not a reliable fixed-expense classification.

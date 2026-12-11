@@ -495,7 +495,7 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
     }
 
     [Fact]
-    public async Task ARealizedTransferIsNotConsolidatedIncomeOrExpenseInThePlanExecution()
+    public async Task ARealizedRepasseIsPfIncomeButNotConsolidatedIncomeOrExpenseInThePlanExecution()
     {
         var s = await ArrangeAsync("mp-transfer-real");
         var month = Month(ThisMonth);
@@ -509,7 +509,7 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
 
         Assert.Equal(("1000.00", "0.00"), (Text(all, "execution", "income", "realized"), Text(all, "execution", "consumption", "realized")));
         Assert.Equal("1000.00", Text(pj, "execution", "income", "realized"));
-        Assert.Equal("0.00", Text(pf, "execution", "income", "realized"));
+        Assert.Equal("700.00", Text(pf, "execution", "income", "realized")); // repasse PJ → PF é receita da PF; no consolidado continua interno
     }
 
     // ---- 10–11: receita por hora, feriados e dias não trabalhados -------------------------------------------------------------------------

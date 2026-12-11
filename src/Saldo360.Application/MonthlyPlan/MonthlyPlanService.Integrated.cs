@@ -49,6 +49,9 @@ public sealed partial class MonthlyPlanService
             fixedPending.TryGetValue(f.Month, out var fixedAmount);
             var cards = f.CreditCardOutstanding ?? 0m;
             var other = Math.Max(0m, f.PendingExpense - fixedAmount - cards);
+            // Repasse PJ → PF é receita da PF (TransferPerspective.IsPfIncome); este painel o mostra à parte da receita própria da PF, como a transferência recebida que ele é.
+            var pfOwnIncome = f.TotalIncome - f.PjRepasseIncome;
+            var pfTransfersIn = f.TotalTransferIn + f.PjRepasseIncome;
             var entries = f.TotalIncome + f.TotalTransferIn;
             var exits = f.TotalExpense + f.TotalTransferOut;
             var cashResult = entries - exits;
@@ -85,17 +88,17 @@ public sealed partial class MonthlyPlanService
                     MonthlyPlanCalculator.Cents(operational), MonthlyPlanCalculator.CentsOrNull(p.ClosingBalance), MonthlyPlanCalculator.CentsOrNull(available),
                     available is { } a ? MonthlyPlanCalculator.Cents(PjAvailability.Suggested(a)) : null, forecast.TaxReserveIsProjected(f.Month)),
                 new(MonthlyPlanCalculator.Cents(plannedTransfer), MonthlyPlanCalculator.Cents(realizedTransfer), MonthlyPlanCalculator.Cents(autoTransfer), dependsOnInferred,
-                    MonthlyPlanCalculator.Cents(f.TotalTransferIn - plannedTransfer - realizedTransfer - autoTransfer),
+                    MonthlyPlanCalculator.Cents(pfTransfersIn - plannedTransfer - realizedTransfer - autoTransfer),
                     monthAuto.Select(t => new IntegratedAutoTransferDto(t.Date, MonthlyPlanCalculator.Cents(t.Amount),
                         t.Calculation?.WindowEnd, t.Calculation?.MinimumBalanceDate, MonthlyPlanCalculator.CentsOrNull(t.Calculation?.MinimumBalance),
                         MonthlyPlanCalculator.CentsOrNull(t.Calculation?.TaxReserve), MonthlyPlanCalculator.CentsOrNull(t.Calculation?.OperationalReserve))).ToList(),
                     (flow?.Entries ?? []).Select(t => new IntegratedTransferEntryDto(t.Id, t.Date, MonthlyPlanCalculator.Cents(t.Amount), t.Realized)).ToList()),
-                new(MonthlyPlanCalculator.CentsOrNull(f.OpeningBalance), MonthlyPlanCalculator.CentsOrNull(f.ClosingBalance), MonthlyPlanCalculator.Cents(f.TotalIncome), MonthlyPlanCalculator.Cents(f.TotalExpense),
-                    MonthlyPlanCalculator.Cents(f.TotalIncome - f.TotalExpense), MonthlyPlanCalculator.Cents(fixedAmount), MonthlyPlanCalculator.Cents(cards), MonthlyPlanCalculator.Cents(other),
+                new(MonthlyPlanCalculator.CentsOrNull(f.OpeningBalance), MonthlyPlanCalculator.CentsOrNull(f.ClosingBalance), MonthlyPlanCalculator.Cents(pfOwnIncome), MonthlyPlanCalculator.Cents(f.TotalExpense),
+                    MonthlyPlanCalculator.Cents(pfOwnIncome - f.TotalExpense), MonthlyPlanCalculator.Cents(fixedAmount), MonthlyPlanCalculator.Cents(cards), MonthlyPlanCalculator.Cents(other),
                     MonthlyPlanCalculator.Cents(plannedTransfer + realizedTransfer + autoTransfer), MonthlyPlanCalculator.Cents(f.PendingBankUncovered), MonthlyPlanCalculator.Cents(f.PendingBankAmbiguous)),
                 overdraft, cardTarget, quality.Count == 0, quality,
                 new(MonthlyPlanCalculator.Cents(p.TotalIncome), MonthlyPlanCalculator.Cents(p.TotalExpense),
-                    MonthlyPlanCalculator.Cents(f.TotalIncome), MonthlyPlanCalculator.Cents(f.TotalTransferIn),
+                    MonthlyPlanCalculator.Cents(pfOwnIncome), MonthlyPlanCalculator.Cents(pfTransfersIn),
                     MonthlyPlanCalculator.Cents(f.TotalTransferOut), MonthlyPlanCalculator.Cents(entries),
                     MonthlyPlanCalculator.Cents(f.TotalExpense),
                     MonthlyPlanCalculator.Cents(cashResult),

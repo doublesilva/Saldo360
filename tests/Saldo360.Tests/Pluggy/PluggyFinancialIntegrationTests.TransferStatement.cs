@@ -33,13 +33,13 @@ public sealed partial class PluggyFinancialIntegrationTests
             Assert.Equal((200m, -200m), (await CashEffectAsync(p.PersonalAccount), await CashEffectAsync(p.BusinessAccount)));
         }
 
-        // Agenda da PF: a ponta aparece como item (Source Transfer) e no resumo como recebida, sem tocar em receitas realizadas.
+        // Agenda da PF: a ponta aparece como item (Source Transfer); no resumo, por ser repasse da PJ, e receita realizada (nao transferencia recebida).
         var pf = await CalendarAsync(p.C, p.PersonalAccount);
         var item = pf.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("source").GetString() == "Transfer");
         Assert.Equal(("Income", "200.00"), (item.GetProperty("type").GetString(), item.GetProperty("amount").GetString()));
         Assert.StartsWith("Transferência recebida de Itaú PJ", item.GetProperty("description").GetString());
         var summary = pf.GetProperty("summary");
-        Assert.Equal(("200.00", "0.00", "0.00", "0.00"), (summary.GetProperty("transfersReceived").GetString(), summary.GetProperty("transfersSent").GetString(), summary.GetProperty("realizedIncome").GetString(), summary.GetProperty("realizedExpense").GetString()));
+        Assert.Equal(("0.00", "0.00", "200.00", "0.00"), (summary.GetProperty("transfersReceived").GetString(), summary.GetProperty("transfersSent").GetString(), summary.GetProperty("realizedIncome").GetString(), summary.GetProperty("realizedExpense").GetString()));
         var pj = (await CalendarAsync(p.C, p.BusinessAccount)).GetProperty("summary");
         Assert.Equal(("0.00", "200.00"), (pj.GetProperty("transfersReceived").GetString(), pj.GetProperty("transfersSent").GetString()));
         // Consolidado: neutralizada (recebidas/enviadas 0, interna 200) e as duas pontas listadas; sem o opt-in, o contrato antigo nao tem itens de transferencia.
@@ -71,7 +71,7 @@ public sealed partial class PluggyFinancialIntegrationTests
 
         var accounts = flows.GetProperty("accounts").EnumerateArray().ToDictionary(a => a.GetProperty("accountId").GetGuid());
         var pf = accounts[p.PersonalAccount]; var pj = accounts[p.BusinessAccount];
-        Assert.Equal(("0.00", "200.00", "200.00", "0.00"), (pf.GetProperty("income").GetString(), pf.GetProperty("transfersReceived").GetString(), pf.GetProperty("totalInflows").GetString(), pf.GetProperty("totalOutflows").GetString()));
+        Assert.Equal(("200.00", "0.00", "200.00", "0.00"), (pf.GetProperty("income").GetString(), pf.GetProperty("transfersReceived").GetString(), pf.GetProperty("totalInflows").GetString(), pf.GetProperty("totalOutflows").GetString()));
         Assert.Equal(("0.00", "200.00", "200.00", "0.00"), (pj.GetProperty("expense").GetString(), pj.GetProperty("transfersSent").GetString(), pj.GetProperty("totalOutflows").GetString(), pj.GetProperty("totalInflows").GetString()));
         Assert.Equal(("0.00", "0.00", "200.00"), (flows.GetProperty("consolidatedIncome").GetString(), flows.GetProperty("consolidatedExpense").GetString(), flows.GetProperty("internalTransfers").GetString()));
         Assert.Equal((200m, -200m), (await CashEffectAsync(p.PersonalAccount), await CashEffectAsync(p.BusinessAccount))); // saldos: +200 na PF e -200 na PJ

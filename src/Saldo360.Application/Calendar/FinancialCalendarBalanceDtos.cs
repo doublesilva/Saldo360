@@ -37,6 +37,12 @@ public sealed record FinancialCalendarBalanceSnapshot(
     bool HasDebtObligationsWithoutResponsible = false)
 {
     /// <summary>
+    /// Conta PF sozinha: o repasse PJ → PF (realizado no período, previsto e projetado) que já está somado como receita em <c>PeriodRealized</c>/<c>Pending</c>.
+    /// Informativo, para telas que mostram o repasse à parte da receita própria da PF.
+    /// </summary>
+    public IReadOnlyList<FinancialCalendarDailyTotals>? PjRepasse { get; init; }
+
+    /// <summary>
     /// O mesmo snapshot sem as previsões INFERIDAS (receita PJ estimada por horas e repasse PJ → PF projetado a partir dela), que já estão somadas em <c>Pending</c>.
     /// Serve à análise conservadora (T11.1): entrada inferida nunca é entrada garantida. Não altera nenhum dado lido.
     /// </summary>

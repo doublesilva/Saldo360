@@ -96,6 +96,9 @@ public sealed record FinancialCalendarSummaryDto(
     /// <summary>Entradas do período classificadas numa categoria que não é receita (resgate, crédito do cartão para Pix): entram no caixa, fora de <c>RealizedIncome</c>.</summary>
     public decimal RealizedNonRevenue { get; init; }
 
+    /// <summary>Conta PF filtrada: quanto de <c>RealizedIncome</c> é repasse recebido de contas PJ (já fora de <c>TransfersReceived</c>). Informativo.</summary>
+    public decimal RealizedPjRepasse { get; init; }
+
     /// <summary>
     /// Transferências do período pela perspectiva da conta (ou do conjunto de todas): recebidas e enviadas são entradas/saídas da conta, SEPARADAS de receitas/despesas;
     /// as internas ao conjunto (sem conta escolhida, origem e destino no orçamento) são neutralizadas e só informadas.

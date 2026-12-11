@@ -45,7 +45,7 @@ public sealed class FinancialTransferEndpointsTests(PostgresFixture postgres) : 
 
     [Fact]
     [Trait("Profile", "FAST")]
-    public async Task Acceptance_PJ2000_PF100_Transfer500_Gives1500And600_WithoutTouchingIncomeOrExpense()
+    public async Task Acceptance_PJ2000_PF100_Transfer500_Gives1500And600_AsPfIncomeWithoutCreatingTransactions()
     {
         await ArrangeAsync();
 
@@ -60,7 +60,8 @@ public sealed class FinancialTransferEndpointsTests(PostgresFixture postgres) : 
         var pj = await BalanceAsync(_pj);
         var pf = await BalanceAsync(_pf);
         Assert.Equal(("1500.00", "0.00", "0.00", "0.00", "500.00"), (pj.Balance, pj.TotalIncome, pj.TotalExpense, pj.TotalTransferIn, pj.TotalTransferOut));
-        Assert.Equal(("600.00", "0.00", "0.00", "500.00", "0.00"), (pf.Balance, pf.TotalIncome, pf.TotalExpense, pf.TotalTransferIn, pf.TotalTransferOut));
+        // Repasse PJ → PF: receita da conta PF (fora de transferências recebidas); na PJ continua transferência enviada.
+        Assert.Equal(("600.00", "500.00", "0.00", "0.00", "0.00"), (pf.Balance, pf.TotalIncome, pf.TotalExpense, pf.TotalTransferIn, pf.TotalTransferOut));
 
         await using var db = Db();
         Assert.Equal(0, await db.FinancialTransactions.CountAsync()); // não vira receita/despesa
@@ -121,7 +122,7 @@ public sealed class FinancialTransferEndpointsTests(PostgresFixture postgres) : 
         await CreateAsync(_pf, _pj, "0.20", Reference.AddDays(2));
 
         var pf = await BalanceAsync(_pf);
-        Assert.Equal(("1000.00", "0.30", "0.10", "0.20", "1099.60"), (pf.TotalIncome, pf.TotalExpense, pf.TotalTransferIn, pf.TotalTransferOut, pf.Balance));
+        Assert.Equal(("1000.10", "0.30", "0.00", "0.20", "1099.60"), (pf.TotalIncome, pf.TotalExpense, pf.TotalTransferIn, pf.TotalTransferOut, pf.Balance)); // 0,10 da PJ é repasse = receita
         Assert.Equal("1099.80", (await BalanceAsync(_pf, Reference.AddDays(1))).Balance);
         Assert.Equal("1999.90", (await BalanceAsync(_pj, Reference.AddDays(1))).Balance);
     }

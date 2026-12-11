@@ -50,7 +50,7 @@ export interface OverviewTransfers {
   state: BlockState; received: string; sent: string; net: string; count: number; items: OverviewTransferLine[]
   externalIncome?: string | null; externalExpenses?: string | null; totalInflows?: string | null; totalOutflows?: string | null; available?: string | null; internalMoved?: string | null
   refunds?: string | null; cashExpenses?: string | null
-  /** Conta PF no escopo: transferências recebidas de contas PJ (repasse). Não é receita; nulo no consolidado. */
+  /** Conta PF no escopo: quanto da receita é repasse recebido de contas PJ (já fora de `received`). Nulo no consolidado. */
   receivedFromPj?: string | null
   /** Entradas do mês classificadas como "não é receita" (resgate, crédito do cartão para Pix): no caixa, fora de Receitas. */
   nonRevenue?: string | null

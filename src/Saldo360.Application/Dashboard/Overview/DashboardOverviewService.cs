@@ -80,7 +80,7 @@ public sealed record OverviewTransferLineDto(string Direction, string Counterpar
 public sealed record OverviewTransfersDto(string State, string Received, string Sent, string Net, int Count, IReadOnlyList<OverviewTransferLineDto> Items,
     string? ExternalIncome = null, string? ExternalExpenses = null, string? TotalInflows = null, string? TotalOutflows = null, string? Available = null, string? InternalMoved = null,
     string? Refunds = null, string? CashExpenses = null,
-    /// <summary>Com uma conta PF no escopo: quanto das transferências recebidas veio de contas PJ (repasse PJ → PF). Não é receita da PF; nulo no consolidado.</summary>
+    /// <summary>Com uma conta PF no escopo: quanto da receita (<c>ExternalIncome</c>) é repasse recebido de contas PJ, já fora de <c>Received</c>. Nulo no consolidado.</summary>
     string? ReceivedFromPj = null,
     /// <summary>Entradas do mês classificadas numa categoria que não é receita (resgate, crédito do cartão para Pix): no caixa, fora de <c>ExternalIncome</c>.</summary>
     string? NonRevenue = null);
@@ -271,13 +271,11 @@ public sealed partial class DashboardOverviewService(
         // entre contas do mesmo orçamento seja sempre interna e neutralizada.
         var workspaceAccounts = (await accountService.ListAsync(workspaceId, userId, includeInactive: true, ct)) ?? [];
         var selected = accountId is null ? workspaceAccounts.Select(a => a.Id).ToHashSet() : new HashSet<Guid> { accountId.Value };
-        var flows = await BuildTransferFlowsAsync(workspaceId, month, selected, ct);
-        if (flows.State == "Complete" && accountId is { } single && workspaceAccounts.FirstOrDefault(a => a.Id == single)?.FinancialScope == FinancialScope.PF)
-        {
-            // Repasse PJ → PF: o que a conta PF recebeu de contas PJ do orçamento (inclusive inativas). Continua transferência; só é destacado ao lado da receita.
-            var pj = workspaceAccounts.Where(a => a.FinancialScope == FinancialScope.PJ).Select(a => a.Id).ToHashSet();
-            flows = flows with { ReceivedFromPj = Money.Format(await ReceivedFromAsync(workspaceId, month, single, pj, ct)) };
-        }
+        // Repasse PJ → PF (TransferPerspective.IsPfIncome): na conta PF sozinha, o recebido de contas PJ do orçamento (inclusive inativas) é receita da PF, já somado
+        // pelo plano em ExternalIncome; sai de Received para não contar duas vezes. ReceivedFromPj informa quanto da receita é repasse.
+        var pfSingle = accountId is { } single && workspaceAccounts.FirstOrDefault(a => a.Id == single)?.FinancialScope == FinancialScope.PF;
+        var repasseSources = pfSingle ? workspaceAccounts.Where(a => a.FinancialScope == FinancialScope.PJ).Select(a => a.Id).ToHashSet() : [];
+        var flows = await BuildTransferFlowsAsync(workspaceId, month, selected, ct, repasseSources);
         if (flows.State != "Complete") return flows;
         string? external = null, expenses = null, inflows = null, outflows = null, available = null, refunds = null, cashExpenses = null, nonRevenue = null;
         var inScope = accounts.Items.Where(a => a.InScope && a.BalanceAvailable && a.Balance is not null).ToList();
@@ -297,7 +295,8 @@ public sealed partial class DashboardOverviewService(
             if (cash is not null)
             {
                 var chosen = cash.Accounts.Where(a => selected.Contains(a.AccountId)).ToList();
-                var credits = chosen.Sum(a => a.Income); var debits = chosen.Sum(a => a.Expense);
+                // No consolidado o repasse (receita só na conta PF sozinha) é transferência interna e sai dos créditos.
+                var credits = chosen.Sum(a => a.Income - (pfSingle ? 0m : a.PjRepasse)); var debits = chosen.Sum(a => a.Expense);
                 inflows = Money.Format(credits + decimal.Parse(flows.Received, System.Globalization.CultureInfo.InvariantCulture));
                 outflows = Money.Format(debits + decimal.Parse(flows.Sent, System.Globalization.CultureInfo.InvariantCulture));
                 cashExpenses = Money.Format(debits);
@@ -317,15 +316,7 @@ public sealed partial class DashboardOverviewService(
     /// Transferências do mês pela perspectiva do conjunto de contas selecionado (<see cref="TransferPerspective"/>): as que entram no conjunto são ENTRADAS, as que saem são SAÍDAS e as que
     /// ficam dentro dele são neutralizadas (só informativas em <c>InternalMoved</c>). Receitas e despesas externas nunca incluem transferências.
     /// </summary>
-    private async Task<decimal> ReceivedFromAsync(Guid workspaceId, string month, Guid destination, IReadOnlySet<Guid> sources, CancellationToken ct)
-    {
-        if (sources.Count == 0) return 0m;
-        var first = new DateOnly(int.Parse(month[..4]), int.Parse(month[5..]), 1);
-        return (await LoadTransfersAsync(workspaceId, first, first.AddMonths(1).AddDays(-1), ct))
-            .Where(t => t.DestinationAccount.Id == destination && sources.Contains(t.SourceAccount.Id)).Sum(t => t.Amount);
-    }
-
-    private async Task<OverviewTransfersDto> BuildTransferFlowsAsync(Guid workspaceId, string month, IReadOnlySet<Guid> selected, CancellationToken ct)
+    private async Task<OverviewTransfersDto> BuildTransferFlowsAsync(Guid workspaceId, string month, IReadOnlySet<Guid> selected, CancellationToken ct, IReadOnlySet<Guid>? repasseSources = null)
     {
         var zero = Money.Format(0m);
         try
@@ -334,6 +325,9 @@ public sealed partial class DashboardOverviewService(
             var items = await LoadTransfersAsync(workspaceId, first, first.AddMonths(1).AddDays(-1), ct);
             var classified = items.Select(t => (Transfer: t, Relation: TransferPerspective.Classify(t.SourceAccount.Id, t.DestinationAccount.Id, selected)))
                 .Where(x => x.Relation != TransferRelation.Outside).ToList();
+            var repasse = classified.Where(x => x.Relation == TransferRelation.Inbound && repasseSources is not null && repasseSources.Contains(x.Transfer.SourceAccount.Id))
+                .Select(x => x.Transfer).ToList();
+            classified = classified.Where(x => !repasse.Contains(x.Transfer)).ToList();
             var inbound = classified.Where(x => x.Relation == TransferRelation.Inbound).Select(x => x.Transfer).ToList();
             var outbound = classified.Where(x => x.Relation == TransferRelation.Outbound).Select(x => x.Transfer).ToList();
             var internalMoves = classified.Where(x => x.Relation == TransferRelation.Internal).Select(x => x.Transfer).ToList();
@@ -343,7 +337,8 @@ public sealed partial class DashboardOverviewService(
                     .Select(g => new OverviewTransferLineDto("Between", g.Key.From, g.Key.To, Money.Format(g.Sum(t => t.Amount)), g.Count())))
                 .OrderBy(l => l.Direction, StringComparer.Ordinal).ThenBy(l => l.Counterpart, StringComparer.CurrentCultureIgnoreCase).ThenBy(l => l.Counterpart2, StringComparer.CurrentCultureIgnoreCase).ToList();
             var received = inbound.Sum(t => t.Amount); var sent = outbound.Sum(t => t.Amount);
-            return new("Complete", Money.Format(received), Money.Format(sent), Money.Format(received - sent), classified.Count, lines, InternalMoved: Money.Format(internalMoves.Sum(t => t.Amount)));
+            return new("Complete", Money.Format(received), Money.Format(sent), Money.Format(received - sent), classified.Count, lines, InternalMoved: Money.Format(internalMoves.Sum(t => t.Amount)),
+                ReceivedFromPj: repasseSources is { Count: > 0 } ? Money.Format(repasse.Sum(t => t.Amount)) : null);
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {
