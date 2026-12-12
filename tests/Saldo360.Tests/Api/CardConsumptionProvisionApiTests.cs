@@ -58,5 +58,9 @@ public sealed class CardConsumptionProvisionApiTests(PostgresFixture postgres) :
 
         // O saldo projetado (fluxo de caixa) recebe exatamente a provisão, uma vez: 1.900 + 2.500 + 1.000 até janeiro.
         Assert.Equal(before + 5400m, await Outstanding());
+
+        // Com a provisão nas faturas, o detalhamento dos cartões não soma nem mostra uma reserva alimentar à parte.
+        var cards = await ReadAsync<JsonElement>(await SendAsync(HttpMethod.Get, $"{root}/financial-dashboard/budget-cards?competence=2026-11", s));
+        Assert.Equal(("0.00", JsonValueKind.Null), (cards.GetProperty("foodApplied").GetString(), cards.GetProperty("foodReserve").ValueKind));
     }
 }
