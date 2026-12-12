@@ -133,6 +133,10 @@ internal static class IncomeForecastLoader
         var planned = await db.FinancialPlannedTransactions.AsNoTracking().Where(p => p.WorkspaceId == workspaceId && p.AccountId == accountId && p.Type == CategoryType.Expense && !p.IsCancelled
             && p.DueDate >= from && p.DueDate <= through).Select(p => new { p.Description, p.DueDate }).ToListAsync(ct);
         foreach (var p in planned.Where(p => IsTax(p.Description))) months.Add(new DateOnly(p.DueDate.Year, p.DueDate.Month, 1));
+        // Tributo já pago no mês (lançamento realizado na conta PJ): o mês já tem a sua obrigação, nada de reserva nem de DAS projetado por cima.
+        var paid = await db.FinancialTransactions.AsNoTracking().Where(t => t.WorkspaceId == workspaceId && t.AccountId == accountId && t.Type == CategoryType.Expense && !t.IsCancelled
+            && t.TransactionDate >= from && t.TransactionDate <= through).Select(t => new { t.Description, t.TransactionDate }).ToListAsync(ct);
+        foreach (var t in paid.Where(t => IsTax(t.Description))) months.Add(new DateOnly(t.TransactionDate.Year, t.TransactionDate.Month, 1));
         return months;
     }
 }

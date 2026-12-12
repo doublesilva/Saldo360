@@ -42,6 +42,9 @@ public sealed record FinancialCalendarBalanceSnapshot(
     /// </summary>
     public IReadOnlyList<FinancialCalendarDailyTotals>? PjRepasse { get; init; }
 
+    /// <summary>DAS projetado (PROJ-06) já somado como despesa em <c>Pending</c>: o imposto do mês (percentual × recebimento PJ do mês anterior) no dia do vencimento.</summary>
+    public IReadOnlyList<FinancialCalendarDailyTotals>? ProjectedTax { get; init; }
+
     /// <summary>
     /// O mesmo snapshot sem as previsões INFERIDAS (receita PJ estimada por horas e repasse PJ → PF projetado a partir dela), que já estão somadas em <c>Pending</c>.
     /// Serve à análise conservadora (T11.1): entrada inferida nunca é entrada garantida. Não altera nenhum dado lido.

@@ -139,6 +139,20 @@ public sealed class PjTransferPlannerTests
     }
 
     [Fact]
+    public void AfterTheProjectedDasLeavesTheBalanceItsReserveIsNoLongerProtected_SoTheSameTaxIsNeverDiscountedTwice()
+    {
+        // Recebimento 10.000 em 10/11; DAS de 1.100 projetado em 20/11 (já fora do saldo a partir desse dia). Sem a regra, o fundo seria 8.900 − 1.100 = 7.800.
+        var nov20 = new DateOnly(2026, 11, 20);
+        var closing = Closing(d => d < Nov10 ? 0m : d < nov20 ? 10000m : 8900m, new DateOnly(2026, 12, 31));
+        var taxes = new Dictionary<DateOnly, decimal> { [new DateOnly(2026, 11, 1)] = 1100m };
+        var paidOn = new Dictionary<DateOnly, DateOnly> { [new DateOnly(2026, 11, 1)] = nov20 };
+
+        var transfer = PjTransferPlanner.Plan(Today, Through, closing, [Receipt(Nov10, 10000m)], 0m, taxes, false, null, null, paidOn).Single();
+
+        Assert.Equal((8900m, false), (transfer.Amount, transfer.Calculation!.LimitedByBalance)); // 10.000 − 1.100 da fórmula, cabe no saldo
+    }
+
+    [Fact]
     public void WhenThePjCannotAffordTheFormulaTheTransferIsLimitedToWhatTheBalanceAllowsAndSaysSo()
     {
         // Fórmula: 10.000 − 0 − 500 = 9.500. Mas uma despesa de 3.000 no dia 15 (já no saldo) deixa a PJ só com 7.000 na janela, menos a reserva operacional de 200.

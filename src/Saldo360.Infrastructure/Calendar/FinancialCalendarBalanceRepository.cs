@@ -193,6 +193,17 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
             inferred.AddRange(forecastRows);
         }
 
+        // DAS projetado (PROJ-06): o imposto do mês (percentual configurado × recebimento PJ do mês anterior) sai da conta PJ no vencimento do Simples Nacional.
+        // Mês com tributo já lançado ou pago não tem reserva (IncomeForecastLoader), então não há DAS projetado por cima. Nunca vencido: só de hoje em diante.
+        var projectedTax = new List<FinancialCalendarDailyTotals>();
+        if (forecast.Effective && forecast.TaxReservesByMonth is { } taxes && (accountId == null || accountId == forecast.Settings!.AccountId))
+        {
+            projectedTax.AddRange(taxes.Where(t => forecast.TaxIsProjectedAsExpense(t.Key, today))
+                .Select(t => new FinancialCalendarDailyTotals(Saldo360.Application.MonthlyPlan.IncomeForecastView.TaxDueDate(t.Key), 0m, t.Value, 0m, 0m))
+                .Where(row => row.Date <= through));
+            pending = pending.Concat(projectedTax).ToList();
+        }
+
         // Transferências PREVISTAS (pendentes: não canceladas e ainda sem transferência realizada associada): saída na origem e entrada no destino. Numa conta, só a ponta dela; no
         // consolidado, o líquido por dia (as duas pontas dentro do conjunto se anulam). Associada, a previsão deixa de projetar: o realizado já conta a transferência uma única vez.
         var plannedTransfers = await (from item in db.FinancialPlannedTransfers.AsNoTracking()
@@ -363,7 +374,7 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
         }
 
         return new FinancialCalendarBalanceSnapshot(accounts, realized, pending, periodRealized, cardPending, allCardObligations, debtPending, hasUnallocatedDebt, cardPayments, budgets, pendingBank, inferred, cardWithoutPayer, debtWithoutResponsible)
-        { PjRepasse = pjRepasse };
+        { PjRepasse = pjRepasse, ProjectedTax = projectedTax };
     }
 
     /// <summary>Faturas cujo pagamento já está agendado no banco, pela evidência de <see cref="CardBillScheduleMatcher"/>. Chave = posição do item.</summary>

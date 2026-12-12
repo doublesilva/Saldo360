@@ -76,7 +76,8 @@ public static class PjTransferPlanner
 {
     public static IReadOnlyList<ProjectedPjTransfer> Plan(DateOnly today, DateOnly through, IReadOnlyDictionary<DateOnly, decimal> pjClosingByDate,
         IReadOnlyList<IncomeForecastOccurrence> occurrences, decimal operationalReserve, IReadOnlyDictionary<DateOnly, decimal>? taxReservesByMonth, bool incomeInferred,
-        IReadOnlyDictionary<DateOnly, decimal>? pjExpensesByMonth = null, IReadOnlyDictionary<DateOnly, decimal>? manualRepasseByDate = null)
+        IReadOnlyDictionary<DateOnly, decimal>? pjExpensesByMonth = null, IReadOnlyDictionary<DateOnly, decimal>? manualRepasseByDate = null,
+        IReadOnlyDictionary<DateOnly, DateOnly>? taxPaidOnByMonth = null)
     {
         var triggers = occurrences.Where(o => o.ProjectsCash && o.PaymentDate >= today && o.PaymentDate <= through).Select(o => o.PaymentDate).Distinct().Order().ToList();
         var expected = occurrences.Where(o => o.Status != IncomeForecastStatus.Dismissed && o.GrossAmount > 0m).Select(o => o.PaymentDate).Distinct().Order().ToList();
@@ -93,7 +94,10 @@ public static class PjTransferPlanner
             {
                 if (!pjClosingByDate.TryGetValue(day, out var closing)) { minimum = null; break; }
                 var afterPriorTransfers = closing - cumulative;
-                var dailyTaxReserve = taxReservesByMonth?.GetValueOrDefault(new DateOnly(day.Year, day.Month, 1)) ?? 0m;
+                var dayMonth = new DateOnly(day.Year, day.Month, 1);
+                // A reserva protege o imposto do mês até o DAS projetado sair do saldo; depois disso o saldo já está sem ele (proteger de novo seria descontar duas vezes).
+                var taxAlreadyOut = taxPaidOnByMonth is not null && taxPaidOnByMonth.TryGetValue(dayMonth, out var paidOn) && day >= paidOn;
+                var dailyTaxReserve = taxAlreadyOut ? 0m : taxReservesByMonth?.GetValueOrDefault(dayMonth) ?? 0m;
                 var protectedBalance = afterPriorTransfers - dailyTaxReserve;
                 if (minimum is null || protectedBalance < minimum)
                 {

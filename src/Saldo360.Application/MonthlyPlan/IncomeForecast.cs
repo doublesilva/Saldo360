@@ -53,6 +53,19 @@ public sealed record IncomeForecastView(IncomeForecastSettings? Settings, IReadO
     public bool Effective => Settings is { IsActive: true };
     public decimal TaxReserveFor(DateOnly month) => TaxReservesByMonth?.GetValueOrDefault(month) ?? 0m;
     public bool TaxReserveIsProjected(DateOnly month) => TaxReserveFor(month) > (ActualTaxReservesByMonth?.GetValueOrDefault(month) ?? 0m);
+
+    /// <summary>Vencimento do DAS do Simples Nacional: dia 20 (o imposto do mês incide sobre o recebimento PJ do mês anterior).</summary>
+    public const int TaxDueDay = 20;
+
+    public static DateOnly TaxDueDate(DateOnly month) => new(month.Year, month.Month, Math.Min(TaxDueDay, DateTime.DaysInMonth(month.Year, month.Month)));
+
+    /// <summary>O DAS do mês é projetado como saída da conta PJ: há imposto a pagar (sem tributo lançado ou pago no mês) e o vencimento não passou.</summary>
+    public bool TaxIsProjectedAsExpense(DateOnly month, DateOnly today) => Effective && TaxReserveFor(month) > 0m && TaxDueDate(month) >= today;
+
+    /// <summary>
+    /// Imposto ainda devido com o saldo PJ do fim do mês: se o DAS do mês já saiu do saldo projetado, é o do mês seguinte (sobre o recebimento deste mês); senão, o do próprio mês.
+    /// </summary>
+    public decimal TaxHeldAtMonthEnd(DateOnly month, DateOnly today) => TaxIsProjectedAsExpense(month, today) ? TaxReserveFor(month.AddMonths(1)) : TaxReserveFor(month);
 }
 
 /// <summary>

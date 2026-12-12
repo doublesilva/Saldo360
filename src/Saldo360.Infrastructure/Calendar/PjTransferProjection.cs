@@ -46,7 +46,9 @@ internal static class PjTransferProjection
         if (balances.UnavailableReason is not null) return new(pjId, pfId.Value, [], forecast);
         var closing = balances.Days.Where(d => d.ClosingBalance is not null).ToDictionary(d => d.Date, d => d.ClosingBalance!.Value);
         // Despesas da PJ por mês (realizadas e pendentes, sem transferências): entram na fórmula do repasse (recebimento − imposto − despesas do mês).
-        var expensesByMonth = (snapshot.Realized ?? []).Concat(snapshot.Pending ?? []).Where(row => row.Expense != 0m)
+        // O DAS projetado não entra aqui: o imposto do mês já é um termo próprio da fórmula (nunca descontado duas vezes).
+        var expensesByMonth = (snapshot.Realized ?? []).Concat(snapshot.Pending ?? [])
+            .Concat((snapshot.ProjectedTax ?? []).Select(row => row with { Expense = -row.Expense })).Where(row => row.Expense != 0m)
             .GroupBy(row => new DateOnly(row.Date.Year, row.Date.Month, 1)).ToDictionary(g => g.Key, g => g.Sum(row => row.Expense));
         // Repasses PJ → PF já feitos ou cadastrados (pendentes): o automático do mesmo ciclo desconta esses valores.
         var realizedRepasse = await db.FinancialTransfers.AsNoTracking()
@@ -58,7 +60,7 @@ internal static class PjTransferProjection
             .Select(t => new { Date = t.DueDate, t.Amount }).ToListAsync(ct);
         var manualRepasse = realizedRepasse.Concat(plannedRepasse).GroupBy(t => t.Date).ToDictionary(g => g.Key, g => g.Sum(t => t.Amount));
         var transfers = PjTransferPlanner.Plan(today, horizon, closing, forecast.Occurrences, forecast.Settings.OperationalReserve, forecast.TaxReservesByMonth, forecast.Inferred,
-            expensesByMonth, manualRepasse);
+            expensesByMonth, manualRepasse, (snapshot.ProjectedTax ?? []).GroupBy(row => new DateOnly(row.Date.Year, row.Date.Month, 1)).ToDictionary(g => g.Key, g => g.Min(row => row.Date)));
         return new(pjId, pfId.Value, transfers, forecast);
     }
 }

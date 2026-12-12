@@ -229,21 +229,26 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
     }
 
     [Fact]
-    public async Task TaxReserve_ReducesAvailability_ButIsNeverDebitedFromTheBankBalance()
+    public async Task TheTaxIsProjectedAsAPjExpenseOnTheDasDueDate_AndReducesAvailabilityOnlyOnce()
     {
         var s = await ArrangeAsync();
         await TransactionAsync(s, s.Pj, "Income", "12000.00", ThisMonth.AddDays(-5));
         await JsonAsync(await SaveForecastAsync(s, tax: "0.00"));
         var noTax = Integrated(await SixMonthsAsync(s), 0);
         await JsonAsync(await SaveForecastAsync(s, tax: "11.00", reserve: "1000.00"));
-        var withTax = Integrated(await SixMonthsAsync(s), 0);
+        var plan = await SixMonthsAsync(s);
+        var withTax = Integrated(plan, 0);
 
         const decimal expectedTax = 1320m; // 11% do recebimento efetivo no mês anterior
         Assert.Equal(expectedTax, Num(withTax, "pj", "taxReserve"));
-        // Reserva não é débito: o saldo bancário ANTES do repasse projetado é igual; o repasse automático só deixa de levar o valor reservado (PROJ-06).
-        Assert.Equal(Num(noTax, "pj", "closing") + Num(noTax, "transfers", "autoProjectedPjToPf"), Num(withTax, "pj", "closing") + Num(withTax, "transfers", "autoProjectedPjToPf"));
-        Assert.True(Num(withTax, "pj", "closing") >= expectedTax + 1000m); // o repasse nunca consome tributos nem reserva operacional
-        Assert.Equal(Num(withTax, "pj", "closing") - expectedTax - 1000m, Num(withTax, "pj", "available"));
+        // O DAS do mês (vencimento dia 20) é despesa projetada da PJ: sai do saldo uma vez, sem lançamento real criado.
+        Assert.Equal(Num(noTax, "pj", "pendingExpense") + expectedTax, Num(withTax, "pj", "pendingExpense"));
+        Assert.Equal(Num(noTax, "pj", "closing") + Num(noTax, "transfers", "autoProjectedPjToPf") - expectedTax,
+            Num(withTax, "pj", "closing") + Num(withTax, "transfers", "autoProjectedPjToPf"));
+        // No fim do mês o DAS do mês já saiu: a disponibilidade desconta só o imposto ainda devido (o do mês seguinte) e a reserva operacional.
+        var nextTax = Num(Integrated(plan, 1), "pj", "taxReserve");
+        Assert.True(Num(withTax, "pj", "closing") >= nextTax + 1000m); // o repasse nunca consome tributos nem reserva operacional
+        Assert.Equal(Num(withTax, "pj", "closing") - nextTax - 1000m, Num(withTax, "pj", "available"));
         Assert.Equal(Math.Max(0m, Math.Floor(Num(withTax, "pj", "available") * 100m) / 100m), Num(withTax, "pj", "suggestedTransfer"));
     }
 
@@ -257,7 +262,7 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
         if (due < Today) due = Today;
         await PlannedAsync(s, s.Pj, "Expense", "1900.00", due, "PRONAMPE");
         var plain = Integrated(await SixMonthsAsync(s), 0);
-        Assert.Equal(1900m, Num(plain, "pj", "pendingExpense")); // a despesa já cadastrada é reaproveitada, sem duplicar
+        Assert.Equal(1900m + 1320m, Num(plain, "pj", "pendingExpense")); // a despesa já cadastrada é reaproveitada, sem duplicar; mais o DAS projetado do mês
         Assert.False(plain.GetProperty("pj").GetProperty("taxObligationRegistered").GetBoolean());
         Assert.Equal(1320m, Num(plain, "pj", "taxReserve"));
 
@@ -265,7 +270,7 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
         var withTax = Integrated(await SixMonthsAsync(s), 0);
         Assert.True(withTax.GetProperty("pj").GetProperty("taxObligationRegistered").GetBoolean());
         Assert.Equal(0m, Num(withTax, "pj", "taxReserve")); // obrigação cadastrada: sem dupla consideração
-        Assert.Equal(3400m, Num(withTax, "pj", "pendingExpense"));
+        Assert.Equal(3400m, Num(withTax, "pj", "pendingExpense")); // o DAS cadastrado substitui o projetado: nunca os dois
     }
 
     // ---- Transferências PJ → PF ----------------------------------------------------------------------------------------------------------------

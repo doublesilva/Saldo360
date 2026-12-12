@@ -111,3 +111,15 @@ repasse = recebimento PJ previsto
   operacional). Quando a trava limita, `limitedByBalance = true` e a Visão Geral diz isso.
 - A explicação do repasse automático na Visão Geral mostra a fórmula: recebimento, imposto sobre o recebimento do mês anterior e despesas PJ do mês.
 - Regra em `PjTransferPlanner.Plan`. As despesas por mês vêm do mesmo snapshot da PJ que dá o saldo (`PjTransferProjection`).
+
+## DAS projetado como saída da PJ (decisão de 11/12/2026)
+
+- O imposto do mês (percentual configurado × recebimento PJ do mês anterior) é projetado como **despesa pendente da conta PJ no dia 20**
+  (`IncomeForecastView.TaxDueDate`), de hoje em diante. Nenhum lançamento real é criado.
+- Mês com tributo já cadastrado (recorrência ou previsto) **ou já pago** (lançamento realizado de DAS/Simples/imposto na conta PJ) não tem reserva,
+  então não recebe DAS projetado por cima. Nunca são contados os dois.
+- Sem dupla dedução:
+  - na fórmula do repasse, o DAS projetado não entra em "despesas PJ do mês", porque o imposto já é um termo próprio;
+  - no planejador, a reserva tributária do mês deixa de proteger o saldo a partir do dia do DAS projetado, porque o saldo já está sem ele;
+  - a disponibilidade do fim do mês desconta o imposto ainda devido (`TaxHeldAtMonthEnd`): o do mês seguinte, quando o DAS do mês já saiu, ou o do próprio mês, quando não saiu.
+- Efeito: o saldo PJ projetado deixa de crescer com o imposto acumulado. O repasse para a PF não muda.

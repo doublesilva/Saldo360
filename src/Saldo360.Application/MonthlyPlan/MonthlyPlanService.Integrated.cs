@@ -41,7 +41,8 @@ public sealed partial class MonthlyPlanService
             var taxObligation = forecast.TaxObligationMonths.Contains(f.Month);
             var tax = forecast.TaxReserveFor(f.Month);
             var operational = forecast.Settings?.OperationalReserve ?? 0m;
-            var available = p.ClosingBalance is { } pjClosing ? PjAvailability.Available(pjClosing, tax, operational) : (decimal?)null;
+            // O DAS projetado já saiu do saldo PJ do fim do mês: a disponibilidade desconta só o imposto ainda devido (nunca o mesmo DAS duas vezes).
+            var available = p.ClosingBalance is { } pjClosing ? PjAvailability.Available(pjClosing, forecast.TaxHeldAtMonthEnd(f.Month, today), operational) : (decimal?)null;
             flows.TryGetValue(f.Month, out var flow);
             var plannedTransfer = flow?.PlannedPending ?? 0m; var realizedTransfer = flow?.Realized ?? 0m;
             var monthAuto = autoTransfers.Where(t => t.Date.Year == f.Month.Year && t.Date.Month == f.Month.Month).ToList();
