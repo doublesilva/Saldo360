@@ -855,8 +855,10 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
 
   it('num mês futuro mostra o saldo com que o mês começa no lugar do saldo do banco e as receitas e o consumo previstos', async () => {
     const future = { ...monthlyResult, periodKind: 'Future' as const, budget: { income: '0.00', consumption: '0.00', realized: null, projected: '1300.00', projectedIncome: '9300.00', projectedConsumption: '8000.00' } }
-    mockApi({ plan: plan({ periodKind: 'Future', situation: { ...planActual.situation, projectedOpening: '-8106.15' } }), overview: withSummary({ monthlyResult: future }) }); renderPage('2027-01')
-    const opening = await within(await screen.findByRole('region', { name: 'Resumo do mês' })).findByRole('article', { name: 'Saldo projetado no fim de dezembro' })
+    mockApi({ plan: plan({ periodKind: 'Future', situation: { ...planActual.situation, projectedOpening: '-8106.15' } }), overview: withSummary({ monthlyResult: future }) }); renderPage('2099-01')
+    const region = await screen.findByRole('region', { name: 'Resumo do mês' })
+    expect(within(region).queryByRole('article', { name: 'Saldo bancário observado' })).toBeNull() // nem durante o carregamento
+    const opening = await within(region).findByRole('article', { name: 'Saldo projetado no fim de dezembro' })
     await waitFor(() => expect(text(opening)).toContain('-R$ 8.106,15')); expect(text(opening)).toContain('Saldo com que janeiro começa')
     const top = summary()
     expect(within(top).queryByRole('article', { name: 'Saldo bancário observado' })).toBeNull()

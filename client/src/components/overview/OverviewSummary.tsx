@@ -15,7 +15,8 @@ import { FinancialAmount } from '../FinancialAmount'
 export function OverviewSummary({ competence, result, decision, plan, planLoading, control, repassePj = null, naoReceita = null, block, queriedAt, onNavigate }: {
   repassePj?: string | null; naoReceita?: string | null; queriedAt: number | null; competence: string; result: MonthlyResult | null; decision: FinancialDecision | null; plan: PlanActualDashboard | null; planLoading: boolean; control: BudgetControl | null; block: ResultBlock; onNavigate: Go
 }) {
-  const kind = result?.periodKind ?? plan?.periodKind ?? null
+  // Enquanto o servidor não responde, o mês futuro já é reconhecido pela competência: os títulos não piscam com os do mês corrente.
+  const kind = result?.periodKind ?? plan?.periodKind ?? (competence > currentCompetence() ? 'Future' : null)
   const past = kind === 'Past'
   // Mês futuro: o saldo do banco é de hoje e nada foi realizado ainda. A referência é o saldo com que o mês começa (fechamento projetado do mês anterior)
   // e as receitas e o consumo são os previstos.
@@ -62,6 +63,7 @@ export function OverviewSummary({ competence, result, decision, plan, planLoadin
   </section>
 }
 
+const currentCompetence = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}` }
 const monthFormat = new Intl.DateTimeFormat('pt-BR', { month: 'long' })
 const monthName = (competence: string) => { const [y, m] = competence.split('-').map(Number); return monthFormat.format(new Date(y, m - 1, 1)) }
 const previousMonthName = (competence: string) => { const [y, m] = competence.split('-').map(Number); return monthFormat.format(new Date(y, m - 2, 1)) }
