@@ -84,8 +84,9 @@ public sealed record IncomeForecastView(IncomeForecastSettings? Settings, IReadO
 }
 
 /// <summary>
-/// Feriados do calendário de trabalho de São Paulo/SP: nacionais com data legal fixa ou móvel (Sexta-feira Santa), 9 de julho (estadual) e 25 de janeiro (aniversário da
-/// cidade). Carnaval e Corpus Christi são ponto facultativo e ficam para o ajuste manual de dias faturáveis, assim como qualquer dia efetivamente trabalhado num feriado.
+/// Dias sem trabalho do calendário de São Paulo/SP: nacionais com data legal fixa ou móvel (Sexta-feira Santa), 9 de julho (estadual), 25 de janeiro (aniversário da
+/// cidade), Corpus Christi (feriado municipal) e a segunda e a terça de Carnaval (não trabalhados por decisão do usuário, dez/2026). Um dia efetivamente trabalhado num
+/// feriado fica para o ajuste manual de dias faturáveis.
 /// </summary>
 public static class SaoPauloHolidays
 {
@@ -98,6 +99,7 @@ public static class SaoPauloHolidays
             [new(year, 4, 21)] = "Tiradentes", [new(year, 5, 1)] = "Dia do Trabalho", [new(year, 7, 9)] = "Revolução Constitucionalista", [new(year, 9, 7)] = "Independência",
             [new(year, 10, 12)] = "Nossa Senhora Aparecida", [new(year, 11, 2)] = "Finados", [new(year, 11, 15)] = "Proclamação da República",
             [new(year, 11, 20)] = "Consciência Negra", [new(year, 12, 25)] = "Natal",
+            [easter.AddDays(-48)] = "Carnaval", [easter.AddDays(-47)] = "Carnaval", [easter.AddDays(60)] = "Corpus Christi",
         };
     }
 

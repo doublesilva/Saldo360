@@ -24,7 +24,8 @@ public sealed class IncomeForecastTests
     [InlineData(2026, 11, 19)] // 21 − 02/11 e 20/11 (15/11 é domingo)
     [InlineData(2026, 12, 22)] // 23 − 25/12
     [InlineData(2027, 1, 19)] // 21 − 01/01 e 25/01
-    [InlineData(2027, 2, 20)] // sem feriado fixo (Carnaval é ponto facultativo: ajuste manual)
+    [InlineData(2027, 2, 18)] // 20 − Carnaval (08/02 e 09/02): não trabalhado
+    [InlineData(2027, 5, 20)] // 21 − Corpus Christi (27/05); 01/05 é sábado
     [InlineData(2027, 3, 22)] // 23 − Sexta-feira Santa (26/03)
     [InlineData(2027, 4, 21)] // 22 − 21/04
     public void BusinessDays_UseTheSaoPauloCalendar(int year, int month, int expected) =>
@@ -85,7 +86,7 @@ public sealed class IncomeForecastTests
         Assert.Equal(16800m, Occur(new DateOnly(2026, 10, 1)).GrossAmount); // 21 × 8 × 100
         Assert.Equal(15200m, Occur(new DateOnly(2026, 11, 1)).GrossAmount); // 19
         Assert.Equal(17600m, Occur(new DateOnly(2026, 12, 1)).GrossAmount); // 22
-        Assert.Equal(16000m, Occur(new DateOnly(2027, 2, 1)).GrossAmount); // 20
+        Assert.Equal(14400m, Occur(new DateOnly(2027, 2, 1)).GrossAmount); // 18 (sem a segunda e a terça de Carnaval)
     }
 
     [Fact]

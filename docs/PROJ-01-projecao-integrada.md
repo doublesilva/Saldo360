@@ -8,7 +8,7 @@ Nada é gravado em leitura; nenhum lançamento, previsão avulsa ou snapshot é 
 
 - Configuração por orçamento (`financial_income_forecasts`) e ajustes por competência trabalhada (`financial_income_forecast_months`). **Só entra na projeção quando aprovada** (`isActive`).
 - `ReceitaBruta = ValorHora × HorasDia × DiasFaturáveis`. Dias úteis: segunda a sexta, menos feriados de São Paulo/SP (nacionais, Sexta-feira Santa, 9/7 e 25/1) e os
-  dias cadastrados em "não trabalhados". Carnaval e Corpus Christi são ponto facultativo: ajustar os dias faturáveis da competência.
+  dias cadastrados em "não trabalhados". Corpus Christi e a segunda e a terça de Carnaval também não são faturáveis (decisão do usuário, dez/2026); dia trabalhado num feriado se ajusta nos dias faturáveis da competência.
 - Mês trabalhado ≠ mês de recebimento: recebimento = competência + deslocamento (padrão 1 mês) no dia configurado (31 vira o último dia do mês). Valor, dias e data podem ser corrigidos por competência; a previsão pode ser descartada.
 - A receita **realizada** na conta de recebimento no mês do recebimento, igual ou acima de 50% do esperado, substitui a estimativa (nunca as duas).
 - A estimativa entra como entrada pendente na data do recebimento, na conta de recebimento (Agenda, indicadores e seis meses leem do mesmo carregador: `IncomeForecastLoader`).
