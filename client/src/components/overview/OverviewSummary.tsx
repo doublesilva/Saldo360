@@ -16,7 +16,7 @@ export function OverviewSummary({ competence, result, decision, plan, planLoadin
   repassePj?: string | null; naoReceita?: string | null; queriedAt: number | null; competence: string; result: MonthlyResult | null; decision: FinancialDecision | null; plan: PlanActualDashboard | null; planLoading: boolean; control: BudgetControl | null; block: ResultBlock; onNavigate: Go
 }) {
   // Enquanto o servidor não responde, o mês futuro já é reconhecido pela competência: os títulos não piscam com os do mês corrente.
-  const kind = result?.periodKind ?? plan?.periodKind ?? (competence > currentCompetence() ? 'Future' : null)
+  const kind = result?.periodKind ?? plan?.periodKind ?? (competence > currentCompetence() ? 'Future' : competence < currentCompetence() ? 'Past' : null)
   const past = kind === 'Past'
   // Mês futuro: o saldo do banco é de hoje e nada foi realizado ainda. A referência é o saldo com que o mês começa (fechamento projetado do mês anterior)
   // e as receitas e o consumo são os previstos.
@@ -37,10 +37,13 @@ export function OverviewSummary({ competence, result, decision, plan, planLoadin
         {future
           ? <Figure label={`Saldo projetado no fim de ${previousMonthName(competence)}`} loading={loading || planLoading} value={opening}
             caption={opening === null && !planLoading ? 'Ainda não é possível calcular' : `Saldo com que ${monthName(competence)} começa`} />
+          // Mês encerrado: o saldo do banco é de hoje e não descreve o mês; a referência é o saldo com que ele abriu (fechamento do dia anterior ao dia 1º).
+          : past ? <Figure label="Saldo de abertura" loading={loading || planLoading} value={opening}
+            caption={opening === null && !planLoading ? 'Ainda não é possível calcular' : `Em ${formatDate(firstDay(competence))} · calculado pelos lançamentos`} />
           : <Figure label="Saldo bancário observado" loading={loading} value={bank}
             caption={bank === null ? 'O banco ainda não informou o saldo' : ctx?.bankPositionDate ? `Em ${formatDate(ctx.bankPositionDate)}` : 'Data da posição indisponível'} />}
         <Figure label={past ? 'Saldo no fechamento' : 'Saldo projetado no fim do mês'} loading={loading || planLoading} value={closing ?? null}
-          caption={closing == null && !planLoading ? explain(plan?.situation.reasons ?? [])[0] ?? 'Ainda não é possível calcular' : undefined} />
+          caption={closing == null && !planLoading ? explain(plan?.situation.reasons ?? [])[0] ?? 'Ainda não é possível calcular' : past ? `Em ${formatDate(lastDay(competence))} · calculado pelos lançamentos` : undefined} />
       </div>
       <div className="ov-summary__flows">
         {future ? <>
@@ -66,6 +69,9 @@ export function OverviewSummary({ competence, result, decision, plan, planLoadin
 const currentCompetence = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}` }
 const monthFormat = new Intl.DateTimeFormat('pt-BR', { month: 'long' })
 const monthName = (competence: string) => { const [y, m] = competence.split('-').map(Number); return monthFormat.format(new Date(y, m - 1, 1)) }
+const pad = (n: number) => String(n).padStart(2, '0')
+const firstDay = (competence: string) => `${competence}-01`
+const lastDay = (competence: string) => { const [y, m] = competence.split('-').map(Number); return `${competence}-${pad(new Date(y, m, 0).getDate())}` }
 const previousMonthName = (competence: string) => { const [y, m] = competence.split('-').map(Number); return monthFormat.format(new Date(y, m - 2, 1)) }
 
 function Figure({ label, value, caption, loading, tone, boxed }: { label: string; value: string | null; caption?: string; loading: boolean; tone?: 'income'; boxed?: boolean }) {

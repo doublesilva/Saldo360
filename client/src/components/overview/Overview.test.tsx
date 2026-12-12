@@ -867,6 +867,18 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
     expect(within(top).queryByRole('article', { name: 'Receitas recebidas' })).toBeNull(); expect(within(top).queryByRole('article', { name: 'Consumo realizado' })).toBeNull()
   })
 
+  it('num mês encerrado mostra o saldo de abertura e o de fechamento do mês, não o saldo de hoje do banco', async () => {
+    const past = { ...monthlyResult, periodKind: 'Past' as const }
+    mockApi({ plan: plan({ periodKind: 'Past', situation: { ...planActual.situation, projectedOpening: '2500.00', projectedClosing: '-13061.97' } }), overview: withSummary({ monthlyResult: past }) }); renderPage('2026-08')
+    const region = await screen.findByRole('region', { name: 'Resumo do mês' })
+    expect(within(region).queryByRole('article', { name: 'Saldo bancário observado' })).toBeNull() // nem durante o carregamento
+    const opening = await within(region).findByRole('article', { name: 'Saldo de abertura' })
+    await waitFor(() => expect(text(opening)).toContain('R$ 2.500,00')); expect(text(opening)).toContain('Em 01/08/2026 · calculado pelos lançamentos')
+    const closing = within(summary()).getByRole('article', { name: 'Saldo no fechamento' })
+    expect(text(closing)).toContain('-R$ 13.061,97'); expect(text(closing)).toContain('Em 31/08/2026 · calculado pelos lançamentos')
+    expect(within(summary()).queryByRole('article', { name: 'Saldo bancário observado' })).toBeNull()
+  })
+
   it('na conta PF, o repasse recebido da PJ é receita: a legenda diz quanto da receita é repasse', async () => {
     const transfers = { state: 'Complete' as const, received: '15000.00', sent: '0.00', net: '15000.00', count: 1, items: [], receivedFromPj: '15000.00' }
     mockApi({ overview: withSummary({ transfers }) }); renderPage()
