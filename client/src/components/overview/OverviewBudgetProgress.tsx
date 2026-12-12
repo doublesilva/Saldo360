@@ -2,6 +2,7 @@ import type { BudgetControl, BudgetGroupStatus } from '../../api/overview'
 import { useState, type ReactNode } from 'react'
 import { OverviewBudgetCardDetails } from './OverviewBudgetCardDetails'
 import { OverviewBudgetCategoryDetails } from './OverviewBudgetCategoryDetails'
+import { OverviewBudgetOutsideDetails } from './OverviewBudgetOutsideDetails'
 import { OperationalError, OperationalLoading } from '../OperationalFeedback'
 import { barWidth, isZeroAmount, money, percentNow, percentText } from './overviewText'
 import { CoverageLine, SourceLine } from './OverviewProvenance'
@@ -39,12 +40,13 @@ function Body({ control, fixedTarget, queriedAt, onOpenBudget, workspaceId, comp
   ]
   // A meta é global: numa conta isolada só o consumo aparece, sem percentual de atingimento.
   const global = !control.targetsAttributable
-  // Accordion: no máximo um detalhamento aberto por vez (categorias da Meta total ou cartões). Ambos começam recolhidos e o resumo financeiro fica sempre visível.
-  const [open, setOpen] = useState<'total' | 'cards' | null>(null)
-  const toggle = (key: 'total' | 'cards') => setOpen(current => current === key ? null : key)
+  // Accordion: no máximo um detalhamento aberto por vez (categorias da Meta total, cartões ou despesas fora dos cartões). Ambos começam recolhidos e o resumo financeiro fica sempre visível.
+  const [open, setOpen] = useState<'total' | 'cards' | 'outside' | null>(null)
+  const toggle = (key: 'total' | 'cards' | 'outside') => setOpen(current => current === key ? null : key)
   const panel = (row: Row): Panel | null => global ? null
     : row.key === 'total' ? { open: open === 'total', onToggle: () => toggle('total'), hint: 'ver despesas por categoria', content: <OverviewBudgetCategoryDetails id="ov-card-details-total" workspaceId={workspaceId} competence={competence} /> }
-      : row.key === 'cards' ? { open: open === 'cards', onToggle: () => toggle('cards'), hint: null, content: <OverviewBudgetCardDetails id="ov-card-details-cards" workspaceId={workspaceId} competence={competence} onOpenCards={onOpenCards} /> } : null
+      : row.key === 'cards' ? { open: open === 'cards', onToggle: () => toggle('cards'), hint: null, content: <OverviewBudgetCardDetails id="ov-card-details-cards" workspaceId={workspaceId} competence={competence} onOpenCards={onOpenCards} /> }
+        : row.key === 'outside' ? { open: open === 'outside', onToggle: () => toggle('outside'), hint: null, content: <OverviewBudgetOutsideDetails id="ov-card-details-outside" workspaceId={workspaceId} competence={competence} /> } : null
   return <>
     <ul className="ov-goal-rows">{rows.map(row => <GoalRow key={row.key} row={row} global={global} panel={panel(row)} />)}</ul>
     <details className="ov-details">

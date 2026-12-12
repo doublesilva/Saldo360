@@ -255,6 +255,19 @@ export function getBudgetCards(workspaceId: string, competence: string, signal?:
     { signal, headers: { Accept: 'application/json' } }, { fallback: 'Falha ao carregar os cartões do orçamento.' })
 }
 
+/** Uma despesa fora dos cartões do orçamento PF. `state`: Realized (paga), Pending (prevista no prazo), Overdue (prevista e vencida), BankScheduled (débito agendado no banco sem previsão). */
+export interface BudgetOutsideItem { key: string; date: string; description: string; category: string | null; account: string | null; amount: string; state: 'Realized' | 'Pending' | 'Overdue' | 'BankScheduled' }
+/** Detalhamento de `pfBudgetControl.outsideCards`, sob demanda: `total` = soma dos itens; `official` = o total do orçamento (UnexplainedDifference quando diferem). */
+export interface BudgetOutside {
+  state: 'Complete' | 'Partial'; competence: string; total: string; realized: string; committed: string; official: string | null
+  items: BudgetOutsideItem[]; reasons: ('UnexplainedDifference' | 'OfficialTotalUnavailable' | string)[]
+}
+
+export function getBudgetOutside(workspaceId: string, competence: string, signal?: AbortSignal): Promise<BudgetOutside> {
+  return requestJson<BudgetOutside>(`/api/financial-workspaces/${encodeURIComponent(workspaceId)}/financial-dashboard/budget-outside?${new URLSearchParams({ competence })}`,
+    { signal, headers: { Accept: 'application/json' } }, { fallback: 'Falha ao carregar as despesas fora dos cartões.' })
+}
+
 /**
  * Previsão de despesas do orçamento PF por categoria principal (dentro da Meta total), sob demanda. `projected` = `pfBudgetControl.total.projected`: categorias + componentes não alocados fecham com ele.
  * `categories` = cinco maiores, "Outras categorias" (`kind` Others) e "Sem categoria"; `allCategories` = todas ("Ver todas"). Estimativas não têm categoria (`unallocatedEstimated`).

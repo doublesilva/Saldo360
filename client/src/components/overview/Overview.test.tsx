@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Overview, type OverviewNavigation, type OverviewSection, type OverviewSelection } from './Overview'
-import type { BankSource, BudgetCardItem, BudgetCards, BudgetCategories, BudgetCategoryLine, BudgetControl, DashboardOverview, ExpenseCategoryShare, ExpenseDistribution, FinancialDecision } from '../../api/overview'
+import type { BankSource, BudgetCardItem, BudgetCards, BudgetCategories, BudgetOutside, BudgetOutsideItem, BudgetCategoryLine, BudgetControl, DashboardOverview, ExpenseCategoryShare, ExpenseDistribution, FinancialDecision } from '../../api/overview'
 import type { PlanActualDashboard, PlanSync } from '../../api/planActual'
 import type { SyncHealthState } from '../../api/syncHealth'
 import type { SixMonthPlan } from '../../api/monthlyPlan'
@@ -13,7 +13,7 @@ import { overview as baseOverview, monthlyResult } from './overviewFixtures'
 import { decision } from './decisionFixtures'
 import { budgetControl, group } from './budgetControlFixtures'
 
-type Overrides = { plan?: PlanActualDashboard | Response; overview?: DashboardOverview | Response; evolution?: SixMonthPlan | Response; all?: ExpenseDistribution | Response; budgetCards?: BudgetCards | Response; budgetCategories?: BudgetCategories | Response; review?: unknown | Response; classification?: unknown | Response }
+type Overrides = { plan?: PlanActualDashboard | Response; overview?: DashboardOverview | Response; evolution?: SixMonthPlan | Response; all?: ExpenseDistribution | Response; budgetCards?: BudgetCards | Response; budgetOutside?: BudgetOutside | Response; budgetCategories?: BudgetCategories | Response; review?: unknown | Response; classification?: unknown | Response }
 const emptyReview = { items: [], total: 0, page: 1, pageSize: 25, counts: {} }
 const emptyClassification = { kind: 'category', from: null, to: null, wholeBudget: true, items: [], total: 0, page: 1, pageSize: 25, unclassifiableCount: 0 }
 let calls: string[] = []
@@ -27,6 +27,10 @@ const distribution = (over: Partial<ExpenseDistribution> = {}): ExpenseDistribut
 })
 const cardItem = (over: Partial<BudgetCardItem> = {}): BudgetCardItem => ({ cardId: 'k1', name: 'Nubank', projected: '3000.00', confirmed: '2000.00', pendingKnown: '500.00', estimated: '500.00', invoiceState: 'Open',
   closing: '2026-10-25', due: '2026-11-02', datesEstimated: false, quality: 'Projected', paymentState: 'Unpaid', ...over })
+const outsideItem = (over: Partial<BudgetOutsideItem> = {}): BudgetOutsideItem => ({ key: 'Transaction:1', date: '2026-10-05', description: 'Luz', category: 'Serviços', account: 'Conta', amount: '200.00', state: 'Realized', ...over })
+const budgetOutside = (over: Partial<BudgetOutside> = {}): BudgetOutside => ({ state: 'Complete', competence: '2026-10', total: '4000.00', realized: '2500.00', committed: '1500.00', official: '4000.00',
+  items: [outsideItem({ amount: '2500.00', description: 'Aluguel' }), outsideItem({ key: 'RecurrenceOccurrence:2', date: '2026-10-24', description: 'Parcela do carro', category: 'Financiamento', amount: '1180.00', state: 'Pending' }),
+    outsideItem({ key: 'PendingBank:3', date: '2026-10-15', description: 'Boleto Zaffari', category: null, amount: '320.00', state: 'BankScheduled' })], reasons: [], ...over })
 const budgetCards = (over: Partial<BudgetCards> = {}): BudgetCards => ({ state: 'Complete', competence: '2026-10', total: '3500.00', allocated: '3000.00', foodApplied: '500.00', foodReserve: '2000.00', official: '3500.00',
   cards: [cardItem()], reasons: [], ...over })
 const line = (name: string, projected: string, over: Partial<BudgetCategoryLine> = {}): BudgetCategoryLine => ({ categoryId: name, name, kind: 'Category', categoryCount: 1, realized: projected, committed: '0.00', estimated: '0.00', projected,
@@ -47,6 +51,7 @@ function mockApi(overrides: Overrides = {}) {
     if (url.includes('/financial-dashboard/overview')) return answer(overrides.overview ?? overview)
     if (url.includes('/financial-dashboard/budget-categories')) return answer(overrides.budgetCategories ?? budgetCategories())
     if (url.includes('/financial-dashboard/budget-cards')) return answer(overrides.budgetCards ?? budgetCards())
+    if (url.includes('/financial-dashboard/budget-outside')) return answer(overrides.budgetOutside ?? budgetOutside())
     if (url.includes('/financial-dashboard/expense-distribution')) return answer(overrides.all ?? distribution())
     if (url.includes('/monthly-plan/six-months')) return answer(overrides.evolution ?? sixMonths)
     if (url.includes('/pluggy-integration/review')) return answer(overrides.review ?? emptyReview)
@@ -399,7 +404,7 @@ describe('Visão Geral — orçamento mensal', () => {
     expect(text(budget)).toContain('Outubro de 2026 · Todas as contas PF')
     expect(summary(row('Meta total'))).toBe('Meta total: ver despesas por categoria▾60,0%R$ 7.500,00 / R$ 12.500,00R$ 5.000,00 abaixo da meta')
     expect(summary(row('Cartões de crédito'))).toBe('Cartões de crédito▾70,0%R$ 3.500,00 / R$ 5.000,00R$ 1.500,00 abaixo da meta')
-    expect(summary(row('Despesas fora dos cartões'))).toBe('Despesas fora dos cartões53,3%R$ 4.000,00 / R$ 7.500,00R$ 3.500,00 abaixo da meta')
+    expect(summary(row('Despesas fora dos cartões'))).toBe('Despesas fora dos cartões▾53,3%R$ 4.000,00 / R$ 7.500,00R$ 3.500,00 abaixo da meta')
     // Total previsto vem pronto (efetivado + comprometido + estimado): o efetivado (R$ 5.000,00) não é somado de novo nem exibido à parte.
     expect(text(budget)).not.toContain('R$ 5.000,00 / ')
     expect(row('Meta total').className).toContain('ov-goal-row--within')
@@ -420,7 +425,7 @@ describe('Visão Geral — orçamento mensal', () => {
     mockApi({ overview: control({ outsideCards: group('OutsideCards', { target: '0.00', projected: '4000.00', margin: '0.00', excess: '4000.00', realizedPercent: null, projectedPercent: null, status: 'Exceeded' }) }) }); renderPage()
     await findCard('Orçamento mensal')
     const outside = await waitFor(() => row('Despesas fora dos cartões'))
-    expect(summary(outside)).toBe('Despesas fora dos cartões—R$ 4.000,00 / R$ 0,00Meta zero · R$ 4.000,00 acima da meta')
+    expect(summary(outside)).toBe('Despesas fora dos cartões▾—R$ 4.000,00 / R$ 0,00Meta zero · R$ 4.000,00 acima da meta')
   })
 
   it('competência sem meta: gastos visíveis, sem percentual nem meta zero, e acesso para configurar', async () => {
@@ -469,7 +474,7 @@ describe('Visão Geral — orçamento mensal', () => {
       outsideCards: group('OutsideCards', { state: 'TargetNotDefined', target: null, margin: null, excess: null, projectedPercent: null, status: 'NoTarget' }) }) }); renderPage()
     await findCard('Orçamento mensal')
     await waitFor(() => expect(summary(row('Meta total'))).toBe('Meta total' + HINT + 'R$ 7.500,00Meta não configurada'))
-    expect(summary(row('Cartões de crédito'))).toContain('70,0%'); expect(summary(row('Despesas fora dos cartões'))).toBe('Despesas fora dos cartõesR$ 4.000,00Meta não configurada')
+    expect(summary(row('Cartões de crédito'))).toContain('70,0%'); expect(summary(row('Despesas fora dos cartões'))).toBe('Despesas fora dos cartões▾R$ 4.000,00Meta não configurada')
     expect(text(card('Orçamento mensal'))).not.toContain('R$ 12.500,00')
   })
 })
@@ -593,6 +598,39 @@ describe('Visão Geral — detalhamento dos cartões no orçamento', () => {
     await open(); expect(await screen.findByText('Nenhum cartão com gasto nesta competência.')).toBeTruthy()
     cleanup(); mockApi({ budgetCards: new Response('{}', { status: 500 }) })
     await open(); expect(await screen.findByRole('button', { name: 'Recarregar' })).toBeTruthy()
+  })
+})
+
+describe('Visão Geral — detalhamento das despesas fora dos cartões no orçamento', () => {
+  const toggle = () => within(card('Orçamento mensal')).getByRole('button', { name: /Despesas fora dos cartões/ })
+  const cards = () => within(card('Orçamento mensal')).getByRole('button', { name: /Cartões de crédito/ })
+
+  it('começa recolhido e sem consulta; abre a lista com estado, data, categoria e valor de cada despesa, e recolhe; é exclusivo com o dos cartões', async () => {
+    mockApi(); renderPage()
+    const button = await waitFor(() => toggle())
+    expect(button.getAttribute('aria-expanded')).toBe('false'); expect(calls.some(url => url.includes('/budget-outside'))).toBe(false)
+    fireEvent.click(button)
+    expect(button.getAttribute('aria-expanded')).toBe('true'); expect(button.getAttribute('aria-controls')).toBe('ov-card-details-outside')
+    const list = await screen.findByRole('list', { name: 'Despesas fora dos cartões de outubro' })
+    expect([...list.querySelectorAll('li')].map(li => text(li))).toEqual([
+      'AluguelPaga · 05/10 · ServiçosR$ 2.500,00', 'Parcela do carroPrevista · 24/10 · FinanciamentoR$ 1.180,00', 'Boleto ZaffariAgendada no banco · 15/10R$ 320,00'])
+    const panel = document.getElementById('ov-card-details-outside') as HTMLElement
+    expect(text(panel)).toContain('PagasR$ 2.500,00'); expect(text(panel)).toContain('A pagarR$ 1.500,00'); expect(text(panel)).toContain('3 despesas')
+    expect(calls.filter(url => url.includes('/budget-outside?competence=2026-10'))).toHaveLength(1)
+    fireEvent.click(cards()); expect(await screen.findByText(/Faturas de outubro/)).toBeTruthy()
+    expect(button.getAttribute('aria-expanded')).toBe('false'); expect(document.getElementById('ov-card-details-outside')).toBeNull()
+    fireEvent.click(button); await screen.findByRole('list', { name: 'Despesas fora dos cartões de outubro' }); fireEvent.click(button)
+    expect(document.getElementById('ov-card-details-outside')).toBeNull(); expect(text(card('Orçamento mensal'))).toContain('R$ 7.500,00 / R$ 12.500,00') // o resumo nunca some
+  })
+
+  it('detalhamento parcial preserva o total oficial; competência sem despesas e falha com nova tentativa', async () => {
+    mockApi({ budgetOutside: budgetOutside({ state: 'Partial', official: '4100.00', reasons: ['UnexplainedDifference'] }) }); renderPage()
+    fireEvent.click(await waitFor(() => toggle()))
+    await waitFor(() => expect(text(document.getElementById('ov-card-details-outside') as HTMLElement)).toContain('o total oficial das despesas fora dos cartões é R$ 4.100,00'))
+    cleanup(); mockApi({ budgetOutside: budgetOutside({ items: [], realized: '0.00', committed: '0.00', total: '0.00', official: '0.00' }) }); renderPage()
+    fireEvent.click(await waitFor(() => toggle())); expect(await screen.findByText('Nenhuma despesa fora dos cartões nesta competência.')).toBeTruthy()
+    cleanup(); mockApi({ budgetOutside: new Response('{}', { status: 500 }) }); renderPage()
+    fireEvent.click(await waitFor(() => toggle())); expect(await screen.findByRole('button', { name: 'Recarregar' })).toBeTruthy()
   })
 })
 

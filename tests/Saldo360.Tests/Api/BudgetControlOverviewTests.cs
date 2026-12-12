@@ -338,4 +338,30 @@ public sealed class BudgetControlOverviewTests(PostgresFixture postgres) : Postg
         Assert.Equal("Complete", Text(forecast, "state")); Assert.Equal("0.00", Text(forecast, "unallocatedRealized")); Assert.Equal("0.00", Text(forecast, "unallocatedCommitted"));
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(HttpMethod.Get, $"{Root}/financial-dashboard/budget-categories?competence=2026-13", _session)).StatusCode);
     }
+
+    [Fact]
+    public async Task BudgetOutsideDetailListsEachNonCardExpenseAndReconcilesWithThePfBudget()
+    {
+        await ArrangeAsync("bc-fora");
+        var pj = await NewAccountAsync("Itaú PJ", "PJ");
+        await ExpenseAsync("1000.00"); await SpendAsync(pj, "400.00");          // a despesa PJ não entra no orçamento PF
+        await PurchaseAsync(await CardAsync("Nubank"), "800.00");                // compra de cartão é da outra linha
+        var due = Today.AddDays(1) > ThisMonth.AddMonths(1).AddDays(-1) ? Today : Today.AddDays(1);
+        Assert.Equal(HttpStatusCode.Created, (await SendWithCsrfAsync(HttpMethod.Post, $"{Root}/planned-transactions", _session,
+            new { accountId = _account, categoryId = _expense, type = "Expense", amount = "200.00", dueDate = due, description = "Pendente" })).StatusCode);
+        await ConfigureBudgetAsync("5000.00", 12500m);
+
+        var response = await SendAsync(HttpMethod.Get, $"{Root}/financial-dashboard/budget-outside?competence={Month}", _session);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var detail = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+
+        var items = detail.GetProperty("items").EnumerateArray().Select(i => (Text(i, "description"), Text(i, "amount"), Text(i, "state"), Text(i, "category"))).ToList();
+        Assert.Equal([("Efetivo", "1000.00", "Realized", "Despesas"), ("Pendente", "200.00", "Pending", "Despesas")], items);
+        Assert.Equal(("1000.00", "200.00", "1200.00"), (Text(detail, "realized"), Text(detail, "committed"), Text(detail, "total")));
+        // Concilia com o orçamento PF: o mesmo total de pfBudgetControl.outsideCards.projected, sem cartão nem PJ.
+        var pf = await PfControlAsync("account", _account);
+        Assert.Equal(Text(pf, "outsideCards", "projected"), Text(detail, "total")); Assert.Equal(Text(detail, "total"), Text(detail, "official"));
+        Assert.Equal("Complete", Text(detail, "state"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(HttpMethod.Get, $"{Root}/financial-dashboard/budget-outside?competence=2026-13", _session)).StatusCode);
+    }
 }

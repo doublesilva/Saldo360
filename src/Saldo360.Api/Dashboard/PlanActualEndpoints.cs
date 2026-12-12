@@ -31,6 +31,7 @@ public static class PlanActualEndpoints
         group.MapGet("/expense-distribution", ExpenseDistribution);
         group.MapGet("/budget-summary", BudgetSummary);
         group.MapGet("/budget-cards", BudgetCards);
+        group.MapGet("/budget-outside", BudgetOutside);
         group.MapGet("/budget-categories", BudgetCategories);
         group.MapGet("/overdraft-recovery/{accountId:guid}", Recovery);
         group.MapPost("/overdraft-recovery/{accountId:guid}", CaptureRecovery).AddEndpointFilter<ValidateCsrfTokenFilter>();
@@ -48,6 +49,9 @@ public static class PlanActualEndpoints
 
     private static async Task<IResult> BudgetSummary(Guid workspaceId, string? competence, CurrentUser user, DashboardOverviewService service, CancellationToken ct) =>
         await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized() : Respond(await service.GetBudgetSummaryAsync(workspaceId, userId, competence, ct));
+
+    private static async Task<IResult> BudgetOutside(Guid workspaceId, string? competence, CurrentUser user, DashboardOverviewService service, CancellationToken ct) =>
+        await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized() : Respond(await service.GetBudgetOutsideAsync(workspaceId, userId, competence, ct));
 
     private static async Task<IResult> BudgetCards(Guid workspaceId, string? competence, CurrentUser user, DashboardOverviewService service, CancellationToken ct) =>
         await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized() : Respond(await service.GetBudgetCardsAsync(workspaceId, userId, competence, ct));
