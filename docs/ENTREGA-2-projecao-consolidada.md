@@ -38,3 +38,13 @@ Origem: cobranças recorrentes detectadas eram projetadas por 7 meses (`CardProj
 ## Limitações conhecidas
 
 - Sem interface nesta entrega.
+
+## Provisão de consumo nos cartões (dez/2026)
+
+Com a provisão mensal **configurada** (`PUT /monthly-plan/food-provision`, ajuste por mês em `/food-provision/months/{yyyy-MM}`), ela deixa de ser só um complemento do cenário e entra no motor de faturas (`CardProjectionEngine`), que alimenta agenda, saldo projetado, Visão Geral, Plano × Realizado e o módulo de cartões:
+
+- **Valor por competência** = provisão configurada − compras novas da competência (à vista e 1ª parcela, lançadas ou pendentes no banco) de **todos** os cartões pagos por conta PF. Parcelas antigas (2ª em diante), compras de natureza fixa (assinaturas) e financiamento de fatura não abatem. Nunca negativa.
+- **Cartão que carrega**: o pago pela PF, não arquivado, com maior gasto nas faturas vencidas nos últimos 3 meses. A provisão cai numa fatura só por competência.
+- **Só fatura aberta ou futura**: ciclo já encerrado (fechado pelo banco ou aguardando o total) não recebe provisão.
+- Entra como componente **estimado** (ocorrência `ConsumptionProvision`, campo `Provision` da fatura). Numa fatura aberta com total corrente do banco, soma-se a esse total (que ainda não tem o consumo futuro) e continua estimativa no consumo.
+- Sem configuração gravada, nada é provisionado. Com a provisão nos cartões, a reserva alimentar do cenário e do controle do orçamento não é somada de novo (nota `ConsumptionProvisionInCards`).

@@ -48,7 +48,18 @@ public sealed record CardFacts(
     IReadOnlyList<PendingPurchaseFact> Pending, IReadOnlyList<InstallmentObservation> Installments, IReadOnlyList<KnownImportedFact> KnownImported,
     IReadOnlyList<RecurringChargeFact>? Recurring = null,
     /// <summary>Categoria única já conhecida de cada compra parcelada (chave "descrição-base|total"): as parcelas projetadas apenas a herdam, nada é gravado por ocorrência.</summary>
-    IReadOnlyDictionary<string, Guid>? SeriesCategories = null);
+    IReadOnlyDictionary<string, Guid>? SeriesCategories = null,
+    /// <summary>Provisão de consumo (só no cartão escolhido para carregá-la): uma por competência. Nula = o cartão não carrega provisão.</summary>
+    IReadOnlyList<ConsumptionProvisionFact>? Provisions = null);
+
+/// <summary>
+/// Provisão de consumo dos cartões PF numa competência: o valor configurado menos as compras novas (à vista e 1ª parcela) já lançadas ou pendentes nas faturas dessa competência,
+/// somando todos os cartões pagos pela PF. Parcelas antigas, assinaturas fixas e financiamento de fatura não abatem. É estimativa: nunca vira lançamento.
+/// </summary>
+public sealed record ConsumptionProvisionFact(string Competence, decimal Target, decimal NewSpend)
+{
+    public decimal Amount => Math.Max(0m, Target - NewSpend);
+}
 
 public sealed record ProjectedInstallment(
     int Number, int Total, decimal Amount, DateOnly Closing, DateOnly Due, InstallmentOrigin Origin, bool Absorbed, string? SourceId);
@@ -80,7 +91,9 @@ public sealed record CardInvoiceProjection(
     /// <summary>Soma dos componentes individualizados (composição + pendentes + parcelas conhecidas + estimadas): o que o Saldo360 consegue listar.</summary>
     decimal LocalTotal = 0m,
     /// <summary>Diferença não individualizada = total bancário − <see cref="LocalTotal"/> (positiva ou negativa). Nula sem total bancário. Nunca vira lançamento nem é distribuída entre categorias.</summary>
-    decimal? Undistributed = null);
+    decimal? Undistributed = null,
+    /// <summary>Provisão de consumo aplicada a esta fatura (já incluída em <c>Estimated</c> e, numa fatura aberta com total do banco, somada ao total informado, que ainda não tem o consumo futuro).</summary>
+    decimal Provision = 0m);
 
 /// <summary>Obrigação consumida por Agenda, saldo projetado e Dashboard. Uma por fatura, mais uma por obrigação conhecida sem fatura.</summary>
 public sealed record CardObligationItem(
@@ -93,7 +106,9 @@ public sealed record CardCoverage(bool Complete, IReadOnlyList<string> Reasons);
 
 public sealed record CardProjection(
     CardInfo Card, CardCycleSchedule Schedule, IReadOnlyList<CardInvoiceProjection> Invoices, IReadOnlyList<InstallmentChain> Chains,
-    IReadOnlyList<CardObligationItem> Items, CardCoverage Coverage, IReadOnlyList<CardOccurrence>? Occurrences = null);
+    IReadOnlyList<CardObligationItem> Items, CardCoverage Coverage, IReadOnlyList<CardOccurrence>? Occurrences = null,
+    /// <summary>Este cartão carrega a provisão de consumo dos cartões PF (a reserva alimentar do cenário não é somada de novo).</summary>
+    bool HasConsumptionProvision = false);
 
 /// <summary>Ocorrência individual que compõe uma fatura ainda não fechada pelo banco (leitura): parcela conhecida ou estimada, compra pendente ou cobrança recorrente. Nada é gravado.</summary>
 public sealed record CardOccurrence(

@@ -20,6 +20,8 @@ public sealed partial class DashboardOverviewService
     {
         var food = await monthlyPlan.FoodProvisionAsync(workspaceId, first, first, ct);
         if (!food.Applicable) return (0m, null);
+        // A provisão de consumo já está nas faturas dos cartões (mesma configuração): a reserva alimentar não é somada de novo.
+        if ((await cardProjection.ComputeAsync(workspaceId, today, null, ct)).Any(p => p.HasConsumptionProvision)) return (0m, food.AmountFor(first));
         var currentMonth = new DateOnly(today.Year, today.Month, 1);
         var applied = first >= currentMonth ? ProjectionScenarios.FoodForecastWithinCardTarget(food.AmountFor(first), food.Known.GetValueOrDefault(first), cardBase, cardTarget) : 0m;
         return (applied, food.AmountFor(first));

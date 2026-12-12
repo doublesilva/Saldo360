@@ -47,11 +47,14 @@ public static class CardProjectionEngine
         public decimal KnownInstallments { get; set; }
         public decimal Estimated { get; set; }
         public decimal Financed { get; set; }
+        public decimal Provision { get; set; }
         public int Absorbed { get; set; }
     }
 
     /// <summary>Um total de fatura ABERTA informado pelo banco só vale se observado recentemente: observação mais velha que isto é ignorada (a projeção local segue valendo) e sinalizada.</summary>
     public const int OpenBankTotalMaxAgeDays = 3;
+    /// <summary>Ciclos à frente em que a provisão de consumo pode cair (o horizonte da projeção consolidada é de 36 meses).</summary>
+    public const int ProvisionHorizonCycles = 40;
 
     public static CardProjection Compute(CardFacts facts, DateOnly today)
     {
@@ -118,6 +121,22 @@ public static class CardProjectionEngine
             occurrences.Add((cycle, recurring.Manual ? "ManualRecurring" : "Recurring", key, recurring.Description, recurring.Amount, recurring.ChargeDate, null, null, committed ? "Known" : "Estimated", recurring.CategoryId));
         }
 
+        // Provisão de consumo: só em fatura ainda aberta ou futura (ciclo não encerrado); fatura fechada ou aguardando o banco já tem todo o consumo do ciclo.
+        if (facts.Provisions is { Count: > 0 } provisions)
+        {
+            var calendars = new List<CreditCardInvoiceCalendar>();
+            var next = schedule.CycleFor(today);
+            for (var k = 0; k < ProvisionHorizonCycles; k++) { calendars.Add(next); next = schedule.CycleFor(next.ClosingDate.AddDays(1)); }
+            foreach (var provision in provisions.Where(p => p.Amount > 0m))
+            {
+                if (calendars.FirstOrDefault(c => c.Competence == provision.Competence) is not { } calendar) continue;
+                var cycle = EnsureFrom(calendar);
+                if (cycle.Closing < today || cycle.Fact is { ClosedByBank: true } || latestClosed is { } closed && cycle.Closing <= closed) continue;
+                cycle.Estimated += provision.Amount; cycle.Provision += provision.Amount;
+                occurrences.Add((cycle, "ConsumptionProvision", $"provision:{provision.Competence}", "Provisão de consumo do cartão", provision.Amount, cycle.Closing, null, null, "Estimated", null));
+            }
+        }
+
         // Um total válido de fatura aberta informado pelo banco existe por si só, mesmo sem nenhum lançamento local naquela competência: não pode se perder.
         foreach (var bill in facts.Bills.Where(b => b.Total is not null && b.ClosingDate is { } c && c >= today && b.DueDate is not null))
             if (OpenBankBill(facts.Bills, bill.DueDate!.Value.ToString("yyyy-MM"), today).Bill is not null)
@@ -149,7 +168,8 @@ public static class CardProjectionEngine
             var source = closed && fact!.ConfirmedTotal is not null ? "BankClosed" : openBank is not null ? "BankOpen" : "LocalProjection";
             decimal? bankTotal = closed ? fact!.ConfirmedTotal : openBank?.Total;
             var bankObservedAt = closed ? fact!.BankObservedAt : openBank?.ObservedAt;
-            var obligation = closed ? confirmed!.Value : openBank?.Total ?? projected;
+            // O total corrente da fatura aberta não tem o consumo que ainda vai acontecer no ciclo: a provisão (já líquida das compras lançadas) soma-se a ele.
+            var obligation = closed ? confirmed!.Value : openBank?.Total is { } openTotal ? openTotal + cycle.Provision : projected;
             // O emissor pode confirmar a quitação antes de o débito bancário entrar no caixa.
             // Os dois totais podem descrever os mesmos pagamentos e não são somados.
             var locallyPaid = fact?.Paid ?? 0m;
@@ -164,14 +184,15 @@ public static class CardProjectionEngine
             var ambiguous = closed ? 0 : ambiguousChains;
             if (unprojected > 0) flags.Add(CardCoverageReasons.UnprojectedInstallments);
             if (ambiguous > 0) flags.Add(CardCoverageReasons.AmbiguousInstallments);
-            if (!closed && !schedule.Strong && (cycle.PendingKnown + cycle.KnownInstallments + cycle.Estimated > 0)) flags.Add(CardCoverageReasons.WeakSchedule);
+            if (!closed && !schedule.Strong && (cycle.PendingKnown + cycle.KnownInstallments + cycle.Estimated - cycle.Provision > 0)) flags.Add(CardCoverageReasons.WeakSchedule);
             var state = obligation <= 0m || paid <= 0m ? InvoicePaymentState.Unpaid : paid > obligation ? InvoicePaymentState.Overpaid : paid == obligation ? InvoicePaymentState.Paid : InvoicePaymentState.Partial;
             invoices.Add(new CardInvoiceProjection(
                 card.Id, fact?.InvoiceId, cycle.Competence, cycle.CycleStart, cycle.Closing, cycle.Due, phase,
                 closed ? ObligationBasis.BankTotal : phase == InvoicePhase.Open ? ObligationBasis.ProjectedOpen : ObligationBasis.ProjectedFuture,
                 !closed, awaiting, bankTotal, closed ? fact!.ConfirmedSource : openBank is not null ? "BankOpenBill" : null, composition, cycle.PendingKnown, cycle.KnownInstallments, cycle.Estimated,
                 projected, obligation, paid, remaining, state, fact?.Reconciliation ?? "NotVerified", fact?.ReconciliationReason, fact?.BankReportedPaid,
-                closed ? confirmed - composition : null, cycle.Absorbed, unprojected, ambiguous, flags, financed, source, bankObservedAt, localTotal, bankTotal is { } bank ? bank - localTotal : null));
+                closed ? confirmed - composition : null, cycle.Absorbed, unprojected, ambiguous, flags, financed, source, bankObservedAt, localTotal, bankTotal is { } bank ? bank - (localTotal - cycle.Provision) : null,
+                cycle.Provision));
         }
 
         var items = new List<CardObligationItem>();
@@ -192,6 +213,6 @@ public static class CardProjectionEngine
         var result = occurrences.Select(o => new CardOccurrence(card.Id, o.Kind, o.Key, o.Description, o.Amount, o.Date, o.Cycle.Closing, o.Cycle.Due, o.Cycle.Competence, o.Number, o.Total, o.Quality, o.CategoryId)).ToList();
         if (card.LimitSource == "Saldo360" && externallyPaid > 0m)
             card = card with { AvailableLimit = card.AvailableLimit + externallyPaid };
-        return new(card, schedule, invoices, chains, items, new(reasons.Count == 0, reasons), result);
+        return new(card, schedule, invoices, chains, items, new(reasons.Count == 0, reasons), result, facts.Provisions is not null);
     }
 }

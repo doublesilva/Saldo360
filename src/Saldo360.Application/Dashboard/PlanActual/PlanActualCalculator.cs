@@ -215,7 +215,8 @@ public static class PlanActualCalculator
         foreach (var invoice in projection.Invoices.Where(i => i.Competence == competence))
         {
             // Total do banco (fechado ou aberto informado e válido) é a referência monetária da fatura: realizado no cartão, sem somar a composição local nem estimativas por cima.
-            if (invoice.Phase == InvoicePhase.Closed || invoice.Source == "BankOpen") { confirmed += invoice.Obligation; continue; }
+            // A provisão de consumo somada ao total aberto do banco continua estimativa.
+            if (invoice.Phase == InvoicePhase.Closed || invoice.Source == "BankOpen") { confirmed += invoice.Obligation - invoice.Provision; estimated += invoice.Provision; continue; }
             confirmed += invoice.Composition; pending += invoice.PendingKnown + invoice.KnownInstallments; estimated += invoice.Estimated;
         }
         pending += projection.Items.Where(i => i.Kind == ObligationKind.KnownImported && i.DueDate?.ToString("yyyy-MM", CultureInfo.InvariantCulture) == competence).Sum(i => i.Obligation);

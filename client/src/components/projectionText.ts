@@ -17,6 +17,7 @@ export const projectionQualityText: Record<string, QualityMessage> = {
   FoodProvisionCategoriesNotConfigured: { severity: 'partial', text: 'A provisão de alimentação não foi aplicada: nenhuma categoria alimentar está configurada.' },
   FoodProvisionDefaultAmount: { severity: 'info', text: 'A provisão de alimentação usa o valor de referência, ainda não gravado como configuração do orçamento.' },
   FoodKnownFromCategorizedPurchasesOnly: { severity: 'partial', text: 'A alimentação já reconhecida considera só compras de cartão com categoria alimentar: compras pendentes sem categoria não contam, e a estimativa pode ficar acima do necessário.' },
+  ConsumptionProvisionInCards: { severity: 'info', text: 'A provisão de consumo dos cartões já está nas faturas previstas (valor configurado menos as compras novas já lançadas ou pendentes) e não é somada de novo.' },
   FoodProvisionEstimated: { severity: 'info', text: 'Inclui provisão de alimentação estimada no cartão (apenas a diferença ainda não reconhecida na fatura).' },
   OverdraftChargesNotEstimated: { severity: 'partial', text: 'Há uso projetado do cheque especial: juros e IOF futuros não são estimados e não estão no saldo. Não são zero, estão desconhecidos.' },
   CeilingTargetsNotDefined: { severity: 'partial', text: 'Os tetos (metas de cartões e total do orçamento) não estão definidos: o cenário Tetos não complementa nada neste mês.' },

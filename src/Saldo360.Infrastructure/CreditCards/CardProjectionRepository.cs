@@ -27,13 +27,68 @@ internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialC
         (await Create(db).LoadAsync(workspaceId, today, null, ct)).SelectMany(facts => CardProjectionEngine.Compute(facts, today).Items).ToList();
 
     /// <summary>Todos os cartões podem vir da janela de reaproveitamento da requisição (<see cref="ICardFactsSharing"/>); um cartão específico sempre é lido do banco.</summary>
-    public Task<IReadOnlyList<CardFacts>> LoadAsync(Guid workspaceId, DateOnly today, Guid? onlyCard, CancellationToken ct) =>
-        onlyCard is null && sharing is not null ? sharing.ReadAsync(workspaceId, today, () => ReadAsync(workspaceId, today, null, ct)) : ReadAsync(workspaceId, today, onlyCard, ct);
+    /// <remarks>A provisão de consumo depende de todos os cartões PF (compras novas de cada um abatem a provisão do cartão que a carrega): um cartão específico é lido junto com os demais e filtrado.</remarks>
+    public async Task<IReadOnlyList<CardFacts>> LoadAsync(Guid workspaceId, DateOnly today, Guid? onlyCard, CancellationToken ct)
+    {
+        if (onlyCard is null) return sharing is not null ? await sharing.ReadAsync(workspaceId, today, () => ReadAsync(workspaceId, today, ct)) : await ReadAsync(workspaceId, today, ct);
+        return (await ReadAsync(workspaceId, today, ct)).Where(f => f.Card.Id == onlyCard).ToList();
+    }
 
-    private async Task<IReadOnlyList<CardFacts>> ReadAsync(Guid workspaceId, DateOnly today, Guid? onlyCard, CancellationToken ct)
+    private async Task<IReadOnlyList<CardFacts>> ReadAsync(Guid workspaceId, DateOnly today, CancellationToken ct) =>
+        await WithConsumptionProvisionAsync(workspaceId, today, await ReadCardsAsync(workspaceId, today, ct), ct);
+
+    /// <summary>
+    /// Provisão de consumo dos cartões PF (valor da provisão mensal configurada pelo usuário; sem configuração, nada é provisionado). Vai para UM cartão: o pago pela PF com maior gasto
+    /// nas faturas dos últimos 3 meses. Em cada competência, a provisão é o valor configurado menos as compras novas (à vista e 1ª parcela) já lançadas ou pendentes nas faturas dessa
+    /// competência de todos os cartões PF, para que o mesmo gasto nunca entre duas vezes. Parcelas antigas, assinaturas fixas e financiamento de fatura não abatem a provisão.
+    /// </summary>
+    private async Task<IReadOnlyList<CardFacts>> WithConsumptionProvisionAsync(Guid workspaceId, DateOnly today, IReadOnlyList<CardFacts> facts, CancellationToken ct)
+    {
+        var rows = await db.FinancialFoodProvisions.AsNoTracking().Where(r => r.WorkspaceId == workspaceId).ToListAsync(ct);
+        if (rows.FirstOrDefault(r => r.Competence == null) is not { } standard) return facts;
+        var pfCards = facts.Where(f => f.Card.PayerAccountId is not null && f.Card.PayerScope == nameof(Saldo360.Domain.Accounts.FinancialScope.PF)).ToList();
+        var candidates = pfCards.Where(f => !f.Card.IsArchived).ToList();
+        if (candidates.Count == 0) return facts;
+        var recentFrom = today.AddMonths(-3);
+        var carrier = candidates.OrderByDescending(f => f.Invoices.Where(i => i.Due > recentFrom && i.Due <= today).Sum(i => i.ConfirmedTotal ?? i.Composition)).First();
+
+        var currentMonth = new DateOnly(today.Year, today.Month, 1);
+        var competences = Enumerable.Range(0, RecurringHorizonMonths + 1).Select(k => currentMonth.AddMonths(k).ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture)).ToList();
+        var pfCardIds = pfCards.Select(f => f.Card.Id).ToList();
+        // Compras novas já lançadas: parcela 1 de compra sem parcelas anteriores; uma transação da Pluggy que é parcela 2+ de uma compra antiga (cada parcela vira compra própria) não conta.
+        var spend = (await (from i in db.FinancialCreditCardInstallments.AsNoTracking()
+                            join p in db.FinancialCreditCardPurchases.AsNoTracking() on i.PurchaseId equals p.Id
+                            join v in db.FinancialCreditCardInvoices.AsNoTracking() on i.InvoiceId equals v.Id
+                            where i.WorkspaceId == workspaceId && p.WorkspaceId == workspaceId && pfCardIds.Contains(p.CreditCardId) && competences.Contains(v.Competence)
+                               && i.Status == CreditCardInstallmentStatus.Active && p.Status == CreditCardPurchaseStatus.Active && p.OperationKind == CreditCardOperationKind.Normal
+                               && p.Nature != Saldo360.Domain.Categories.ExpenseNature.Fixed && i.InstallmentNumber == 1 && p.PreviouslyPaidInstallments == 0
+                               && !(from posting in db.PluggyPostings
+                                    join t in db.PluggyImportedTransactions on posting.ImportedTransactionId equals t.Id
+                                    where posting.CreditCardPurchaseId == p.Id && t.InstallmentNumber > 1
+                                    select posting.Id).Any()
+                            group i.Amount by v.Competence into g
+                            select new { Competence = g.Key, Amount = g.Sum() }).ToListAsync(ct)).ToDictionary(x => x.Competence, x => x.Amount);
+        // Compras novas ainda pendentes no banco: entram na competência do ciclo do cartão em que foram feitas.
+        foreach (var card in pfCards)
+        {
+            var schedule = CardCycleSchedule.Resolve(card.Bills, today, card.Card.ClosingDay, card.Card.DueDay);
+            var pendingNew = card.Pending.Select(p => (p.Date, p.Amount))
+                .Concat(card.Installments.Where(o => !o.InInvoice && o.Number == 1 && !o.Financing).Select(o => (o.Date, o.Amount)));
+            foreach (var (date, amount) in pendingNew)
+            {
+                var competence = schedule.CycleFor(date).Competence;
+                spend[competence] = spend.GetValueOrDefault(competence) + amount;
+            }
+        }
+        var monthly = rows.Where(r => r.Competence is not null).ToDictionary(r => r.Competence!.Value.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture), r => r.MonthlyAmount);
+        var provisions = competences.Select(c => new ConsumptionProvisionFact(c, monthly.TryGetValue(c, out var adjusted) ? adjusted : standard.MonthlyAmount, spend.GetValueOrDefault(c))).ToList();
+        return facts.Select(f => f.Card.Id == carrier.Card.Id ? f with { Provisions = provisions } : f).ToList();
+    }
+
+    private async Task<IReadOnlyList<CardFacts>> ReadCardsAsync(Guid workspaceId, DateOnly today, CancellationToken ct)
     {
         // Cartão arquivado não aparece nas telas, mas as obrigações dele continuam valendo (fatura a pagar, parcelas conhecidas).
-        var dtos = (await cards.ListAsync(workspaceId, true, ct)).Where(c => onlyCard == null || c.Id == onlyCard).OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var dtos = (await cards.ListAsync(workspaceId, true, ct)).OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         if (dtos.Count == 0) return [];
         var cardIds = dtos.Select(c => c.Id).ToList();
         var accounts = await db.FinancialAccounts.AsNoTracking().Where(a => a.WorkspaceId == workspaceId)

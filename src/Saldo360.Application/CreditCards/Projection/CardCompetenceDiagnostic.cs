@@ -8,7 +8,8 @@ namespace Saldo360.Application.CreditCards.Projection;
 public sealed record CardCompetenceDiagnosis(
     Guid CardId, string CardName, string Scope, string Competence, InvoicePhase Phase,
     decimal Registered, decimal KnownInstallments, decimal EstimatedInstallments, decimal CommittedSubscriptions, decimal EstimatedSubscriptions, decimal PendingPurchases,
-    decimal? OfficialTotal, decimal Projected, decimal Obligation, decimal Paid, decimal Remaining, decimal UnattributedToBank, decimal ComponentsGap, IReadOnlyList<string> Reasons, decimal InvoiceFinancing = 0m)
+    decimal? OfficialTotal, decimal Projected, decimal Obligation, decimal Paid, decimal Remaining, decimal UnattributedToBank, decimal ComponentsGap, IReadOnlyList<string> Reasons, decimal InvoiceFinancing = 0m,
+    decimal ConsumptionProvision = 0m)
 {
     /// <summary>Soma das linhas individualizadas que o usuário vê (parcelas conhecidas e estimadas, assinaturas e compras pendentes), sem a composição já registrada.</summary>
     public decimal IndividualizedLines => KnownInstallments + EstimatedInstallments + CommittedSubscriptions + EstimatedSubscriptions + PendingPurchases;
@@ -29,12 +30,13 @@ public static class CardCompetenceDiagnostic
             var committedSubscriptions = Sum(o => o.Kind is "Recurring" or "ManualRecurring" && o.Quality == "Known");
             var estimatedSubscriptions = Sum(o => o.Kind is "Recurring" or "ManualRecurring" && o.Quality != "Known");
             var pending = Sum(o => o.Kind == "Pending");
+            var provision = Sum(o => o.Kind == "ConsumptionProvision");
             var closed = invoice.Phase == InvoicePhase.Closed;
             // Fatura fechada: o total do banco prevalece e as parcelas individualizadas já foram absorvidas por ele; o que sobra sobre a composição conhecida não é distribuído.
             var unattributed = closed && invoice.BankTotal is { } bank ? bank - invoice.Composition : 0m;
-            var gap = closed ? 0m : invoice.ProjectedTotal - invoice.Composition - known - estimatedInstallments - committedSubscriptions - estimatedSubscriptions - pending;
+            var gap = closed ? 0m : invoice.ProjectedTotal - invoice.Composition - known - estimatedInstallments - committedSubscriptions - estimatedSubscriptions - pending - provision;
             return new CardCompetenceDiagnosis(projection.Card.Id, projection.Card.Name, scope, invoice.Competence, invoice.Phase, invoice.Composition, known, estimatedInstallments, committedSubscriptions,
-                estimatedSubscriptions, pending, invoice.BankTotal, invoice.ProjectedTotal, invoice.Obligation, invoice.Paid, invoice.Remaining, unattributed, gap, invoice.Flags, invoice.Financed);
+                estimatedSubscriptions, pending, invoice.BankTotal, invoice.ProjectedTotal, invoice.Obligation, invoice.Paid, invoice.Remaining, unattributed, gap, invoice.Flags, invoice.Financed, provision);
         }).OrderBy(d => d.Competence, StringComparer.Ordinal).ToList();
     }
 }
