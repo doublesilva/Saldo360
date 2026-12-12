@@ -14,7 +14,8 @@ namespace Saldo360.Infrastructure.MonthlyPlan;
 /// </summary>
 internal static class IncomeForecastLoader
 {
-    private static readonly string[] TaxWords = ["DAS", "SIMPLES NACIONAL", "IMPOSTO", "TRIBUT", "DARF", "ISS ", "IRPJ", "CSLL"];
+    // "MINISTERIO DA FAZENDA" / "RECEITA FEDERAL": o DAS pago por Pix chega do banco só com o favorecido (ex.: "Transferência enviada pelo Pix|MINISTERIO DA FAZENDA").
+    private static readonly string[] TaxWords = ["DAS", "SIMPLES NACIONAL", "IMPOSTO", "TRIBUT", "DARF", "ISS ", "IRPJ", "CSLL", "MINISTERIO DA FAZENDA", "RECEITA FEDERAL"];
 
     public static async Task<IncomeForecastView> LoadAsync(Saldo360DbContext db, Guid workspaceId, DateOnly from, DateOnly through, DateOnly today, CancellationToken ct)
     {

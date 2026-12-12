@@ -120,6 +120,10 @@ repasse = recebimento PJ previsto
   então não recebe DAS projetado por cima. Nunca são contados os dois.
 - Sem dupla dedução:
   - na fórmula do repasse, o DAS projetado não entra em "despesas PJ do mês", porque o imposto já é um termo próprio;
-  - no planejador, a reserva tributária do mês deixa de proteger o saldo a partir do dia do DAS projetado, porque o saldo já está sem ele;
-  - a disponibilidade do fim do mês desconta o imposto ainda devido (`TaxHeldAtMonthEnd`): o do mês seguinte, quando o DAS do mês já saiu, ou o do próprio mês, quando não saiu.
+  - no planejador, um mês com DAS projetado não tem reserva tributária protegida: a saída já está na curva de saldo, e o DAS do mês seguinte
+    (dia 20) é pago com o recebimento do próprio mês (dia 10), que a fórmula já desconta. Proteger a reserva de fevereiro em 01–09/02 cortava o
+    repasse de janeiro para 12.081,58 em vez de 13.588,00;
+  - a disponibilidade do fim do mês (`TaxHeldAtMonthEnd`) não desconta imposto quando o DAS do mês é projetado. Só desconta o do próprio mês quando ele venceu sem pagamento.
+- O DAS pago por Pix chega do banco só com o favorecido ("Transferência enviada pelo Pix|MINISTERIO DA FAZENDA"). "MINISTERIO DA FAZENDA" e
+  "RECEITA FEDERAL" contam como tributo, então o pagamento realizado substitui o projetado.
 - Efeito: o saldo PJ projetado deixa de crescer com o imposto acumulado. O repasse para a PF não muda.

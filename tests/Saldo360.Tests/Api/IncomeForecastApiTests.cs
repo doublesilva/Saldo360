@@ -245,10 +245,10 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
         Assert.Equal(Num(noTax, "pj", "pendingExpense") + expectedTax, Num(withTax, "pj", "pendingExpense"));
         Assert.Equal(Num(noTax, "pj", "closing") + Num(noTax, "transfers", "autoProjectedPjToPf") - expectedTax,
             Num(withTax, "pj", "closing") + Num(withTax, "transfers", "autoProjectedPjToPf"));
-        // No fim do mês o DAS do mês já saiu: a disponibilidade desconta só o imposto ainda devido (o do mês seguinte) e a reserva operacional.
-        var nextTax = Num(Integrated(plan, 1), "pj", "taxReserve");
-        Assert.True(Num(withTax, "pj", "closing") >= nextTax + 1000m); // o repasse nunca consome tributos nem reserva operacional
-        Assert.Equal(Num(withTax, "pj", "closing") - nextTax - 1000m, Num(withTax, "pj", "available"));
+        // No fim do mês o DAS do mês já saiu e o do mês seguinte é pago com o próximo recebimento: a disponibilidade desconta só a reserva operacional.
+        Assert.True(Num(Integrated(plan, 1), "pj", "taxReserve") > 0m);
+        Assert.True(Num(withTax, "pj", "closing") >= 1000m); // o repasse nunca consome a reserva operacional
+        Assert.Equal(Num(withTax, "pj", "closing") - 1000m, Num(withTax, "pj", "available"));
         Assert.Equal(Math.Max(0m, Math.Floor(Num(withTax, "pj", "available") * 100m) / 100m), Num(withTax, "pj", "suggestedTransfer"));
     }
 
@@ -271,6 +271,23 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
         Assert.True(withTax.GetProperty("pj").GetProperty("taxObligationRegistered").GetBoolean());
         Assert.Equal(0m, Num(withTax, "pj", "taxReserve")); // obrigação cadastrada: sem dupla consideração
         Assert.Equal(3400m, Num(withTax, "pj", "pendingExpense")); // o DAS cadastrado substitui o projetado: nunca os dois
+    }
+
+    [Fact]
+    public async Task ADasAlreadyPaidByPixInTheMonth_ReplacesTheProjectedOne()
+    {
+        var s = await ArrangeAsync();
+        await TransactionAsync(s, s.Pj, "Income", "12000.00", ThisMonth.AddDays(-5));
+        await JsonAsync(await SaveForecastAsync(s));
+        var projected = Integrated(await SixMonthsAsync(s), 0);
+        Assert.Equal(1320m, Num(projected, "pj", "taxReserve"));
+
+        // O banco traz o DAS pago por Pix só com o favorecido: é o tributo do mês, e o projetado sai (nunca os dois).
+        await TransactionAsync(s, s.Pj, "Expense", "1320.00", Today.AddDays(-1), "Transferência enviada pelo Pix|MINISTERIO DA FAZENDA");
+        var paid = Integrated(await SixMonthsAsync(s), 0);
+        Assert.True(paid.GetProperty("pj").GetProperty("taxObligationRegistered").GetBoolean());
+        Assert.Equal(0m, Num(paid, "pj", "taxReserve"));
+        Assert.Equal(Num(projected, "pj", "pendingExpense") - 1320m, Num(paid, "pj", "pendingExpense"));
     }
 
     // ---- Transferências PJ → PF ----------------------------------------------------------------------------------------------------------------

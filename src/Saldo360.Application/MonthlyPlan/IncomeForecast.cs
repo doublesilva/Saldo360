@@ -63,9 +63,10 @@ public sealed record IncomeForecastView(IncomeForecastSettings? Settings, IReadO
     public bool TaxIsProjectedAsExpense(DateOnly month, DateOnly today) => Effective && TaxReserveFor(month) > 0m && TaxDueDate(month) >= today;
 
     /// <summary>
-    /// Imposto ainda devido com o saldo PJ do fim do mês: se o DAS do mês já saiu do saldo projetado, é o do mês seguinte (sobre o recebimento deste mês); senão, o do próprio mês.
+    /// Imposto que o saldo PJ do fim do mês ainda precisa guardar. DAS do mês projetado: já saiu do saldo, e o do mês seguinte é pago com o recebimento do mês seguinte (a
+    /// fórmula do repasse já o desconta), então nada. DAS do mês não projetado (vencido e não pago): o do próprio mês.
     /// </summary>
-    public decimal TaxHeldAtMonthEnd(DateOnly month, DateOnly today) => TaxIsProjectedAsExpense(month, today) ? TaxReserveFor(month.AddMonths(1)) : TaxReserveFor(month);
+    public decimal TaxHeldAtMonthEnd(DateOnly month, DateOnly today) => TaxIsProjectedAsExpense(month, today) ? 0m : TaxReserveFor(month);
 }
 
 /// <summary>

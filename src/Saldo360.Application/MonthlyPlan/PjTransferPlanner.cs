@@ -95,9 +95,10 @@ public static class PjTransferPlanner
                 if (!pjClosingByDate.TryGetValue(day, out var closing)) { minimum = null; break; }
                 var afterPriorTransfers = closing - cumulative;
                 var dayMonth = new DateOnly(day.Year, day.Month, 1);
-                // A reserva protege o imposto do mês até o DAS projetado sair do saldo; depois disso o saldo já está sem ele (proteger de novo seria descontar duas vezes).
-                var taxAlreadyOut = taxPaidOnByMonth is not null && taxPaidOnByMonth.TryGetValue(dayMonth, out var paidOn) && day >= paidOn;
-                var dailyTaxReserve = taxAlreadyOut ? 0m : taxReservesByMonth?.GetValueOrDefault(dayMonth) ?? 0m;
+                // Mês com DAS projetado: a saída já está na própria curva de saldo (e, no mês seguinte, é paga com o recebimento que a fórmula já desconta). Proteger a
+                // reserva também seria descontar o mesmo imposto duas vezes. Sem DAS projetado (vencido e não pago), a reserva continua protegida.
+                var taxIsInTheBalance = taxPaidOnByMonth?.ContainsKey(dayMonth) ?? false;
+                var dailyTaxReserve = taxIsInTheBalance ? 0m : taxReservesByMonth?.GetValueOrDefault(dayMonth) ?? 0m;
                 var protectedBalance = afterPriorTransfers - dailyTaxReserve;
                 if (minimum is null || protectedBalance < minimum)
                 {

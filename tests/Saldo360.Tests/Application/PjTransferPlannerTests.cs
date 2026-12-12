@@ -153,6 +153,22 @@ public sealed class PjTransferPlannerTests
     }
 
     [Fact]
+    public void WithTheDasProjectedTheNextMonthReserveDoesNotHoldBackTheTransfer_BecauseTheNextReceiptPaysIt()
+    {
+        // Produção, jan/2027: a PJ começa com 429,58; recebe 17.600 no dia 10; Pronampe 1.900 e DAS 2.112 no dia 20. O DAS de fevereiro (1.936) vence em 20/02, depois
+        // do recebimento de 10/02, e a fórmula de fevereiro já o desconta. Proteger os 1.936 em 01–09/02 cortaria o repasse de janeiro para 12.081,58.
+        var jan10 = new DateOnly(2027, 1, 10); var jan20 = new DateOnly(2027, 1, 20); var feb10 = new DateOnly(2027, 2, 10);
+        var closing = Closing(d => d < jan10 ? 429.58m : d < jan20 ? 18029.58m : d < feb10 ? 14017.58m : 29217.58m, new DateOnly(2027, 3, 31));
+        var taxes = new Dictionary<DateOnly, decimal> { [new DateOnly(2027, 1, 1)] = 2112m, [new DateOnly(2027, 2, 1)] = 1936m };
+        var expenses = new Dictionary<DateOnly, decimal> { [new DateOnly(2027, 1, 1)] = 1900m };
+        var dasDays = new Dictionary<DateOnly, DateOnly> { [new DateOnly(2027, 1, 1)] = jan20, [new DateOnly(2027, 2, 1)] = new DateOnly(2027, 2, 20) };
+
+        var transfer = PjTransferPlanner.Plan(Today, Through, closing, [Receipt(jan10, 17600m)], 0m, taxes, false, expenses, null, dasDays).Single();
+
+        Assert.Equal((13588.00m, false), (transfer.Amount, transfer.Calculation!.LimitedByBalance));
+    }
+
+    [Fact]
     public void WhenThePjCannotAffordTheFormulaTheTransferIsLimitedToWhatTheBalanceAllowsAndSaysSo()
     {
         // Fórmula: 10.000 − 0 − 500 = 9.500. Mas uma despesa de 3.000 no dia 15 (já no saldo) deixa a PJ só com 7.000 na janela, menos a reserva operacional de 200.
