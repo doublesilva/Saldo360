@@ -77,6 +77,11 @@ export interface IntegratedAutoTransfer {
   minimumBalance: string | null
   taxReserve: string | null
   operationalReserve: string | null
+  /** Fórmula do repasse: recebimento PJ − imposto do mês (sobre o recebimento do mês anterior) − despesas da PJ no mês. */
+  receipt?: string | null
+  monthExpenses?: string | null
+  /** A fórmula passaria do que a PJ pode ceder: o repasse foi limitado pelo saldo. */
+  limitedByBalance?: boolean
 }
 
 export interface IntegratedMonth { competence: string; periodKind: 'Past' | 'Current' | 'Future'; income: IntegratedIncome; pj: IntegratedPj; transfers: { plannedPjToPf: string; realizedPjToPf: string; autoProjectedPjToPf?: string; dependsOnInferredIncome?: boolean; otherPfTransfersIn?: string | null; automaticTransfers?: IntegratedAutoTransfer[] | null; registeredTransfers?: { id: string; date: string; amount: string; realized: boolean }[] | null }; pf: IntegratedPf; overdraft: IntegratedOverdraft | null; cards: PlanCards; complete: boolean; quality: string[]; monthlyCash?: IntegratedMonthlyCash | null }

@@ -1091,7 +1091,8 @@ it('mostra o fluxo PF e PJ da competência escolhida com o repasse incluído nas
       income: { ...fixture.income, workedCompetence: '2026-11', billableDays: 19, expectedGross: '15200.00' },
       transfers: { ...fixture.transfers, autoProjectedPjToPf: '9317.13', otherPfTransfersIn: '0.00',
         automaticTransfers: [{ date: '2026-12-10', amount: '9317.13', windowEnd: '2027-01-09',
-          minimumBalanceDate: '2026-12-31', minimumBalance: '10989.13', taxReserve: '1672.00', operationalReserve: '0.00' }] },
+          minimumBalanceDate: '2026-12-31', minimumBalance: '10989.13', taxReserve: '1672.00', operationalReserve: '0.00',
+          receipt: '15200.00', monthExpenses: '2260.00', limitedByBalance: true }] },
       cards: planActual.cards, complete: true, quality: [],
       pf: { opening: '-13726.12', closing: '-15676.53', entries: '1900.00', exits: '13167.54', result: '-11267.54',
         fixedPending: '3187.67', cardsOutstanding: '5779.87', otherPending: '4200.00', transfersIn: '9317.13' },
@@ -1119,6 +1120,9 @@ it('mostra o fluxo PF e PJ da competência escolhida com o repasse incluído nas
   fireEvent.click(breakdown)
   expect(breakdown.closest('details')?.open).toBe(true)
   expect(text(entries)).toContain('Repasses PJ → PF projetados automaticamente: R$ 9.317,13')
+  // Fórmula do repasse (recebimento − imposto sobre o recebimento do mês anterior − despesas PJ do mês) e, como passou do que a PJ pode ceder, o limite pelo saldo.
+  expect(text(entries)).toContain('Recebimento PJ R$ 15.200,00 − imposto sobre o recebimento do mês anterior R$ 1.672,00 − despesas PJ do mês R$ 2.260,00')
+  expect(text(entries)).toContain('Limitado ao que a PJ pode ceder sem ficar abaixo das reservas.')
   expect(text(entries)).toContain('Saldo PJ nesse dia: R$ 10.989,13')
   expect(text(entries)).toContain('Reserva tributária aplicável: R$ 1.672,00')
   expect(await metric('Entradas PF para pagar despesas')).toContain('R$ 11.217,13')

@@ -195,7 +195,9 @@ public sealed class IncomeInferenceApiTests(PostgresFixture postgres) : Postgres
         await SaveForecastAsync(s);
         var baseline = await SixMonthsAsync(s);
         var totalBefore = Months(baseline).Sum(m => Num(m, "transfers", "autoProjectedPjToPf") + Num(m, "transfers", "plannedPjToPf"));
-        var due = Today.AddDays(1);
+        // Repasse cadastrado no ciclo do primeiro repasse automático (do recebimento até a véspera do próximo): é parte dele, não um segundo repasse do mesmo dinheiro.
+        var due = Months(baseline).SelectMany(m => m.GetProperty("transfers").GetProperty("automaticTransfers").EnumerateArray())
+            .Select(t => DateOnly.ParseExact(t.GetProperty("date").GetString()!, "yyyy-MM-dd", CultureInfo.InvariantCulture)).Min().AddDays(1);
 
         var created = await SendWithCsrfAsync(HttpMethod.Post, $"/api/financial-workspaces/{s.Workspace.Id}/planned-transfers", s.Session,
             new { sourceAccountId = s.Pj, destinationAccountId = s.Pf, amount = 400m, dueDate = due, description = "Repasse PJ → PF" });

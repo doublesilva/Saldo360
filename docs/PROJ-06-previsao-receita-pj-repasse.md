@@ -93,3 +93,21 @@ Regra única `TransferPerspective.IsPfIncome`: na perspectiva de UMA conta PF, a
   devolve o repasse a `internalTransfers`.
 - Conta PJ: o repasse continua transferência enviada; não vira despesa.
 - Substitui a decisão anterior do mesmo dia (repasse só destacado ao lado da receita).
+
+## Fórmula do repasse projetado (decisão de 11/12/2026)
+
+O repasse PJ → PF projetado no dia do recebimento passou a ser:
+
+```
+repasse = recebimento PJ previsto
+        − imposto do mês (percentual configurado × recebimento PJ do mês anterior; zero se o tributo do mês já está lançado como despesa)
+        − despesas da PJ no mês (realizadas e pendentes, ex.: Pronampe)
+```
+
+- O saldo que já estava na PJ fica na PJ. Antes, o repasse varria "tudo o que a PJ pode ceder" (menor saldo da janela − reserva tributária − reserva
+  operacional). Como o pagamento do tributo não é projetado como saída, a reserva de um mês sobrava e era repassada no mês seguinte, superestimando a
+  receita da PF em ~R$ 1.600–2.400/mês (jan/2027: 15.968,99 projetado contra 13.588,00 pela fórmula).
+- Trava de segurança mantida: o repasse nunca passa do que a PJ pode ceder (menor saldo da janela, líquido da reserva tributária, menos a reserva
+  operacional). Quando a trava limita, `limitedByBalance = true` e a Visão Geral diz isso.
+- A explicação do repasse automático na Visão Geral mostra a fórmula: recebimento, imposto sobre o recebimento do mês anterior e despesas PJ do mês.
+- Regra em `PjTransferPlanner.Plan`. As despesas por mês vêm do mesmo snapshot da PJ que dá o saldo (`PjTransferProjection`).

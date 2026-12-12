@@ -49,7 +49,12 @@ public static class IncomeInference
 }
 
 /// <summary>Repasse projetado: data, valor e se depende de receita inferida (nunca apresentada como garantida).</summary>
-public sealed record PjTransferCalculation(DateOnly WindowEnd, DateOnly MinimumBalanceDate, decimal MinimumBalance, decimal TaxReserve, decimal OperationalReserve);
+/// <param name="Receipt">Recebimento PJ previsto no dia do repasse.</param>
+/// <param name="TaxReserve">Imposto do mês: percentual configurado sobre o recebimento do mês anterior (zero quando o tributo do mês já está lançado como despesa).</param>
+/// <param name="MonthExpenses">Despesas da PJ no mês do repasse (realizadas e pendentes).</param>
+/// <param name="LimitedByBalance">O valor da fórmula deixaria a PJ abaixo da reserva num dia da janela: o repasse foi limitado ao que o saldo permite.</param>
+public sealed record PjTransferCalculation(DateOnly WindowEnd, DateOnly MinimumBalanceDate, decimal MinimumBalance, decimal TaxReserve, decimal OperationalReserve,
+    decimal Receipt = 0m, decimal MonthExpenses = 0m, bool LimitedByBalance = false);
 
 public sealed record ProjectedPjTransfer(DateOnly Date, decimal Amount, bool DependsOnInferredIncome, PjTransferCalculation? Calculation = null);
 
@@ -57,9 +62,11 @@ public sealed record ProjectedPjTransfer(DateOnly Date, decimal Amount, bool Dep
 public sealed record ProjectedPjTransferRoute(Guid PjAccountId, Guid PfAccountId);
 
 /// <summary>
-/// Repasse PJ → PF projetado. Gatilho financeiro: cada recebimento previsto que ainda projeta caixa (nunca "hoje" só porque a consulta o inclui). No dia do recebimento, transfere o que a
-/// PJ pode ceder: o menor saldo projetado já líquido da reserva tributária aplicável a cada dia da janela, menos a reserva operacional.
-/// O saldo já reflete recebimentos, despesas pendentes, repasses previstos e repasses projetados anteriores, então nada é subtraído duas vezes.
+/// Repasse PJ → PF projetado. Gatilho financeiro: cada recebimento previsto que ainda projeta caixa (nunca "hoje" só porque a consulta o inclui). No dia do recebimento, transfere
+/// (decisão do usuário, 11/12/2026): <b>recebimento PJ − imposto do mês (percentual sobre o recebimento do mês anterior) − despesas da PJ no mês</b>.
+/// O saldo que já estava na PJ fica na PJ (não é varrido para a PF). Trava de segurança: nunca mais do que a PJ pode ceder, isto é, o menor saldo projetado da janela
+/// já líquido da reserva tributária aplicável a cada dia, menos a reserva operacional. O saldo já reflete recebimentos, despesas pendentes, repasses previstos e repasses
+/// projetados anteriores, então nada é subtraído duas vezes.
 ///
 /// Janela de proteção (determinística, independente do horizonte consultado): do recebimento até a véspera do próximo recebimento esperado (o seguinte cobre as obrigações dali em
 /// diante); sem próximo recebimento conhecido, até o fim do mês seguinte ao recebimento. Quem chama garante saldo diário até <c>dataThrough</c>, ao menos o fim do mês seguinte
@@ -68,7 +75,8 @@ public sealed record ProjectedPjTransferRoute(Guid PjAccountId, Guid PfAccountId
 public static class PjTransferPlanner
 {
     public static IReadOnlyList<ProjectedPjTransfer> Plan(DateOnly today, DateOnly through, IReadOnlyDictionary<DateOnly, decimal> pjClosingByDate,
-        IReadOnlyList<IncomeForecastOccurrence> occurrences, decimal operationalReserve, IReadOnlyDictionary<DateOnly, decimal>? taxReservesByMonth, bool incomeInferred)
+        IReadOnlyList<IncomeForecastOccurrence> occurrences, decimal operationalReserve, IReadOnlyDictionary<DateOnly, decimal>? taxReservesByMonth, bool incomeInferred,
+        IReadOnlyDictionary<DateOnly, decimal>? pjExpensesByMonth = null, IReadOnlyDictionary<DateOnly, decimal>? manualRepasseByDate = null)
     {
         var triggers = occurrences.Where(o => o.ProjectsCash && o.PaymentDate >= today && o.PaymentDate <= through).Select(o => o.PaymentDate).Distinct().Order().ToList();
         var expected = occurrences.Where(o => o.Status != IncomeForecastStatus.Dismissed && o.GrossAmount > 0m).Select(o => o.PaymentDate).Distinct().Order().ToList();
@@ -81,7 +89,6 @@ public static class PjTransferPlanner
             decimal? minimum = null;
             var minimumDate = date;
             var bindingBalance = 0m;
-            var taxReserve = 0m;
             for (var day = date; day <= windowEnd; day = day.AddDays(1))
             {
                 if (!pjClosingByDate.TryGetValue(day, out var closing)) { minimum = null; break; }
@@ -93,13 +100,20 @@ public static class PjTransferPlanner
                     minimum = protectedBalance;
                     minimumDate = day;
                     bindingBalance = afterPriorTransfers;
-                    taxReserve = dailyTaxReserve;
                 }
             }
             if (minimum is not { } floor) continue;
-            var transferable = decimal.Round(floor - operationalReserve, Money.MaxScale, MidpointRounding.ToZero);
+            var month = new DateOnly(date.Year, date.Month, 1);
+            var receipt = occurrences.Where(o => o.ProjectsCash && o.PaymentDate == date).Sum(o => o.CashAmount);
+            var monthTax = taxReservesByMonth?.GetValueOrDefault(month) ?? 0m;
+            var monthExpenses = pjExpensesByMonth?.GetValueOrDefault(month) ?? 0m;
+            // Repasse PJ → PF já feito ou cadastrado no mesmo ciclo (do recebimento até a véspera do próximo): é parte deste repasse, nunca uma segunda vez o mesmo dinheiro.
+            var alreadySent = manualRepasseByDate?.Where(x => x.Key >= date && x.Key <= windowEnd).Sum(x => x.Value) ?? 0m;
+            var formula = receipt - monthTax - monthExpenses - alreadySent;
+            var available = floor - operationalReserve;
+            var transferable = decimal.Round(Math.Min(formula, available), Money.MaxScale, MidpointRounding.ToZero);
             if (transferable <= 0m) continue;
-            result.Add(new(date, transferable, incomeInferred, new(windowEnd, minimumDate, bindingBalance, taxReserve, operationalReserve)));
+            result.Add(new(date, transferable, incomeInferred, new(windowEnd, minimumDate, bindingBalance, monthTax, operationalReserve, receipt, monthExpenses, available < formula)));
             cumulative += transferable;
         }
         return result;

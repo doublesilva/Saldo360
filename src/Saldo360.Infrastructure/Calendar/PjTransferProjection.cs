@@ -45,7 +45,20 @@ internal static class PjTransferProjection
         var balances = FinancialCalendarBalanceService.CalculateBalances(new(today, dataThrough, pjId), today, snapshot);
         if (balances.UnavailableReason is not null) return new(pjId, pfId.Value, [], forecast);
         var closing = balances.Days.Where(d => d.ClosingBalance is not null).ToDictionary(d => d.Date, d => d.ClosingBalance!.Value);
-        var transfers = PjTransferPlanner.Plan(today, horizon, closing, forecast.Occurrences, forecast.Settings.OperationalReserve, forecast.TaxReservesByMonth, forecast.Inferred);
+        // Despesas da PJ por mês (realizadas e pendentes, sem transferências): entram na fórmula do repasse (recebimento − imposto − despesas do mês).
+        var expensesByMonth = (snapshot.Realized ?? []).Concat(snapshot.Pending ?? []).Where(row => row.Expense != 0m)
+            .GroupBy(row => new DateOnly(row.Date.Year, row.Date.Month, 1)).ToDictionary(g => g.Key, g => g.Sum(row => row.Expense));
+        // Repasses PJ → PF já feitos ou cadastrados (pendentes): o automático do mesmo ciclo desconta esses valores.
+        var realizedRepasse = await db.FinancialTransfers.AsNoTracking()
+            .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && t.SourceAccountId == pjId && t.DestinationAccountId == pfId && t.TransferDate >= today)
+            .Select(t => new { Date = t.TransferDate, t.Amount }).ToListAsync(ct);
+        var plannedRepasse = await db.FinancialPlannedTransfers.AsNoTracking()
+            .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && t.RealizedTransferId == null && t.SourceAccountId == pjId && t.DestinationAccountId == pfId
+                && t.DueDate >= today && t.DueDate <= dataThrough)
+            .Select(t => new { Date = t.DueDate, t.Amount }).ToListAsync(ct);
+        var manualRepasse = realizedRepasse.Concat(plannedRepasse).GroupBy(t => t.Date).ToDictionary(g => g.Key, g => g.Sum(t => t.Amount));
+        var transfers = PjTransferPlanner.Plan(today, horizon, closing, forecast.Occurrences, forecast.Settings.OperationalReserve, forecast.TaxReservesByMonth, forecast.Inferred,
+            expensesByMonth, manualRepasse);
         return new(pjId, pfId.Value, transfers, forecast);
     }
 }

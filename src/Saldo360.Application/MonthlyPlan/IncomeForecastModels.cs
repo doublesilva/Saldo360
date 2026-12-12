@@ -46,7 +46,7 @@ public sealed record IntegratedTransfersDto(string PlannedPjToPf, string Realize
 public sealed record IntegratedTransferEntryDto(Guid Id, DateOnly Date, string Amount, bool Realized);
 
 public sealed record IntegratedAutoTransferDto(DateOnly Date, string Amount, DateOnly? WindowEnd, DateOnly? MinimumBalanceDate,
-    string? MinimumBalance, string? TaxReserve, string? OperationalReserve);
+    string? MinimumBalance, string? TaxReserve, string? OperationalReserve, string? Receipt = null, string? MonthExpenses = null, bool LimitedByBalance = false);
 
 public sealed record IntegratedPfDto(
     string? Opening, string? Closing, string Entries, string Exits, string Result, string FixedPending, string CardsOutstanding, string OtherPending, string TransfersIn, string PendingBankUncovered = "0.00", string PendingBankAmbiguous = "0.00");

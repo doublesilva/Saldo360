@@ -143,8 +143,10 @@ function TransferBreakdown({ total, transfers }: { total: string; transfers: Int
     </p>)}
     {transfers.automaticTransfers?.map(transfer => <div key={transfer.date} className="ov-figure__caption">
       <p>{formatDate(transfer.date)} · Repasse automático de {money(transfer.amount)}</p>
-      {transfer.minimumBalance !== null && transfer.minimumBalanceDate && transfer.windowEnd &&
-        <p>Janela até {formatDate(transfer.windowEnd)}. Dia que limita o repasse: {formatDate(transfer.minimumBalanceDate)}. Saldo PJ nesse dia: {money(transfer.minimumBalance)}.
+      {transfer.receipt != null &&
+        <p>Recebimento PJ {money(transfer.receipt)} − imposto sobre o recebimento do mês anterior {money(transfer.taxReserve)} − despesas PJ do mês {money(transfer.monthExpenses ?? '0.00')}.</p>}
+      {(transfer.receipt == null || transfer.limitedByBalance) && transfer.minimumBalance !== null && transfer.minimumBalanceDate && transfer.windowEnd &&
+        <p>{transfer.limitedByBalance ? 'Limitado ao que a PJ pode ceder sem ficar abaixo das reservas. ' : ''}Janela até {formatDate(transfer.windowEnd)}. Dia que limita o repasse: {formatDate(transfer.minimumBalanceDate)}. Saldo PJ nesse dia: {money(transfer.minimumBalance)}.
           Reserva tributária aplicável: {money(transfer.taxReserve)}. Reserva operacional: {money(transfer.operationalReserve)}.</p>}
     </div>)}
   </details>

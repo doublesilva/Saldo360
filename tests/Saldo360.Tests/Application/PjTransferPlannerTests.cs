@@ -106,7 +106,7 @@ public sealed class PjTransferPlannerTests
         var shortHorizon = PjTransferPlanner.Plan(Today, new DateOnly(2026, 11, 30), Closing(balance, new DateOnly(2027, 1, 31)), occurrences, 0m, NoTaxReserves, false);
         var longHorizon = PjTransferPlanner.Plan(Today, new DateOnly(2027, 4, 30), Closing(balance, new DateOnly(2027, 5, 31)), occurrences, 0m, NoTaxReserves, false);
 
-        Assert.Equal(9000m, shortHorizon.Single(t => t.Date == Nov10).Amount);
+        Assert.Equal(8000m, shortHorizon.Single(t => t.Date == Nov10).Amount); // o recebimento (8.000); os 1.000 que já estavam na PJ ficam na PJ
         Assert.Equal(shortHorizon.Single(t => t.Date == Nov10), longHorizon.Single(t => t.Date == Nov10)); // mesma competência, mesmo resultado em 6 ou 13 meses
         Assert.Equal([Nov10], shortHorizon.Select(t => t.Date)); // dezembro fora do horizonte curto
     }
@@ -118,7 +118,36 @@ public sealed class PjTransferPlannerTests
 
         var plan = PjTransferPlanner.Plan(Today, Through, closing, [Receipt(Nov10, 8000m), Receipt(Dec10, 11000m)], 0m, NoTaxReserves, false);
 
-        Assert.Equal([(Nov10, 9000m), (Dec10, 11000m)], plan.Select(t => (t.Date, t.Amount)));
+        // Novembro: o recebimento (8.000), os 1.000 anteriores ficam na PJ. Dezembro: a PJ pode ceder 20.000 − 8.000 já repassados = 12.000; a fórmula pede 11.000.
+        Assert.Equal([(Nov10, 8000m), (Dec10, 11000m)], plan.Select(t => (t.Date, t.Amount)));
+    }
+
+    [Fact]
+    public void TheTransferIsTheReceiptMinusTheTaxOnThePreviousMonthReceiptMinusThePjExpensesOfTheMonth_AndTheExistingPjBalanceStaysInThePj()
+    {
+        // Caso do usuário (jan/2027): recebimento 17.600 no dia 10; imposto 11% sobre o recebimento de dezembro (19.200) = 2.112; Pronampe 1.900 no mês.
+        // A PJ começa com 2.380,99, que fica na PJ: o repasse é 17.600 − 2.112 − 1.900 = 13.588, não o saldo inteiro menos a reserva (15.968,99).
+        var jan10 = new DateOnly(2027, 1, 10); var jan20 = new DateOnly(2027, 1, 20);
+        var closing = Closing(d => d < jan10 ? 2380.99m : d < jan20 ? 19980.99m : 18080.99m, new DateOnly(2027, 2, 28));
+        var taxes = new Dictionary<DateOnly, decimal> { [new DateOnly(2027, 1, 1)] = 2112m };
+        var expenses = new Dictionary<DateOnly, decimal> { [new DateOnly(2027, 1, 1)] = 1900m };
+
+        var transfer = PjTransferPlanner.Plan(Today, Through, closing, [Receipt(jan10, 17600m)], 0m, taxes, false, expenses).Single();
+
+        Assert.Equal((jan10, 13588.00m), (transfer.Date, transfer.Amount));
+        Assert.Equal((17600m, 2112m, 1900m, false), (transfer.Calculation!.Receipt, transfer.Calculation.TaxReserve, transfer.Calculation.MonthExpenses, transfer.Calculation.LimitedByBalance));
+    }
+
+    [Fact]
+    public void WhenThePjCannotAffordTheFormulaTheTransferIsLimitedToWhatTheBalanceAllowsAndSaysSo()
+    {
+        // Fórmula: 10.000 − 0 − 500 = 9.500. Mas uma despesa de 3.000 no dia 15 (já no saldo) deixa a PJ só com 7.000 na janela, menos a reserva operacional de 200.
+        var closing = Closing(d => d < Nov10 ? 0m : d < new DateOnly(2026, 11, 15) ? 10000m : 7000m);
+        var expenses = new Dictionary<DateOnly, decimal> { [new DateOnly(2026, 11, 1)] = 500m };
+
+        var transfer = PjTransferPlanner.Plan(Today, Through, closing, [Receipt(Nov10, 10000m)], 200m, NoTaxReserves, false, expenses).Single();
+
+        Assert.Equal((6800m, true), (transfer.Amount, transfer.Calculation!.LimitedByBalance)); // nunca deixa a PJ abaixo da reserva
     }
 
     [Fact]
