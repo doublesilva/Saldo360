@@ -46,10 +46,17 @@ internal static class PjTransferProjection
         if (balances.UnavailableReason is not null) return new(pjId, pfId.Value, [], forecast);
         var closing = balances.Days.Where(d => d.ClosingBalance is not null).ToDictionary(d => d.Date, d => d.ClosingBalance!.Value);
         // Despesas da PJ por mês (realizadas e pendentes, sem transferências): entram na fórmula do repasse (recebimento − imposto − despesas do mês).
-        // O DAS projetado não entra aqui: o imposto do mês já é um termo próprio da fórmula (nunca descontado duas vezes).
-        var expensesByMonth = (snapshot.Realized ?? []).Concat(snapshot.Pending ?? [])
+        // Tributos não entram aqui: nem o restante projetado nem os pagos/cadastrados (DAS, INSS…). O imposto é um termo próprio da fórmula, a reserva do mês (ou o pago,
+        // se passou dela), então nunca é descontado duas vezes.
+        var allExpensesByMonth = (snapshot.Realized ?? []).Concat(snapshot.Pending ?? [])
             .Concat((snapshot.ProjectedTax ?? []).Select(row => row with { Expense = -row.Expense })).Where(row => row.Expense != 0m)
             .GroupBy(row => new DateOnly(row.Date.Year, row.Date.Month, 1)).ToDictionary(g => g.Key, g => g.Sum(row => row.Expense));
+        var expensesByMonth = allExpensesByMonth.ToDictionary(m => m.Key, m => Math.Max(0m, m.Value - forecast.TaxPaidFor(m.Key)));
+        var taxByMonth = (forecast.TaxReservesByMonth?.Keys ?? []).Concat(forecast.TaxPaidByMonth?.Keys ?? []).Distinct()
+            .ToDictionary(month => month, forecast.TaxChargedFor);
+        // Meses cujo imposto já está na curva de saldo (pago, cadastrado ou restante projetado): a reserva não é protegida de novo.
+        var currentMonth = new DateOnly(today.Year, today.Month, 1);
+        var taxInBalance = taxByMonth.Keys.Where(month => month >= currentMonth).ToDictionary(month => month, IncomeForecastView.TaxDueDate);
         // Repasses PJ → PF já feitos ou cadastrados (pendentes): o automático do mesmo ciclo desconta esses valores.
         var realizedRepasse = await db.FinancialTransfers.AsNoTracking()
             .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && t.SourceAccountId == pjId && t.DestinationAccountId == pfId && t.TransferDate >= today)
@@ -59,8 +66,8 @@ internal static class PjTransferProjection
                 && t.DueDate >= today && t.DueDate <= dataThrough)
             .Select(t => new { Date = t.DueDate, t.Amount }).ToListAsync(ct);
         var manualRepasse = realizedRepasse.Concat(plannedRepasse).GroupBy(t => t.Date).ToDictionary(g => g.Key, g => g.Sum(t => t.Amount));
-        var transfers = PjTransferPlanner.Plan(today, horizon, closing, forecast.Occurrences, forecast.Settings.OperationalReserve, forecast.TaxReservesByMonth, forecast.Inferred,
-            expensesByMonth, manualRepasse, (snapshot.ProjectedTax ?? []).GroupBy(row => new DateOnly(row.Date.Year, row.Date.Month, 1)).ToDictionary(g => g.Key, g => g.Min(row => row.Date)));
+        var transfers = PjTransferPlanner.Plan(today, horizon, closing, forecast.Occurrences, forecast.Settings.OperationalReserve, taxByMonth, forecast.Inferred,
+            expensesByMonth, manualRepasse, taxInBalance);
         return new(pjId, pfId.Value, transfers, forecast);
     }
 }

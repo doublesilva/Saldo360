@@ -68,7 +68,7 @@ const sections: Section[] = [
     { label: 'Situação da receita', cell: text(m => (incomeSourceLabels[m.income.source] ?? m.income.source) + (m.income.inferred ? ' · inferida' : '')) },
     { label: 'Recebimento previsto', cell: text(m => m.income.paymentDate ? formatDate(m.income.paymentDate) : '—') },
     { label: 'Despesas PJ pendentes', cell: cash(m => m.pj.pendingExpense) },
-    { label: 'Reserva de tributos', cell: m => m.pj.taxObligationRegistered ? 'Tributo já cadastrado: reserva não aplicada' : <Amount value={m.pj.taxReserve} /> },
+    { label: 'Reserva de tributos', cell: m => m.pj.taxObligationRegistered && m.pj.taxPaid ? <>{<Amount value={m.pj.taxReserve} />} (pago/cadastrado {money(m.pj.taxPaid)})</> : <Amount value={m.pj.taxReserve} /> },
     { label: 'Reserva operacional', cell: cash(m => m.pj.operationalReserve) },
     { label: 'Repasse PJ → PF projetado', cell: m => <>{money(m.transfers.autoProjectedPjToPf ?? '0.00')}{m.transfers.dependsOnInferredIncome ? ' (depende de receita inferida)' : ''}</> },
     { label: 'Repasse PJ → PF previsto', cell: cash(m => m.transfers.plannedPjToPf) },

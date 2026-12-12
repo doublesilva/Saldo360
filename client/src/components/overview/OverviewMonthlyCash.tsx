@@ -70,8 +70,9 @@ export function OverviewMonthlyCash({ competence, plan, workspaceId, scope, refr
           </Metric>
           <Metric label="Despesas PJ" value={cash.pjExpenses} detail="Inclui compromissos atribuídos à conta PJ." />
           <Metric label="Reserva tributária PJ" value={taxConfigured || month.pj.taxObligationRegistered ? month.pj.taxReserve : null}
-            detail={month.pj.taxObligationRegistered ? 'A obrigação tributária cadastrada já entra no caixa da PJ.' : !taxConfigured ? 'Previsão tributária indisponível neste recorte.'
-              : month.pj.taxReserveProjected ? 'Inclui recebimentos projetados do mês anterior.' : 'Baseada nos recebimentos efetivos do mês anterior.'} />
+            detail={!taxConfigured && !month.pj.taxObligationRegistered ? 'Previsão tributária indisponível neste recorte.'
+              : `${month.pj.taxReserveProjected ? 'Inclui recebimentos projetados do mês anterior.' : 'Baseada nos recebimentos efetivos do mês anterior.'}${
+                month.pj.taxObligationRegistered && month.pj.taxPaid ? ` Tributos pagos ou cadastrados: ${money(month.pj.taxPaid)}; restante previsto: ${money(month.pj.taxRemaining ?? '0.00')}.` : ''}`} />
           <Metric label="Recuperação do cheque especial PF" value={limit?.recovery}
             detail={limit ? `Limite usado: ${money(limit.usedStart)} → ${money(limit.usedEnd)}${limit.available === null ? '' : ` · Disponível ao fim: ${money(limit.available)}`}` : undefined} />
           <Metric label="Resultado de caixa PF do mês" value={cash.pfResult}

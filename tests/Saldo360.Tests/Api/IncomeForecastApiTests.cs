@@ -253,7 +253,7 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
     }
 
     [Fact]
-    public async Task ExistingPjExpenses_AreReused_AndAPendingTaxObligationSuppressesTheReserve()
+    public async Task ExistingPjExpenses_AreReused_AndARegisteredTaxIsTakenFromTheReserveNeverAddedToIt()
     {
         var s = await ArrangeAsync();
         await TransactionAsync(s, s.Pj, "Income", "12000.00", ThisMonth.AddDays(-5));
@@ -269,25 +269,40 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
         await PlannedAsync(s, s.Pj, "Expense", "1500.00", due, "DAS Simples Nacional");
         var withTax = Integrated(await SixMonthsAsync(s), 0);
         Assert.True(withTax.GetProperty("pj").GetProperty("taxObligationRegistered").GetBoolean());
-        Assert.Equal(0m, Num(withTax, "pj", "taxReserve")); // obrigação cadastrada: sem dupla consideração
+        // A reserva de 11% continua a mesma; o DAS cadastrado (1.500, acima dela) a consome inteira: nada a projetar por cima.
+        Assert.Equal((1320m, 1500m, 0m), (Num(withTax, "pj", "taxReserve"), Num(withTax, "pj", "taxPaid"), Num(withTax, "pj", "taxRemaining")));
         Assert.Equal(3400m, Num(withTax, "pj", "pendingExpense")); // o DAS cadastrado substitui o projetado: nunca os dois
     }
 
     [Fact]
-    public async Task ADasAlreadyPaidByPixInTheMonth_ReplacesTheProjectedOne()
+    public async Task TaxesPaidByPixAreTakenFromThe11PercentReserve_AndOnlyTheRemainderIsProjected()
     {
         var s = await ArrangeAsync();
         await TransactionAsync(s, s.Pj, "Income", "12000.00", ThisMonth.AddDays(-5));
         await JsonAsync(await SaveForecastAsync(s));
-        var projected = Integrated(await SixMonthsAsync(s), 0);
-        Assert.Equal(1320m, Num(projected, "pj", "taxReserve"));
+        var plan = await SixMonthsAsync(s);
+        var projected = Integrated(plan, 0);
+        Assert.Equal((1320m, 0m, 1320m), (Num(projected, "pj", "taxReserve"), Num(projected, "pj", "taxPaid"), Num(projected, "pj", "taxRemaining")));
+        var repasseBefore = Num(Integrated(plan, 1), "transfers", "autoProjectedPjToPf");
 
-        // O banco traz o DAS pago por Pix só com o favorecido: é o tributo do mês, e o projetado sai (nunca os dois).
-        await TransactionAsync(s, s.Pj, "Expense", "1320.00", Today.AddDays(-1), "Transferência enviada pelo Pix|MINISTERIO DA FAZENDA");
-        var paid = Integrated(await SixMonthsAsync(s), 0);
-        Assert.True(paid.GetProperty("pj").GetProperty("taxObligationRegistered").GetBoolean());
-        Assert.Equal(0m, Num(paid, "pj", "taxReserve"));
+        // O banco traz o DAS pago por Pix só com o favorecido: sai da reserva, e só o restante (320) continua projetado. Nunca reserva e pagamento juntos.
+        await TransactionAsync(s, s.Pj, "Expense", "1000.00", Today.AddDays(-1), "Transferência enviada pelo Pix|MINISTERIO DA FAZENDA");
+        var partialPlan = await SixMonthsAsync(s);
+        var partial = Integrated(partialPlan, 0);
+        Assert.Equal((1320m, 1000m, 320m), (Num(partial, "pj", "taxReserve"), Num(partial, "pj", "taxPaid"), Num(partial, "pj", "taxRemaining")));
+        Assert.Equal(Num(projected, "pj", "pendingExpense") - 1320m + 320m, Num(partial, "pj", "pendingExpense")); // só o restante segue a pagar
+        Assert.Equal(Num(projected, "pj", "closing") - 1000m + 1000m, Num(partial, "pj", "closing")); // pago 1.000 + restante 320 = a mesma reserva de 1.320
+
+        // Outro tributo do mês (ex.: INSS) também sai da mesma reserva: com 1.320 pagos, nada mais é projetado.
+        await TransactionAsync(s, s.Pj, "Expense", "320.00", Today.AddDays(-1), "Transferência enviada pelo Pix|MINISTERIO DA FAZENDA");
+        var paidPlan = await SixMonthsAsync(s);
+        var paid = Integrated(paidPlan, 0);
+        Assert.Equal((1320m, 1320m, 0m), (Num(paid, "pj", "taxReserve"), Num(paid, "pj", "taxPaid"), Num(paid, "pj", "taxRemaining")));
         Assert.Equal(Num(projected, "pj", "pendingExpense") - 1320m, Num(paid, "pj", "pendingExpense"));
+        Assert.Equal(repasseBefore, Num(Integrated(paidPlan, 1), "transfers", "autoProjectedPjToPf")); // o repasse do mês seguinte não muda
+        // O repasse do próprio mês desconta o imposto uma vez só: o pagamento não é somado à reserva como se fosse outra despesa PJ.
+        Assert.Equal(Num(projected, "transfers", "autoProjectedPjToPf"), Num(paid, "transfers", "autoProjectedPjToPf"));
+        Assert.Equal(Num(projected, "transfers", "autoProjectedPjToPf"), Num(partial, "transfers", "autoProjectedPjToPf"));
     }
 
     // ---- Transferências PJ → PF ----------------------------------------------------------------------------------------------------------------

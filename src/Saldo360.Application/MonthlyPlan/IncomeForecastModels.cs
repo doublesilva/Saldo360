@@ -36,7 +36,7 @@ public sealed record IntegratedIncomeDto(
 /// </summary>
 public sealed record IntegratedPjDto(
     string? Opening, string PendingIncome, string PendingExpense, string TaxReserve, bool TaxObligationRegistered, string OperationalReserve, string? Closing, string? Available,
-    string? SuggestedTransfer, bool TaxReserveProjected = false);
+    string? SuggestedTransfer, bool TaxReserveProjected = false, string? TaxPaid = null, string? TaxRemaining = null);
 
 /// <summary><c>AutoProjectedPjToPf</c> é o repasse PJ → PF PROJETADO pela automação (só planejamento; nenhuma transferência real). <c>DependsOnInferredIncome</c> indica que ele se apoia em receita inferida.
 public sealed record IntegratedTransfersDto(string PlannedPjToPf, string RealizedPjToPf, string AutoProjectedPjToPf = "0.00", bool DependsOnInferredIncome = false,

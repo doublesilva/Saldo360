@@ -52,11 +52,11 @@ describe('IntegratedProjectionView', () => {
     expect(text(within(screen.getByRole('table')).getByRole('row', { name: /Qualidade · Cobertura da projeção/ }))).toContain('Parcial')
   })
 
-  it('projeção completa não mostra aviso de parcial; tributo cadastrado explica a reserva não aplicada', () => {
-    const complete = month('2026-11', { complete: true, quality: [], pj: { ...month('2026-11').pj, taxObligationRegistered: true, taxReserve: '0.00' } })
+  it('projeção completa não mostra aviso de parcial; tributo pago sai da reserva de 11% e aparece junto dela', () => {
+    const complete = month('2026-11', { complete: true, quality: [], pj: { ...month('2026-11').pj, taxObligationRegistered: true, taxReserve: '2112.00', taxPaid: '1990.31', taxRemaining: '121.69' } })
     render(<IntegratedProjectionView projection={projection([complete])} />)
     expect(screen.queryByRole('note')).toBeNull()
-    expect(text(within(screen.getByRole('table')).getByRole('row', { name: /Reserva de tributos/ }))).toContain('reserva não aplicada')
+    expect(text(within(screen.getByRole('table')).getByRole('row', { name: /Reserva de tributos/ }))).toContain('R$ 2.112,00 (pago/cadastrado R$ 1.990,31)')
   })
 
   it('meta única de cartões: separa realizado, parcelas futuras, projetado, saldo da meta e excesso', () => {

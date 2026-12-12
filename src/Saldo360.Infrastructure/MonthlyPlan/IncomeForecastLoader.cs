@@ -79,13 +79,16 @@ internal static class IncomeForecastLoader
             occurrences.Add(competing && pool.Linked > 0m ? occurrence with { Ambiguous = true } : occurrence);
             pools[paymentMonth] = new(Math.Max(0m, pool.Linked - occurrence.GrossAmount), 0m);
         }
-        var taxObligationMonths = await TaxObligationMonthsAsync(db, workspaceId, settings.AccountId, new DateOnly(from.Year, from.Month, 1), through, ct);
+        // Tributos pagos ou cadastrados (DAS, INSS etc.) saem da reserva de 11% do mês: a reserva fica inteira e o pagamento a consome (nunca reserva e pagamento juntos).
+        var taxPaid = await TaxPaidByMonthAsync(db, workspaceId, settings.AccountId, new DateOnly(from.Year, from.Month, 1), through, today, ct);
+        var noObligation = new HashSet<DateOnly>();
         var actualTaxReserves = settings.IsActive && settings.TaxReservePercent > 0m
-            ? IncomeForecastCalculator.TaxReservesByReceiptMonth(receiptRows, settings.TaxReservePercent, today, taxObligationMonths)
+            ? IncomeForecastCalculator.TaxReservesByReceiptMonth(receiptRows, settings.TaxReservePercent, today, noObligation)
             : null;
         var taxReserves = actualTaxReserves is null ? null
-            : IncomeForecastCalculator.TaxReservesByReceiptMonth(receiptRows, settings.TaxReservePercent, today, taxObligationMonths, occurrences);
-        return new(settings, occurrences.Where(o => o.PaymentDate >= from).ToList(), taxObligationMonths, inferred is not null, inferred?.MonthsUsed ?? 0, taxReserves, actualTaxReserves);
+            : IncomeForecastCalculator.TaxReservesByReceiptMonth(receiptRows, settings.TaxReservePercent, today, noObligation, occurrences);
+        return new(settings, occurrences.Where(o => o.PaymentDate >= from).ToList(), taxPaid.Keys.ToHashSet(), inferred is not null, inferred?.MonthsUsed ?? 0, taxReserves, actualTaxReserves)
+            { TaxPaidByMonth = taxPaid };
     }
 
     /// <summary>
@@ -123,21 +126,24 @@ internal static class IncomeForecastLoader
     }
 
     /// <summary>Meses em que a conta de recebimento já tem despesa tributária cadastrada (recorrência ativa ou previsão): a reserva de tributos não se aplica de novo.</summary>
-    private static async Task<IReadOnlySet<DateOnly>> TaxObligationMonthsAsync(Saldo360DbContext db, Guid workspaceId, Guid accountId, DateOnly from, DateOnly through, CancellationToken ct)
+    /// <summary>
+    /// Tributos da conta PJ por mês: pagos (lançamentos realizados no mês todo) mais os ainda a pagar já cadastrados (previstos e recorrências de hoje em diante, para não
+    /// somar de novo um previsto vencido que já virou pagamento). O DAS pago por Pix chega só com o favorecido ("MINISTERIO DA FAZENDA"), por isso ele conta como tributo.
+    /// </summary>
+    private static async Task<IReadOnlyDictionary<DateOnly, decimal>> TaxPaidByMonthAsync(Saldo360DbContext db, Guid workspaceId, Guid accountId, DateOnly from, DateOnly through, DateOnly today,
+        CancellationToken ct)
     {
-        var months = new HashSet<DateOnly>();
+        var items = new List<(DateOnly Date, decimal Amount)>();
         var recurrences = await db.FinancialRecurrences.AsNoTracking().Where(r => r.WorkspaceId == workspaceId && r.FinancialAccountId == accountId && r.Type == CategoryType.Expense
             && r.Status == RecurrenceStatus.Active && r.ArchivedAt == null).ToListAsync(ct);
         foreach (var r in recurrences.Where(r => IsTax(r.Description)))
-            foreach (var occurrence in FinancialRecurrenceCalendar.CalculateOccurrences(r, from, through))
-                months.Add(new DateOnly(occurrence.Date.Year, occurrence.Date.Month, 1));
+            items.AddRange(FinancialRecurrenceCalendar.CalculateOccurrences(r, from, through).Where(o => o.Date >= today).Select(o => (o.Date, o.Amount)));
         var planned = await db.FinancialPlannedTransactions.AsNoTracking().Where(p => p.WorkspaceId == workspaceId && p.AccountId == accountId && p.Type == CategoryType.Expense && !p.IsCancelled
-            && p.DueDate >= from && p.DueDate <= through).Select(p => new { p.Description, p.DueDate }).ToListAsync(ct);
-        foreach (var p in planned.Where(p => IsTax(p.Description))) months.Add(new DateOnly(p.DueDate.Year, p.DueDate.Month, 1));
-        // Tributo já pago no mês (lançamento realizado na conta PJ): o mês já tem a sua obrigação, nada de reserva nem de DAS projetado por cima.
+            && p.DueDate >= from && p.DueDate >= today && p.DueDate <= through).Select(p => new { p.Description, p.DueDate, p.Amount }).ToListAsync(ct);
+        items.AddRange(planned.Where(p => IsTax(p.Description)).Select(p => (p.DueDate, p.Amount)));
         var paid = await db.FinancialTransactions.AsNoTracking().Where(t => t.WorkspaceId == workspaceId && t.AccountId == accountId && t.Type == CategoryType.Expense && !t.IsCancelled
-            && t.TransactionDate >= from && t.TransactionDate <= through).Select(t => new { t.Description, t.TransactionDate }).ToListAsync(ct);
-        foreach (var t in paid.Where(t => IsTax(t.Description))) months.Add(new DateOnly(t.TransactionDate.Year, t.TransactionDate.Month, 1));
-        return months;
+            && t.TransactionDate >= from && t.TransactionDate <= through).Select(t => new { t.Description, t.TransactionDate, t.Amount }).ToListAsync(ct);
+        items.AddRange(paid.Where(t => IsTax(t.Description)).Select(t => (t.TransactionDate, t.Amount)));
+        return items.Where(i => i.Amount > 0m).GroupBy(i => new DateOnly(i.Date.Year, i.Date.Month, 1)).ToDictionary(g => g.Key, g => g.Sum(i => i.Amount));
     }
 }

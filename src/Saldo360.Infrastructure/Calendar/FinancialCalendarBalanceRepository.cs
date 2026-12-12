@@ -194,12 +194,13 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
         }
 
         // DAS projetado (PROJ-06): o imposto do mês (percentual configurado × recebimento PJ do mês anterior) sai da conta PJ no vencimento do Simples Nacional.
-        // Mês com tributo já lançado ou pago não tem reserva (IncomeForecastLoader), então não há DAS projetado por cima. Nunca vencido: só de hoje em diante.
+        // Tributos pagos ou cadastrados no mês (DAS, INSS…) consomem a reserva; só o restante é projetado, no vencimento (ou hoje, se ele passou). Mês passado não projeta.
         var projectedTax = new List<FinancialCalendarDailyTotals>();
         if (forecast.Effective && forecast.TaxReservesByMonth is { } taxes && (accountId == null || accountId == forecast.Settings!.AccountId))
         {
-            projectedTax.AddRange(taxes.Where(t => forecast.TaxIsProjectedAsExpense(t.Key, today))
-                .Select(t => new FinancialCalendarDailyTotals(Saldo360.Application.MonthlyPlan.IncomeForecastView.TaxDueDate(t.Key), 0m, t.Value, 0m, 0m))
+            // Só o restante da reserva: tributos pagos ou cadastrados no mês já estão no saldo e saem da reserva (nunca o mesmo imposto duas vezes).
+            projectedTax.AddRange(taxes.Keys.Where(month => forecast.TaxIsProjectedAsExpense(month, today))
+                .Select(month => new FinancialCalendarDailyTotals(Saldo360.Application.MonthlyPlan.IncomeForecastView.ProjectedTaxDate(month, today), 0m, forecast.TaxRemainingFor(month), 0m, 0m))
                 .Where(row => row.Date <= through));
             pending = pending.Concat(projectedTax).ToList();
         }

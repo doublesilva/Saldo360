@@ -127,3 +127,15 @@ repasse = recebimento PJ previsto
 - O DAS pago por Pix chega do banco só com o favorecido ("Transferência enviada pelo Pix|MINISTERIO DA FAZENDA"). "MINISTERIO DA FAZENDA" e
   "RECEITA FEDERAL" contam como tributo, então o pagamento realizado substitui o projetado.
 - Efeito: o saldo PJ projetado deixa de crescer com o imposto acumulado. O repasse para a PF não muda.
+
+## Tributos pagos saem da reserva de 11% (decisão de 12/12/2026)
+
+A reserva de 11% cobre todos os tributos da PJ do mês (DAS, INSS etc.). Tributo pago ou cadastrado **sai da reserva**; nunca é somado a ela.
+
+- `IncomeForecastView.TaxPaidByMonth`: tributos da conta PJ no mês. Conta os lançamentos realizados do mês inteiro, mais os previstos e as
+  ocorrências de recorrências de hoje em diante. O reconhecimento é pela descrição: DAS, Simples, imposto, DARF… e o favorecido do Pix ("MINISTERIO DA FAZENDA").
+- A reserva não é mais zerada no mês com tributo. Projetado como saída = `TaxRemainingFor` = max(0, reserva − pagos), no dia 20 ou hoje, se o
+  dia 20 passou. Mês passado não projeta.
+- Repasse: imposto = `TaxChargedFor` = max(reserva, pagos). As despesas PJ do mês excluem os tributos (o projetado e os pagos), para nada ser descontado duas vezes.
+  Pagar o DAS não muda o repasse.
+- A tela mostra a reserva com "pago/cadastrado" e o restante previsto.

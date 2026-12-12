@@ -50,6 +50,17 @@ public sealed record IncomeForecastView(IncomeForecastSettings? Settings, IReadO
     IReadOnlyDictionary<DateOnly, decimal>? TaxReservesByMonth = null, IReadOnlyDictionary<DateOnly, decimal>? ActualTaxReservesByMonth = null)
 {
     public static IncomeForecastView None { get; } = new(null, [], new HashSet<DateOnly>());
+
+    /// <summary>Tributos da conta PJ no mês (pagos e cadastrados a pagar). Saem da reserva de 11% do mês, nunca somados a ela.</summary>
+    public IReadOnlyDictionary<DateOnly, decimal>? TaxPaidByMonth { get; init; }
+
+    public decimal TaxPaidFor(DateOnly month) => TaxPaidByMonth?.GetValueOrDefault(month) ?? 0m;
+
+    /// <summary>O que falta pagar da reserva do mês: reserva − tributos já pagos ou cadastrados (nunca negativo).</summary>
+    public decimal TaxRemainingFor(DateOnly month) => Math.Max(0m, TaxReserveFor(month) - TaxPaidFor(month));
+
+    /// <summary>Imposto que o repasse do mês desconta: a reserva, ou o que foi pago/cadastrado se passou dela.</summary>
+    public decimal TaxChargedFor(DateOnly month) => Math.Max(TaxReserveFor(month), TaxPaidFor(month));
     public bool Effective => Settings is { IsActive: true };
     public decimal TaxReserveFor(DateOnly month) => TaxReservesByMonth?.GetValueOrDefault(month) ?? 0m;
     public bool TaxReserveIsProjected(DateOnly month) => TaxReserveFor(month) > (ActualTaxReservesByMonth?.GetValueOrDefault(month) ?? 0m);
@@ -59,14 +70,17 @@ public sealed record IncomeForecastView(IncomeForecastSettings? Settings, IReadO
 
     public static DateOnly TaxDueDate(DateOnly month) => new(month.Year, month.Month, Math.Min(TaxDueDay, DateTime.DaysInMonth(month.Year, month.Month)));
 
-    /// <summary>O DAS do mês é projetado como saída da conta PJ: há imposto a pagar (sem tributo lançado ou pago no mês) e o vencimento não passou.</summary>
-    public bool TaxIsProjectedAsExpense(DateOnly month, DateOnly today) => Effective && TaxReserveFor(month) > 0m && TaxDueDate(month) >= today;
+    /// <summary>O restante da reserva do mês é projetado como saída da conta PJ: há o que pagar e o mês não passou.</summary>
+    public bool TaxIsProjectedAsExpense(DateOnly month, DateOnly today) => Effective && TaxRemainingFor(month) > 0m && month >= new DateOnly(today.Year, today.Month, 1);
+
+    /// <summary>Dia da saída projetada do restante: o vencimento do DAS, ou hoje se ele já passou sem pagamento.</summary>
+    public static DateOnly ProjectedTaxDate(DateOnly month, DateOnly today) => TaxDueDate(month) >= today ? TaxDueDate(month) : today;
 
     /// <summary>
-    /// Imposto que o saldo PJ do fim do mês ainda precisa guardar. DAS do mês projetado: já saiu do saldo, e o do mês seguinte é pago com o recebimento do mês seguinte (a
-    /// fórmula do repasse já o desconta), então nada. DAS do mês não projetado (vencido e não pago): o do próprio mês.
+    /// Imposto que o saldo PJ do fim do mês ainda precisa guardar. O restante projetado já saiu do saldo, e os tributos pagos ou cadastrados também; o do mês seguinte é pago
+    /// com o recebimento do mês seguinte (a fórmula do repasse já o desconta). Só um mês já passado com reserva não paga guarda o restante.
     /// </summary>
-    public decimal TaxHeldAtMonthEnd(DateOnly month, DateOnly today) => TaxIsProjectedAsExpense(month, today) ? 0m : TaxReserveFor(month);
+    public decimal TaxHeldAtMonthEnd(DateOnly month, DateOnly today) => TaxIsProjectedAsExpense(month, today) ? 0m : TaxRemainingFor(month) > 0m && month < new DateOnly(today.Year, today.Month, 1) ? TaxRemainingFor(month) : 0m;
 }
 
 /// <summary>
