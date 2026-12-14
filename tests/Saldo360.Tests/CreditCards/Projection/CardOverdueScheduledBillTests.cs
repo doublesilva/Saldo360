@@ -9,7 +9,7 @@ namespace Saldo360.Tests.CreditCards.Projection;
 /// Produção, dez/2026: a fatura do Nubank PJ venceu dia 12 com o boleto agendado para o dia 14, e a Visão Geral dizia "Faturas vencidas: falta pagar R$ 1.738,71".
 /// </summary>
 [Trait("Category", "CORE")]
-[Trait("Area", "CreditCards")]
+[Trait("Area", "Cards")]
 public sealed class CardOverdueScheduledBillTests
 {
     private static readonly DateOnly Today = CardProjectionEngineTests.Today;
