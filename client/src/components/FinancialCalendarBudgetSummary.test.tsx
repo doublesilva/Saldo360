@@ -4,7 +4,17 @@ import { getBudgetExecution, listBudgets } from '../api/budgets'
 import type { FinancialBudget, FinancialBudgetExecution } from '../api/budgets'
 import { FinancialCalendarBudgetSummary } from './FinancialCalendarBudgetSummary'
 
+import { getBudgetSummary, type BudgetSummary } from '../api/overview'
+
 vi.mock('../api/budgets', () => ({ listBudgets: vi.fn(), getBudgetExecution: vi.fn() }))
+vi.mock('../api/overview', () => ({ getBudgetSummary: vi.fn() }))
+
+const summary = (over: Partial<BudgetSummary> = {}): BudgetSummary => ({
+  state: 'Complete', competence: '2026-10', scopeKind: 'pf', notes: [], reasons: [], totalTargetOrigin: 'Inherited', totalTargetFrom: '2026-09',
+  total: { targetDefined: true, target: '12500.00', realized: '10572.61', committed: '3958.46', estimated: '0.00', projected: '14531.07', margin: null, excess: '2031.07',
+    realizedPercent: '84.6', projectedPercent: '116.2', status: 'Exceeded' },
+  ...over,
+})
 
 const budget = (targets: FinancialBudget['targets']): FinancialBudget => ({
   id: 'budget-1', competence: '2026-10', description: null, isArchived: false, totalPlannedAmount: '300.00',
@@ -42,9 +52,12 @@ describe('FinancialCalendarBudgetSummary', () => {
       targetExecution('reached', 'cat-reached', 'LimitReached', '100.00'),
       targetExecution('exceeded', 'cat-exceeded', 'Exceeded', '110.00'),
     ]))
+    vi.mocked(getBudgetSummary).mockResolvedValue(summary())
     render(<FinancialCalendarBudgetSummary workspaceId="family-1" competence="2026-10-01" onNavigateToBudgets={vi.fn()} />)
     expect((await screen.findAllByText('Orçamento excedido')).length).toBeGreaterThanOrEqual(2)
-    expect(screen.getByText(/300,00/)).toBeTruthy()
+    // O total é o do orçamento PF efetivo (o mesmo da Visão Geral e do Orçamento), não a soma das metas de categoria registradas à parte.
+    expect(screen.getByText(/12\.500,00/)).toBeTruthy(); expect(screen.getByText(/14\.531,07/)).toBeTruthy(); expect(screen.getByText(/2\.031,07/)).toBeTruthy()
+    expect(screen.queryByText(/300,00/)).toBeNull()
     const names = screen.getAllByRole('listitem').map((item) => item.textContent)
     expect(names[0]).toContain('Aluguel')
     expect(names[1]).toContain('Mercado')
@@ -52,11 +65,21 @@ describe('FinancialCalendarBudgetSummary', () => {
     expect(screen.getByText('Independente dos filtros da Agenda')); expect(screen.getByText(/^Todas as contas PF · /)).toBeTruthy()
   })
 
-  it('informa ausência de orçamento e permite navegar preservando competência', async () => {
+  it('orçamento herdado do padrão, sem metas registradas à parte no mês: mostra o total e não diz que falta orçamento', async () => {
     vi.mocked(listBudgets).mockResolvedValue([])
+    vi.mocked(getBudgetSummary).mockResolvedValue(summary({ total: { ...summary().total!, excess: null, margin: '500.00', projected: '12000.00', projectedPercent: '96.0', status: 'WithinBudget' } }))
+    render(<FinancialCalendarBudgetSummary workspaceId="family-1" competence="2026-12-01" onNavigateToBudgets={vi.fn()} />)
+    expect(await screen.findByText('Dentro do orçamento')).toBeTruthy()
+    expect(screen.getByText(/12\.000,00/)).toBeTruthy(); expect(screen.getByText('Disponível')).toBeTruthy()
+    expect(screen.queryByText(/Nenhuma meta de gastos definida/)).toBeNull(); expect(screen.queryByText('Categorias que exigem atenção')).toBeNull()
+  })
+
+  it('informa ausência de meta e permite navegar preservando competência', async () => {
+    vi.mocked(listBudgets).mockResolvedValue([])
+    vi.mocked(getBudgetSummary).mockResolvedValue(summary({ state: 'TargetNotDefined', total: { ...summary().total!, targetDefined: false, target: null, status: 'NoTarget' } }))
     const navigate = vi.fn()
     render(<FinancialCalendarBudgetSummary workspaceId="family-1" competence="2026-11-01" onNavigateToBudgets={navigate} />)
-    expect(await screen.findByText('Nenhum orçamento definido para esta competência.')).toBeTruthy()
+    expect(await screen.findByText('Nenhuma meta de gastos definida para esta competência.')).toBeTruthy()
     screen.getByRole('button', { name: 'Ir para Orçamentos' }).click()
     expect(navigate).toHaveBeenCalledWith('2026-11')
   })

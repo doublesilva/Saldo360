@@ -43,6 +43,15 @@ public sealed partial class PluggyFinancialIntegrationTests
         return before - days[due.AddDays(5)];
     }
 
+    /// <summary>Contas e Agenda projetam pelo mesmo motor: o saldo projetado da conta numa data é o fechamento desse dia na Agenda (produção, dez/2026: −10.311,84 × −10.315,41).</summary>
+    private async Task AssertAccountProjectionMatchesTheAgendaAsync(Ctx c, Guid account, DateOnly through)
+    {
+        var agenda = (await JsonGetAsync(c, $"/api/financial-workspaces/{c.Workspace}/financial-calendar/balances?from={Today:yyyy-MM-dd}&through={through:yyyy-MM-dd}&accountId={account}"))
+            .GetProperty("days").EnumerateArray().Last().GetProperty("closingBalance").GetString();
+        var projection = await JsonGetAsync(c, $"/api/financial-workspaces/{c.Workspace}/accounts/{account}/projection?through={through:yyyy-MM-dd}");
+        Assert.Equal(agenda, projection.GetProperty("projectedBalance").GetString());
+    }
+
     [Fact]
     public async Task ABoletoScheduledToTheSameIssuerThatPaidTheLastBillReplacesTheEstimatedInvoiceAndCountsOnce()
     {
@@ -50,6 +59,7 @@ public sealed partial class PluggyFinancialIntegrationTests
         await using (var db = Db()) Assert.True(await db.PluggyPostings.AnyAsync(p => p.CreditCardInvoicePaymentId != null)); // a evidência: o boleto anterior pagou a fatura deste cartão
 
         Assert.Equal(280m, await OutflowAroundDueAsync(c, account, due)); // o agendado (280), não a estimativa (400) e nunca 680
+        await AssertAccountProjectionMatchesTheAgendaAsync(c, account, due.AddDays(5));
     }
 
     [Fact]
@@ -58,5 +68,6 @@ public sealed partial class PluggyFinancialIntegrationTests
         var (c, account, due) = await ArrangeScheduledCardBillAsync("card-bill-unrelated", "PAGAMENTO DE BOLETO CONDOMINIO");
 
         Assert.Equal(680m, await OutflowAroundDueAsync(c, account, due)); // sem evidência, nada é presumido: a fatura estimada e o débito agendado seguem separados
+        await AssertAccountProjectionMatchesTheAgendaAsync(c, account, due.AddDays(5));
     }
 }

@@ -190,9 +190,9 @@ export async function getAccountBalance(workspaceId: string, accountId: string, 
 }
 
 /**
- * Saldo projetado até `through`: saldo realizado de hoje (baseDate, America/Sao_Paulo) + previsões pendentes vencidas
- * e até a data-alvo. Valores em texto decimal exato: só formatar, nunca converter para number nem somar.
- * projectedBalance = realizedBalance + overdueIncome − overdueExpense + plannedIncome − plannedExpense (feito na API).
+ * Saldo projetado até `through`, pelo mesmo motor da Agenda e da Visão Geral: saldo realizado de hoje (baseDate, America/Sao_Paulo) + previsões e
+ * débitos agendados no banco (vencidos e até a data-alvo) − faturas dos cartões pagos pela conta, com as transferências previstas. Despesa vencida cujo débito
+ * o banco já agendou entra nas previstas, na data do banco. Valores em texto decimal exato: só formatar, nunca converter para number nem somar.
  * Indisponível ⇔ unavailableReason preenchido e todos os valores null.
  */
 export interface AccountProjection {

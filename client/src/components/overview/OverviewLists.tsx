@@ -2,7 +2,7 @@ import type { OverviewAccounts, OverviewCommitments, OverviewGoals, OverviewRece
 import { formatDate } from '../../money'
 import { todayInSaoPaulo } from '../../dates'
 import { OperationalError, OperationalLoading } from '../OperationalFeedback'
-import { barWidth, exceedsHundred, isNegative, isPositiveAmount, money, percentNow, percentText, unavailableBalanceReasons } from './overviewText'
+import { barWidth, dateTime, exceedsHundred, isNegative, isPositiveAmount, money, percentNow, percentText, unavailableBalanceReasons } from './overviewText'
 
 // Dashboard Folio: blocos compactos de apoio (contas, próximos compromissos, metas e últimos lançamentos). Só listas e totais que o servidor já calculou.
 
@@ -28,12 +28,23 @@ export function OverviewAccounts({ accounts, onOpen, ...block }: Block & { accou
         : <ul className="ov-rows">{accounts.items.map(account => <li key={account.accountId} className={account.inScope ? 'is-in-scope' : undefined}>
           <span className="ov-avatar" aria-hidden="true">{account.name.slice(0, 1).toUpperCase()}</span>
           <span className="ov-rows__main"><strong>{account.name}</strong><small>{account.scope} · {accountTypes[account.type] ?? account.type}{account.isPrimary ? ' · principal' : ''}</small></span>
-          {account.balanceAvailable
-            ? <span className={`ov-mono${isNegative(account.balance) ? ' ov-negative' : ''}`}>{money(account.balance)}</span>
-            : <span className="ov-meta" data-unavailable>{unavailableBalanceReasons[account.unavailableReason ?? 'Unavailable'] ?? 'Indisponível'}</span>}
+          <AccountBalance account={account} />
         </li>)}</ul>}
     {accounts?.state === 'Partial' && <p className="ov-note" role="status">Parte dos saldos não pôde ser lida agora.</p>}
   </section>
+}
+
+/** Saldo do banco (observado) em primeiro lugar, como no resumo do mês; o calculado pelos lançamentos aparece rotulado, e só ao lado do banco quando difere. */
+function AccountBalance({ account }: { account: OverviewAccounts['items'][number] }) {
+  const bank = account.bankBalance ?? null
+  const calculated = account.balanceAvailable ? account.balance : null
+  if (bank === null && calculated === null) return <span className="ov-meta" data-unavailable>{unavailableBalanceReasons[account.unavailableReason ?? 'Unavailable'] ?? 'Indisponível'}</span>
+  const shown = bank ?? calculated!
+  return <span className="ov-rows__value">
+    <span className={`ov-mono${isNegative(shown) ? ' ov-negative' : ''}`}>{money(shown)}</span>
+    <small>{bank !== null ? `no banco${account.bankObservedAt ? ` · ${dateTime(account.bankObservedAt)}` : ''}` : 'calculado pelos lançamentos'}</small>
+    {bank !== null && calculated !== null && calculated !== bank && <small>calculado {money(calculated)}</small>}
+  </span>
 }
 
 const cardStatus = { Confirmed: 'confirmada pelo banco', Provisional: 'estimada', AwaitingBankBill: 'aguardando o banco' } as const

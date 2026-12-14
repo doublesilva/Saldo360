@@ -8,6 +8,9 @@ namespace Saldo360.Application.CreditCards.Projection;
 public interface ICardProjectionRepository
 {
     Task<IReadOnlyList<CardFacts>> LoadAsync(Guid workspaceId, DateOnly today, Guid? cardId, CancellationToken cancellationToken);
+
+    /// <summary>Faturas cujo pagamento o banco já registrou como agendado (mesma evidência da Agenda e do saldo projetado). Chave = cartão e vencimento.</summary>
+    Task<IReadOnlySet<(Guid CardId, DateOnly Due)>> ScheduledBillsAsync(Guid workspaceId, DateOnly today, CancellationToken cancellationToken);
 }
 
 public sealed record PayerDto(Guid AccountId, string Name, string? Scope, bool IsPrimary);
@@ -73,6 +76,9 @@ public sealed class CardProjectionService(IFinancialWorkspaceRepository workspac
         if (!TryMonth(month, out _)) return CardProjectionResult<CardInvoiceOverviewDto>.Invalid("competence", "Informe a competência no formato yyyy-MM.");
         // As telas listam só cartões ativos; as obrigações de cartões arquivados seguem na projeção e nas somas da Agenda.
         var projections = (await ComputeAsync(workspaceId, today, null, ct)).Where(p => !p.Card.IsArchived).ToList();
+        // Vencida com o pagamento já agendado no banco não está em atraso: o dinheiro sai na data do banco (mesma regra das despesas da Agenda).
+        var scheduled = projections.Any(p => p.Invoices.Any(i => i.Remaining > 0m && i.Due < today))
+            ? await repository.ScheduledBillsAsync(workspaceId, today, ct) : new HashSet<(Guid CardId, DateOnly Due)>();
 
         var cards = new List<CardOverviewItemDto>();
         foreach (var projection in projections)
@@ -81,7 +87,7 @@ public sealed class CardProjectionService(IFinancialWorkspaceRepository workspac
             var current = projection.Invoices.Where(i => i.Phase == InvoicePhase.Open).OrderBy(i => i.Closing).Select(i => View(i, projection)).FirstOrDefault();
             var payable = projection.Invoices.Where(i => i.Remaining > 0m).OrderBy(i => i.Due).ToList();
             var next = payable.Where(i => i.Due >= today).Select(i => View(i, projection)).FirstOrDefault();
-            var overdue = payable.Where(i => i.Due < today).Sum(i => i.Remaining);
+            var overdue = payable.Where(i => i.Due < today && !scheduled.Contains((projection.Card.Id, i.Due))).Sum(i => i.Remaining);
             var card = projection.Card;
             cards.Add(new(card.Id, card.Name, card.Issuer, card.LastFour, card.Scope, card.Origin, Money.Format(card.CreditLimit), Money.Format(card.AvailableLimit), card.LimitSource,
                 Payer(card), new(card.SyncStatus, card.LastSyncedAt), new(projection.Schedule.ClosingDay, projection.Schedule.DueDay, projection.Schedule.Source, projection.Schedule.Strong),

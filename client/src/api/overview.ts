@@ -11,6 +11,8 @@ export type BlockState = 'Complete' | 'Partial' | 'Unavailable'
 export interface OverviewAccount {
   accountId: string; name: string; scope: 'PF' | 'PJ'; type: string; isPrimary: boolean; inScope: boolean
   balanceAvailable: boolean; balance: string | null; unavailableReason: string | null
+  /** Saldo informado pelo banco (Pluggy) e o momento da observação; ausentes sem integração. `balance` é o calculado pelos lançamentos. */
+  bankBalance?: string | null; bankObservedAt?: string | null
 }
 export interface OverviewAccounts { state: BlockState; asOf: string; items: OverviewAccount[] }
 

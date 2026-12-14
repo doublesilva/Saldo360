@@ -11,7 +11,8 @@ namespace Saldo360.Application.Accounts;
 public sealed class FinancialAccountService(
     IFinancialWorkspaceRepository workspaces,
     IFinancialAccountRepository accounts,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    Saldo360.Application.Calendar.IFinancialCalendarBalanceRepository calendarBalances)
 {
     private const string ResponsibleField = "responsibleUserId";
     private const string InvalidResponsible = "Responsável inválido.";
@@ -308,11 +309,10 @@ public sealed class FinancialAccountService(
     }
 
     /// <summary>
-    /// Saldo projetado até <paramref name="through"/> (hoje ou futuro). Data-base = hoje em America/Sao_Paulo, capturada
-    /// uma vez. Parte do saldo realizado no fechamento da data-base e soma as previsões PENDENTES até a data-alvo:
-    /// vencidas (antes de hoje) e do período (hoje..through), inclusive anteriores ao saldo inicial e com conta ou
-    /// categoria inativas. Previsão realizada não entra (seu lançamento efetivo já está no realizado); cancelada também
-    /// não. Tudo num único snapshot do banco. Saldo realizado indisponível → todos os valores nulos, com o motivo.
+    /// Saldo projetado até <paramref name="through"/> (hoje ou futuro), pelo MESMO motor da Agenda e da Visão Geral (<see cref="Saldo360.Application.Calendar.FinancialCalendarBalanceService"/>):
+    /// saldo realizado de hoje + previsões pendentes, débitos agendados no banco sem previsão, faturas dos cartões (o valor agendado no banco substitui a
+    /// estimativa) e parcelas de dívida. Despesa vencida cujo débito o banco já agendou não é vencida: entra na data do banco, entre as previstas.
+    /// Data-base = hoje em America/Sao_Paulo, capturada uma vez; tudo num único snapshot do banco. Saldo realizado indisponível → valores nulos, com o motivo.
     /// </summary>
     public async Task<ProjectionResult> GetProjectionAsync(
         Guid workspaceId, Guid accountId, Guid userId, DateOnly through, CancellationToken cancellationToken)
@@ -344,13 +344,27 @@ public sealed class FinancialAccountService(
                     accountId, baseDate, through, null, null, null, null, null, null, balance.UnavailableReason);
             }
 
-            var planned = await accounts.SumPendingPlannedAsync(workspaceId, accountId, baseDate, through, cancellationToken);
-            var creditCard = await accounts.SumCreditCardObligationsAsync(workspaceId, accountId, through, baseDate, cancellationToken);
-            var projected = FinancialBalanceCalculator.Project(realized, planned);
-            projected -= creditCard.Outstanding;
+            if (await calendarBalances.ReadAsync(workspaceId, accountId, through, baseDate, cancellationToken) is not { } snapshot)
+            {
+                return null;
+            }
+
+            var balances = Saldo360.Application.Calendar.FinancialCalendarBalanceService.CalculateBalances(
+                new Saldo360.Application.Calendar.FinancialCalendarBalanceQuery(baseDate, through, accountId), baseDate, snapshot);
+            if (balances.Days.Count == 0 || balances.Days[^1].ClosingBalance is not { } projected)
+            {
+                return new AccountProjectionDto(
+                    accountId, baseDate, through, realized, null, null, null, null, null, balances.UnavailableReason ?? BalanceUnavailableReason.OpeningBalanceNotConfigured);
+            }
+
+            // Previsões e parcelas de dívida (as faturas dos cartões ficam à parte, em CreditCardOutstanding).
+            var pending = (snapshot.Pending ?? []).Concat(snapshot.DebtObligations ?? []).Where(row => row.Date <= through).ToList();
+            var overdue = pending.Where(row => row.Date < baseDate).ToList();
+            var planned = pending.Where(row => row.Date >= baseDate).ToList();
             return new AccountProjectionDto(
-                accountId, baseDate, through, realized, planned.OverdueIncome, planned.OverdueExpense,
-                planned.PlannedIncome, planned.PlannedExpense, projected, null, creditCard.Outstanding, !creditCard.HasUnallocated);
+                accountId, baseDate, through, realized, overdue.Sum(row => row.Income), overdue.Sum(row => row.Expense),
+                planned.Sum(row => row.Income), planned.Sum(row => row.Expense), projected, null,
+                balances.CreditCardOutstanding ?? 0m, balances.CreditCardProjectionComplete);
         }, cancellationToken);
 
         return projection is null

@@ -26,6 +26,15 @@ internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialC
     internal static async Task<IReadOnlyList<CardObligationItem>> ReadItemsAsync(Saldo360DbContext db, Guid workspaceId, DateOnly today, CancellationToken ct) =>
         (await Create(db).LoadAsync(workspaceId, today, null, ct)).SelectMany(facts => CardProjectionEngine.Compute(facts, today).Items).ToList();
 
+    public async Task<IReadOnlySet<(Guid CardId, DateOnly Due)>> ScheduledBillsAsync(Guid workspaceId, DateOnly today, CancellationToken ct)
+    {
+        var debits = await Saldo360.Infrastructure.Calendar.PendingBankReader.LoadDebitsAsync(db, workspaceId, null, today.AddDays(Saldo360.Application.Calendar.CardBillScheduleMatcher.DaysFromDue), ct);
+        if (debits.Count == 0) return new HashSet<(Guid CardId, DateOnly Due)>();
+        var items = (await LoadAsync(workspaceId, today, null, ct)).SelectMany(facts => CardProjectionEngine.Compute(facts, today).Items).ToList();
+        var scheduled = await Saldo360.Infrastructure.Calendar.PendingBankReader.ScheduledCardBillsAsync(db, workspaceId, items, debits, ct);
+        return scheduled.Values.Select(s => (s.Invoice.CardId, s.Invoice.Due)).ToHashSet();
+    }
+
     /// <summary>Todos os cartões podem vir da janela de reaproveitamento da requisição (<see cref="ICardFactsSharing"/>); um cartão específico sempre é lido do banco.</summary>
     /// <remarks>A provisão de consumo depende de todos os cartões PF (compras novas de cada um abatem a provisão do cartão que a carrega): um cartão específico é lido junto com os demais e filtrado.</remarks>
     public async Task<IReadOnlyList<CardFacts>> LoadAsync(Guid workspaceId, DateOnly today, Guid? onlyCard, CancellationToken ct)

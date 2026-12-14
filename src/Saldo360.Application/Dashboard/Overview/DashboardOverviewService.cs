@@ -18,8 +18,10 @@ namespace Saldo360.Application.Dashboard.Overview;
 // plan-actual, monthly-plan/six-months e budgets; aqui ficam as contas (saldo por conta), os compromissos da Agenda e as metas. Cada bloco tem o seu
 // próprio estado: a falha de um não derruba os demais, e "indisponível" nunca vira zero. Valores monetários são texto decimal exato.
 
+/// <summary><c>Balance</c> = saldo calculado pelos lançamentos até hoje; <c>BankBalance</c>/<c>BankObservedAt</c> = saldo informado pelo banco (Pluggy), quando existe.</summary>
 public sealed record OverviewAccountDto(
-    Guid AccountId, string Name, string Scope, string Type, bool IsPrimary, bool InScope, bool BalanceAvailable, string? Balance, string? UnavailableReason);
+    Guid AccountId, string Name, string Scope, string Type, bool IsPrimary, bool InScope, bool BalanceAvailable, string? Balance, string? UnavailableReason,
+    string? BankBalance = null, DateTimeOffset? BankObservedAt = null);
 
 public sealed record OverviewAccountsDto(string State, DateOnly AsOf, IReadOnlyList<OverviewAccountDto> Items);
 
@@ -378,6 +380,12 @@ public sealed partial class DashboardOverviewService(
     {
         var items = new List<OverviewAccountDto>();
         var failed = false;
+        IReadOnlyDictionary<Guid, Saldo360.Application.Accounts.Reconciliation.BankReferenceDto> bank;
+        try
+        {
+            bank = (await ReconciliationOverviewAsync(workspaceId, ct)).Accounts.Where(a => a.Bank is not null).ToDictionary(a => a.AccountId, a => a.Bank!);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested) { bank = new Dictionary<Guid, Saldo360.Application.Accounts.Reconciliation.BankReferenceDto>(); }
         foreach (var account in all.OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase))
         {
             string? balance = null, reason = null;
@@ -392,9 +400,22 @@ public sealed partial class DashboardOverviewService(
                 else reason = "Unavailable";
             }
             catch (Exception) when (!ct.IsCancellationRequested) { reason = "Unavailable"; failed = true; }
-            items.Add(new(account.Id, account.Name, account.FinancialScope.ToString(), account.Type.ToString(), account.IsPrimary, selected is null || selected.Id == account.Id, balance is not null, balance, reason));
+            var observed = bank.GetValueOrDefault(account.Id);
+            items.Add(new(account.Id, account.Name, account.FinancialScope.ToString(), account.Type.ToString(), account.IsPrimary, selected is null || selected.Id == account.Id, balance is not null, balance, reason,
+                observed?.Amount, observed?.ObservedAt));
         }
         return new(failed ? "Partial" : "Complete", today, items);
+    }
+
+    // A posição do banco é lida uma vez por requisição: as contas e o fluxo de caixa da Visão Geral mostram a mesma observação.
+    private (Guid WorkspaceId, Task<Saldo360.Application.Accounts.Reconciliation.ReconciliationOverviewDto> Read)? reconciliationOverview;
+
+    private Task<Saldo360.Application.Accounts.Reconciliation.ReconciliationOverviewDto> ReconciliationOverviewAsync(Guid workspaceId, CancellationToken ct)
+    {
+        if (reconciliationOverview is { } cached && cached.WorkspaceId == workspaceId) return cached.Read;
+        var read = reconciliation.BuildOverviewAsync(workspaceId, ct);
+        reconciliationOverview = (workspaceId, read);
+        return read;
     }
 
     private async Task<OverviewCommitmentsDto> BuildCommitmentsAsync(Guid workspaceId, Guid userId, Guid? accountId, DateOnly today, CancellationToken ct)

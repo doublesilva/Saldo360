@@ -757,6 +757,16 @@ describe('Visão Geral — contas, compromissos, metas e lançamentos', () => {
     expect(navigations.at(-1)?.section).toBe('accounts')
   })
 
+  it('conta integrada: mostra o saldo do banco com o momento da observação e, quando difere, o calculado rotulado', async () => {
+    const items = overview.accounts.items.map(a => a.accountId === 'pf' ? { ...a, bankBalance: '2851.51', bankObservedAt: '2026-10-20T23:05:00Z' } : a)
+    mockApi({ overview: { ...overview, accounts: { ...overview.accounts, items } } }); renderPage()
+    const accounts = await findCard('Contas')
+    await waitFor(() => expect(text(accounts)).toContain('R$ 2.851,51'))
+    // O mesmo número do "Saldo bancário observado"; o calculado (3.000,00) não aparece solto, sem rótulo, ao lado dele.
+    expect(text(accounts)).toContain('no banco · 20/10/2026 às 20:05'); expect(text(accounts)).toContain('calculado R$ 3.000,00')
+    expect(text(accounts)).toContain('calculado pelos lançamentos') // conta sem integração: o saldo exibido é o calculado, e diz isso
+  })
+
   it('compromissos: vencidos primeiro, cada um leva à Agenda no mês do vencimento, com os totais do servidor', async () => {
     mockApi(); renderPage()
     const upcoming = await findCard('Próximos compromissos')

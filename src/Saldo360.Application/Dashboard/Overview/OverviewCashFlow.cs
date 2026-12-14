@@ -125,7 +125,7 @@ public sealed partial class DashboardOverviewService
         var none = (new OverviewBankPositionDto("Unavailable", null, null, [], []), new OverviewReconciliationDto("NotVerifiable", null, null, null, null, ["BankDataUnavailable"], []));
         try
         {
-            var overview = await reconciliation.BuildOverviewAsync(workspaceId, ct);
+            var overview = await ReconciliationOverviewAsync(workspaceId, ct);
             var byId = overview.Accounts.ToDictionary(a => a.AccountId);
             var positions = new List<OverviewBankPositionAccountDto>(); var missing = new List<OverviewCashAccountIssueDto>();
             var issues = new List<OverviewCashAccountIssueDto>(); var reasons = new List<string>();

@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getBudgetExecution, listBudgets, type FinancialBudget, type FinancialBudgetAlertStatus, type FinancialBudgetExecution } from '../api/budgets'
+import { getBudgetSummary, type BudgetControlTotal, type BudgetSummary } from '../api/overview'
 import { formatMonthYear } from '../dates'
 import { formatBrlDecimal } from '../money'
 
+// A situação do orçamento vem do mesmo cálculo do Orçamento e da Visão Geral (orçamento PF efetivo: padrão herdado ou meta do mês). As metas de categoria
+// registradas à parte no mês, quando existem, aparecem como alertas abaixo do total.
 type LoadState =
   | { kind: 'loading'; requestKey: string }
-  | { kind: 'loaded'; requestKey: string; budget: FinancialBudget | null; execution: FinancialBudgetExecution | null }
+  | { kind: 'loaded'; requestKey: string; summary: BudgetSummary; budget: FinancialBudget | null; execution: FinancialBudgetExecution | null }
   | { kind: 'error'; requestKey: string; message: string }
 
 const severity: Record<FinancialBudgetAlertStatus, number> = {
@@ -53,15 +56,13 @@ export function FinancialCalendarBudgetSummary({
     const controller = new AbortController()
     const version = ++requestVersion.current
     const month = competence.slice(0, 7)
-    listBudgets(workspaceId, month, controller.signal)
-      .then(async (budgets) => {
-        const budget = budgets.find((item) => !item.isArchived) ?? null
-        if (!budget) {
-          if (version === requestVersion.current) setState({ kind: 'loaded', requestKey, budget: null, execution: null })
-          return
-        }
-        const execution = await getBudgetExecution(workspaceId, budget.id, controller.signal)
-        if (version === requestVersion.current) setState({ kind: 'loaded', requestKey, budget, execution })
+    const explicit = listBudgets(workspaceId, month, controller.signal).then(async (budgets) => {
+      const budget = budgets.find((item) => !item.isArchived) ?? null
+      return { budget, execution: budget ? await getBudgetExecution(workspaceId, budget.id, controller.signal) : null }
+    })
+    Promise.all([getBudgetSummary(workspaceId, month, controller.signal), explicit])
+      .then(([summary, { budget, execution }]) => {
+        if (version === requestVersion.current) setState({ kind: 'loaded', requestKey, summary, budget, execution })
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted && version === requestVersion.current) {
@@ -71,6 +72,8 @@ export function FinancialCalendarBudgetSummary({
     return () => controller.abort()
   }, [workspaceId, competence, refreshKey, requestKey])
 
+  const total = current.kind === 'loaded' ? current.summary.total : null
+  const defined = current.kind === 'loaded' && current.summary.state !== 'TargetNotDefined' && current.summary.state !== 'Unavailable' && total?.targetDefined === true
   return (
     <section className="calendar-budget" aria-labelledby="calendar-budget-title" aria-live="polite">
       <div className="calendar-budget__heading">
@@ -83,45 +86,42 @@ export function FinancialCalendarBudgetSummary({
       </div>
       {current.kind === 'loading' && <p className="status status--pending">Carregando situação do orçamento…</p>}
       {current.kind === 'error' && <p className="status status--down" role="status">Não foi possível carregar o orçamento: {current.message}</p>}
-      {current.kind === 'loaded' && !current.budget && (
+      {current.kind === 'loaded' && current.summary.state === 'Unavailable' && <p className="status status--down" role="status">Não foi possível apurar o orçamento desta competência.</p>}
+      {current.kind === 'loaded' && current.summary.state !== 'Unavailable' && !defined && (
         <div className="calendar-budget__empty">
-          <p>Nenhum orçamento definido para esta competência.</p>
+          <p>Nenhuma meta de gastos definida para esta competência.</p>
           <button type="button" onClick={() => onNavigateToBudgets(competence.slice(0, 7))}>Ir para Orçamentos</button>
         </div>
       )}
-      {current.kind === 'loaded' && current.budget && current.execution && (
+      {current.kind === 'loaded' && defined && total && (
         <>
-          <CalendarBudgetTotals execution={current.execution} />
-          <CalendarBudgetAlerts budget={current.budget} execution={current.execution} />
+          <CalendarBudgetTotals total={total} partial={current.summary.state === 'Partial'} />
+          {current.budget && current.execution && <CalendarBudgetAlerts budget={current.budget} execution={current.execution} />}
         </>
       )}
     </section>
   )
 }
 
-function CalendarBudgetTotals({ execution }: { execution: FinancialBudgetExecution }) {
-  // A Agenda é uma visão projetada: usa as metas de categoria (que não se sobrepõem) e a situação pela projeção.
-  const total = execution.categories
+function CalendarBudgetTotals({ total, partial }: { total: BudgetControlTotal; partial: boolean }) {
+  // Mesmo total de "Orçamento PF do mês": realizado + comprometido + estimado contra a meta efetiva.
+  const exceeded = total.status === 'Exceeded'
+  const status: FinancialBudgetAlertStatus = exceeded ? 'Exceeded' : 'WithinBudget'
   return (
     <div className="calendar-budget__content">
-      <div className={`calendar-budget__status calendar-budget__status--${total.projectedStatus}`} role="status">
-        <span aria-hidden="true">{statusIcons[total.projectedStatus]}</span>
-        <strong>{statusLabels[total.projectedStatus]}</strong>
-        <span>{total.alertMessage}</span>
+      <div className={`calendar-budget__status calendar-budget__status--${status}`} role="status">
+        <span aria-hidden="true">{statusIcons[status]}</span>
+        <strong>{statusLabels[status]}</strong>
+        {total.projectedPercent && <span>{total.projectedPercent.replace('.', ',')}% da meta{partial ? ' · cobertura parcial' : ''}</span>}
       </div>
       <dl className="calendar-budget__totals">
-        <CalendarBudgetValue label="Planejado" value={total.planned} />
+        <CalendarBudgetValue label="Meta" value={total.target ?? '0.00'} />
         <CalendarBudgetValue label="Realizado" value={total.realized} />
         <CalendarBudgetValue label="Comprometido" value={total.committed} />
-        <CalendarBudgetValue label="Consumo projetado" value={total.projectedConsumption} />
-        <CalendarBudgetValue label="Disponível" value={total.availableProjected} />
-        <CalendarBudgetValue label="Excedente" value={total.exceededProjected} />
+        <CalendarBudgetValue label="Estimado" value={total.estimated} />
+        <CalendarBudgetValue label="Consumo projetado" value={total.projected} />
+        {exceeded ? <CalendarBudgetValue label="Excedente" value={total.excess ?? '0.00'} /> : <CalendarBudgetValue label="Disponível" value={total.margin ?? '0.00'} />}
       </dl>
-      <div className="calendar-budget__counts" aria-label="Contagem de alertas">
-        <span>Atenção: <strong>{total.approachingCount}</strong></span>
-        <span>No limite: <strong>{total.reachedCount}</strong></span>
-        <span>Excedidas: <strong>{total.exceededCount}</strong></span>
-      </div>
     </div>
   )
 }

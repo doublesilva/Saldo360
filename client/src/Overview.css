@@ -220,6 +220,8 @@
 .ov-rows__main strong { font-size: .875rem; font-weight: 550; overflow-wrap: anywhere; }
 .ov-rows__main small { color: var(--ov-muted); font-size: .75rem; overflow-wrap: anywhere; }
 .ov-rows .ov-mono { font-size: .8125rem; text-align: right; }
+.ov-rows__value { display: grid; justify-items: end; gap: .1rem; text-align: right; }
+.ov-rows__value small { color: var(--ov-muted); font-size: .75rem; }
 .ov-avatar { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--ov-radius); background: var(--ov-secondary); color: var(--ov-primary); font-weight: 650; font-size: .8125rem; }
 .ov-date { display: grid; justify-items: center; width: 2.25rem; padding: .15rem 0; border: 1px solid var(--ov-border); border-radius: var(--ov-radius); line-height: 1.1; }
 .ov-date small { color: var(--ov-muted); font-size: .75rem; }
