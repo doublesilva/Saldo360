@@ -74,7 +74,9 @@
 }
 
 /* T13.4: agrupamento por cartão/conta. Cabeçalho compacto com totais do grupo inteiro; navegação por chips; no celular o cabeçalho ocupa a largura toda. */
-.entries__summary { padding: .5rem .75rem; background: var(--en-card); border: 1px solid var(--en-border); border-radius: 6px; font-size: .8125rem; overflow-wrap: anywhere; }
+.entries__summary > * { padding: .6rem .75rem; background: var(--en-card); border-top: 2px solid var(--en-border); font-size: .8125rem; font-weight: 400; text-align: left; overflow-wrap: anywhere; }
+.entries__summary > .entries__num { text-align: right; }
+.entries__summary > .entries__num > span { display: block; white-space: nowrap; }
 .entries__groups ul { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; list-style: none; }
 .entries__chip { min-height: 2rem; padding: .2rem .65rem; font-size: .8125rem; cursor: pointer; }
 .entries__chip-count { margin-left: .3rem; padding: 0 .4rem; border-radius: 999px; background: var(--en-muted-bg); color: var(--en-muted); font-variant-numeric: tabular-nums; }
@@ -97,5 +99,11 @@
 
 /* T13.6: conciliação da fatura no cabeçalho do grupo de cartão. */
 .entries__invoice { margin: .5rem 0 0; font-size: .8125rem; color: var(--en-muted); overflow-wrap: anywhere; }
+.entries__invoice > summary { cursor: pointer; list-style: none; display: inline-block; }
+.entries__invoice > p { margin: .4rem 0 0; }
+/* Selo da conciliação da fatura: o detalhe (orçamento, identificado, diferença, pago) abre sob demanda. */
+.entries__invoice-badge { display: inline-block; padding: .1rem .55rem; border: 1px solid currentColor; border-radius: 999px; font-weight: 600; }
+.entries__invoice-badge--Reconciled { color: var(--en-primary); }
+.entries__invoice-badge--Divergent, .entries__invoice-badge--Incomplete { color: var(--en-warning); }
 .entries__invoice strong { color: var(--en-fg); white-space: nowrap; }
 .entries__invoice .ov-mono { white-space: nowrap; }

@@ -363,7 +363,10 @@ describe('Lançamentos — formulário e avisos', () => {
       const itauText = plain((document.getElementById('entries-group-account:acc-itau') as HTMLElement).textContent)
       expect(itauText).toContain('3 lançamentos no total · 1 nesta página'); expect(itauText).toContain('1 cancelado fora dos totais'); expect(itauText).toContain('1 transferência não somada')
       expect(itauText).toContain('Pagamentos de fatura/dívida (caixa)'); expect(itauText).not.toContain('Financiamento de fatura')
-      expect(plain(screen.getByText('Soma das linhas filtradas').closest('p')!.textContent)).toContain('43 lançamentos')
+      // Rodapé da tabela (F3): totais do filtro inteiro, com entradas e saídas.
+      const footer = plain(screen.getByText('Soma das linhas filtradas').closest('tr')!.textContent)
+      expect(screen.getByText('Soma das linhas filtradas').closest('tfoot')).toBeTruthy()
+      expect(footer).toContain('43 lançamentos'); expect(footer).toContain('Entradas R$ 5.000,00'); expect(footer).toContain('Saídas R$ 4.010,00')
     })
 
     it('recolhe e expande um grupo sem alterar seus totais, e os chips levam à página inicial de cada grupo', async () => {
@@ -389,6 +392,10 @@ describe('Lançamentos — formulário e avisos', () => {
         .map(([groupKey, description], index) => entry({ id: `CardInstallment:i${index}`, source: 'CardPurchase', transactionId: null, description, groupKey }))
       mockApi({ items: lines, page: { groups: invoiceGroups, totalCount: 3, pageSize: 25 } }); renderPage()
       await screen.findByText('Compra no Nubank')
+      // A conciliação aparece como selo; o detalhe (orçamento, identificado, diferença, pago) abre sob demanda.
+      const badge = within(document.getElementById('entries-group-card:card-nubank')!).getByText('Fatura divergente')
+      expect(badge.closest('details')!.open).toBe(false)
+      expect(within(document.getElementById('entries-group-card:card-pers')!).getByText('Fatura não verificada')).toBeTruthy()
       const closed = plain(document.getElementById('entries-group-card:card-nubank')!.textContent)
       expect(closed).toContain('Fatura 2026-10 (fechada)'); expect(closed).toContain('R$ 1.000,00'); expect(closed).toContain('total oficial do banco (fatura fechada)')
       expect(closed).toContain('lançamentos identificados R$ 600,00'); expect(closed).toContain('diferença não individualizada R$ 400,00'); expect(closed).toContain('conciliação divergente')

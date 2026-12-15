@@ -349,9 +349,6 @@ export function Transactions({
       {data.kind === 'loaded' && data.data.items.length === 0 && <p className="meta">Nenhum lançamento encontrado para {formatMonthYear(`${filters.competence}-01`)} com estes filtros.</p>}
 
       {data.kind === 'loaded' && data.data.items.length > 0 && <>
-        {data.data.totals && <p className="entries__summary meta">
-          <strong>Soma das linhas filtradas</strong> · {data.data.totals.count} {data.data.totals.count === 1 ? 'lançamento' : 'lançamentos'} · Saídas {formatBrlDecimal(data.data.totals.outflow)} · Entradas {formatBrlDecimal(data.data.totals.inflow)}
-          {' '}· Impacto líquido no orçamento {formatBrlDecimal(data.data.totals.budgetNet)}</p>}
         {groupsActive && groups.length > 1 && <nav className="entries__groups" aria-label="Grupos de lançamentos">
           <ul>{groups.map(group => <li key={group.key}><button type="button" className="entries__chip" onClick={() => goToGroup(group)} title={`Ir para ${group.name}${group.startsOnPage !== pageNumber ? ` (página ${group.startsOnPage})` : ''}`}>
             {group.name} <span className="entries__chip-count">{group.count}</span></button></li>)}</ul>
@@ -368,6 +365,13 @@ export function Transactions({
               <th scope="col" className="entries__c-actions"><span className="visually-hidden">Ações</span></th>
             </tr></thead>
             <tbody>{bodyRows}</tbody>
+            {/* Rodapé (F3): totais de TODAS as linhas do filtro, calculados no servidor, não só da página. */}
+            {data.data.totals && <tfoot><tr className="entries__summary">
+              <th scope="row" colSpan={6}><strong>Soma das linhas filtradas</strong> · {data.data.totals.count} {data.data.totals.count === 1 ? 'lançamento' : 'lançamentos'}
+                {' '}· Impacto líquido no orçamento {formatBrlDecimal(data.data.totals.budgetNet)}</th>
+              <td className="entries__num" colSpan={2}><span>Entradas <span className="ov-mono">{formatBrlDecimal(data.data.totals.inflow)}</span></span>
+                <span>Saídas <span className="ov-mono">{formatBrlDecimal(data.data.totals.outflow)}</span></span></td>
+            </tr></tfoot>}
           </table>
         </div>
         <nav className="pagination" aria-label="Paginação dos lançamentos">
@@ -399,14 +403,17 @@ function GroupHeader({ group, shown, expanded, onToggle }: { group: EntryGroupSu
         {group.cancelledCount > 0 && <span className="meta">{plural(group.cancelledCount, 'cancelado fora', 'cancelados fora')} dos totais</span>}
         {group.transferCount > 0 && <span className="meta">{plural(group.transferCount, 'transferência não somada', 'transferências não somadas')}</span>}
       </div>
-      {group.invoice && <p className="entries__invoice">
+      {group.invoice && <details className="entries__invoice">
+        <summary><span className={`entries__invoice-badge entries__invoice-badge--${group.invoice.reconciliation}`}>Fatura {reconciliationLabels[group.invoice.reconciliation] ?? group.invoice.reconciliation}</span></summary>
+        <p>
         Fatura {group.invoice.competence} ({group.invoice.phase === 'Closed' ? 'fechada' : 'aberta'}): usada no orçamento <strong className="ov-mono">{formatBrlDecimal(group.invoice.budgetTotal)}</strong> — {invoiceSourceLabels[group.invoice.source] ?? group.invoice.source}
         {' '}· lançamentos identificados <span className="ov-mono">{formatBrlDecimal(group.invoice.identifiedTotal)}</span>
         {' '}· diferença não individualizada <span className="ov-mono">{formatBrlDecimal(group.invoice.difference)}</span>
         {' '}· conciliação {reconciliationLabels[group.invoice.reconciliation] ?? group.invoice.reconciliation}
         {' '}· pago <span className="ov-mono">{formatBrlDecimal(group.invoice.paid)}</span>, restante <span className="ov-mono">{formatBrlDecimal(group.invoice.remaining)}</span>
         {group.invoice.bankObservedAt && <> · observado em {new Date(group.invoice.bankObservedAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' })}</>}
-      </p>}
+      </p>
+      </details>}
       <dl className="entries__group-totals">
         <div><dt>Saídas</dt><FinancialAmount as="dd" className="ov-mono" value={group.outflow} /></div>
         <div><dt>Entradas</dt><FinancialAmount as="dd" className="ov-mono" value={group.inflow} /></div>
