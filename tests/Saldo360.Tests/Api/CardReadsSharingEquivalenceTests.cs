@@ -128,6 +128,33 @@ public sealed class CardReadsSharingEquivalenceTests(PostgresFixture postgres) :
     }
 
     [Fact]
+    public async Task TheWholeOverviewReadsTheCardFactsOnceAndIsIdenticalInBothPaths()
+    {
+        await ArrangeAsync("cr-overview", 2);
+        await ExpenseAsync(_accounts[0], "120.00");
+        await PurchaseAsync(await CardAsync("Cartão 1", _accounts[0]), "400.00");
+        await PurchaseAsync(await CardAsync("Cartão 2", _accounts[1]), "900.00", 3);
+
+        async Task<(string Overview, (int Database, int Reused) Reads)> OverviewAsync(bool shared)
+        {
+            using var scope = Factory.Services.CreateScope();
+            var sharing = scope.ServiceProvider.GetRequiredService<ICardFactsSharing>();
+            sharing.Enabled = shared;
+            var overview = (await scope.ServiceProvider.GetRequiredService<DashboardOverviewService>().GetAsync(_workspace.Id, _workspace.OwnerUserId, Month, "all", null, CancellationToken.None)).Value!;
+            // Faturas, Plano × Realizado e orçamento PF na mesma janela; só o carimbo de cálculo muda entre as leituras.
+            return (JsonSerializer.Serialize(overview with { Quality = overview.Quality! with { CalculatedAt = default } }), sharing.Reads);
+        }
+
+        await OverviewAsync(false); // a primeira montagem pode gravar a meta de recuperação do mês; as comparadas só a leem
+        var current = await OverviewAsync(false);
+        var shared = await OverviewAsync(true);
+
+        Assert.Equal(current.Overview, shared.Overview);
+        Assert.Equal(1, shared.Reads.Database);
+        Assert.True(shared.Reads.Reused >= 2, $"reaproveitadas: {shared.Reads.Reused}");
+    }
+
+    [Fact]
     public async Task APaidInvoiceKeepsTheSameConsumptionAndTotalsInBothPaths()
     {
         await ArrangeAsync("cr-paga", 2);

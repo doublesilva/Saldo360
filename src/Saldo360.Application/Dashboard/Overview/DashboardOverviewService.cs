@@ -193,6 +193,8 @@ public sealed partial class DashboardOverviewService(
         using var sharedIncomeForecasts = incomeForecasts.Begin();
         // Os blocos leem o mesmo retrato de saldos (mesma conta, período e data) várias vezes: cada recorte vai ao banco uma vez nesta requisição.
         using var sharedCalendarSnapshots = calendarSnapshots?.Begin();
+        // Faturas, Plano × Realizado, vencido agendado e orçamento PF leem os fatos de todos os cartões: uma leitura por requisição.
+        using var sharedCardFacts = cardFacts.Begin();
         var resolved = await ResolveAsync(workspaceId, userId, competence, scope, accountId, ct);
         if (resolved.Error is { } error) return new(error.Access, null, error.Errors);
         var (month, requested, selected, kind, all, today) = (resolved.Month!, resolved.Requested!, resolved.Selected, resolved.Kind!, resolved.All, resolved.Today);
