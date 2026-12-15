@@ -27,7 +27,7 @@ public sealed class FinancialRecurrenceService(IFinancialWorkspaceRepository wor
     public async Task<RecurrenceSummaryDto?> SummaryAsync(Guid workspaceId, Guid userId, CancellationToken ct)
     {
         if (!await IsParticipant(workspaceId, userId, ct)) return null;
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")).DateTime);
+        var today = BusinessCalendar.Today(time.GetUtcNow());
         var monthStart = new DateOnly(today.Year, today.Month, 1);
         var monthEnd = monthStart.AddMonths(1).AddDays(-1);
         var weekEnd = today.AddDays(6);

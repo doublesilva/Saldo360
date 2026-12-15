@@ -24,6 +24,7 @@ export function FinancialGoals({ workspaceId, refreshKey = 0, onChanged, onNavig
   const [availability, setAvailability] = useState<GoalAvailability[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [creating, setCreating] = useState(false)
   const abort = useRef<AbortController | null>(null)
   const actionInFlight = useRef(false)
   const opened = useRef<string | null>(null)
@@ -65,10 +66,15 @@ export function FinancialGoals({ workspaceId, refreshKey = 0, onChanged, onNavig
     <p className="meta">Objetivos são metas de acumulação: quanto você já reservou para um alvo. Eles são diferentes dos limites do Orçamento, que controlam quanto gastar. Reservar valor aqui não cria receita, despesa nem transferência.</p>
     {error && <p className="status status--down" role="alert">{error}</p>}
     <GoalSummaryView summary={summary} availability={availability} accounts={accounts} />
-    <GoalForm workspaceId={workspaceId} onDone={load} />
-    <button type="button" onClick={onNavigateToPlanning}>Ver Planejamento</button>
+    <div className="goals__actions">
+      <button type="button" className="button--primary" aria-haspopup="dialog" onClick={() => setCreating(true)}>Novo objetivo</button>
+      <button type="button" onClick={onNavigateToPlanning}>Ver Planejamento</button>
+    </div>
+    {creating && <GoalForm workspaceId={workspaceId} onDone={() => { setCreating(false); load() }} onCancel={() => setCreating(false)} />}
     {goals === null ? (error ? null : <p className="status status--pending" role="status">Carregando objetivos…</p>)
-      : goals.length === 0 ? <p className="meta">Nenhum objetivo cadastrado. Crie o primeiro acima para acompanhar quanto já foi reservado.</p>
+      : goals.length === 0 ? <div className="empty-state goals__empty"><p>Nenhum objetivo cadastrado.</p>
+        <p className="meta">Um objetivo diz quanto reservar para um alvo (reserva de emergência, viagem, carro) e, com prazo, quanto guardar por mês para chegar lá.</p>
+        <button type="button" onClick={() => setCreating(true)}>Criar o primeiro objetivo</button></div>
         : <ul className="goal-list">{goals.map(goal => <GoalCard key={goal.id} goal={goal} progress={progresses[goal.id] ?? null} today={today} selected={selected?.id === goal.id} onOpen={() => void open(goal)} />)}</ul>}
     {selected && <GoalDetails key={selected.id} workspaceId={workspaceId} goal={goals?.find(goal => goal.id === selected.id) ?? selected} progress={progress} allocations={allocations} accounts={accounts} busy={busy}
       onAction={action} onReload={() => void open(selected)} onArchive={() => void action(() => archiveGoal(workspaceId, selected.id))} />}
@@ -89,7 +95,8 @@ function GoalSummaryView({ summary, availability, accounts }: { summary: GoalSum
   </div>
 }
 
-function GoalForm({ workspaceId, onDone }: { workspaceId: string; onDone: () => void }) {
+/** Formulário em painel lateral (F9): a página mostra os objetivos; criar é uma ação, não ocupa a tela. Esc ou "Cancelar" fecham sem criar. */
+function GoalForm({ workspaceId, onDone, onCancel }: { workspaceId: string; onDone: () => void; onCancel: () => void }) {
   const [name, setName] = useState('')
   const [amount, setAmount] = useState('')
   const [type, setType] = useState('Other')
@@ -103,8 +110,12 @@ function GoalForm({ workspaceId, onDone }: { workspaceId: string; onDone: () => 
       setName(''); setAmount(''); setTargetDate(''); setError(null); onDone()
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Falha ao criar') }
   }
-  return <form className="form" onSubmit={submit}>
-    <h4>Novo objetivo</h4>
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onCancel() }
+    window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey)
+  }, [onCancel])
+  return <aside className="goals__panel" role="dialog" aria-modal="false" aria-labelledby="goal-form-title"><form className="form" onSubmit={submit}>
+    <h4 id="goal-form-title">Novo objetivo</h4>
     <label htmlFor="goal-name">Nome</label><input id="goal-name" value={name} onChange={event => setName(event.target.value)} required />
     <label htmlFor="goal-type">Modalidade</label>
     <select id="goal-type" value={type} onChange={event => setType(event.target.value)}>{Object.entries(goalTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
@@ -113,6 +124,6 @@ function GoalForm({ workspaceId, onDone }: { workspaceId: string; onDone: () => 
     <label htmlFor="goal-priority">Prioridade</label>
     <select id="goal-priority" value={priority} onChange={event => setPriority(event.target.value)}><option value="Low">Baixa</option><option value="Medium">Média</option><option value="High">Alta</option></select>
     {error && <p className="field-error" role="alert">{error}</p>}
-    <button type="submit">Criar objetivo</button>
-  </form>
+    <div className="form__actions"><button type="submit" className="button--primary">Criar objetivo</button><button type="button" onClick={onCancel}>Cancelar</button></div>
+  </form></aside>
 }

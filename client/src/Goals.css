@@ -24,3 +24,10 @@
 .goal-allocation button { justify-self: start; min-height: 2.5rem; }
 .goal-summary p { overflow-wrap: anywhere; }
 @media (max-width: 480px) { .goal-card button, .goal-details button { min-height: 2.75rem; } }
+
+/* Criar objetivo em painel lateral (F9): no desktop fica à direita, sobre a página; no celular ocupa a largura. */
+.goals__actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.goals__empty { display: grid; gap: .5rem; justify-items: start; }
+.goals__panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 30; width: min(26rem, 100vw); overflow-y: auto; padding: 1.25rem;
+  background: var(--surface); border-left: 1px solid var(--border); box-shadow: -12px 0 32px rgb(0 0 0 / .18); }
+.goal-card__facts dd small { color: var(--muted); font-weight: 400; }

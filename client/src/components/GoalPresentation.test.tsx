@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FinancialGoals } from './FinancialGoals'
 import { barPercent, deadlineInfo, goalStanding, percentLabel } from './goals/goalText'
@@ -34,7 +34,7 @@ describe('Objetivos — apresentação', () => {
     expect(await within(trip).findByText('25%')).toBeTruthy()
     expect(text(within(trip).getByText('Alvo').nextElementSibling)).toBe('R$ 1.000,00')
     expect(text(within(trip).getByText('Alocado').nextElementSibling)).toBe('R$ 250,00')
-    expect(text(within(trip).getByText('Restante').nextElementSibling)).toBe('R$ 750,00')
+    expect(text(within(trip).getByText('Falta').nextElementSibling)).toBe('R$ 750,00')
     expect(text(within(trip).getByText('Prazo').nextElementSibling)).toContain('31/12/2999')
     expect(within(trip).getByText('Em andamento')).toBeTruthy()
     expect(within(trip).getByRole('progressbar', { name: 'Progresso de Viagem' }).getAttribute('aria-valuetext')?.replace(/ /g, ' ')).toBe('25%: R$ 250,00 de R$ 1.000,00')
@@ -68,7 +68,7 @@ describe('Objetivos — apresentação', () => {
     expect(await within(over).findByText('Alocado acima do alvo')).toBeTruthy()
     expect(within(over).getByText('120%')).toBeTruthy()
     expect(within(over).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('100') // a barra para em 100%, o texto não
-    expect(text(within(over).getByText('Restante').nextElementSibling)).toBe('R$ 0,00')
+    expect(text(within(over).getByText('Falta').nextElementSibling)).toBe('R$ 0,00')
     const broken = screen.getByRole('listitem', { name: 'Objetivo Sem leitura' })
     expect(await within(broken).findByText(/Progresso indisponível no momento/)).toBeTruthy()
     expect(text(within(broken).getByText('Alocado').nextElementSibling)).toBe('Indisponível') // nunca zero
@@ -110,12 +110,37 @@ describe('Objetivos — apresentação', () => {
     api.listGoals.mockResolvedValue([])
     api.createGoal.mockResolvedValue({})
     render(<FinancialGoals workspaceId="w" />)
-    fireEvent.change(await screen.findByLabelText('Nome'), { target: { value: 'Carro' } })
+    // O formulário não ocupa a página: abre num painel ao pedir um novo objetivo.
+    expect(screen.queryByLabelText('Nome')).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: 'Novo objetivo' }))
+    expect(screen.getByRole('dialog', { name: 'Novo objetivo' })).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Carro' } })
     fireEvent.change(screen.getByLabelText('Valor-alvo'), { target: { value: '30000.00' } })
     fireEvent.change(screen.getByLabelText('Prazo (opcional)'), { target: { value: '2027-12-31' } })
     fireEvent.click(screen.getByRole('button', { name: 'Criar objetivo' }))
     await screen.findByText(/Nenhum objetivo cadastrado/)
     expect(api.createGoal).toHaveBeenCalledWith('w', expect.objectContaining({ name: 'Carro', targetAmount: '30000.00', targetDate: '2027-12-31' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Novo objetivo' })).toBeNull()) // criado, o painel fecha
+  })
+
+  it('sem objetivos, a página explica para que servem e oferece criar o primeiro; Esc fecha o painel sem criar', async () => {
+    api.listGoals.mockResolvedValue([])
+    render(<FinancialGoals workspaceId="w" />)
+    expect(await screen.findByText(/quanto guardar por mês para chegar lá/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Criar o primeiro objetivo' }))
+    expect(screen.getByRole('dialog', { name: 'Novo objetivo' })).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Novo objetivo' })).toBeNull()
+    expect(api.createGoal).not.toHaveBeenCalled()
+  })
+
+  it('cartão F5: falta, prazo e o mensal necessário calculado no servidor', async () => {
+    api.listGoals.mockResolvedValue([goal({ id: 'g1', name: 'Viagem', targetDate: '2027-02-10' })])
+    api.getProgress.mockResolvedValue({ goalId: 'g1', targetAmount: '1000.00', allocatedAmount: '0.00', remainingToTarget: '1000.00', progressPercentage: '0.00', isFunded: false, monthsLeft: 3, monthlyToTarget: '333.34' })
+    render(<FinancialGoals workspaceId="w" />)
+    const card = await screen.findByRole('listitem', { name: 'Objetivo Viagem' })
+    await waitFor(() => expect(text(card)).toContain('Mensal necessárioR$ 333,34 por 3 meses'))
+    expect(text(card)).toContain('FaltaR$ 1.000,00')
   })
 })
 

@@ -34,8 +34,10 @@ export function GoalCard({ goal, progress, today, selected, onOpen }: { goal: Fi
     <dl className="goal-card__facts">
       <div><dt>Alvo</dt><dd>{formatBrlDecimal(goal.targetAmount)}</dd></div>
       <div><dt>Alocado</dt><dd>{progress ? formatBrlDecimal(progress.allocatedAmount) : 'Indisponível'}</dd></div>
-      <div><dt>Restante</dt><dd>{progress ? formatBrlDecimal(progress.remainingToTarget) : 'Indisponível'}</dd></div>
+      <div><dt>Falta</dt><dd>{progress ? formatBrlDecimal(progress.remainingToTarget) : 'Indisponível'}</dd></div>
       <div><dt>Prazo</dt><dd className={deadline.overdue ? 'goal-card__overdue' : undefined}>{deadline.text.replace(/^Prazo: /, '')}</dd></div>
+      {progress?.monthlyToTarget != null && progress.monthsLeft != null && <div><dt>Mensal necessário</dt>
+        <dd>{formatBrlDecimal(progress.monthlyToTarget)}<small> {progress.monthsLeft === 1 ? 'neste mês' : `por ${progress.monthsLeft} meses`}</small></dd></div>}
     </dl>
     {goal.status === 'Paused' && <p className="meta">Objetivo pausado: novas alocações ficam bloqueadas até retomar. Os valores já alocados continuam contando.</p>}
     {goal.status === 'Completed' && <p className="meta">Objetivo concluído: o histórico e os valores alocados foram preservados.</p>}

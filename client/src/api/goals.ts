@@ -3,7 +3,8 @@ import { requestJson } from './apiErrors'
 export type GoalStatus='Active'|'Paused'|'Completed'|'Archived'
 export interface FinancialGoal { id:string; workspaceId:string; name:string; description:string|null; goalType:string; targetAmount:string; targetDate:string|null; priority:string; status:GoalStatus; currency:string; createdAt:string; updatedAt:string; completedAt:string|null; archivedAt:string|null }
 export interface GoalAllocation { id:string; workspaceId:string; goalId:string; financialAccountId:string; operationType:'Contribution'|'Withdrawal'; amount:string; effectiveDate:string; operationId:string; description:string|null; createdAt:string; cancelledAt:string|null }
-export interface GoalProgress { goalId:string; targetAmount:string; allocatedAmount:string; remainingToTarget:string; progressPercentage:string; isFunded:boolean }
+/** monthsLeft/monthlyToTarget (F5): ritmo mensal até o prazo, calculado no servidor; nulos sem prazo, vencido ou atingido (servidor antigo: ausentes). */
+export interface GoalProgress { goalId:string; targetAmount:string; allocatedAmount:string; remainingToTarget:string; progressPercentage:string; isFunded:boolean; monthsLeft?:number|null; monthlyToTarget?:string|null }
 export interface GoalAvailability { financialAccountId:string; realizedBalance:string; allocatedAmount:string; unallocatedBalance:string }
 export interface GoalSummary { allocatedToGoals:string; realizedBalance:string; unallocatedRealizedBalance:string; activeGoals:number; completedGoals:number; pausedGoals:number; coverageComplete:boolean; accounts:GoalAvailability[] }
 const base=(f:string,id?:string)=>`/api/financial-workspaces/${encodeURIComponent(f)}/financial-goals${id?`/${encodeURIComponent(id)}`:''}`
