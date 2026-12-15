@@ -49,7 +49,9 @@ A vitrine executável dos estados é `components/FinancialComponents.test.tsx`. 
 Base: FINUX-08 (navegação), FINUX-10 (indicadores) e FINUX-11/12 (mobile).
 
 * **Desktop (≥ 62 rem de contêiner):** primeira faixa com resumo (`OverviewSummary`) à esquerda e «Próximas ações» à direita (`.ov-dashboard-lead`); abaixo, saúde, fluxo de caixa PF/PJ, orçamento, evolução e lançamentos; coluna lateral com contas, compromissos e metas.
-* **Mobile (≤ 42 rem):** competência e escopo no topo (`.ov-header`); indicador principal logo abaixo; até quatro indicadores; dois alertas iniciais (`OverviewAlerts compact`); fluxo PF/PJ e saúde em painéis recolhíveis; barra inferior com cinco destinos (`AppShell`).
+* **Mobile (≤ 42 rem):** competência e escopo, sino e novo lançamento em uma linha (`.ov-context`), com os campos sob demanda; o primeiro saldo em destaque logo abaixo e os dois seguintes lado a lado; até quatro indicadores; dois alertas iniciais (`OverviewAlerts compact`); fluxo PF/PJ e saúde em painéis recolhíveis; barra inferior com cinco destinos (`AppShell`).
+* **Shell no mobile (≤ 60 rem):** o usuário e o «Sair» ficam no menu lateral, aberto por «Mais» ou pelo botão de menu; a barra inferior mostra ícone (`components/Icon.tsx`) e nome em cada destino.
+* **Lançamentos no mobile (≤ 48 rem):** mês, «Filtros» e Todos/Receitas/Despesas à vista; os demais filtros abrem sob demanda e o botão conta os que estão ativos.
 * O layout se adapta pela largura do **contêiner** (`container: ov`), não da janela, porque o menu lateral consome 15,5 rem. Nenhum valor é truncado: há quebra de linha (`overflow-wrap: anywhere`).
 * Os mesmos dados, competência e escopo alimentam os dois layouts (uma única consulta por bloco).
 

@@ -52,6 +52,9 @@
 .app-sidebar__workspace { margin: 1.5rem .5rem 0; border-top: 1px solid var(--border); padding-top: 1rem; }
 .app-sidebar__workspace h2 { margin: .2rem 0; font-size: .9rem; overflow-wrap: anywhere; }
 .app-sidebar__workspace small { color: var(--muted); font-size: .75rem; }
+.app-sidebar__user { margin: 1rem .5rem 0; border-top: 1px solid var(--border); padding-top: 1rem; }
+.app-sidebar__user .user-menu { justify-content: space-between; margin: 0; overflow-wrap: anywhere; }
+.icon { inline-size: 1.35rem; block-size: 1.35rem; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .app-shell__main { margin-left: 15.5rem; min-width: 0; }
 .app-topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.1rem; align-items: center; border-bottom: 1px solid var(--border); padding: 1.6rem clamp(1rem, 3vw, 3rem); background: #0f1725; }
 .app-topbar__title { display: flex; gap: .8rem; align-items: center; min-width: 0; }
@@ -114,13 +117,11 @@
 }
 @media (max-width: 48rem) {
   .dashboard-grid--month { grid-template-columns: 1fr; }
-  .app-topbar { padding: 1rem; }
-  .app-topbar__user .user-menu__name { max-width: 8rem; overflow-wrap: anywhere; }
+  .app-topbar { padding: .5rem 1rem; }
+  .app-content { padding-top: 1rem; }
 }
 @media (max-width: 30rem) {
-  /* FINUX-32 D3: título e usuário em linhas próprias, para o título não sobrepor o nome. */
-  .app-topbar { grid-template-columns: minmax(0, 1fr); gap: .6rem; }
-  .app-topbar__user { justify-content: space-between; }
+  .app-topbar h1 { font-size: 1.25rem; }
   .app-shell .dashboard-summary { grid-template-columns: 1fr; }
   .monthly-summary__figure { grid-template-columns: 1fr; justify-items: center; }
   .monthly-summary__figure figcaption { width: 100%; }

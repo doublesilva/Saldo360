@@ -200,6 +200,23 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     expect(screen.queryByRole('complementary', { name: 'Contas, compromissos e metas' })).toBeNull()
   })
 
+  it('no celular o cabeçalho reúne mês e conta, avisos e novo lançamento, e abre os campos sob demanda', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    mockApi(); renderPage()
+    await loaded()
+    const context = screen.getByRole('button', { name: /Alterar mês e conta/ })
+    expect(context.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByLabelText('Conta ou consolidado')).toBeNull()
+    expect(screen.getByRole('button', { name: /^Avisos/ })).toBeTruthy()
+    fireEvent.click(context)
+    const before = (screen.getByLabelText('Competência') as HTMLInputElement).value
+    expect(screen.getByLabelText('Conta ou consolidado')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Próximo mês' }))
+    expect((screen.getByLabelText('Competência') as HTMLInputElement).value).not.toBe(before)
+    fireEvent.click(screen.getByRole('button', { name: 'Novo lançamento' }))
+    expect(navigations.at(-1)).toEqual({ section: 'transactions', context: { newTransaction: true } })
+  })
+
   it('expõe o diagnóstico parcial sob demanda e sinaliza projeção indisponível', async () => {
     mockApi({ overview: { ...overview, planActual: null, quality: {
       competence: '2026-10', scopeKind: 'primary', scopeAccountId: 'a', asOf: '2026-11-04', calculatedAt: '2026-11-04T12:00:00Z',

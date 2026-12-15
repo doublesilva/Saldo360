@@ -137,6 +137,26 @@ describe('Lançamentos — filtros, ordenação e paginação no servidor', () =
     expect([last.get('scope'), last.get('type'), last.get('status'), last.get('competence')]).toEqual(['pf', 'Payment', 'OverduePrevious', '2026-08'])
   })
 
+  it('no celular mostra receitas/despesas e recolhe os demais filtros, contando os ativos no botão', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    const calls = mockApi(); renderPage({ initialFilters: { accountId: itau.id } })
+    await screen.findByText('Feira do mês')
+    // O recorte de conta veio de outra tela: com o painel fechado, o botão diz que há um filtro ativo.
+    const toggle = screen.getByRole('button', { name: 'Filtros: 1 ativo' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false'); expect(screen.queryByLabelText('Situação')).toBeNull()
+    const types = within(screen.getByRole('group', { name: 'Receitas ou despesas' }))
+    expect(types.getByRole('button', { name: 'Todos' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(types.getByRole('button', { name: 'Despesas' }))
+    await waitFor(() => expect(entryCalls(calls).at(-1)!.get('type')).toBe('Expense'))
+    expect(types.getByRole('button', { name: 'Despesas' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(toggle)
+    fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: 'Payment' } })
+    await waitFor(() => expect(entryCalls(calls).at(-1)!.get('type')).toBe('Payment'))
+    // Pagamento não tem botão próprio: nenhum fica marcado e o contador passa a incluí-lo.
+    expect(types.getAllByRole('button').some(button => button.getAttribute('aria-pressed') === 'true')).toBe(false)
+    expect(screen.getByRole('button', { name: 'Filtros: 2 ativos' })).toBeTruthy()
+  })
+
   it('filtros avançados: categoria, natureza, origem, pesquisa e cancelados', async () => {
     const calls = mockApi(); renderPage()
     await screen.findByText('Feira do mês')

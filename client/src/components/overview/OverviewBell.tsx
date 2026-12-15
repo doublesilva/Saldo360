@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { Go } from './Overview'
+import { Icon } from '../Icon'
 import { AlertList, type AlertsState } from './OverviewAlerts'
 import type { PriorityItem } from './priorityItems'
 
@@ -24,7 +25,7 @@ export function OverviewBell({ items, state, open, onOpenChange, onNavigate, onR
   return <div className="ov-bell">
     <button type="button" className={`ov-icon-button ov-bell__button${urgent > 0 ? ' ov-bell__button--urgent' : ''}`} aria-label={label} aria-haspopup="dialog" aria-expanded={open}
       aria-controls="ov-bell-panel" onClick={() => onOpenChange(!open)}>
-      <span aria-hidden="true">🔔</span>{items.length > 0 && <span className="ov-bell__count" aria-hidden="true">{items.length}</span>}
+      <Icon name="bell" />{items.length > 0 && <span className="ov-bell__count" aria-hidden="true">{items.length}</span>}
     </button>
     {open && <section id="ov-bell-panel" ref={panel} tabIndex={-1} className="ov-bell__panel" role="dialog" aria-labelledby="ov-bell-title">
       <header className="ov-bell__head">

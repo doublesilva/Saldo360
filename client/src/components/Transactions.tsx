@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { FinancialAmount } from './FinancialAmount'
+import { useMediaQuery } from '../useMediaQuery'
 import { listAccounts, type FinancialAccount } from '../api/accounts'
 import { listCategories, type CategoryType, type FinancialCategory } from '../api/categories'
 import { listCreditCards, type FinancialCreditCard } from '../api/creditCards'
@@ -82,6 +83,14 @@ const defaultFilters = (): EntriesFilters => ({
   competence: todayInSaoPaulo().slice(0, 7), scope: 'all', accountId: '', cardId: '', groupBy: 'card', categoryId: '', type: '', status: '', source: '', nature: '', search: '', includeCancelled: false, sort: 'date', direction: 'desc',
 })
 
+const quickTypes = [['', 'Todos'], ['Income', 'Receitas'], ['Expense', 'Despesas']] as const
+
+/** Filtros ativos que não aparecem fora do painel no celular (mês, receita e despesa estão sempre à vista; agrupar não recorta a lista). */
+const countHiddenFilters = (filters: EntriesFilters) => [
+  filters.scope !== 'all', filters.accountId, filters.cardId, filters.type === 'Transfer' || filters.type === 'Payment', filters.status,
+  filters.categoryId, filters.nature, filters.source, filters.search, filters.includeCancelled,
+].filter(Boolean).length
+
 /** Os filtros e a página sobrevivem à ida a um detalhe e à volta (a página é desmontada ao trocar de seção). */
 const remembered = new Map<string, { filters: EntriesFilters; page: number }>()
 
@@ -143,6 +152,10 @@ export function Transactions({
   const [actionError, setActionError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+  // Celular: a lista vem antes dos filtros. O botão conta os que estão ativos, para um recorte nunca ficar escondido.
+  const compact = useMediaQuery('(max-width: 48rem)')
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const hiddenFilters = countHiddenFilters(filters)
 
   useEffect(() => { remembered.set(workspaceId, { filters, page: pageNumber }) }, [workspaceId, filters, pageNumber])
 
@@ -278,6 +291,59 @@ export function Transactions({
     }
   }
 
+  const filterFields = <>
+    <label>Escopo
+      <select value={filters.scope} onChange={event => change({ scope: event.target.value as EntriesFilters['scope'] })}>
+        <option value="all">Todas</option><option value="pf">PF</option><option value="pj">PJ</option>
+      </select></label>
+    <label>Conta bancária
+      <select value={filters.accountId} onChange={event => change({ accountId: event.target.value })}>
+        <option value="">Todas as contas</option>
+        {accounts.map(account => <option key={account.id} value={account.id}>{account.name}{account.isActive ? '' : ' (inativa)'}</option>)}
+      </select></label>
+    <label>Cartão
+      <select value={filters.cardId} onChange={event => change({ cardId: event.target.value })}>
+        <option value="">Todos os cartões</option>
+        <option value={NO_CARD}>Sem cartão</option>
+        {cards.map(card => <option key={card.id} value={card.id}>{card.name}{card.isArchived ? ' (arquivado)' : ''}</option>)}
+      </select></label>
+    <label>Agrupar por
+      <select value={filters.groupBy} onChange={event => change({ groupBy: event.target.value as EntriesFilters['groupBy'] })}>
+        <option value="card">Cartão</option><option value="account">Conta</option><option value="none">Sem agrupamento</option>
+      </select></label>
+    <label>Tipo
+      <select value={filters.type} onChange={event => change({ type: event.target.value as EntriesFilters['type'] })}>
+        <option value="">Todos</option><option value="Income">Receita</option><option value="Expense">Despesa</option><option value="Transfer">Transferência</option><option value="Payment">Pagamento</option>
+      </select></label>
+    <label>Situação
+      <select value={filters.status} onChange={event => change({ status: event.target.value as EntriesFilters['status'] })}>
+        <option value="">Todos</option><option value="Realized">Realizados</option><option value="Pending">Previstos</option><option value="Overdue">Vencidos</option>
+        <option value="NeedsReview">Em revisão</option><option value="OverduePrevious">Pendências anteriores</option>
+      </select></label>
+    <button type="button" className="entries__toggle" aria-expanded={advanced} aria-controls="entries-advanced" onClick={() => setAdvanced(value => !value)}>Filtros avançados</button>
+    {advanced && <div id="entries-advanced" className="entries__advanced">
+      <label>Categoria
+        <select value={filters.categoryId} onChange={event => change({ categoryId: event.target.value })}>
+          <option value="">Todas</option>
+          <CategoryFilterOptions categories={categories} type={filters.type === 'Income' || filters.type === 'Expense' ? filters.type : ''} />
+        </select></label>
+      <label>Natureza
+        <select value={filters.nature} onChange={event => change({ nature: event.target.value as EntriesFilters['nature'] })}>
+          <option value="">Todas</option>
+          {expenseNatures.map(nature => <option key={nature} value={nature}>{expenseNatureLabels[nature]}</option>)}
+        </select></label>
+      <label>Origem
+        <select value={filters.source} onChange={event => change({ source: event.target.value as EntriesFilters['source'] })}>
+          <option value="">Todas</option><option value="Transaction">Lançamentos e banco</option><option value="Planned">Previsões</option><option value="Recurrence">Recorrências</option>
+          <option value="Debt">Dívidas</option><option value="Transfer">Transferências</option><option value="CardPurchase">Compras de cartão</option><option value="CardAdjustment">Ajustes de cartão</option><option value="CardProjected">Cartão projetado</option>
+        </select></label>
+      <form className="entries__search" onSubmit={(event: FormEvent) => { event.preventDefault(); change({ search: searchDraft }) }}>
+        <label>Pesquisar na descrição<input type="search" value={searchDraft} onChange={event => setSearchDraft(event.target.value)} onBlur={() => { if (searchDraft !== filters.search) change({ search: searchDraft }) }} /></label>
+      </form>
+      <label className="checkbox"><input type="checkbox" checked={filters.includeCancelled} onChange={event => change({ includeCancelled: event.target.checked })} />Mostrar cancelados</label>
+    </div>}
+  </>
+
   return (
     <div className="entries">
       <header className="entries__header">
@@ -291,56 +357,14 @@ export function Transactions({
           <input type="month" aria-label="Competência" required value={filters.competence} onChange={event => { if (/^\d{4}-\d{2}$/.test(event.target.value)) change({ competence: event.target.value }) }} />
           <button type="button" aria-label="Próxima competência" onClick={() => moveMonth(1)}>›</button>
         </div>
-        <label>Escopo
-          <select value={filters.scope} onChange={event => change({ scope: event.target.value as EntriesFilters['scope'] })}>
-            <option value="all">Todas</option><option value="pf">PF</option><option value="pj">PJ</option>
-          </select></label>
-        <label>Conta bancária
-          <select value={filters.accountId} onChange={event => change({ accountId: event.target.value })}>
-            <option value="">Todas as contas</option>
-            {accounts.map(account => <option key={account.id} value={account.id}>{account.name}{account.isActive ? '' : ' (inativa)'}</option>)}
-          </select></label>
-        <label>Cartão
-          <select value={filters.cardId} onChange={event => change({ cardId: event.target.value })}>
-            <option value="">Todos os cartões</option>
-            <option value={NO_CARD}>Sem cartão</option>
-            {cards.map(card => <option key={card.id} value={card.id}>{card.name}{card.isArchived ? ' (arquivado)' : ''}</option>)}
-          </select></label>
-        <label>Agrupar por
-          <select value={filters.groupBy} onChange={event => change({ groupBy: event.target.value as EntriesFilters['groupBy'] })}>
-            <option value="card">Cartão</option><option value="account">Conta</option><option value="none">Sem agrupamento</option>
-          </select></label>
-        <label>Tipo
-          <select value={filters.type} onChange={event => change({ type: event.target.value as EntriesFilters['type'] })}>
-            <option value="">Todos</option><option value="Income">Receita</option><option value="Expense">Despesa</option><option value="Transfer">Transferência</option><option value="Payment">Pagamento</option>
-          </select></label>
-        <label>Situação
-          <select value={filters.status} onChange={event => change({ status: event.target.value as EntriesFilters['status'] })}>
-            <option value="">Todos</option><option value="Realized">Realizados</option><option value="Pending">Previstos</option><option value="Overdue">Vencidos</option>
-            <option value="NeedsReview">Em revisão</option><option value="OverduePrevious">Pendências anteriores</option>
-          </select></label>
-        <button type="button" className="entries__toggle" aria-expanded={advanced} aria-controls="entries-advanced" onClick={() => setAdvanced(value => !value)}>Filtros avançados</button>
-        {advanced && <div id="entries-advanced" className="entries__advanced">
-          <label>Categoria
-            <select value={filters.categoryId} onChange={event => change({ categoryId: event.target.value })}>
-              <option value="">Todas</option>
-              <CategoryFilterOptions categories={categories} type={filters.type === 'Income' || filters.type === 'Expense' ? filters.type : ''} />
-            </select></label>
-          <label>Natureza
-            <select value={filters.nature} onChange={event => change({ nature: event.target.value as EntriesFilters['nature'] })}>
-              <option value="">Todas</option>
-              {expenseNatures.map(nature => <option key={nature} value={nature}>{expenseNatureLabels[nature]}</option>)}
-            </select></label>
-          <label>Origem
-            <select value={filters.source} onChange={event => change({ source: event.target.value as EntriesFilters['source'] })}>
-              <option value="">Todas</option><option value="Transaction">Lançamentos e banco</option><option value="Planned">Previsões</option><option value="Recurrence">Recorrências</option>
-              <option value="Debt">Dívidas</option><option value="Transfer">Transferências</option><option value="CardPurchase">Compras de cartão</option><option value="CardAdjustment">Ajustes de cartão</option><option value="CardProjected">Cartão projetado</option>
-            </select></label>
-          <form className="entries__search" onSubmit={(event: FormEvent) => { event.preventDefault(); change({ search: searchDraft }) }}>
-            <label>Pesquisar na descrição<input type="search" value={searchDraft} onChange={event => setSearchDraft(event.target.value)} onBlur={() => { if (searchDraft !== filters.search) change({ search: searchDraft }) }} /></label>
-          </form>
-          <label className="checkbox"><input type="checkbox" checked={filters.includeCancelled} onChange={event => change({ includeCancelled: event.target.checked })} />Mostrar cancelados</label>
-        </div>}
+        {compact ? <>
+          <button type="button" className="entries__filter-toggle" aria-label={hiddenFilters === 0 ? 'Filtros' : `Filtros: ${hiddenFilters} ${hiddenFilters === 1 ? 'ativo' : 'ativos'}`} aria-expanded={filtersOpen} aria-controls="entries-filter-fields" onClick={() => setFiltersOpen(open => !open)}>
+            Filtros{hiddenFilters > 0 && <span className="entries__chip-count">{hiddenFilters}</span>}</button>
+          <div className="entries__types" role="group" aria-label="Receitas ou despesas">
+            {quickTypes.map(([type, label]) => <button key={type} type="button" aria-pressed={filters.type === type} onClick={() => change({ type })}>{label}</button>)}
+          </div>
+          {filtersOpen && <div id="entries-filter-fields" className="entries__filter-fields">{filterFields}</div>}
+        </> : filterFields}
       </div>
 
       {actionError && <p className="field-error" role="alert">{actionError}</p>}

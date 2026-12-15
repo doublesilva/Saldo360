@@ -128,3 +128,15 @@ it('focuses the title on direct navigation', () => {
   render(<AppShell section="calendar" onNavigate={vi.fn()} workspaceName="Meu orçamento"><p>Conteúdo</p></AppShell>)
   expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Agenda' }))
 })
+
+it('no celular leva o usuário e o Sair para o menu e mantém a barra inferior com ícone e nome', () => {
+  useMobileViewport()
+  const view = render(<AppShell section="overview" onNavigate={vi.fn()} workspaceName="Personal" userArea={<button>Sair</button>}>Body</AppShell>)
+  expect(view.container.querySelector('.app-topbar')!.textContent).not.toContain('Sair')
+  const bar = screen.getByRole('navigation', { name: 'Atalhos da navegação' })
+  expect(within(bar).getAllByRole('button').map(button => button.textContent)).toEqual(['Início', 'Agenda', 'Movimentos', 'Plano', 'Mais'])
+  expect(bar.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(5)
+  expect(within(bar).getByRole('button', { name: 'Início' }).getAttribute('aria-current')).toBe('location')
+  fireEvent.click(within(bar).getByRole('button', { name: 'Mais' }))
+  expect(within(screen.getByRole('dialog', { name: 'Menu lateral' })).getByRole('button', { name: 'Sair' })).toBeTruthy()
+})

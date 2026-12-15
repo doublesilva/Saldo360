@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { getPlanActual, type PlanActualDashboard, type PlanActualScopeChoice } from '../../api/planActual'
 import { getDashboardOverview } from '../../api/overview'
 import type { BudgetGroup } from '../budget/budgetText'
@@ -23,17 +23,12 @@ import { loadDecisionSummary } from '../decisionQueue/queueModel'
 import { monthTitle, periodLabels, scopeLabel } from './overviewText'
 import { useLoad } from './useLoad'
 import { CompetenceInput } from '../CompetenceInput'
+import { Icon } from '../Icon'
+import { useMediaQuery } from '../../useMediaQuery'
 import '../../Overview.css'
 
 // Visão móvel (V4/FINUX-35): no celular, o que se consulta todo dia vem primeiro; orçamento, evolução, contas e metas ficam recolhidos em seguida.
 const compactMedia = '(max-width: 42rem)'
-function subscribeCompact(change: () => void) {
-  const media = window.matchMedia?.(compactMedia)
-  media?.addEventListener('change', change)
-  return () => media?.removeEventListener('change', change)
-}
-const isCompact = () => window.matchMedia?.(compactMedia).matches ?? false
-
 
 export type OverviewSection = 'accounts' | 'cards' | 'goals' | 'budgets' | 'calendar' | 'transactions' | 'transfers' | 'automation' | 'planning'
 /** Contexto levado ao detalhe: o mês da Agenda, a competência do orçamento ou o recorte da lista de lançamentos. */
@@ -84,7 +79,8 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
   const items = useMemo(() => buildPriorityItems({ competence, decision: data?.decision ?? null, control: data?.budgetControl ?? null, pfControl: data?.pfBudgetControl ?? null, plan: planData, classification: data?.classification ?? null, decisions: queueData }),
     [competence, data, planData, queueData])
   const alertsState = { loading: planBlock.loading || overviewBlock.loading || queue.load.state === 'loading', failed: Boolean(planBlock.error || overviewBlock.error || queue.load.state === 'error' || queueData?.failedSources.length) }
-  const compact = useSyncExternalStore(subscribeCompact, isCompact)
+  const compact = useMediaQuery(compactMedia)
+  const [contextOpen, setContextOpen] = useState(false)
   const [bellOpen, setBellOpen] = useState(false)
   const [qualityOpen, setQualityOpen] = useState(false)
   const openAutomation = (connectionIds: string[]) => onNavigate('automation', { automationTab: 'connections', connectionIds })
@@ -107,30 +103,50 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
   const hasGoals = Boolean(data && data.goals.state === 'Complete' && data.goals.activeCount > 0)
   const goals = hasGoals && data ? <OverviewGoals goals={data.goals} onOpen={() => onNavigate('goals')} onOpenGoal={goalId => onNavigate('goals', { goalId })} /> : null
 
+  const contextFields = <>
+    <div className="ov-month" role="group" aria-label="Competência analisada">
+      <button type="button" className="ov-icon-button" aria-label="Mês anterior" onClick={() => step(-1)}>‹</button>
+      <CompetenceInput value={competence} onChange={setCompetence} />
+      <button type="button" className="ov-icon-button" aria-label="Próximo mês" onClick={() => step(1)}>›</button>
+    </div>
+    <select aria-label="Conta ou consolidado" value={scope.kind === 'account' ? `account:${scope.accountId}` : scope.kind} onChange={event => {
+      const next = event.target.value
+      onSelectionChange({ competence, scope: next.startsWith('account:') ? { kind: 'account', accountId: next.slice('account:'.length) } : { kind: next as 'primary' | 'all' } })
+    }}>
+      <option value="primary">{choices?.primaryAccountName ? `Conta principal · ${choices.primaryAccountName}` : 'Conta principal'}</option>
+      <option value="all">Todas as contas (consolidado)</option>
+      {(choices?.accounts ?? []).map(account => <option key={account.accountId} value={`account:${account.accountId}`}>{account.name} · {account.scope}{account.isActive ? '' : ' (inativa)'}</option>)}
+    </select>
+  </>
+  const bell = <OverviewBell items={items} state={alertsState} open={bellOpen} onOpenChange={setBellOpen} onNavigate={onNavigate} onReload={reloadAll} />
+  const newEntry = () => onNavigate('transactions', { newTransaction: true })
+
   return <div className="ov" aria-live="polite">
     <header className="ov-header">
+      {/* Celular: mês e conta, sino e novo lançamento em uma linha; os campos abrem ao tocar no mês. */}
+      {compact && <div className="ov-context">
+        <h2><button type="button" className="ov-context__toggle" aria-expanded={contextOpen} aria-controls="ov-context-fields" onClick={() => setContextOpen(open => !open)}>
+          <span className="ov-context__month">{monthTitle(competence)}<Icon name="chevron" /></span>
+          <span className="ov-meta">{scopeText || 'Carregando conta…'}{planData && planData.periodKind !== 'Current' ? ` · ${periodLabels[planData.periodKind]}` : ''}</span>
+          <span className="visually-hidden">Alterar mês e conta</span>
+        </button></h2>
+        {bell}
+        <button type="button" className="button--primary ov-context__new" aria-label="Novo lançamento" onClick={newEntry}><Icon name="plus" /></button>
+        {contextOpen && <div id="ov-context-fields" className="ov-filters">{contextFields}</div>}
+      </div>}
       <div className="ov-header__title">
-        <h2>{monthTitle(competence)}{planData && <span className="ov-period">{periodLabels[planData.periodKind]}</span>}</h2>
-        <p className="ov-meta">{scopeText || 'Carregando conta…'}</p>{notice && <p className="ov-meta" role="status">{notice}</p>}
+        {!compact && <>
+          <h2>{monthTitle(competence)}{planData && <span className="ov-period">{periodLabels[planData.periodKind]}</span>}</h2>
+          <p className="ov-meta">{scopeText || 'Carregando conta…'}</p>
+        </>}
+        {notice && <p className="ov-meta" role="status">{notice}</p>}
         <OverviewQualityBadge quality={data?.quality} plan={planData} open={qualityOpen} onOpenChange={setQualityOpen} workspaceId={workspaceId} onSynced={reloadAll} onOpenAutomation={openAutomation} />
       </div>
-      <div className="ov-filters">
-        <div className="ov-month" role="group" aria-label="Competência analisada">
-          <button type="button" className="ov-icon-button" aria-label="Mês anterior" onClick={() => step(-1)}>‹</button>
-          <CompetenceInput value={competence} onChange={setCompetence} />
-          <button type="button" className="ov-icon-button" aria-label="Próximo mês" onClick={() => step(1)}>›</button>
-        </div>
-        <select aria-label="Conta ou consolidado" value={scope.kind === 'account' ? `account:${scope.accountId}` : scope.kind} onChange={event => {
-          const next = event.target.value
-          onSelectionChange({ competence, scope: next.startsWith('account:') ? { kind: 'account', accountId: next.slice('account:'.length) } : { kind: next as 'primary' | 'all' } })
-        }}>
-          <option value="primary">{choices?.primaryAccountName ? `Conta principal · ${choices.primaryAccountName}` : 'Conta principal'}</option>
-          <option value="all">Todas as contas (consolidado)</option>
-          {(choices?.accounts ?? []).map(account => <option key={account.accountId} value={`account:${account.accountId}`}>{account.name} · {account.scope}{account.isActive ? '' : ' (inativa)'}</option>)}
-        </select>
-        <OverviewBell items={items} state={alertsState} open={bellOpen} onOpenChange={setBellOpen} onNavigate={onNavigate} onReload={reloadAll} />
-        <button type="button" className="button--primary ov-new" onClick={() => onNavigate('transactions', { newTransaction: true })}>+ Novo lançamento</button>
-      </div>
+      {!compact && <div className="ov-filters">
+        {contextFields}
+        {bell}
+        <button type="button" className="button--primary ov-new" onClick={newEntry}>+ Novo lançamento</button>
+      </div>}
     </header>
 
     <div className="ov-dashboard-lead">

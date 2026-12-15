@@ -51,7 +51,7 @@
 .ov-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 /* Sino de avisos (F7): a lista completa fica no cabeçalho; a página mostra só os dois primeiros. */
 .ov-bell { position: relative; }
-.ov .ov-bell__button { position: relative; border: 1px solid var(--ov-border); border-radius: var(--ov-radius); background: var(--ov-card); }
+.ov .ov-bell__button { display: inline-flex; align-items: center; position: relative; border: 1px solid var(--ov-border); border-radius: var(--ov-radius); background: var(--ov-card); }
 .ov-bell__count { margin-left: .3rem; font-size: .75rem; font-weight: 700; }
 .ov-bell__button--urgent .ov-bell__count { color: var(--ov-danger); }
 .ov-bell__panel { position: absolute; right: 0; top: calc(100% + .4rem); z-index: 20; width: min(28rem, 92vw); max-height: 70vh; overflow: auto; padding: 1rem;
@@ -367,7 +367,19 @@
   .ov button, .ov .ov-link, .ov .ov-icon-button, .ov-month input, .ov-filters select { min-height: 2.75rem; }
   .ov-filters { width: 100%; }
   .ov-filters select { flex: 1 1 12rem; }
-  .ov-new { flex: 1 1 100%; }
+  /* Cabeçalho de uma linha. O painel do sino se alinha à linha inteira, para não sair da tela. */
+  .ov-context { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .5rem; width: 100%; }
+  .ov-context h2 { min-width: 0; font-size: 1rem; }
+  .ov .ov-context__toggle { display: grid; justify-items: start; gap: .1rem; width: 100%; padding: .25rem 0; border: 0; background: none; color: var(--ov-fg); text-align: left; }
+  .ov-context__month { display: flex; align-items: center; gap: .25rem; font-size: 1.125rem; font-weight: 650; }
+  .ov-context__toggle .ov-meta { font-weight: 400; overflow-wrap: anywhere; }
+  .ov-context__toggle[aria-expanded='true'] .icon { transform: rotate(180deg); }
+  .ov-context > .ov-bell { position: static; }
+  .ov-context .ov-bell__panel { width: 100%; box-sizing: border-box; }
+  .ov .ov-context__new { display: grid; place-items: center; min-width: 2.75rem; padding: 0; }
+  .ov-context > .ov-filters { grid-column: 1 / -1; }
+  .ov-context + .ov-header__title { width: 100%; }
+  .ov-context + .ov-header__title .ov-quality-badge { margin-top: 0; }
   .ov-health__reason, .ov-health__impact, .ov-health__action { flex: 1 1 100%; }
   .ov-health__action { order: 3; }
   .ov .ov-details > summary { min-height: 2.75rem; }
@@ -443,7 +455,15 @@
 .ov-track--over .ov-track__done { background: var(--ov-warning); }
 .ov-more > summary { padding: .5rem 1rem; border: 1px solid var(--ov-border); border-radius: var(--ov-radius); background: var(--ov-card); font-weight: 600; }
 .ov-more[open] > summary { margin-bottom: 1rem; }
-@container ov (max-width: 26rem) { .ov-summary__balances, .ov-summary__flows { grid-template-columns: minmax(0, 1fr); } }
+@container ov (max-width: 26rem) {
+  .ov-summary__flows { grid-template-columns: minmax(0, 1fr); }
+  /* Celular: o primeiro saldo em destaque, os dois seguintes lado a lado e os demais (com explicação longa) na largura toda. */
+  .ov-summary__balances { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem 1rem; }
+  .ov-summary__balances > .ov-figure:is(:first-child, :nth-child(n+4), :nth-child(2):last-child) { grid-column: 1 / -1; }
+  .ov-summary__balances .ov-figure__value { font-size: clamp(1rem, 4.6vw, 1.2rem); }
+  .ov-summary__balances > .ov-figure:first-child .ov-figure__value { font-size: 2rem; }
+  .ov-summary__balances .ov-figure__caption { font-size: .8125rem; }
+}
 @container ov (min-width: 40rem) { .ov-alerts__list { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); } }
 @container ov (min-width: 62rem) { .ov-alerts__list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
