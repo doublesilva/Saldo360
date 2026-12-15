@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addCalendarMonths, endOfMonth, formatMonthYear, startOfMonth, todayInSaoPaulo } from './dates'
+import { addCalendarMonths, endOfMonth, formatDayLabel, formatMonthYear, startOfMonth, todayInSaoPaulo } from './dates'
 
 describe('todayInSaoPaulo', () => {
   it.each([
@@ -8,6 +8,16 @@ describe('todayInSaoPaulo', () => {
     ['2026-01-01T02:59:59Z', '2025-12-31'],
   ])('%s → %s', (instant, expected) => {
     expect(todayInSaoPaulo(new Date(instant))).toBe(expected)
+  })
+})
+
+describe('formatDayLabel', () => {
+  it('diz hoje, ontem ou o dia da semana, e só mostra o ano quando não é o corrente', () => {
+    expect(formatDayLabel('2026-12-15', '2026-12-15')).toBe('Hoje, 15/12')
+    expect(formatDayLabel('2026-12-14', '2026-12-15')).toBe('Ontem, 14/12')
+    expect(formatDayLabel('2026-12-12', '2026-12-15')).toBe('Sábado, 12/12')
+    expect(formatDayLabel('2026-12-16', '2026-12-15')).toBe('Quarta-feira, 16/12')
+    expect(formatDayLabel('2026-12-31', '2027-01-01')).toBe('Ontem, 31/12/2026')
   })
 })
 

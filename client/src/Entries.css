@@ -64,11 +64,11 @@
   .entries__table tr.entries__row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .15rem .6rem; padding: .75rem; border-top: 1px solid var(--en-border); }
   .entries__row:first-child { border-top: 0; }
   .entries__table td { display: block; padding: 0; border: 0; }
-  .entries__date { grid-row: 1; grid-column: 1; }
-  .entries__desc { grid-row: 1; grid-column: 2; }
+  .entries__date { grid-row: 1 / span 3; grid-column: 1; }
+  .entries__desc { grid-row: 1 / span 2; grid-column: 2; }
   .entries__num { grid-row: 1; grid-column: 3; }
-  .entries__status { grid-row: 2; grid-column: 2; }
-  .entries__c-actions { grid-row: 2; grid-column: 3; justify-self: end; }
+  .entries__status { grid-row: 3; grid-column: 2; }
+  .entries__c-actions { grid-row: 2 / span 2; grid-column: 3; align-self: end; justify-self: end; }
   .entries__menu-list { right: 0; }
   .entries__detail td { display: block; padding: .75rem; }
   .entries__filters label { flex: 1 1 100%; }
@@ -108,6 +108,15 @@
 @media (max-width: 48rem) {
   .entries__table tr.entries__group, .entries__table tr.entries__group > th { display: block; }
   .entries__group-totals { gap: .4rem 1rem; }
+  /* Grupos em uma linha que desliza para o lado: o atalho não empurra a lista para fora da primeira tela. */
+  .entries__groups ul { flex-wrap: nowrap; padding: .2rem .2rem .5rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--en-border) transparent; }
+  .entries__groups li { flex: none; }
+  .entries__chip { white-space: nowrap; }
+  /* Lançamentos por dia: a data vai para o cabeçalho e o ícone da categoria ocupa o lugar dela. */
+  .entries__table tr.entries__day { display: block; border-top: 1px solid var(--en-border); }
+  .entries__table tr.entries__day > th { display: block; padding: .4rem .75rem; border: 0; color: var(--en-muted); font-size: .8125rem; font-weight: 600; text-align: left; }
+  .entries__table tr.entries__day + tr.entries__row { border-top: 0; }
+  .entries__icon { display: grid; place-items: center; inline-size: 2.25rem; block-size: 2.25rem; border-radius: 50%; background: var(--en-muted-bg); color: var(--en-muted); }
 }
 
 /* T13.6: conciliação da fatura no cabeçalho do grupo de cartão. */

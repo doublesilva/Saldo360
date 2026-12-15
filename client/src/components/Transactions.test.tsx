@@ -157,6 +157,22 @@ describe('Lançamentos — filtros, ordenação e paginação no servidor', () =
     expect(screen.getByRole('button', { name: 'Filtros: 2 ativos' })).toBeTruthy()
   })
 
+  it('no celular separa os lançamentos por dia com o ícone da categoria, só enquanto a lista está em ordem de data', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    mockApi({ items: [feira, importado, salarioEntry] }); renderPage()
+    await screen.findByText('Feira do mês')
+    const days = () => [...document.querySelectorAll('.entries__day')].map(row => row.textContent)
+    // Duas compras em 05/10 ficam sob um só cabeçalho.
+    expect(days()).toHaveLength(2); expect(days()[0]).toMatch(/, 05\/10/); expect(days()[1]).toMatch(/, 01\/10/)
+    const row = screen.getByText('Feira do mês').closest('tr')!
+    expect(row.querySelector('.entries__icon svg')?.getAttribute('aria-hidden')).toBe('true')
+    // O nome da categoria continua escrito: o ícone é só apoio.
+    expect(row.querySelector('.entries__narrow')?.textContent).toContain('Lazer')
+    fireEvent.click(document.querySelector<HTMLButtonElement>('.entries__num .entries__sort')!)
+    await waitFor(() => expect(days()).toHaveLength(0))
+    await waitFor(() => expect(screen.getByText('Feira do mês').closest('tr')!.querySelector('.entries__icon')).toBeNull())
+  })
+
   it('filtros avançados: categoria, natureza, origem, pesquisa e cancelados', async () => {
     const calls = mockApi(); renderPage()
     await screen.findByText('Feira do mês')

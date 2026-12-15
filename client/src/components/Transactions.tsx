@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { FinancialAmount } from './FinancialAmount'
+import { Icon } from './Icon'
+import { entryIcon } from '../categoryIcon'
 import { useMediaQuery } from '../useMediaQuery'
 import { listAccounts, type FinancialAccount } from '../api/accounts'
 import { listCategories, type CategoryType, type FinancialCategory } from '../api/categories'
@@ -16,7 +18,7 @@ import {
   type TransactionFilters,
 } from '../api/transactions'
 import { ENTRIES_PAGE_SIZE, listFinancialEntries, NO_CARD, type EntriesFilters, type EntryAction, type EntryGroupSummary, type FinancialEntriesPage, type FinancialEntry } from '../api/financialEntries'
-import { addCalendarMonths, formatMonthYear, todayInSaoPaulo } from '../dates'
+import { addCalendarMonths, formatDayLabel, formatMonthYear, todayInSaoPaulo } from '../dates'
 import { decimalToInput, formatBrlDecimal, formatDate, isZeroDecimal, parseAmount } from '../money'
 import { undoRefund } from '../api/pluggyIntegration'
 import { expenseNatureLabels, expenseNatures, type ExpenseNature } from '../api/expenseNature'
@@ -276,16 +278,22 @@ export function Transactions({
     if (group.startsOnPage !== pageNumber) setPageNumber(group.startsOnPage)
     else document.getElementById(`entries-group-${group.key}`)?.scrollIntoView?.({ block: 'start' })
   }
+  // No celular a data vira um cabeçalho por dia. Só com a lista em ordem de data; sem soma do dia, porque ele pode continuar na página seguinte.
+  const byDay = compact && filters.sort === 'date'
   const bodyRows: React.ReactNode[] = []
   if (data.kind === 'loaded') {
     let lastKey: string | null = null
+    let lastDay: string | null = null
     for (const entry of data.data.items) {
       const key = groupsActive ? entry.groupKey ?? null : null
       const group = key ? groupByKey.get(key) : undefined
       if (key && group && key !== lastKey) bodyRows.push(<GroupHeader key={`group-${key}`} group={group} shown={shownByGroup.get(key) ?? 0} expanded={!collapsed.has(key)} onToggle={() => toggleGroup(key)} />)
+      if (key !== lastKey) lastDay = null
       lastKey = key
       if (key && collapsed.has(key)) continue
-      bodyRows.push(<Row key={entry.id} entry={entry} categories={categories} busy={busyId === entry.id} detailOpen={detailId === entry.id} menuOpen={menuId === entry.id} menuRef={menuRef}
+      if (byDay && entry.date !== lastDay) bodyRows.push(<tr key={`day-${entry.id}`} className="entries__day"><th colSpan={8} scope="rowgroup">{formatDayLabel(entry.date)}</th></tr>)
+      lastDay = entry.date
+      bodyRows.push(<Row key={entry.id} entry={entry} byDay={byDay} categories={categories} busy={busyId === entry.id} detailOpen={detailId === entry.id} menuOpen={menuId === entry.id} menuRef={menuRef}
         onMenu={() => setMenuId(current => current === entry.id ? null : entry.id)} onAction={action => void run(entry, action)}
         onRecategorize={id => void recategorize(entry, id)} onNature={nature => void changeNature(entry, nature)} />)
     }
@@ -449,8 +457,8 @@ function GroupHeader({ group, shown, expanded, onToggle }: { group: EntryGroupSu
   </tr>
 }
 
-function Row({ entry, categories, busy, detailOpen, menuOpen, menuRef, onMenu, onAction, onRecategorize, onNature }: {
-  entry: FinancialEntry; categories: FinancialCategory[]; busy: boolean; detailOpen: boolean; menuOpen: boolean; menuRef: React.RefObject<HTMLDivElement | null>
+function Row({ entry, byDay, categories, busy, detailOpen, menuOpen, menuRef, onMenu, onAction, onRecategorize, onNature }: {
+  entry: FinancialEntry; byDay: boolean; categories: FinancialCategory[]; busy: boolean; detailOpen: boolean; menuOpen: boolean; menuRef: React.RefObject<HTMLDivElement | null>
   onMenu: () => void; onAction: (action: EntryAction) => void; onRecategorize: (categoryId: string) => void; onNature: (nature: ExpenseNature) => void
 }) {
   const cancelled = entry.status === 'Cancelled'
@@ -462,7 +470,7 @@ function Row({ entry, categories, busy, detailOpen, menuOpen, menuRef, onMenu, o
   const menuId = `entries-menu-${entry.id}`
   return <>
     <tr className={`entries__row${cancelled ? ' entries__row--cancelled' : ''}`}>
-      <td className="entries__date"><span className="ov-mono">{formatDate(entry.date).slice(0, 5)}</span></td>
+      <td className="entries__date">{byDay && <span className="entries__icon"><Icon name={entryIcon(entry)} /></span>}<span className={byDay ? 'visually-hidden' : 'ov-mono'}>{formatDate(entry.date).slice(0, 5)}</span></td>
       <td className="entries__desc"><strong>{entry.description}</strong>
         <small>{where ? `${where}${counterpart}` : 'Sem conta pagadora'}<span className="entries__narrow"> · {typeLabels[entry.type]} · {categoryText}</span></small></td>
       <td className="entries__c-type">{typeLabels[entry.type]}</td>

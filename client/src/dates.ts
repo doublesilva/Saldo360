@@ -33,6 +33,17 @@ export function addCalendarMonths(date: string, amount: number): string {
   return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, '0')}-01`
 }
 
+/** Dia para cabeçalho de lista: "Hoje, 15/12", "Ontem, 14/12", "Sábado, 12/12"; o ano só aparece quando não é o corrente. */
+export function formatDayLabel(date: string, today: string = todayInSaoPaulo()): string {
+  const [year, month, day] = date.split('-').map(Number)
+  const [todayYear, todayMonth, todayDay] = today.split('-').map(Number)
+  const civil = Date.UTC(year, month - 1, day)
+  const daysAgo = (Date.UTC(todayYear, todayMonth - 1, todayDay) - civil) / 86_400_000
+  const weekday = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', timeZone: 'UTC' }).format(new Date(civil))
+  const name = daysAgo === 0 ? 'Hoje' : daysAgo === 1 ? 'Ontem' : weekday.charAt(0).toUpperCase() + weekday.slice(1)
+  return `${name}, ${date.slice(8, 10)}/${date.slice(5, 7)}${year === todayYear ? '' : `/${year}`}`
+}
+
 /** Nome completo do mês e ano em português, calculado em UTC para preservar o mês civil. */
 export function formatMonthYear(date: string): string {
   const [year, month] = date.split('-').map(Number)
