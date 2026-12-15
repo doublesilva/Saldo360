@@ -17,6 +17,12 @@ public static class PluggyTransferEligibility
     /// <summary>Versão da regra de pareamento gravada nos vínculos inferidos.</summary>
     public const string RuleVersion = "transfer-v2";
 
+    /// <summary>
+    /// Distância máxima entre as datas das pontas para sugerir o par e aceitar a confirmação do usuário: cada banco registra o mesmo PIX no seu próprio dia.
+    /// Nunca vale para a inferência automática. A transferência confirmada usa a data do débito; a data de cada ponta fica no seu rastro.
+    /// </summary>
+    public const int MaxConfirmableDateDistanceDays = 1;
+
     public static class Reasons
     {
         public const string SameDirection = "SameDirection";
@@ -47,7 +53,7 @@ public static class PluggyTransferEligibility
         if (End(a) is { } problemA) return problemA;
         if (End(b) is { } problemB) return problemB;
         if (a.Amount != b.Amount) return Reasons.DifferentAmount;
-        if (a.Date != b.Date) return Reasons.DifferentDate;
+        if (Math.Abs(a.Date.DayNumber - b.Date.DayNumber) > MaxConfirmableDateDistanceDays) return Reasons.DifferentDate;
         if (a.Operation.Length == 0 || a.Operation != b.Operation || !IsTransferOperation(a.Operation)) return Reasons.IncompatibleOperation;
         return null;
     }

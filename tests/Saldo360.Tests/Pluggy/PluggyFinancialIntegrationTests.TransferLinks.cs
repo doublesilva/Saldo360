@@ -203,7 +203,7 @@ public sealed partial class PluggyFinancialIntegrationTests
     }
 
     [Fact]
-    public async Task EndsWithDifferentDatesAreNeverForcedIntoACommonDateNorHeldOutOfTheTotalsJustForSimilarValues()
+    public async Task EndsWithDifferentDatesAreNeverPairedAutomaticallyNorHeldOutOfTheTotalsJustForSimilarValues()
     {
         var p = await ArrangePairAsync("t-link-dates", [Tx("pf-in", BankA, 4, 300m, operation: "PIX", description: "Pix recebido", category: "Transfer - PIX")],
             [Tx("pj-out", BankB, 5, -300m, operation: "PIX", description: "Pix enviado", category: "Transfer - PIX")], linkBusiness: false);
@@ -222,13 +222,7 @@ public sealed partial class PluggyFinancialIntegrationTests
         Assert.All(items, i => Assert.Equal(("InTotals", true, "Link"), (i.GetProperty("impact").GetString(), i.GetProperty("accounted").GetBoolean(), i.GetProperty("reviewKind").GetString())));
         var expenseSide = items.Single(i => i.GetProperty("direction").GetString() == "Expense");
         var candidate = expenseSide.GetProperty("candidates").EnumerateArray().Single();
-        Assert.Equal((false, false, "DifferentDate"), (candidate.GetProperty("sameDay").GetBoolean(), candidate.GetProperty("canConfirm").GetBoolean(), candidate.GetProperty("blockedReason").GetString()));
-
-        // Confirmar um par de datas diferentes é recusado (não há data comum a gravar).
-        var refused = await LinkActionAsync(p.C, "confirm", await PostingIdAsync("pj-out"), await PostingIdAsync("pf-in"));
-        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        Assert.Contains("DifferentDate", await refused.Content.ReadAsStringAsync());
-        Assert.Equal(0, await ActiveTransfersAsync());
+        Assert.Equal((false, true, null), (candidate.GetProperty("sameDay").GetBoolean(), candidate.GetProperty("canConfirm").GetBoolean(), candidate.GetProperty("blockedReason").GetString())); // só o usuário decide
 
         // Rejeitar a sugestão limpa a dúvida; a rejeição sobrevive às sincronizações e os totais não mudam.
         var reject = await LinkActionAsync(p.C, "reject", await PostingIdAsync("pj-out"), await PostingIdAsync("pf-in"));
@@ -239,6 +233,52 @@ public sealed partial class PluggyFinancialIntegrationTests
         Assert.Equal((300m, 300m), await RealizedAsync(p.C));
         Assert.Empty(Reasons(await ReviewAsync(p.C)));
         Assert.Equal(0, await ActiveTransfersAsync());
+    }
+
+    [Theory]
+    [InlineData(4, 5)]
+    [InlineData(5, 4)]
+    public async Task TheUserCanConfirmATransferWhoseEndsAreOneDayApartAndItTakesTheDateOfTheDebit(int creditDaysAgo, int debitDaysAgo)
+    {
+        var p = await ArrangePairAsync($"issue11-confirm-{creditDaysAgo}", [Tx("pf-out", BankA, debitDaysAgo, -200m, operation: "PIX", description: "Pix enviado", category: "Services")],
+            [Tx("pj-in", BankB, creditDaysAgo, 200m, operation: "PIX", description: "Pix recebido", category: "Transfer - PIX")]);
+        await SyncBothAsync(p);
+        Assert.Equal((200m, 200m), await RealizedAsync(p.C)); // receita na PJ e despesa na PF até a decisão
+        var debit = await PostingIdAsync("pf-out"); var credit = await PostingIdAsync("pj-in");
+
+        Assert.Equal(HttpStatusCode.OK, (await LinkActionAsync(p.C, "confirm", credit, debit)).StatusCode);
+        await SyncBothAsync(p);
+        await PostAsync(p.C, $"{Integration(p.C.Workspace)}/reprocess");
+
+        Assert.Equal((0m, 0m), await RealizedAsync(p.C));
+        Assert.Empty(await CoreAsync(p.C.Workspace));
+        Assert.Empty(Reasons(await ReviewAsync(p.C)));
+        await using (var db = Db())
+        {
+            var transfer = await db.FinancialTransfers.AsNoTracking().SingleAsync();
+            Assert.Equal((p.PersonalAccount, p.BusinessAccount, 200m, Today.AddDays(-debitDaysAgo), false),
+                (transfer.SourceAccountId, transfer.DestinationAccountId, transfer.Amount, transfer.TransferDate, transfer.IsCancelled));
+            // As datas informadas por cada banco continuam no rastro de cada ponta.
+            Assert.Equal(Today.AddDays(-debitDaysAgo), (await db.PluggyPostings.AsNoTracking().SingleAsync(x => x.Id == debit)).AppliedDate);
+            Assert.Equal(Today.AddDays(-creditDaysAgo), (await db.PluggyPostings.AsNoTracking().SingleAsync(x => x.Id == credit)).AppliedDate);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await LinkActionAsync(p.C, "undo", debit)).StatusCode);
+        Assert.Equal((200m, 200m), await RealizedAsync(p.C));
+    }
+
+    [Fact]
+    public async Task EndsMoreThanOneDayApartCannotBeConfirmedAsATransfer()
+    {
+        var p = await ArrangePairAsync("issue11-far", [Tx("pf-out", BankA, 6, -200m, operation: "PIX", category: "Services")], [Tx("pj-in", BankB, 4, 200m, operation: "PIX", category: "Transfer - PIX")]);
+        await SyncBothAsync(p);
+
+        var refused = await LinkActionAsync(p.C, "confirm", await PostingIdAsync("pf-out"), await PostingIdAsync("pj-in"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("DifferentDate", await refused.Content.ReadAsStringAsync());
+        Assert.Equal(0, await ActiveTransfersAsync());
+        Assert.Equal((200m, 200m), await RealizedAsync(p.C));
     }
 
     // ---- Ambiguidade, confirmação idempotente e concorrente ------------------------------------------------------------------------

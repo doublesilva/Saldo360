@@ -448,7 +448,9 @@ public sealed class PluggyFinancialMapperTests
         Assert.Equal(PluggyTransferEligibility.Reasons.EndUnavailable, PluggyTransferEligibility.Check(Side(true), Side(false, state: PluggyPostingState.Ignored)));
         Assert.Equal(PluggyTransferEligibility.Reasons.EndUsedElsewhere, PluggyTransferEligibility.Check(Side(true), Side(false, state: PluggyPostingState.Applied, kind: PluggyPostingKind.CardBillPayment)));
         Assert.Equal(PluggyTransferEligibility.Reasons.DifferentAmount, PluggyTransferEligibility.Check(Side(true), Side(false, amount: 100.01m)));
-        Assert.Equal(PluggyTransferEligibility.Reasons.DifferentDate, PluggyTransferEligibility.Check(Side(true), Side(false, day: "2026-10-11")));
+        // Um dia de diferença pode ser confirmado pelo usuário (cada banco registra o PIX no seu dia); além disso, não.
+        Assert.Null(PluggyTransferEligibility.Check(Side(true), Side(false, day: "2026-10-11")));
+        Assert.Equal(PluggyTransferEligibility.Reasons.DifferentDate, PluggyTransferEligibility.Check(Side(true), Side(false, day: "2026-10-12")));
         Assert.Equal(PluggyTransferEligibility.Reasons.IncompatibleOperation, PluggyTransferEligibility.Check(Side(true, "PIX"), Side(false, "TED")));
         Assert.Equal(PluggyTransferEligibility.Reasons.IncompatibleOperation, PluggyTransferEligibility.Check(Side(true, "BOLETO"), Side(false, "BOLETO")));
     }

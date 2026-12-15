@@ -470,10 +470,10 @@ describe('PluggyReviewPanel — vínculo entre movimentos', () => {
     expect(within(accounted).queryByRole('button', { name: 'Contabilizar como despesa' })).toBeNull() // ponta aplicada não aceita decisão financeira
     const candidates = within(accounted).getByLabelText('Possíveis contrapartes')
     expect(within(candidates).getAllByRole('button', { name: 'Confirmar transferência' })).toHaveLength(1)
-    expect(within(candidates).getByText(/Data diferente: a transferência tem uma única data/)).toBeTruthy()
+    expect(within(candidates).getByText(/Mais de um dia de diferença entre as datas/)).toBeTruthy()
     const pending = screen.getAllByText('Pix recebido')[0].closest('li')!
     expect(within(pending).getByText(/Ainda não contabilizado — fora dos totais até a decisão/)).toBeTruthy()
-    expect(within(pending).getByText('Há uma possível contraparte com data diferente (uma transferência tem uma única data)')).toBeTruthy()
+    expect(within(pending).getByText('Pode ser uma transferência entre as suas contas, registrada em dias diferentes: confirme se é a mesma')).toBeTruthy()
   })
 
   it('confirma o par pelos identificadores dos dois rastros, só depois de confirmar com o usuário', async () => {
@@ -490,6 +490,22 @@ describe('PluggyReviewPanel — vínculo entre movimentos', () => {
     await waitFor(() => expect(api.confirmTransfer).toHaveBeenCalledWith('w1', 'p1', 'c1'))
     expect(confirm).toHaveBeenCalledTimes(2)
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
+  })
+
+  it.each([
+    { lado: 'saída', direction: 'Expense' as const, date: '2026-09-15', other: 'Income' as const, otherDate: '2026-09-14' },
+    { lado: 'entrada', direction: 'Income' as const, date: '2026-09-14', other: 'Expense' as const, otherDate: '2026-09-15' },
+  ])('com datas diferentes, avisa antes de confirmar que vale a data da saída (a partir da $lado)', async ({ direction, date, other, otherDate }) => {
+    const [first] = page().items
+    api.listReview.mockResolvedValue({ ...page(), total: 1, items: [{ ...first, direction, date, reason: 'TransferDateMismatch',
+      candidates: [{ ...candidate, direction: other, date: otherDate, sameDay: false }] }] })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    render(<PluggyReviewPanel workspaceId="w1" refreshKey="0" />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar transferência' }))
+
+    expect(confirm.mock.lastCall?.[0]).toContain('a transferência fica com a data da saída, 15/09/2026')
+    expect(api.confirmTransfer).not.toHaveBeenCalled()
   })
 
   it('rejeita a sugestão e mostra o erro do backend sem perder a lista', async () => {

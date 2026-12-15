@@ -71,7 +71,7 @@ public sealed class PluggyReviewService(IFinancialWorkspaceRepository workspaces
         PluggyTransferEligibility.Reasons.NotTransferEvidence => "Esta ponta não é um PIX, TED, DOC ou transferência entre contas.",
         PluggyTransferEligibility.Reasons.ManualDecision => "Uma das pontas tem decisão manual incompatível com ser transferência.",
         PluggyTransferEligibility.Reasons.DifferentAmount => "As pontas têm valores diferentes.",
-        PluggyTransferEligibility.Reasons.DifferentDate => "As pontas têm datas diferentes; uma transferência tem uma única data e o Saldo360 não força uma data comum.",
+        PluggyTransferEligibility.Reasons.DifferentDate => "As pontas têm mais de um dia de diferença entre as datas.",
         PluggyTransferEligibility.Reasons.IncompatibleOperation => "As operações bancárias das pontas não são compatíveis.",
         PluggyTransferEligibility.Reasons.EndUnavailable => "Uma das pontas não está disponível (pendente, ignorada ou sem efeito financeiro).",
         PluggyTransferEligibility.Reasons.EndUsedElsewhere => "Uma das pontas já está usada em outro vínculo.",
@@ -124,7 +124,7 @@ public sealed class PluggyReviewService(IFinancialWorkspaceRepository workspaces
             foreach (var other in pool)
             {
                 if (other.Row.PostingId == own.Row.PostingId || other.Movement.IsDebit == own.Movement.IsDebit || other.Movement.Amount != own.Movement.Amount
-                    || other.Row.Facts.LinkId == own.Row.Facts.LinkId || Math.Abs(other.Movement.Date.DayNumber - own.Movement.Date.DayNumber) > 1) continue;
+                    || other.Row.Facts.LinkId == own.Row.Facts.LinkId || Math.Abs(other.Movement.Date.DayNumber - own.Movement.Date.DayNumber) > PluggyTransferEligibility.MaxConfirmableDateDistanceDays) continue;
                 if (rejected.Contains(Saldo360.Domain.Pluggy.PluggyTransferRejection.Order(own.Row.PostingId, other.Row.PostingId))) continue;
                 var blocked = PluggyTransferEligibility.AlreadyLinkedToEachOther(own.Side, other.Side) ? "AlreadyLinked"
                     : PluggyTransferEligibility.UsedByAnotherLink(own.Side, other.Side) ? PluggyTransferEligibility.Reasons.EndUsedElsewhere

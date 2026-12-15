@@ -33,7 +33,7 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
     /// Sem identificador Pix de ponta a ponta, o pareamento automático exige o mesmo dia bancário.
     /// </summary>
     private const int TransferToleranceDays = 0;
-    private const int TransferDateMismatchDays = 1;
+    private const int TransferDateMismatchDays = PluggyTransferEligibility.MaxConfirmableDateDistanceDays;
     private const string PixReferenceRuleVersion = "pix-e2e-v1";
     private const int BillPaymentToleranceDays = 3;
     private const int BillEvidenceToleranceDays = 2;

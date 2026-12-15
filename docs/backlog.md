@@ -131,7 +131,7 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 
 ### P0 — Transferências próprias com datas divergentes
 
-- O Pix pode ser conciliado entre contas bancárias distintas vinculadas ao mesmo orçamento quando há um único débito e um único crédito, com valor e identificador de ponta a ponta iguais. A janela é configurável em `Pluggy:PixTransferReferenceWindowDays` e começa em um dia. A transferência usa a data contábil do débito e preserva as datas importadas. A homologação dos casos históricos segue pendente. [Issue #11](https://github.com/doublesilva/Saldo360/issues/11)
+- O Pix pode ser conciliado entre contas bancárias distintas vinculadas ao mesmo orçamento quando há um único débito e um único crédito, com valor e identificador de ponta a ponta iguais. A janela é configurável em `Pluggy:PixTransferReferenceWindowDays` e começa em um dia. A transferência usa a data contábil do débito e preserva as datas importadas. Sem o identificador, o par com até um dia de diferença continua só sugerido: o usuário pode confirmá-lo na revisão, com a mesma regra de data, ou dizer que não é transferência. Nos dados reais nenhum banco enviou o identificador de ponta a ponta desde setembro de 2026, então hoje a confirmação é o único caminho. A homologação do caso de 14 e 15/09/2026 segue pendente. [Issue #11](https://github.com/doublesilva/Saldo360/issues/11)
 
 ### P1 — Operações bancárias estruturadas
 

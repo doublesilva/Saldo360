@@ -233,8 +233,9 @@ export function PluggyReviewPanel({ workspaceId, refreshKey, onChanged, only, on
     finally { setBusy(null) }
   }, [workspaceId, onChanged])
 
-  const confirm = useCallback(async (postingId: string, counterpartId: string) => {
-    if (!window.confirm('Confirmar que estes dois movimentos são a mesma transferência entre as suas contas? Os lançamentos de receita e despesa dessas pontas, se existirem, são substituídos pela transferência (nada é apagado).')) return
+  const confirm = useCallback(async (postingId: string, counterpartId: string, debitDate: string | null) => {
+    const dateNote = debitDate ? ` Como os bancos registraram dias diferentes, a transferência fica com a data da saída, ${formatDate(debitDate)}.` : ''
+    if (!window.confirm(`Confirmar que estes dois movimentos são a mesma transferência entre as suas contas? Os lançamentos de receita e despesa dessas pontas, se existirem, são substituídos pela transferência (nada é apagado).${dateNote}`)) return
     setBusy(postingId); setError(null)
     try { await confirmTransfer(workspaceId, postingId, counterpartId); setVersion(value => value + 1); onChanged?.() }
     catch (cause) { setError(errorText(cause)) }
@@ -277,7 +278,7 @@ export function PluggyReviewPanel({ workspaceId, refreshKey, onChanged, only, on
             {candidate.linkDisplayName}: {candidate.description} — {candidate.direction === 'Income' ? '+' : '−'}{money(candidate.amount)} em {formatDate(candidate.date)}
             {candidate.accounted ? ' (já contabilizado)' : ' (ainda não contabilizado)'}
             {' '}{candidate.canConfirm
-              ? <button type="button" disabled={busy === item.postingId} onClick={() => void confirm(item.postingId, candidate.postingId)}>Confirmar transferência</button>
+              ? <button type="button" disabled={busy === item.postingId} onClick={() => void confirm(item.postingId, candidate.postingId, candidate.sameDay ? null : item.direction === 'Expense' ? item.date : candidate.date)}>Confirmar transferência</button>
               : <span>— não pode ser confirmada: {candidateBlockLabels[candidate.blockedReason ?? ''] ?? candidate.blockedReason}.</span>}
             {' '}<button type="button" disabled={busy === item.postingId} onClick={() => void reject(item.postingId, candidate.postingId)}>Não é transferência</button>
           </li>)}

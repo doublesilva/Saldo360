@@ -53,7 +53,7 @@ export const reviewReasonLabels: Record<string, string> = {
   ForeignCurrency: 'Moeda diferente de real',
   UnknownStatus: 'Situação desconhecida na Pluggy',
   TransferInvalid: 'Transferência inválida',
-  TransferDateMismatch: 'Há uma possível contraparte com data diferente (uma transferência tem uma única data)',
+  TransferDateMismatch: 'Pode ser uma transferência entre as suas contas, registrada em dias diferentes: confirme se é a mesma',
   PossibleRefundByDescription: 'A descrição sugere devolução; qual gasto foi devolvido é decisão sua',
   UserUndone: 'Vínculo desfeito por você',
   RefundUndone: 'Devolução desfeita por você',
@@ -69,7 +69,7 @@ export const reviewReason = (code: string | null) => (code === null ? NOT_INFORM
 
 /** Por que uma possível contraparte não pode ser confirmada. */
 export const candidateBlockLabels: Record<string, string> = {
-  DifferentDate: 'Data diferente: a transferência tem uma única data', DifferentAmount: 'Valor diferente', IncompatibleOperation: 'Operação bancária incompatível',
+  DifferentDate: 'Mais de um dia de diferença entre as datas', DifferentAmount: 'Valor diferente', IncompatibleOperation: 'Operação bancária incompatível',
   SameDirection: 'Mesmo sentido', SameAccount: 'Mesma conta', ManualDecision: 'Há decisão manual incompatível', EndUsedElsewhere: 'Já usada em outro vínculo',
   EndUnavailable: 'Indisponível', NotTransferEvidence: 'Não é PIX, TED, DOC ou transferência', NotBankAccount: 'Não é conta bancária', AlreadyLinked: 'Já formam uma transferência',
 }
