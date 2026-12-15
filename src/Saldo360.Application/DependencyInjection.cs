@@ -20,6 +20,7 @@ public static class DependencyInjection
     /// <summary>Registra os serviços de aplicação (casos de uso).</summary>
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
+        services.AddScoped<RequestTimings>();
         services.AddScoped<FamilyService>();
         services.AddScoped<Saldo360.Application.Pluggy.PluggyPocService>();
         services.AddScoped<Saldo360.Application.Pluggy.PluggyTransactionSyncService>();

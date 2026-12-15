@@ -7,7 +7,7 @@ using Saldo360.Infrastructure.Persistence;
 
 namespace Saldo360.Infrastructure.Calendar;
 
-internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
+internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, Saldo360.Application.RequestTimings? timings = null)
     : IFinancialCalendarBalanceRepository
 {
     public Task<FinancialCalendarBalanceSnapshot?> ReadAsync(
@@ -42,8 +42,16 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db)
         try
         {
             if (ownsTransaction) await db.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY", cancellationToken);
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
             var autoPlan = includeAutoPlan ? await PjTransferProjection.PlanAsync(db, workspaceId, today, through, cancellationToken) : null;
+            var planned = System.Diagnostics.Stopwatch.GetTimestamp();
             var snapshot = await ReadCoreAsync(workspaceId, accountId, periodFrom, through, today, autoPlan, cancellationToken);
+            if (timings is not null)
+            {
+                // Uma entrada por leitura: o repasse PJ projetado (outra leitura, da PJ) e o retrato em si.
+                if (includeAutoPlan) timings.Add("snapshot.pjPlan", System.Diagnostics.Stopwatch.GetElapsedTime(started, planned).TotalMilliseconds);
+                timings.Add(periodFrom is null ? "snapshot" : "snapshot.monthly", System.Diagnostics.Stopwatch.GetElapsedTime(planned).TotalMilliseconds);
+            }
             if (transaction is not null) await transaction.CommitAsync(cancellationToken);
             return snapshot;
         }

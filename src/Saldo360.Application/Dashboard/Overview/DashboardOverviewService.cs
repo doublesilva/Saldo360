@@ -121,7 +121,8 @@ public sealed partial class DashboardOverviewService(
     Saldo360.Application.CreditCards.Projection.ICardFactsSharing cardFacts,
     IAccountListSharing accountLists,
     Saldo360.Application.MonthlyPlan.IIncomeForecastSharing incomeForecasts,
-    TimeProvider time)
+    TimeProvider time,
+    RequestTimings? requestTimings = null)
 {
     public const int HorizonDays = 30;
     public const int MaxItems = 5;
@@ -137,9 +138,16 @@ public sealed partial class DashboardOverviewService(
     {
         var normalized = string.IsNullOrWhiteSpace(scope) ? PlanActualScopes.Primary : scope.Trim().ToLowerInvariant();
         var key = (workspaceId, userId, month, normalized, normalized == PlanActualScopes.Account ? accountId : null);
-        if (!_planMemo.TryGetValue(key, out var task)) _planMemo[key] = task = planActual.GetAsync(workspaceId, userId, month, scope, accountId, ct);
-        return task;
+        if (_planMemo.TryGetValue(key, out var task)) return task;
+        // A conta principal pedida como "conta" tem os mesmos números do escopo "principal" já calculado (só o rótulo do escopo muda): quem pede por conta
+        // (recuperação do cheque especial, soma do orçamento PF) lê só os números, então reaproveita o cálculo em vez de refazer o Plano × Realizado.
+        if (normalized == PlanActualScopes.Account && accountId is not null && accountId == _primaryAccountId
+            && _planMemo.TryGetValue((workspaceId, userId, month, PlanActualScopes.Primary, null), out var primary)) return primary;
+        return _planMemo[key] = planActual.GetAsync(workspaceId, userId, month, scope, accountId, ct);
     }
+
+    /// <summary>Conta principal desta requisição (a mesma que o Plano × Realizado resolve para o escopo "principal").</summary>
+    private Guid? _primaryAccountId;
 
     /// <summary>Competência, escopo e conta validados (ou o erro a devolver). Mesma regra para o <c>overview</c> e para a distribuição completa das despesas.</summary>
     private sealed record Resolution(string? Month, string? Requested, FinancialAccountDto? Selected, string? Kind, IReadOnlyList<FinancialAccountDto> All, DateOnly Today,
@@ -185,6 +193,7 @@ public sealed partial class DashboardOverviewService(
         var resolved = await ResolveAsync(workspaceId, userId, competence, scope, accountId, ct);
         if (resolved.Error is { } error) return new(error.Access, null, error.Errors);
         var (month, requested, selected, kind, all, today) = (resolved.Month!, resolved.Requested!, resolved.Selected, resolved.Kind!, resolved.All, resolved.Today);
+        _primaryAccountId = all.FirstOrDefault(a => a.IsPrimary)?.Id;
 
         var accounts = await TimedAsync("accounts", () => BuildAccountsAsync(workspaceId, userId, all, selected, today, ct));
         var commitments = await TimedAsync("commitments", () => BuildCommitmentsAsync(workspaceId, userId, selected?.Id, today, ct));
@@ -225,17 +234,12 @@ public sealed partial class DashboardOverviewService(
         return PlanActualResult<DashboardOverviewDto>.Ok(new(month, today, kind, selected?.Id, accounts, commitments, goals, budget, recent, classification, transfers, cashFlow, decision, budgetControl, distribution, pfBudgetControl, monthlyResult, quality, sharedPlan));
     }
 
-    private readonly List<(string Block, double Milliseconds)> timings = [];
+    private readonly RequestTimings timings = requestTimings ?? new();
 
-    /// <summary>Tempo de cada bloco da última montagem da Visão Geral nesta requisição (cabeçalho Server-Timing): mostra onde o tempo vai sem expor dado financeiro.</summary>
-    public IReadOnlyList<(string Block, double Milliseconds)> Timings => timings;
+    /// <summary>Tempo de cada bloco da Visão Geral e das leituras feitas por eles nesta requisição (cabeçalho Server-Timing): mostra onde o tempo vai sem expor dado financeiro.</summary>
+    public IReadOnlyList<(string Name, double Milliseconds)> Timings => timings.Entries;
 
-    private async Task<T> TimedAsync<T>(string block, Func<Task<T>> build)
-    {
-        var started = System.Diagnostics.Stopwatch.GetTimestamp();
-        try { return await build(); }
-        finally { timings.Add((block, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds)); }
-    }
+    private Task<T> TimedAsync<T>(string block, Func<Task<T>> build) => timings.MeasureAsync(block, build);
 
     private static OverviewQualityBlockDto DescribeQuality(string? state, string reason, IReadOnlyList<string>? reasons = null) => state switch
     {

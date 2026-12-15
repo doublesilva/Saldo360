@@ -47,7 +47,7 @@ public static class PlanActualEndpoints
         var result = await service.GetAsync(workspaceId, userId, competence, scope, accountId, ct);
         // Tempo de cada bloco (só nomes e milissegundos), para medir a Visão Geral no navegador sem acesso ao servidor.
         if (service.Timings.Count > 0)
-            http.Response.Headers["Server-Timing"] = string.Join(", ", service.Timings.Select(t => $"{t.Block};dur={t.Milliseconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}"));
+            http.Response.Headers["Server-Timing"] = string.Join(", ", service.Timings.Select(t => $"{t.Name};dur={t.Milliseconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}"));
         return Respond(result);
     }
 
