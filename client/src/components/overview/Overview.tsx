@@ -9,7 +9,7 @@ import { OverviewBalanceCard } from './OverviewBalanceCard'
 import { OverviewSummary } from './OverviewSummary'
 import { OverviewBell } from './OverviewBell'
 import { OverviewOverdraftOutlook } from './OverviewOverdraftOutlook'
-import { OverviewDataQuality } from './OverviewDataQuality'
+import { OverviewQualityBadge } from './OverviewQualityBadge'
 import { OverviewFinancialHealth } from './OverviewFinancialHealth'
 import { OverviewMonthlyCash } from './OverviewMonthlyCash'
 import { OverviewAlerts } from './OverviewAlerts'
@@ -18,7 +18,6 @@ import { OverviewBudgetProgress } from './OverviewBudgetProgress'
 import { OverviewAccounts, OverviewGoals, OverviewRecent, OverviewUpcoming } from './OverviewLists'
 import { OverviewSetupGuide } from './OverviewSetupGuide'
 import { useSixMonthPlan } from './useSixMonthPlan'
-import { OverviewSyncHealth, OverviewSyncLine } from './OverviewSync'
 import { buildPriorityItems } from './priorityItems'
 import { loadDecisionSummary } from '../decisionQueue/queueModel'
 import { monthTitle, periodLabels, scopeLabel } from './overviewText'
@@ -77,6 +76,8 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
     [competence, data, planData, queueData])
   const alertsState = { loading: planBlock.loading || overviewBlock.loading || queue.load.state === 'loading', failed: Boolean(planBlock.error || overviewBlock.error || queue.load.state === 'error' || queueData?.failedSources.length) }
   const [bellOpen, setBellOpen] = useState(false)
+  const [qualityOpen, setQualityOpen] = useState(false)
+  const openAutomation = (connectionIds: string[]) => onNavigate('automation', { automationTab: 'connections', connectionIds })
   const setCompetence = (value: string) => { if (/^\d{4}-\d{2}$/.test(value)) onSelectionChange({ competence: value, scope }) }
   const step = (months: number) => setCompetence(addCalendarMonths(`${competence}-01`, months).slice(0, 7))
   const recentRange = data ? { from: data.recent.from, to: data.recent.through, accountId: data.scopeAccountId } : null
@@ -87,6 +88,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
       <div className="ov-header__title">
         <h2>{monthTitle(competence)}{planData && <span className="ov-period">{periodLabels[planData.periodKind]}</span>}</h2>
         <p className="ov-meta">{scopeText || 'Carregando conta…'}</p>{notice && <p className="ov-meta" role="status">{notice}</p>}
+        <OverviewQualityBadge quality={data?.quality} plan={planData} open={qualityOpen} onOpenChange={setQualityOpen} workspaceId={workspaceId} onSynced={reloadAll} onOpenAutomation={openAutomation} />
       </div>
       <div className="ov-filters">
         <div className="ov-month" role="group" aria-label="Competência analisada">
@@ -113,23 +115,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
           ? <OverviewOverdraftOutlook workspaceId={workspaceId} competence={competence} accountId={data.scopeAccountId} refreshKey={projectionKey} /> : null} />
       <OverviewAlerts items={items} state={alertsState} onNavigate={onNavigate} onReload={reloadAll} onOpenAll={() => setBellOpen(true)} />
     </div>
-    {data && <details className="ov-details ov-more"><summary>Saúde financeira e disponibilidade</summary><OverviewFinancialHealth data={data} onNavigate={onNavigate} /></details>}
-    <details className="ov-details ov-more"><summary>Consultar fluxo de caixa PF e PJ</summary><OverviewMonthlyCash {...monthlyCashProps} /></details>
     <OverviewSetupGuide workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey} plan={sixMonths} onNavigate={onNavigate} />
-    {planData && <OverviewSyncHealth sync={planData.sync} onOpenAutomation={ids => onNavigate('automation', { automationTab: 'connections', connectionIds: ids })} />}
-
-    <details className="ov-details ov-more">
-      <summary>Conciliação do caixa{reconciliation?.state === 'Partial' ? ' · Divergência' : reconciliation?.state === 'Unavailable' ? ' · Indisponível' : ''}</summary>
-    <OverviewDataQuality quality={data?.quality} />
-    <div className="ov-top">
-      <div className="ov-top__result"><OverviewResult competence={competence} result={data?.monthlyResult ?? null} decision={data?.decision ?? null} plan={planData} block={overviewBlock}>
-        {planData && <OverviewSyncLine workspaceId={workspaceId} sync={planData.sync} onSynced={reloadAll} />}
-      </OverviewResult></div>
-      <div className="ov-top__composition"><OverviewComposition competence={competence} result={data?.monthlyResult ?? null} scopeAccountId={data?.scopeAccountId ?? null}
-        consolidated={(data?.scopeKind ?? scope.kind) === 'all'} block={overviewBlock} onNavigate={onNavigate} /></div>
-      <div className="ov-top__balance"><OverviewBalanceCard plan={planBlock} decision={data?.decision ?? null} limit={data?.monthlyResult?.overdraft ?? null} overview={overviewBlock} onNavigate={onNavigate} /></div>
-    </div>
-    </details>
 
     <div className="ov-grid">
       <div className="ov-grid__main">
@@ -150,5 +136,22 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
           && <OverviewGoals goals={data.goals} onOpen={() => onNavigate('goals')} onOpenGoal={goalId => onNavigate('goals', { goalId })} />}
       </aside>
     </div>
+
+    {/* Nível "Investigar" (diretriz, princípio 4): conferências detalhadas ficam no fim, recolhidas; o selo do cabeçalho resume a qualidade dos dados. */}
+    <section className="ov-investigate" aria-labelledby="ov-investigate-title">
+      <h3 id="ov-investigate-title">Investigar</h3>
+      {data && <details className="ov-details ov-more"><summary>Saúde financeira e disponibilidade</summary><OverviewFinancialHealth data={data} onNavigate={onNavigate} /></details>}
+      <details className="ov-details ov-more"><summary>Consultar fluxo de caixa PF e PJ</summary><OverviewMonthlyCash {...monthlyCashProps} /></details>
+
+      <details className="ov-details ov-more">
+        <summary>Conciliação do caixa{reconciliation?.state === 'Partial' ? ' · Divergência' : reconciliation?.state === 'Unavailable' ? ' · Indisponível' : ''}</summary>
+      <div className="ov-top">
+        <div className="ov-top__result"><OverviewResult competence={competence} result={data?.monthlyResult ?? null} decision={data?.decision ?? null} plan={planData} block={overviewBlock} /></div>
+        <div className="ov-top__composition"><OverviewComposition competence={competence} result={data?.monthlyResult ?? null} scopeAccountId={data?.scopeAccountId ?? null}
+          consolidated={(data?.scopeKind ?? scope.kind) === 'all'} block={overviewBlock} onNavigate={onNavigate} /></div>
+        <div className="ov-top__balance"><OverviewBalanceCard plan={planBlock} decision={data?.decision ?? null} limit={data?.monthlyResult?.overdraft ?? null} overview={overviewBlock} onNavigate={onNavigate} /></div>
+      </div>
+      </details>
+    </section>
   </div>
 }

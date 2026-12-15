@@ -59,6 +59,15 @@
 .ov-bell__panel:focus { outline: none; }
 .ov-bell__head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: .5rem; }
 .ov-bell__head h3 { margin: 0; font-size: 1rem; }
+/* Selo de qualidade dos dados (F10): uma linha no cabeçalho; os motivos abrem sob demanda. */
+.ov-quality-badge { position: relative; margin-top: .35rem; }
+.ov .ov-quality-badge__button { min-height: 1.9rem; padding: .15rem .6rem; border: 1px solid var(--ov-border); border-radius: 999px; background: none; color: var(--ov-muted); font-size: .8rem; }
+.ov .ov-quality-badge__button--partial { color: var(--ov-warning); border-color: currentColor; }
+.ov-quality-badge__panel { left: 0; right: auto; }
+.ov-quality-badge__list { display: grid; gap: .75rem; padding: 0; margin: .75rem 0 0; list-style: none; }
+.ov-quality-badge__list p { margin: .25rem 0 0; }
+.ov-investigate { margin-top: 1.5rem; display: grid; gap: .5rem; }
+.ov-investigate > h3 { margin: 0; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ov-muted); }
 .ov-month { display: flex; align-items: center; border: 1px solid var(--ov-border); border-radius: var(--ov-radius); background: var(--ov-card); }
 .ov-month .ov-icon-button { border: 0; background: none; color: var(--ov-muted); }
 .ov-month input, .ov-filters select { min-height: 2.25rem; color: var(--ov-fg); background: var(--ov-card); border: 0; font: inherit; font-size: .875rem; padding: 0 .4rem; box-sizing: border-box; color-scheme: dark; }
@@ -445,8 +454,6 @@
   .ov-header__title h2 { font-size: 1.25rem; }
 }
 .ov-dashboard-lead .ov-summary h4 { margin: 0; }
-.ov-quality { margin-bottom: 1rem; }
-.ov-quality ul { display: grid; gap: .75rem; }
 .ov-financial-health h4, .ov-financial-health h5 { margin: 0; }
 .ov-financial-health__dimensions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
 .ov-financial-health__dimensions article { display: grid; align-content: start; gap: .4rem; min-width: 0; padding: .8rem; border: 1px solid var(--ov-border); border-radius: var(--ov-radius); }

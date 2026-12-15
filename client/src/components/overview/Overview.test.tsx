@@ -127,14 +127,15 @@ it('distingue risco projetado de uso observado e preserva ausência de observaç
 })
 
 describe('Visão Geral — composição do dashboard Folio', () => {
-  it('prioriza resumo e ações, depois fluxo, detalhe, orçamento e evolução', async () => {
+  it('prioriza resumo e ações, depois orçamento e evolução; as conferências ficam no nível Investigar, no fim', async () => {
     mockApi(); renderPage()
     await loaded()
     expect(screen.getByRole('heading', { level: 2 }).textContent).toContain('Outubro de 2026')
     expect(screen.getAllByRole('heading', { level: 3 }).map(title)).toEqual([
-      'Resumo do mês', 'Próximas ações', 'Fluxo de caixa PF e PJ', 'Configure seu orçamento', 'Resultado do mês', 'Composição do fluxo de caixa', 'Orçamento mensal', 'Evolução financeira', 'Últimos lançamentos', 'Contas', 'Próximos compromissos', 'Metas',
+      'Resumo do mês', 'Próximas ações', 'Configure seu orçamento', 'Orçamento mensal', 'Evolução financeira', 'Últimos lançamentos', 'Contas', 'Próximos compromissos', 'Metas',
+      'Investigar', 'Fluxo de caixa PF e PJ', 'Resultado do mês', 'Composição do fluxo de caixa',
     ])
-    const order = ['Resumo do mês', 'Próximas ações', 'Fluxo de caixa PF e PJ', 'Resultado do mês', 'Composição do fluxo de caixa', 'Saldo e cheque especial', 'Orçamento mensal', 'Evolução financeira'].map(name => document.body.innerHTML.indexOf(name))
+    const order = ['Resumo do mês', 'Próximas ações', 'Orçamento mensal', 'Evolução financeira', 'Investigar', 'Fluxo de caixa PF e PJ', 'Resultado do mês', 'Composição do fluxo de caixa', 'Saldo e cheque especial'].map(name => document.body.innerHTML.indexOf(name))
     expect(order.every((index, position) => index > 0 && (position === 0 || index > order[position - 1]))).toBe(true)
     expect(within(screen.getByRole('complementary', { name: 'Contas, compromissos e metas' })).getAllByRole('heading').map(title)).toEqual(['Contas', 'Próximos compromissos', 'Metas'])
   })
@@ -193,10 +194,22 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     await loaded()
     const projected = screen.getByRole('article', { name: 'Saldo projetado no fim do mês' })
     expect(within(projected).getByText('Indisponível')).toBeTruthy()
-    const disclosure = screen.getByText('Conciliação do caixa').closest('details')!
-    expect(disclosure.open).toBe(false)
-    disclosure.open = true
-    expect(within(disclosure).getByText('Falta saldo inicial em pelo menos uma conta.')).toBeTruthy()
+    // Um selo único no cabeçalho conta os pontos parciais; os motivos abrem sob demanda.
+    const badge = screen.getByRole('button', { name: /1 ponto parcial$/ })
+    expect(badge.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText('Falta saldo inicial em pelo menos uma conta.')).toBeNull()
+    fireEvent.click(badge)
+    const panel = screen.getByRole('dialog', { name: 'Qualidade dos dados' })
+    expect(text(panel)).toContain('Fluxo de caixa'); expect(text(panel)).toContain('Parcial')
+    expect(within(panel).getByText('Falta saldo inicial em pelo menos uma conta.')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Qualidade dos dados' })).toBeNull()
+  })
+
+  it('sem pontos parciais, o selo diz quando o banco foi sincronizado e que os dados estão completos', async () => {
+    mockApi({ overview: { ...overview, quality: { competence: '2026-10', scopeKind: 'primary', scopeAccountId: 'a', asOf: '2026-11-04', calculatedAt: '2026-11-04T12:00:00Z', blocks: {} } } }); renderPage()
+    await loaded()
+    expect(screen.getByRole('button', { name: /dados completos$/ }).className).not.toContain('--partial')
   })
 })
 
@@ -1119,10 +1132,12 @@ describe('Visão Geral — saúde da automação bancária', () => {
     sync: { autoEnabled: true, autoIntervalHours: 24, oldestSuccessAt: '2026-10-14T17:05:00Z', latestSuccessAt: '2026-10-14T17:05:00Z', sameMoment: true, stale: false, state: 'Completed', nextAttemptAt: null, connections, health },
   })
   const healthLine = () => document.querySelector<HTMLElement>('.ov-health')
+  /** A saúde da sincronização fica no selo de qualidade do cabeçalho (V3): abre o painel do selo. */
+  const openQuality = async () => { fireEvent.click(await screen.findByRole('button', { name: /^(Sincronização bancária|Banco sincronizado|Sem )/ })); return screen.getByRole('dialog', { name: 'Qualidade dos dados' }) }
 
   it('em dia: estado em texto, sem ação e sem aviso de impacto', async () => {
     mockApi({ plan: withSync([connection('c1', 'Banco A', 'UpToDate', null)], { state: 'UpToDate', connections: 1, inState: 1, upToDate: 1, affectedConnectionIds: [] }) }); renderPage()
-    await loaded()
+    await loaded(); await openQuality()
     await waitFor(() => expect(healthLine()).not.toBeNull())
     expect(text(healthLine())).toContain('Em dia')
     expect(within(healthLine()!).queryByRole('button')).toBeNull()
@@ -1131,8 +1146,9 @@ describe('Visão Geral — saúde da automação bancária', () => {
 
   it('atrasada: motivo, impacto confirmado e "Ver automação" abrindo só a conexão afetada, sem sincronizar', async () => {
     mockApi({ plan: withSync([connection('c1', 'Banco A', 'UpToDate', null), connection('c2', 'Banco B', 'Delayed', 'ImportOverdue')], { state: 'Delayed', connections: 2, inState: 1, upToDate: 1, affectedConnectionIds: ['c2'] }) }); renderPage()
-    await loaded()
+    await loaded(); await openQuality()
     await waitFor(() => expect(healthLine()).not.toBeNull())
+    expect(screen.getByRole('button', { name: /^Sincronização bancária: Atrasada · 1 de 2 conexões/ }).getAttribute('aria-expanded')).toBe('true') // o selo diz o estado sem abrir
     expect(text(healthLine())).toContain('Atrasada · 1 de 2 conexões · Banco B'); expect(text(healthLine())).not.toContain('Banco A')
     expect(text(healthLine())).toContain('A importação esperada até'); expect(text(healthLine())).toContain('Os movimentos das contas desta conexão podem estar desatualizados.')
     navigations.length = 0; const before = calls.length
@@ -1143,7 +1159,7 @@ describe('Visão Geral — saúde da automação bancária', () => {
 
   it('bloqueada: a linha só diz o estado e o aviso fica em "Próximas ações", sem repetir motivo nem ação', async () => {
     mockApi({ plan: withSync([connection('c1', 'Banco A', 'Blocked', 'ConsentExpired')], { state: 'Blocked', connections: 1, inState: 1, upToDate: 0, affectedConnectionIds: ['c1'] }) }); renderPage()
-    await loaded()
+    await loaded(); await openQuality()
     await waitFor(() => expect(healthLine()).not.toBeNull())
     expect(text(healthLine())).toContain('Bloqueada · Banco A'); expect(text(healthLine())).not.toContain('autorização'); expect(within(healthLine()!).queryByRole('button')).toBeNull()
     // O item de intervenção vem à frente dos demais excessos de orçamento (logo depois dos riscos de caixa) e aparece uma única vez, na página ou no sino.
@@ -1155,20 +1171,20 @@ describe('Visão Geral — saúde da automação bancária', () => {
 
   it('primeira importação pendente e automação desativada têm estados próprios, mesmo sem importação anterior', async () => {
     mockApi({ plan: withSync([connection('c1', 'Banco A', 'AwaitingFirstImport', 'NoImportYet')], { state: 'AwaitingFirstImport', connections: 1, inState: 1, upToDate: 0, affectedConnectionIds: ['c1'] }) }); renderPage()
-    await loaded()
+    await loaded(); await openQuality()
     await waitFor(() => expect(healthLine()).not.toBeNull())
     expect(text(healthLine())).toContain('Aguardando primeira importação · Banco A'); expect(text(healthLine())).toContain('Nenhuma importação foi concluída ainda.')
     expect(text(healthLine())).not.toContain('desatualizados'); expect(within(healthLine()!).getByRole('button', { name: 'Ver automação' })).toBeTruthy()
     cleanup()
     mockApi({ plan: withSync([connection('c1', 'Banco A', 'AutomationDisabled', 'AutomationPaused')], { state: 'AutomationDisabled', connections: 1, inState: 1, upToDate: 0, affectedConnectionIds: ['c1'] }) }); renderPage()
-    await loaded()
+    await loaded(); await openQuality()
     await waitFor(() => expect(text(healthLine())).toContain('Automação desativada · Banco A'))
     expect(text(healthLine())).toContain('pausada'); expect(text(healthLine())).not.toContain('Atrasada')
   })
 
   it('servidor sem o contrato de saúde não mostra a linha nova e mantém o comportamento anterior', async () => {
     mockApi({ plan: withSync([connection('c1', 'Banco A', 'UpToDate', null, { health: undefined })], undefined) }); renderPage()
-    await loaded()
+    await loaded(); await openQuality()
     expect(healthLine()).toBeNull()
   })
 })
