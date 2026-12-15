@@ -18,6 +18,18 @@ public sealed class ProductionDeploymentContractTests
     }
 
     [Fact]
+    public void TheSpaEntryIsAlwaysRevalidatedAndOnlyHashedAssetsAreCachedForever()
+    {
+        // Sem Cache-Control, o navegador reutiliza o index.html por heurística e continua abrindo a versão anterior depois do deploy.
+        var nginx = File.ReadAllText(Path.Combine(RepositoryRoot, "deploy", "nginx.conf"));
+        string Block(string location) { var block = nginx[nginx.IndexOf(location, StringComparison.Ordinal)..]; return block[..block.IndexOf('}')]; }
+        Assert.Contains("add_header Cache-Control \"no-cache\" always;", Block("location = /index.html"));
+        var assets = Block("location ^~ /assets/");
+        Assert.Contains("immutable", assets);
+        Assert.Contains("try_files $uri =404;", assets); // arquivo de versão antiga que não existe mais não vira index.html com cache eterno
+    }
+
+    [Fact]
     public void ProductionComposeRequiresImmutableImageTag()
     {
         var compose = File.ReadAllText(Path.Combine(RepositoryRoot, "docker-compose.production.yml"));
