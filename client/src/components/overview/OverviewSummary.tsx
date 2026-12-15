@@ -50,7 +50,7 @@ export function OverviewSummary({ competence, result, decision, plan, planLoadin
         {!past && <Figure label="Menor saldo do mês" loading={loading} value={decision?.coverage.minimumBalance ?? null}
           caption={minimumCaption(decision)} />}
         {!past && <Figure label="Resultado de caixa do mês" loading={loading} value={result ? result.result.projected ?? null : null}
-          caption={result?.budget.projected != null ? `Orçamento (receitas − consumo): ${money(result.budget.projected)}` : undefined} />}
+          caption={resultCaption(result, opening)} />}
         {overdraft}
       </div>
       <div className="ov-summary__flows">
@@ -126,6 +126,19 @@ function bridgeCaption(result: MonthlyResult | null): string | undefined {
   const bridge = result?.bridge
   if (!bridge || bridge.state !== 'Complete' || bridge.observedBalance == null || bridge.inflowsAfter == null || bridge.outflowsAfter == null) return undefined
   return `Hoje ${money(bridge.observedBalance)} + entradas ${money(bridge.inflowsAfter)} − saídas ${money(bridge.outflowsAfter)}`
+}
+
+/**
+ * Ponte entre o resultado do mês e o saldo (C5): o mês abre num saldo e o resultado o leva ao fechamento, por isso um resultado positivo convive com saldo negativo.
+ * O resultado do orçamento (receitas − consumo) só aparece quando difere do de caixa.
+ */
+function resultCaption(result: MonthlyResult | null, opening: string | null): string | undefined {
+  if (!result) return undefined
+  const parts = [
+    opening !== null ? `Abriu o mês em ${money(opening)}` : null,
+    result.budget.projected != null && result.budget.projected !== result.result.projected ? `orçamento (receitas − consumo): ${money(result.budget.projected)}` : null,
+  ].filter((part): part is string => part !== null)
+  return parts.length > 0 ? parts.join(' · ') : undefined
 }
 
 /** Dia do menor saldo: só faz sentido numa conta; no consolidado cada conta tem o seu. */

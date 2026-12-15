@@ -74,6 +74,8 @@ const text = (element: Element | null) => plain(element?.textContent)
 const summary = (element: Element) => { const copy = element.cloneNode(true) as Element; copy.querySelectorAll('.ov-goal-row__parts').forEach(parts => parts.remove()); return text(copy) }
 const title = (heading: Element) => [...heading.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join('').trim()
 const card = (name: string) => screen.getByRole('region', { name })
+/** Abre o sino e devolve o painel com a lista completa de avisos (a página mostra só os dois primeiros). */
+const openBell = async (from: HTMLElement) => { fireEvent.click(await within(from).findByRole('button', { name: /Ver todas as \d+ ações no sino/ })); return screen.getByRole('dialog', { name: 'Todos os avisos' }) }
 const findCard = (name: string) => screen.findByRole('region', { name })
 const plan = (changes: Partial<PlanActualDashboard>): PlanActualDashboard => ({ ...planActual, ...changes })
 const control = (changes: Partial<BudgetControl>) => withSummary({ pfBudgetControl: budgetControl({ scopeKind: 'pf', ...changes }) })
@@ -118,10 +120,10 @@ it('distingue risco projetado de uso observado e preserva ausência de observaç
   ] }) })
   renderPage()
   const actions = await screen.findByRole('region', { name: 'Próximas ações' })
-  fireEvent.click(await within(actions).findByRole('button', { name: /Ver todas as \d+ ações/ }))
-  expect(text(actions)).toContain('Risco projetado de uso do cheque especial · Conta de teste')
-  expect(text(actions)).toContain('Posição do cheque especial indisponível · Outra conta')
-  expect(text(actions)).not.toContain('Cheque especial em uso')
+  const all = await openBell(actions)
+  expect(text(all)).toContain('Risco projetado de uso do cheque especial · Conta de teste')
+  expect(text(all)).toContain('Posição do cheque especial indisponível · Outra conta')
+  expect(text(all)).not.toContain('Cheque especial em uso')
 })
 
 describe('Visão Geral — composição do dashboard Folio', () => {
@@ -179,8 +181,7 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     await loaded()
     const actions = card('Próximas ações')
     await waitFor(() => expect(within(actions).getAllByRole('listitem')).toHaveLength(2))
-    fireEvent.click(await within(actions).findByRole('button', { name: /Ver todas as/ }))
-    expect(within(actions).getAllByRole('listitem').length).toBeGreaterThan(2)
+    expect(within(await openBell(actions)).getAllByRole('listitem').length).toBeGreaterThan(2)
     expect(screen.getByText('Consultar fluxo de caixa PF e PJ').closest('details')?.open).toBe(false)
   })
 
@@ -642,11 +643,12 @@ describe('Visão Geral — pontos de atenção', () => {
     const items = () => [...(alerts.querySelector('.ov-alerts__list')?.children ?? [])]
     expect(text(items()[0])).toContain('Há compromissos vencidos e não pagos.'); expect(text(items()[0])).toContain('R$ 100,00 em aberto.'); expect(text(items()[0])).toContain('Prioridade alta')
     expect(text(items()[1])).toContain('A recuperação projetada está abaixo da meta.')
-    expect(items()).toHaveLength(3)
-    fireEvent.click(within(alerts).getByRole('button', { name: /Ver todas as 6 ações/ }))
-    expect(items()).toHaveLength(6)
-    expect(within(alerts).getByText('Evidências e alternativas')).toBeTruthy()
-    fireEvent.click(within(alerts).getByRole('button', { name: 'Revisar classificação ›' }))
+    expect(items()).toHaveLength(2) // os demais ficam no sino, na mesma ordem
+    const bell = await openBell(alerts)
+    expect(within(bell).getAllByRole('listitem').filter(li => li.classList.contains('ov-alert'))).toHaveLength(6)
+    expect(within(bell).getByText('Evidências e alternativas')).toBeTruthy()
+    fireEvent.click(within(bell).getByRole('button', { name: 'Revisar classificação ›' }))
+    expect(screen.queryByRole('dialog', { name: 'Todos os avisos' })).toBeNull() // escolher uma ação fecha o sino
     expect(navigations.at(-1)).toMatchObject({ section: 'automation', context: { review: { kind: 'category' } } })
   })
 
@@ -661,12 +663,12 @@ describe('Visão Geral — pontos de atenção', () => {
     mockApi({ review: { ...emptyReview, items: [{ postingId: 'a', accounted: false, description: 'PIX', reason: null, linkDisplayName: 'Conta', allowedResolutions: [] }], total: 1 }, classification: { ...emptyClassification, items: [{ action: 'Transaction', recordId: 'k', description: 'Loja', amount: '10.00', date: '2026-10-02' }], total: 2 } })
     renderPage()
     const alerts = await screen.findByRole('region', { name: 'Próximas ações' })
-    fireEvent.click(await within(alerts).findByRole('button', { name: /Ver todas as \d+ ações/ }))
-    const shortcut = (await within(alerts).findByText('3 pendências requerem sua decisão.')).closest('li') as HTMLElement
+    const bell = await openBell(alerts)
+    const shortcut = (await within(bell).findByText('3 pendências requerem sua decisão.')).closest('li') as HTMLElement
     expect(text(shortcut)).toContain('Atenção')
     expect(text(shortcut)).toContain('1 fora dos totais até a revisão.')
-    expect(within(alerts).getAllByRole('listitem').filter(item => /sua decisão/.test(text(item)))).toHaveLength(1)
-    expect(within(alerts).queryByRole('button', { name: 'Revisar classificação ›' })).toBeNull()
+    expect(within(bell).getAllByRole('listitem').filter(item => /sua decisão/.test(text(item)))).toHaveLength(1)
+    expect(within(bell).queryByRole('button', { name: 'Revisar classificação ›' })).toBeNull()
     fireEvent.click(within(shortcut).getByRole('button', { name: 'Ver o que requer sua decisão ›' }))
     expect(navigations.at(-1)).toEqual({ section: 'automation', context: { automationTab: 'decisions' } })
   })
@@ -675,8 +677,7 @@ describe('Visão Geral — pontos de atenção', () => {
     mockApi({ review: new Response('{}', { status: 500 }), classification: new Response('{}', { status: 500 }) }); renderPage()
     const alerts = await screen.findByRole('region', { name: 'Próximas ações' })
     expect(await within(alerts).findByRole('alert')).toBeTruthy()
-    fireEvent.click(await within(alerts).findByRole('button', { name: /Ver todas as \d+ ações/ }))
-    expect(within(alerts).getByRole('button', { name: 'Revisar classificação ›' })).toBeTruthy()
+    expect(within(await openBell(alerts)).getByRole('button', { name: 'Revisar classificação ›' })).toBeTruthy()
   })
 
   it('sem pontos de atenção, mostra uma mensagem compacta (e nunca uma lista vazia)', async () => {
@@ -735,8 +736,8 @@ describe('Visão Geral — alertas do orçamento PF', () => {
     const pf = budgetControl({ scopeKind: 'pf' }); const bank = budgetControl({ scopeKind: 'account', pressures: [], recommendations: [] })
     mockApi({ overview: withSummary({ budgetControl: bank, pfBudgetControl: pf }) }); renderPage()
     const alerts = await screen.findByRole('region', { name: 'Próximas ações' })
-    fireEvent.click(within(alerts).getByRole('button', { name: /Ver todas as \d+ ações/ }))
-    const cards = () => within(screen.getByRole('region', { name: 'Próximas ações' })).getAllByText(/Cartões acima da meta mensal/)
+    await openBell(alerts)
+    const cards = () => within(screen.getByRole('dialog', { name: 'Todos os avisos' })).getAllByText(/Cartões acima da meta mensal/)
     expect(cards()).toHaveLength(1)
     expect(text(cards()[0].closest('li'))).toContain('Excesso de R$ 400,00 sobre a meta.')
     await waitFor(() => expect(screen.getByLabelText('Conta ou consolidado').querySelector('option[value="account:pj"]')).not.toBeNull())
@@ -753,10 +754,14 @@ describe('Visão Geral — faixa de indicadores', () => {
     overdueExpense: '0.00', openingBalance: '0.00', closingBalance: minimum, minimumProjectedBalance: minimum, firstNegativeProjectedDate: null, unavailableReason: null })
 
   it('mês corrente numa conta: menor saldo com o dia, resultado de caixa com o do orçamento e a saída do cheque especial sem juros', async () => {
-    mockApi({ projection: { from: '2026-10', months: [month('2026-10', '-900.00'), month('2026-11', '-1500.00'), month('2026-12', '250.00')] } }); renderPage()
+    mockApi({ plan: plan({ situation: { ...planActual.situation, projectedOpening: '-1300.00' } }),
+      projection: { from: '2026-10', months: [month('2026-10', '-900.00'), month('2026-11', '-1500.00'), month('2026-12', '250.00')] } }); renderPage()
     const minimum = await screen.findByRole('article', { name: 'Menor saldo do mês' })
     expect(text(minimum)).toContain('R$ 400,00'); expect(text(minimum)).toContain('Em 20/11/2026')
-    expect(text(screen.getByRole('article', { name: 'Resultado de caixa do mês' }))).toContain('Orçamento (receitas − consumo)')
+    const result = screen.getByRole('article', { name: 'Resultado de caixa do mês' })
+    // A ponte com o saldo: o resultado positivo parte de uma abertura negativa; o do orçamento aparece porque difere do de caixa.
+    await waitFor(() => expect(text(result)).toContain('Abriu o mês em -R$ 1.300,00'))
+    expect(text(result)).toContain('orçamento (receitas − consumo): R$ 1.250,00')
     const exit = await screen.findByRole('article', { name: 'Saída do cheque especial' })
     await waitFor(() => expect(text(exit)).toContain('Dezembro de 2026'))
     expect(text(exit)).toContain('-R$ 1.500,00'); expect(text(exit)).toContain('em novembro de 2026'); expect(text(exit)).toContain('Sem juros e IOF')
@@ -1141,8 +1146,11 @@ describe('Visão Geral — saúde da automação bancária', () => {
     await loaded()
     await waitFor(() => expect(healthLine()).not.toBeNull())
     expect(text(healthLine())).toContain('Bloqueada · Banco A'); expect(text(healthLine())).not.toContain('autorização'); expect(within(healthLine()!).queryByRole('button')).toBeNull()
-    // O item de intervenção fica entre os visíveis (sem "Ver todas"), à frente dos demais excessos de orçamento, e aparece uma única vez.
-    await waitFor(() => expect(screen.getAllByText(/Autorização do banco expirada · Banco A/).length).toBe(1))
+    // O item de intervenção vem à frente dos demais excessos de orçamento (logo depois dos riscos de caixa) e aparece uma única vez, na página ou no sino.
+    const bell = await openBell(card('Próximas ações'))
+    await waitFor(() => expect(within(bell).getAllByText(/Autorização do banco expirada · Banco A/).length).toBe(1))
+    const order = within(bell).getAllByRole('listitem').filter(li => li.classList.contains('ov-alert')).map(li => text(li))
+    expect(order.findIndex(line => /Autorização do banco expirada/.test(line))).toBeLessThan(order.findIndex(line => /Atenção/.test(line) && !/Autorização/.test(line)))
   })
 
   it('primeira importação pendente e automação desativada têm estados próprios, mesmo sem importação anterior', async () => {

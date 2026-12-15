@@ -114,15 +114,15 @@ describe('Pontos de atenção — orçamento PF × contexto bancário', () => {
 describe('Onde preciso agir — itens visíveis', () => {
   const item = (key: string, rank: 1 | 2 | 3) => ({ key, rank, title: key, impact: '', action: null })
 
-  it('mostra três por padrão e todos ao expandir', () => {
+  it('mostra dois na página e todos na lista completa (sino)', () => {
     const items = [item('a', 2), item('b', 2), item('c', 2), item('d', 3), item('e', 3)]
-    expect(visibleItems(items, false).map(i => i.key)).toEqual(['a', 'b', 'c'])
+    expect(visibleItems(items, false).map(i => i.key)).toEqual(['a', 'b'])
     expect(visibleItems(items, true)).toHaveLength(5)
   })
 
-  it('a lista inicial nunca passa de três, mesmo com mais de três riscos de caixa, sem mudar a ordem', () => {
+  it('a página nunca passa de dois, mesmo com mais riscos de caixa, sem mudar a ordem', () => {
     const items = [item('a', 1), item('b', 1), item('c', 1), item('d', 1), item('e', 2)]
-    expect(visibleItems(items, false).map(i => i.key)).toEqual(['a', 'b', 'c'])
+    expect(visibleItems(items, false).map(i => i.key)).toEqual(['a', 'b'])
     expect(visibleItems(items, true).map(i => i.key)).toEqual(['a', 'b', 'c', 'd', 'e'])
   })
 })
@@ -230,6 +230,19 @@ describe('Cheque especial, vencimentos e ordenação', () => {
     const item = find(withOverdraft([account({ state: 'Unavailable', observedAt: null, observedAsOf: null, usedLatest: '0.00', projectedUsedAtEnd: null })]), 'overdraft-unobserved')!
     expect(item.title).toBe('Posição do cheque especial indisponível · Conta Exemplo')
     expect(item.impact).not.toMatch(/R\$/)
+  })
+
+  it('cheque especial em uso e pagamentos que dependem dele, na mesma conta, viram um aviso só; a cobertura fica como evidência', () => {
+    const input = withOverdraft([account()])
+    const withCredit = (accountId: string): PriorityInput => ({ ...input, decision: { ...input.decision!, context: { ...input.decision!.context, accountId },
+      coverage: { ...input.decision!.coverage, state: 'CoveredWithCredit' } } })
+    const items = buildPriorityItems(withCredit('a1'))
+    expect(items.some(i => i.key === 'coverage')).toBe(false)
+    const used = items.find(i => i.key === 'overdraft-used')!
+    expect(plain(used.impact)).toBe('R$ 520,00 utilizados na posição de 11/11/2026. Os pagamentos do mês dependem do limite, que é crédito do banco e não saldo seu.')
+    expect(used.causes?.map(c => c.key)).toEqual(['overdraft-used', 'coverage'])
+    // Em outra conta (ou no consolidado), são causas distintas: os dois avisos continuam.
+    expect(buildPriorityItems(withCredit('outra')).filter(i => i.key === 'coverage' || i.key === 'overdraft-used')).toHaveLength(2)
   })
 
   it('contas com a mesma causa e a mesma ação viram um único item', () => {

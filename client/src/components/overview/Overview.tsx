@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { getPlanActual, type PlanActualDashboard, type PlanActualScopeChoice } from '../../api/planActual'
 import { getDashboardOverview } from '../../api/overview'
 import type { BudgetGroup } from '../budget/budgetText'
@@ -7,6 +7,7 @@ import { addCalendarMonths } from '../../dates'
 import { OverviewResult, OverviewComposition } from './OverviewResult'
 import { OverviewBalanceCard } from './OverviewBalanceCard'
 import { OverviewSummary } from './OverviewSummary'
+import { OverviewBell } from './OverviewBell'
 import { OverviewOverdraftOutlook } from './OverviewOverdraftOutlook'
 import { OverviewDataQuality } from './OverviewDataQuality'
 import { OverviewFinancialHealth } from './OverviewFinancialHealth'
@@ -25,13 +26,6 @@ import { useLoad } from './useLoad'
 import { CompetenceInput } from '../CompetenceInput'
 import '../../Overview.css'
 
-const compactMedia = '(max-width: 42rem)'
-function subscribeCompact(change: () => void) {
-  const media = window.matchMedia?.(compactMedia)
-  media?.addEventListener('change', change)
-  return () => media?.removeEventListener('change', change)
-}
-const isCompact = () => window.matchMedia?.(compactMedia).matches ?? false
 
 export type OverviewSection = 'accounts' | 'cards' | 'goals' | 'budgets' | 'calendar' | 'transactions' | 'transfers' | 'automation' | 'planning'
 /** Contexto levado ao detalhe: o mês da Agenda, a competência do orçamento ou o recorte da lista de lançamentos. */
@@ -55,7 +49,6 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
 }) {
   const { competence, scope } = selection
   const [projectionRevision, setProjectionRevision] = useState(0)
-  const compact = useSyncExternalStore(subscribeCompact, isCompact)
   const projectionKey = refreshKey + projectionRevision
   const key = `${workspaceId}|${competence}|${scope.kind}:${scope.accountId ?? ''}|${projectionKey}`
 
@@ -82,6 +75,8 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
     : planData ? scopeLabel(planData.scope) : ''
   const items = useMemo(() => buildPriorityItems({ competence, decision: data?.decision ?? null, control: data?.budgetControl ?? null, pfControl: data?.pfBudgetControl ?? null, plan: planData, classification: data?.classification ?? null, decisions: queueData }),
     [competence, data, planData, queueData])
+  const alertsState = { loading: planBlock.loading || overviewBlock.loading || queue.load.state === 'loading', failed: Boolean(planBlock.error || overviewBlock.error || queue.load.state === 'error' || queueData?.failedSources.length) }
+  const [bellOpen, setBellOpen] = useState(false)
   const setCompetence = (value: string) => { if (/^\d{4}-\d{2}$/.test(value)) onSelectionChange({ competence: value, scope }) }
   const step = (months: number) => setCompetence(addCalendarMonths(`${competence}-01`, months).slice(0, 7))
   const recentRange = data ? { from: data.recent.from, to: data.recent.through, accountId: data.scopeAccountId } : null
@@ -107,6 +102,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
           <option value="all">Todas as contas (consolidado)</option>
           {(choices?.accounts ?? []).map(account => <option key={account.accountId} value={`account:${account.accountId}`}>{account.name} · {account.scope}{account.isActive ? '' : ' (inativa)'}</option>)}
         </select>
+        <OverviewBell items={items} state={alertsState} open={bellOpen} onOpenChange={setBellOpen} onNavigate={onNavigate} onReload={reloadAll} />
         <button type="button" className="button--primary ov-new" onClick={() => onNavigate('transactions', { newTransaction: true })}>+ Novo lançamento</button>
       </div>
     </header>
@@ -115,7 +111,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
       <OverviewSummary queriedAt={overview.loadedAt} competence={competence} result={data?.monthlyResult ?? null} decision={data?.decision ?? null} plan={planData} planLoading={planBlock.loading} control={data?.pfBudgetControl ?? null} repassePj={data?.transfers?.state === 'Complete' ? data.transfers.receivedFromPj ?? null : null} naoReceita={data?.transfers?.nonRevenue ?? null} block={overviewBlock} onNavigate={onNavigate}
         overdraft={data?.scopeAccountId && planData?.periodKind === 'Current'
           ? <OverviewOverdraftOutlook workspaceId={workspaceId} competence={competence} accountId={data.scopeAccountId} refreshKey={projectionKey} /> : null} />
-      <OverviewAlerts items={items} compact={compact} state={{ loading: planBlock.loading || overviewBlock.loading || queue.load.state === 'loading', failed: Boolean(planBlock.error || overviewBlock.error || queue.load.state === 'error' || queueData?.failedSources.length) }} onNavigate={onNavigate} onReload={reloadAll} />
+      <OverviewAlerts items={items} state={alertsState} onNavigate={onNavigate} onReload={reloadAll} onOpenAll={() => setBellOpen(true)} />
     </div>
     {data && <details className="ov-details ov-more"><summary>Saúde financeira e disponibilidade</summary><OverviewFinancialHealth data={data} onNavigate={onNavigate} /></details>}
     <details className="ov-details ov-more"><summary>Consultar fluxo de caixa PF e PJ</summary><OverviewMonthlyCash {...monthlyCashProps} /></details>

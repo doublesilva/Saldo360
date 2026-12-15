@@ -18,9 +18,12 @@ export interface PriorityCause { key: string; text: string; action?: PriorityAct
 /** `rank`: 1 = risco de caixa ou da meta (sempre visível), 2 = excesso de orçamento, 3 = pendências que reduzem a confiabilidade. */
 export interface PriorityItem {
   key: string; rank: 1 | 2 | 3; title: string; impact: string; action: PriorityAction | null; causes?: PriorityCause[]
+  /** Conta a que o aviso se refere, quando é uma só (permite juntar avisos da mesma causa). */
+  accountId?: string
 }
 
-export const VISIBLE_ITEMS = 3
+/** Avisos na página; os demais ficam no sino do cabeçalho, na mesma ordem. */
+export const VISIBLE_ITEMS = 2
 
 /** Gravidade em texto (nunca só cor): 1 = risco de caixa ou da meta, 2 = orçamento, 3 = confiabilidade dos dados. */
 export const severityText = { 1: 'Prioridade alta', 2: 'Atenção', 3: 'Dados' } as const
@@ -131,7 +134,25 @@ export function buildPriorityItems({ competence, decision, control, pfControl = 
   })
 
   // Ordem determinística: gravidade, urgência e, por fim, a ordem de inserção (Array.prototype.sort é estável).
-  return items.sort((a, b) => a.rank - b.rank || urgencyOf(a) - urgencyOf(b))
+  return mergeOverdraftCoverage(items, decision).sort((a, b) => a.rank - b.rank || urgencyOf(a) - urgencyOf(b))
+}
+
+/**
+ * Mesma causa, um aviso: com o cheque especial em uso na conta analisada, "os pagamentos dependem do cheque especial" é consequência dele, não outro risco.
+ * O aviso de uso passa a dizer as duas coisas e a cobertura vira evidência. Em contas diferentes, ou com déficit além do limite, os dois continuam separados.
+ */
+function mergeOverdraftCoverage(items: PriorityItem[], decision: FinancialDecision | null): PriorityItem[] {
+  const used = items.find(item => item.key === 'overdraft-used')
+  const coverage = items.find(item => item.key === 'coverage')
+  if (!used || !coverage || decision?.coverage.state !== 'CoveredWithCredit' || !used.accountId || used.accountId !== decision.context.accountId) return items
+  const merged: PriorityItem = {
+    ...used, impact: `${used.impact} Os pagamentos do mês dependem do limite, que é crédito do banco e não saldo seu.`,
+    causes: [
+      { key: 'overdraft-used', text: used.impact, action: used.action ?? undefined },
+      { key: 'coverage', text: `${coverage.title} ${coverage.impact}`, action: coverage.action ?? undefined },
+    ],
+  }
+  return items.filter(item => item !== coverage).map(item => item === used ? merged : item)
 }
 
 /**
@@ -156,7 +177,7 @@ function overdraftItems(plan: PriorityInput['plan'], competence: string): Priori
   if (used.length) items.push({
     key: 'overdraft-used', rank: 1, title: `Cheque especial em uso${stale ? ' (posição desatualizada)' : ''} · ${named(used)}`,
     impact: used.length === 1 ? `${money(used[0].usedLatest)} utilizados na posição de ${formatDate(used[0].observedAsOf!)}.` : `${names(used)}. Valores na posição bancária de cada conta.`,
-    action: recovery(used[0]),
+    action: recovery(used[0]), accountId: used.length === 1 ? used[0].accountId : undefined,
   })
   if (projected.length) items.push({
     key: 'overdraft-projected', rank: 1, title: `Risco projetado de uso do cheque especial · ${named(projected)}`,
@@ -276,7 +297,7 @@ function budgetPendingCauses({ competence, control, plan, classification }: { co
   return causes
 }
 
-/** A lista inicial tem no máximo três itens, na ordem de prioridade; os demais ficam atrás de "Ver todos" sem mudar a ordenação. */
+/** A página mostra no máximo dois itens, na ordem de prioridade; a lista completa fica no sino, sem mudar a ordenação. */
 export function visibleItems(items: PriorityItem[], expanded: boolean): PriorityItem[] {
   return expanded ? items : items.slice(0, VISIBLE_ITEMS)
 }
