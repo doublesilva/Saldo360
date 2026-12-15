@@ -1876,7 +1876,7 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
 @media (max-width: 48rem) { .import-row { grid-template-columns: 1fr; align-items: start; }.import-row .form__actions { flex-wrap: wrap; }.import-panel .form-row { align-items: stretch; flex-direction: column; } }
 
 /* Contas no modelo F2: uma linha por conta; conciliação e ações no detalhe recolhido de cada conta. */
-.account-table__scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: .6rem; margin-bottom: 1rem; }
+.account-table__scroll { position: relative; overflow-x: auto; border: 1px solid var(--border); border-radius: .6rem; margin-bottom: 1rem; }
 .account-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 .account-table th, .account-table td { padding: .6rem .75rem; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; white-space: nowrap; }
 .account-table thead th { color: var(--muted); font-size: .8rem; font-weight: 600; vertical-align: bottom; }
@@ -1885,7 +1885,7 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
 .account-table small { display: block; color: var(--muted); font-size: .78rem; font-weight: 400; }
 .account-table__amount { text-align: right !important; font-variant-numeric: tabular-nums; }
 .account-table__row--inactive { color: var(--muted); }
-.account-table__open { min-height: 2rem; padding: .1rem .7rem; }
+.account-table__open { min-height: 2rem; padding: .1rem .7rem; white-space: nowrap; overflow-wrap: normal; }
 .account__detail > summary { cursor: pointer; color: var(--accent); margin: .25rem 0; }
 .recurrence-page { display: grid; gap: 1rem; }
 /* Recorrências no modelo F4: números do mês no topo e uma tabela que cabe no celular (rolagem horizontal só dentro da tabela). */
