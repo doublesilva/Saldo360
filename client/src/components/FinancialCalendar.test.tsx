@@ -578,6 +578,22 @@ describe('FinancialCalendarPage — evolução diária do saldo', () => {
     expect(selected?.querySelector('title')?.textContent).toMatch(/^20\/12\/2026:/)
   })
 
+  it('F6: cada dia da grade mostra o saldo no fim do dia, com o valor exato no rótulo, e destaca os negativos', async () => {
+    mockApi()
+    render(<FinancialCalendarPage workspaceId="family-1" />)
+    await screen.findByRole('group', { name: /Gráfico da evolução diária/ })
+    const negative = screen.getByRole('gridcell', { name: /^15\/12\/2026:/ })
+    expect(negative.getAttribute('aria-label')).toMatch(/saldo projetado no fim do dia -R\$\s50,00$/)
+    expect(negative.className).toContain('calendar-day--negative')
+    expect(negative.querySelector('.calendar-day__balance--negative')?.textContent).toBe('−50')
+    const realized = screen.getByRole('gridcell', { name: /^14\/12\/2026:/ })
+    expect(realized.getAttribute('aria-label')).toMatch(/saldo no fim do dia R\$\s1\.000,00$/)
+    expect(realized.className).not.toContain('calendar-day--negative')
+    expect(realized.querySelector('.calendar-day__balance')?.textContent?.replace(/\s/g, ' ')).toBe('1 mil')
+    // Dia sem ponto na evolução não inventa saldo.
+    expect(screen.getByRole('gridcell', { name: /^16\/12\/2026:/ }).querySelector('.calendar-day__balance')).toBeNull()
+  })
+
   it('preserva carregamento, apresenta erro próprio e não remove a agenda', async () => {
     let resolveBalances!: (response: Response) => void
     const pending = new Promise<Response>((resolve) => { resolveBalances = resolve })

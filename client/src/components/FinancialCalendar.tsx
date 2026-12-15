@@ -208,6 +208,7 @@ function FinancialCalendarPageContent({ workspaceId, onChanged, initialMonth, on
               today={today}
               selectedDate={selectedDate}
               items={calendarItems}
+              balanceDays={balance.kind === 'loaded' ? balance.data.days : []}
               onSelect={setSelectedDate}
             />
             <FinancialCalendarEvents
@@ -686,15 +687,19 @@ export function FinancialCalendarGrid({
   today,
   selectedDate,
   items,
+  balanceDays = [],
   onSelect,
 }: {
   month: string
   today: string
   selectedDate: string
   items: FinancialCalendarItem[]
+  /** Saldo de fim de dia da evolução (API), mostrado na própria grade (F6); vazio enquanto carrega ou indisponível. */
+  balanceDays?: FinancialCalendarBalanceDay[]
   onSelect: (date: string) => void
 }) {
   const days = useMemo(() => buildMonthDays(month), [month])
+  const balanceByDate = useMemo(() => new Map(balanceDays.map((day) => [day.date, day])), [balanceDays])
   const byDate = useMemo(() => {
     const result = new Map<string, FinancialCalendarItem[]>()
     for (const item of items) result.set(item.date, [...(result.get(item.date) ?? []), item])
@@ -715,6 +720,7 @@ export function FinancialCalendarGrid({
               today={today}
               selected={date === selectedDate}
               items={byDate.get(date) ?? []}
+              balance={balanceByDate.get(date)}
               onSelect={onSelect}
             />
           ) : (
@@ -728,30 +734,39 @@ export function FinancialCalendarGrid({
         <span><i className="calendar-marker calendar-marker--overdue">!</i> Vencido</span>
         <span>↑ Receita</span>
         <span>↓ Despesa</span>
+        <span><b className="calendar-day__balance calendar-day__balance--negative">−1,2 mil</b> Saldo no fim do dia (negativo em destaque)</span>
       </div>
     </section>
   )
 }
+
+/** Saldo compacto para a célula do dia ("−1,2 mil"); o valor exato está no rótulo acessível e na tabela da evolução. */
+const compactFormat = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 })
+const compactMoney = (value: string) => compactFormat.format(Number(value)).replace('-', '−')
 
 export function FinancialCalendarDay({
   date,
   today,
   selected,
   items,
+  balance,
   onSelect,
 }: {
   date: string
   today: string
   selected: boolean
   items: FinancialCalendarItem[]
+  balance?: FinancialCalendarBalanceDay
   onSelect: (date: string) => void
 }) {
-  const label = `${formatDate(date)}: ${items.length === 0 ? 'sem acontecimentos' : `${items.length} acontecimento${items.length === 1 ? '' : 's'}`}`
+  const closing = balance?.closingBalance ?? null
+  const balanceText = closing === null ? '' : `; saldo ${balance?.kind === 'Realized' ? 'no fim do dia' : 'projetado no fim do dia'} ${formatBrlDecimal(closing)}`
+  const label = `${formatDate(date)}: ${items.length === 0 ? 'sem acontecimentos' : `${items.length} acontecimento${items.length === 1 ? '' : 's'}`}${balanceText}`
   return (
     <button
       type="button"
       role="gridcell"
-      className={`calendar-day${date === today ? ' calendar-day--today' : ''}${selected ? ' calendar-day--selected' : ''}`}
+      className={`calendar-day${date === today ? ' calendar-day--today' : ''}${selected ? ' calendar-day--selected' : ''}${balance?.isNegative ? ' calendar-day--negative' : ''}`}
       aria-label={label}
       aria-current={date === today ? 'date' : undefined}
       aria-pressed={selected}
@@ -767,6 +782,7 @@ export function FinancialCalendarDay({
         ))}
         {items.length > 4 && <small>+{items.length - 4}</small>}
       </span>
+      {closing !== null && <b className={`calendar-day__balance${balance?.isNegative ? ' calendar-day__balance--negative' : ''}`} aria-hidden="true">{compactMoney(closing)}</b>}
     </button>
   )
 }
