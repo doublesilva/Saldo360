@@ -2,7 +2,8 @@ import type { OverviewAccounts, OverviewCommitments, OverviewGoals, OverviewRece
 import { formatDate } from '../../money'
 import { todayInSaoPaulo } from '../../dates'
 import { OperationalError, OperationalLoading } from '../OperationalFeedback'
-import { OverviewClassify, useClassifyCategories } from './OverviewClassify'
+import { OverviewClassify } from './OverviewClassify'
+import { useClassifyCategories } from './useClassifyCategories'
 import { barWidth, dateTime, exceedsHundred, isNegative, isPositiveAmount, money, percentNow, percentText, unavailableBalanceReasons } from './overviewText'
 
 // Dashboard Folio: blocos compactos de apoio (contas, próximos compromissos, metas e últimos lançamentos). Só listas e totais que o servidor já calculou.

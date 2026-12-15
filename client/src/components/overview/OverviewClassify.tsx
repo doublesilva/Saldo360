@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { listCategories, type FinancialCategory } from '../../api/categories'
+import { useState } from 'react'
+import type { FinancialCategory } from '../../api/categories'
 import { recategorizeTransaction } from '../../api/transactions'
 import { CategoryOptions } from '../CategoryOptions'
 
@@ -28,16 +28,4 @@ export function OverviewClassify({ workspaceId, transactionId, description, type
     </select>
     {error && <small className="ov-negative" role="alert">{error}</small>}
   </span>
-}
-
-/** Categorias carregadas uma vez para a lista, só quando há algo a classificar. */
-export function useClassifyCategories(workspaceId: string, needed: boolean) {
-  const [categories, setCategories] = useState<FinancialCategory[] | null>(null)
-  useEffect(() => {
-    if (!needed) return
-    const controller = new AbortController()
-    listCategories(workspaceId, false, controller.signal).then(setCategories).catch(() => undefined)
-    return () => controller.abort()
-  }, [workspaceId, needed])
-  return categories
 }
