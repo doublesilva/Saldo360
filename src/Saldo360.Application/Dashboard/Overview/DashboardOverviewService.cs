@@ -122,7 +122,8 @@ public sealed partial class DashboardOverviewService(
     IAccountListSharing accountLists,
     Saldo360.Application.MonthlyPlan.IIncomeForecastSharing incomeForecasts,
     TimeProvider time,
-    RequestTimings? requestTimings = null)
+    RequestTimings? requestTimings = null,
+    ICalendarSnapshotSharing? calendarSnapshots = null)
 {
     public const int HorizonDays = 30;
     public const int MaxItems = 5;
@@ -190,6 +191,8 @@ public sealed partial class DashboardOverviewService(
     {
         using var sharedAccountReads = accountLists.Begin();
         using var sharedIncomeForecasts = incomeForecasts.Begin();
+        // Os blocos leem o mesmo retrato de saldos (mesma conta, período e data) várias vezes: cada recorte vai ao banco uma vez nesta requisição.
+        using var sharedCalendarSnapshots = calendarSnapshots?.Begin();
         var resolved = await ResolveAsync(workspaceId, userId, competence, scope, accountId, ct);
         if (resolved.Error is { } error) return new(error.Access, null, error.Errors);
         var (month, requested, selected, kind, all, today) = (resolved.Month!, resolved.Requested!, resolved.Selected, resolved.Kind!, resolved.All, resolved.Today);

@@ -94,6 +94,8 @@ public static class DependencyInjection
         services.AddScoped<IFinancialPlannedTransactionRepository, FinancialPlannedTransactionRepository>();
         services.AddScoped<IReferenceLookup>(sp => sp.GetRequiredService<IFinancialPlannedTransactionRepository>());
         services.AddScoped<IFinancialCalendarRepository, FinancialCalendarRepository>();
+        services.AddScoped<Saldo360.Infrastructure.Calendar.CalendarSnapshotSharing>();
+        services.AddScoped<ICalendarSnapshotSharing>(sp => sp.GetRequiredService<Saldo360.Infrastructure.Calendar.CalendarSnapshotSharing>());
         services.AddScoped<IFinancialCalendarBalanceRepository, FinancialCalendarBalanceRepository>();
         services.AddScoped<IFinancialBudgetRepository, FinancialBudgetRepository>();
         services.AddScoped<Saldo360.Application.Bootstrap.IFinancialBootstrapExtensions, Saldo360.Infrastructure.Bootstrap.FinancialBootstrapExtensions>();

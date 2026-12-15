@@ -7,7 +7,7 @@ using Saldo360.Infrastructure.Persistence;
 
 namespace Saldo360.Infrastructure.Calendar;
 
-internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, Saldo360.Application.RequestTimings? timings = null)
+internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, Saldo360.Application.RequestTimings? timings = null, CalendarSnapshotSharing? sharing = null)
     : IFinancialCalendarBalanceRepository
 {
     public Task<FinancialCalendarBalanceSnapshot?> ReadAsync(
@@ -31,7 +31,14 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
     public Task<FinancialCalendarBalanceSnapshot?> ReadWithoutAutoTransfersAsync(Guid workspaceId, Guid? accountId, DateOnly through, DateOnly today, CancellationToken cancellationToken) =>
         ReadSnapshotAsync(workspaceId, accountId, null, through, today, includeAutoPlan: false, cancellationToken);
 
-    private async Task<FinancialCalendarBalanceSnapshot?> ReadSnapshotAsync(
+    private Task<FinancialCalendarBalanceSnapshot?> ReadSnapshotAsync(
+        Guid workspaceId, Guid? accountId, DateOnly? periodFrom, DateOnly through, DateOnly today, bool includeAutoPlan, CancellationToken cancellationToken) =>
+        sharing is null
+            ? ReadSnapshotOnceAsync(workspaceId, accountId, periodFrom, through, today, includeAutoPlan, cancellationToken)
+            : sharing.SnapshotAsync((workspaceId, accountId, periodFrom, through, today, includeAutoPlan),
+                () => ReadSnapshotOnceAsync(workspaceId, accountId, periodFrom, through, today, includeAutoPlan, cancellationToken));
+
+    private async Task<FinancialCalendarBalanceSnapshot?> ReadSnapshotOnceAsync(
         Guid workspaceId, Guid? accountId, DateOnly? periodFrom, DateOnly through, DateOnly today, bool includeAutoPlan, CancellationToken cancellationToken)
     {
         // A leitura do plano de repasse e o snapshot precisam pertencer à mesma visão. A chamada recursiva que calcula
@@ -43,7 +50,9 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
         {
             if (ownsTransaction) await db.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY", cancellationToken);
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
-            var autoPlan = includeAutoPlan ? await PjTransferProjection.PlanAsync(db, workspaceId, today, through, cancellationToken) : null;
+            var autoPlan = !includeAutoPlan ? null
+                : sharing is null ? await PjTransferProjection.PlanAsync(db, workspaceId, today, through, cancellationToken)
+                : await sharing.PlanAsync((workspaceId, today, through), () => PjTransferProjection.PlanAsync(db, workspaceId, today, through, cancellationToken));
             var planned = System.Diagnostics.Stopwatch.GetTimestamp();
             var snapshot = await ReadCoreAsync(workspaceId, accountId, periodFrom, through, today, autoPlan, cancellationToken);
             if (timings is not null)
