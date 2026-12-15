@@ -292,6 +292,10 @@ public sealed class DashboardOverviewTests(PostgresFixture postgres) : PostgresA
         await GetAsync(s, s.Overview($"?scope=account&accountId={Guid.NewGuid()}"), HttpStatusCode.NotFound);
         var response = await SendAsync(HttpMethod.Get, s.Overview(), s.Session);
         Assert.True(response.Headers.CacheControl!.NoStore);
+        // Tempo por bloco (Server-Timing) para medir a Visão Geral no navegador: só nomes e milissegundos, nenhum valor financeiro.
+        var timing = string.Join(", ", response.Headers.GetValues("Server-Timing"));
+        Assert.Contains("accounts;dur=", timing); Assert.Contains("monthlyResult;dur=", timing);
+        Assert.DoesNotMatch(@"desc=", timing);
     }
 
     // ---- últimos lançamentos: o pagamento de fatura não é uma despesa a mais --------------------------------------------------

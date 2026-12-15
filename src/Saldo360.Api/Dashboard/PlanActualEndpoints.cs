@@ -41,8 +41,15 @@ public static class PlanActualEndpoints
     private static async Task<IResult> Get(Guid workspaceId, string? competence, string? scope, Guid? accountId, CurrentUser user, PlanActualService service, CancellationToken ct) =>
         await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized() : Respond(await service.GetAsync(workspaceId, userId, competence, scope, accountId, ct));
 
-    private static async Task<IResult> Overview(Guid workspaceId, string? competence, string? scope, Guid? accountId, CurrentUser user, DashboardOverviewService service, CancellationToken ct) =>
-        await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized() : Respond(await service.GetAsync(workspaceId, userId, competence, scope, accountId, ct));
+    private static async Task<IResult> Overview(Guid workspaceId, string? competence, string? scope, Guid? accountId, CurrentUser user, DashboardOverviewService service, HttpContext http, CancellationToken ct)
+    {
+        if (await user.GetUserIdAsync(ct) is not { } userId) return Results.Unauthorized();
+        var result = await service.GetAsync(workspaceId, userId, competence, scope, accountId, ct);
+        // Tempo de cada bloco (só nomes e milissegundos), para medir a Visão Geral no navegador sem acesso ao servidor.
+        if (service.Timings.Count > 0)
+            http.Response.Headers["Server-Timing"] = string.Join(", ", service.Timings.Select(t => $"{t.Block};dur={t.Milliseconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}"));
+        return Respond(result);
+    }
 
     private static async Task<IResult> ExpenseDistribution(Guid workspaceId, string? competence, string? scope, Guid? accountId, CurrentUser user, DashboardOverviewService service, CancellationToken ct) =>
         await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized() : Respond(await service.GetExpenseDistributionAsync(workspaceId, userId, competence, scope, accountId, ct));

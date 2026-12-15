@@ -186,22 +186,22 @@ public sealed partial class DashboardOverviewService(
         if (resolved.Error is { } error) return new(error.Access, null, error.Errors);
         var (month, requested, selected, kind, all, today) = (resolved.Month!, resolved.Requested!, resolved.Selected, resolved.Kind!, resolved.All, resolved.Today);
 
-        var accounts = await BuildAccountsAsync(workspaceId, userId, all, selected, today, ct);
-        var commitments = await BuildCommitmentsAsync(workspaceId, userId, selected?.Id, today, ct);
-        commitments = commitments with { CardPayments = await BuildCardPaymentsAsync(workspaceId, userId, selected?.Id, today, ct) };
-        var goals = await BuildGoalsAsync(workspaceId, userId, ct);
-        var budget = await BuildBudgetAsync(workspaceId, userId, month, ct);
-        var recent = await BuildRecentAsync(workspaceId, userId, month, selected?.Id, today, ct);
-        var classification = await BuildClassificationAsync(workspaceId, ct);
-        var transfers = await BuildTransfersAsync(workspaceId, userId, month, requested, selected?.Id, accounts, ct);
-        var byCompetence = await BuildCompetenceAsync(workspaceId, userId, month, requested, selected?.Id, ct);
-        var cashFlow = await BuildCashFlowAsync(workspaceId, userId, month, selected?.Id, today, byCompetence, ct);
-        var decision = await BuildDecisionAsync(workspaceId, month, selected, all, kind, today, cashFlow, ct);
-        var budgetControl = await BuildBudgetControlAsync(workspaceId, userId, month, requested, selected, kind, today, budget, classification, decision, ct);
+        var accounts = await TimedAsync("accounts", () => BuildAccountsAsync(workspaceId, userId, all, selected, today, ct));
+        var commitments = await TimedAsync("commitments", () => BuildCommitmentsAsync(workspaceId, userId, selected?.Id, today, ct));
+        commitments = commitments with { CardPayments = await TimedAsync("cardPayments", () => BuildCardPaymentsAsync(workspaceId, userId, selected?.Id, today, ct)) };
+        var goals = await TimedAsync("goals", () => BuildGoalsAsync(workspaceId, userId, ct));
+        var budget = await TimedAsync("budget", () => BuildBudgetAsync(workspaceId, userId, month, ct));
+        var recent = await TimedAsync("recent", () => BuildRecentAsync(workspaceId, userId, month, selected?.Id, today, ct));
+        var classification = await TimedAsync("classification", () => BuildClassificationAsync(workspaceId, ct));
+        var transfers = await TimedAsync("transfers", () => BuildTransfersAsync(workspaceId, userId, month, requested, selected?.Id, accounts, ct));
+        var byCompetence = await TimedAsync("competence", () => BuildCompetenceAsync(workspaceId, userId, month, requested, selected?.Id, ct));
+        var cashFlow = await TimedAsync("cashFlow", () => BuildCashFlowAsync(workspaceId, userId, month, selected?.Id, today, byCompetence, ct));
+        var decision = await TimedAsync("decision", () => BuildDecisionAsync(workspaceId, month, selected, all, kind, today, cashFlow, ct));
+        var budgetControl = await TimedAsync("budgetControl", () => BuildBudgetControlAsync(workspaceId, userId, month, requested, selected, kind, today, budget, classification, decision, ct));
         // Orçamento PF: independe da conta bancária escolhida (todas as contas PF pelo FinancialScope, inclusive as inativas que têm histórico), nunca o consolidado, que também tem PJ.
-        var pfBudgetControl = await BuildBudgetControlAsync(workspaceId, userId, month, PlanActualScopes.All, null, "pf", today, budget, classification, null, ct, (await accountService.ListAsync(workspaceId, userId, includeInactive: true, ct) ?? all).Where(a => a.FinancialScope == Saldo360.Domain.Accounts.FinancialScope.PF).ToList());
-        var distribution = await BuildExpenseDistributionAsync(workspaceId, userId, month, requested, selected?.Id, ExpenseDistributionCalculator.OverviewTop, ct);
-        var (monthlyResult, sharedPlan) = await BuildMonthlyResultAsync(workspaceId, userId, month, requested, selected?.Id, transfers, decision, cashFlow, ct);
+        var pfBudgetControl = await TimedAsync("pfBudgetControl", async () => await BuildBudgetControlAsync(workspaceId, userId, month, PlanActualScopes.All, null, "pf", today, budget, classification, null, ct, (await accountService.ListAsync(workspaceId, userId, includeInactive: true, ct) ?? all).Where(a => a.FinancialScope == Saldo360.Domain.Accounts.FinancialScope.PF).ToList()));
+        var distribution = await TimedAsync("distribution", () => BuildExpenseDistributionAsync(workspaceId, userId, month, requested, selected?.Id, ExpenseDistributionCalculator.OverviewTop, ct));
+        var (monthlyResult, sharedPlan) = await TimedAsync("monthlyResult", () => BuildMonthlyResultAsync(workspaceId, userId, month, requested, selected?.Id, transfers, decision, cashFlow, ct));
         var quality = new OverviewQualityDto(month, kind, selected?.Id, today, time.GetUtcNow(), new Dictionary<string, OverviewQualityBlockDto>
         {
             ["accounts"] = DescribeQuality(accounts.State, "AccountBalanceCoverage"),
@@ -223,6 +223,18 @@ public sealed partial class DashboardOverviewService(
             ["balanceBridge"] = DescribeQuality(monthlyResult?.Bridge.State, "BalanceBridgeCoverage", monthlyResult?.Bridge.Reasons),
         });
         return PlanActualResult<DashboardOverviewDto>.Ok(new(month, today, kind, selected?.Id, accounts, commitments, goals, budget, recent, classification, transfers, cashFlow, decision, budgetControl, distribution, pfBudgetControl, monthlyResult, quality, sharedPlan));
+    }
+
+    private readonly List<(string Block, double Milliseconds)> timings = [];
+
+    /// <summary>Tempo de cada bloco da última montagem da Visão Geral nesta requisição (cabeçalho Server-Timing): mostra onde o tempo vai sem expor dado financeiro.</summary>
+    public IReadOnlyList<(string Block, double Milliseconds)> Timings => timings;
+
+    private async Task<T> TimedAsync<T>(string block, Func<Task<T>> build)
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        try { return await build(); }
+        finally { timings.Add((block, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds)); }
     }
 
     private static OverviewQualityBlockDto DescribeQuality(string? state, string reason, IReadOnlyList<string>? reasons = null) => state switch
