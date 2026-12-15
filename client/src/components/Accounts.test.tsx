@@ -105,7 +105,7 @@ describe('Accounts', () => {
     const calls = mockApi()
     render(<Accounts workspaceId="f1" members={members} />)
 
-    const item = (await screen.findByText('Itaú PF')).closest('li')!
+    const item = (await screen.findByText('Itaú PF', { selector: '.account__name' })).closest('li')!
     expect(within(item).getByText('Itaú')).toBeTruthy()
     expect(within(item).getByText('Conta corrente')).toBeTruthy()
     expect(within(item).getByText('PF')).toBeTruthy()
@@ -121,12 +121,12 @@ describe('Accounts', () => {
   it('mostra contas inativas somente quando solicitado', async () => {
     const calls = mockApi()
     render(<Accounts workspaceId="f1" members={members} />)
-    await screen.findByText('Itaú PF')
-    expect(screen.queryByText('Conta antiga')).toBeNull()
+    await screen.findByText('Itaú PF', { selector: '.account__name' })
+    expect(screen.queryByText('Conta antiga', { selector: '.account__name' })).toBeNull()
 
     fireEvent.click(screen.getByLabelText('Mostrar contas inativas'))
 
-    expect(await screen.findByText('Conta antiga')).toBeTruthy()
+    expect(await screen.findByText('Conta antiga', { selector: '.account__name' })).toBeTruthy()
     expect(calls.filter((c) => !c.url.includes('/balance') && !c.url.includes('/projection')).at(-1)!.url).toBe(
       '/api/financial-workspaces/f1/accounts?includeInactive=true',
     )
@@ -137,7 +137,7 @@ describe('Accounts', () => {
     const calls = mockApi()
     const confirm = vi.spyOn(window, 'confirm')
     render(<Accounts workspaceId="f1" members={members} />)
-    const item = (await screen.findByText('Itaú PF')).closest('li')!
+    const item = (await screen.findByText('Itaú PF', { selector: '.account__name' })).closest('li')!
 
     confirm.mockReturnValueOnce(false)
     fireEvent.click(within(item).getByRole('button', { name: 'Desativar' }))
@@ -231,7 +231,7 @@ describe('Accounts — saldo inicial', () => {
     mockApi([itauPf])
     render(<Accounts workspaceId="f1" members={members} />)
 
-    const item = (await screen.findByText('Itaú PF')).closest('li')!
+    const item = (await screen.findByText('Itaú PF', { selector: '.account__name' })).closest('li')!
     expect(within(item).getByText('Saldo inicial não informado')).toBeTruthy()
     expect(item.textContent).not.toMatch(/R\$/)
   })
@@ -240,12 +240,12 @@ describe('Accounts — saldo inicial', () => {
     mockApi([comSaldo, negativo, zerado])
     render(<Accounts workspaceId="f1" members={members} />)
 
-    const item = (await screen.findByText('Itaú PF')).closest('li')!
+    const item = (await screen.findByText('Itaú PF', { selector: '.account__name' })).closest('li')!
     expect(item.textContent).toMatch(/Saldo inicial em 01\/10\/2026:\s*R\$\s1\.234,56/)
     expect(item.textContent).toContain('no início do dia, antes das movimentações dessa data')
     expect(item.textContent).toContain('Não é o saldo atual')
 
-    const empresas = screen.getByText('Itaú Empresas').closest('li')!
+    const empresas = screen.getByText('Itaú Empresas', { selector: '.account__name' }).closest('li')!
     expect(empresas.textContent).toMatch(/Saldo inicial em 30\/09\/2026:\s*-R\$\s1\.500,75/)
     const cash = screen.getByText('Dinheiro', { selector: '.account__name' }).closest('li')!
     expect(cash.textContent).toMatch(/R\$\s0,00/)
@@ -377,15 +377,18 @@ describe('Accounts — saldo realizado', () => {
     mockApi([comSaldo], { [comSaldo.id]: { ...realizado, totalIncome: '29999999999999.97', balance: '29999999999999.99' } })
     render(<Accounts workspaceId="f1" members={members} />)
 
-    expect(await screen.findByText(/^R\$\s29\.999\.999\.999\.999,99$/)).toBeTruthy()
+    // O detalhe e a linha da tabela (F2) mostram o mesmo valor exato, da mesma resposta.
+    const found = await screen.findAllByText(/^R\$\s29\.999\.999\.999\.999,99$/)
+    expect(found.filter(element => element.closest('tr'))).toHaveLength(1); expect(found.filter(element => element.closest('li'))).toHaveLength(1)
   })
 
   it('saldo negativo aparece destacado e não como crédito disponível', async () => {
     mockApi([comSaldo], { [comSaldo.id]: { ...realizado, totalExpense: '1500.75', balance: '-0.75' } })
     render(<Accounts workspaceId="f1" members={members} />)
 
-    const amount = await screen.findByText(/^-R\$\s0,75$/)
-    expect(amount.className).toContain('amount--negative')
+    const amounts = await screen.findAllByText(/^-R\$\s0,75$/)
+    expect(amounts).toHaveLength(2) // detalhe e tabela
+    for (const amount of amounts) expect(amount.className).toContain('amount--negative')
     expect(screen.getByText(/saldo negativo: valor devido, não é crédito disponível/)).toBeTruthy()
   })
 
@@ -435,7 +438,7 @@ describe('Accounts — saldo inicial como texto decimal exato', () => {
     const calls = mockApi([account])
     render(<Accounts workspaceId="f1" members={members} />)
 
-    const item = (await screen.findByText('Itaú PF')).closest('li')!
+    const item = (await screen.findByText('Itaú PF', { selector: '.account__name' })).closest('li')!
     expect(item.textContent).toMatch(shown)
     expect(item.querySelector('.account__opening strong')!.className.includes('amount--negative')).toBe(negative)
 
@@ -513,8 +516,9 @@ describe('Accounts — saldo projetado', () => {
     })
     render(<Accounts workspaceId="f1" members={members} />)
 
-    const amount = await screen.findByText(/^-R\$\s29\.999\.999\.999\.999,97$/)
-    expect(amount.className).toContain('amount--negative')
+    const amounts = await screen.findAllByText(/^-R\$\s29\.999\.999\.999\.999,97$/)
+    expect(amounts).toHaveLength(2) // detalhe e coluna "Projeção até" da tabela
+    for (const amount of amounts) expect(amount.className).toContain('amount--negative')
     expect(screen.getByText(/projeção negativa/)).toBeTruthy()
     expect(screen.getByText(/despesas R\$\s30\.000\.000\.000\.999,97/)).toBeTruthy()
   })

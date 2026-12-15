@@ -14,15 +14,20 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
  * Integração bancária de uma conta: origem, instituição, situação, última sincronização e os saldos SEPARADOS — o informado pelo banco, o calculado
  * pelo Saldo360 e a diferença. Todos os números vêm prontos da API; aqui só são formatados. Sem base consistente, mostra indisponibilidade.
  */
-export function PluggyAccountPanel({ workspaceId, linkId, refreshKey, onChanged }: { workspaceId: string; linkId: string; refreshKey: string; onChanged?: () => void }) {
-  const [detail, setDetail] = useState<AccountLinkDetail | null>(null)
+export function PluggyAccountPanel({ workspaceId, linkId, refreshKey, onChanged, onDetail }: { workspaceId: string; linkId: string; refreshKey: string; onChanged?: () => void
+  /** Recebe cada detalhe carregado (inclusive depois de aplicar uma sugestão), para a tabela de Contas mostrar os mesmos números sem outra consulta. */
+  onDetail?: (detail: AccountLinkDetail) => void }) {
+  const [detail, setDetailState] = useState<AccountLinkDetail | null>(null)
+  const onDetailRef = useRef(onDetail)
+  useEffect(() => { onDetailRef.current = onDetail })
+  const setDetail = (value: AccountLinkDetail) => { setDetailState(value); onDetailRef.current?.(value) }
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [version, setVersion] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
-    getLinkDetail(workspaceId, linkId, controller.signal).then(result => { setDetail(result); setError(null) })
+    getLinkDetail(workspaceId, linkId, controller.signal).then(result => { setDetailState(result); onDetailRef.current?.(result); setError(null) })
       .catch((cause: unknown) => { if (!controller.signal.aborted) setError(errorText(cause)) })
     return () => controller.abort()
   }, [workspaceId, linkId, refreshKey, version])

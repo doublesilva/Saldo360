@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FinancialAccount } from '../api/accounts'
 import { Accounts } from './Accounts'
@@ -57,6 +57,26 @@ describe('Accounts — origem Pluggy', () => {
     expect(within(pluggyItem).getByText('Origem: Pluggy')).toBeTruthy()
     expect(await within(pluggyItem).findByLabelText(/Integração Itaú · Conta corrente/)).toBeTruthy()
     expect(within(pluggyItem).getByText(/Saldo informado pelo banco/)).toBeTruthy()
+  })
+
+  it('tabela F2: uma linha por conta com saldo do banco, saldo calculado, diferença e sincronização, dos mesmos dados do detalhe', async () => {
+    api.getLinkDetail.mockResolvedValue({ ...(await api.getLinkDetail()), reconciliation: { ...(await api.getLinkDetail()).reconciliation,
+      observedAt: '2026-10-28T11:30:00Z', calculatedBalance: '1400.75', calculatedAsOf: '2026-10-28', difference: '100.00', calculatedUnavailableReason: null } })
+    const calls = api.getLinkDetail.mock.calls.length
+    render(<Accounts workspaceId="w1" members={[]} />)
+    const row = (await screen.findByText('Itaú corrente', { selector: '.account-table__name' })).closest('tr')!
+    await waitFor(() => expect(within(row).getAllByRole('cell')[0].textContent).toMatch(/R\$\s1\.500,75em 28\/10\/2026 08:30/))
+    const cells = within(row).getAllByRole('cell').map(cell => cell.textContent?.replace(/\s/g, ' '))
+    expect(cells.slice(1, 3)).toEqual(['R$ 1.400,75', 'R$ 100,00'])
+    expect(cells[4]).toBe('28/10/2026 08:30')
+    expect(api.getLinkDetail.mock.calls.length - calls).toBe(1) // a tabela reaproveita o detalhe carregado, sem outra consulta
+    const manualRow = screen.getByText('Carteira', { selector: '.account-table__name' }).closest('tr')!
+    expect(within(manualRow).getAllByRole('cell')[0].textContent).toBe('—'); expect(within(manualRow).getAllByRole('cell')[4].textContent).toBe('Manual')
+    // "Detalhes" abre a conciliação e as ações da conta.
+    const detail = screen.getByText('Itaú corrente', { selector: '.account__name' }).closest('li')!.querySelector('details')!
+    expect(detail.open).toBe(false)
+    fireEvent.click(within(row).getByRole('button', { name: 'Detalhes de Itaú corrente' }))
+    expect(detail.open).toBe(true)
   })
 
   it('mostra que o saldo veio da referência bancária (sem saldo inicial manual) e a data a partir da qual o histórico existe', async () => {

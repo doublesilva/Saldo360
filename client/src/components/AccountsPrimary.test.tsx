@@ -45,10 +45,10 @@ describe('Accounts — conta principal (T09.3.3)', () => {
     mockApi()
     render(<Accounts workspaceId="f1" members={members} />)
 
-    const pf = (await screen.findByText('Itaú PF')).closest('li')!
+    const pf = (await screen.findByText('Itaú PF', { selector: '.account__name' })).closest('li')!
     expect(within(pf).getByText('Conta principal')).toBeTruthy()
     expect(within(pf).getByText('Origem: Pluggy')).toBeTruthy()
-    const pj = screen.getByText('Itaú PJ').closest('li')!
+    const pj = screen.getByText('Itaú PJ', { selector: '.account__name' }).closest('li')!
     expect(within(pj).queryByText('Conta principal')).toBeNull()
     expect(within(pj).getByText('Origem: Manual')).toBeTruthy()
   })
@@ -57,10 +57,10 @@ describe('Accounts — conta principal (T09.3.3)', () => {
     const calls = mockApi()
     const confirm = vi.spyOn(window, 'confirm')
     render(<Accounts workspaceId="f1" members={members} />)
-    const pj = (await screen.findByText('Itaú PJ')).closest('li')!
+    const pj = (await screen.findByText('Itaú PJ', { selector: '.account__name' })).closest('li')!
     const cash = screen.getByText('Dinheiro', { selector: '.account__name' }).closest('li')!
     expect(within(cash).queryByRole('button', { name: 'Definir como principal' })).toBeNull()
-    expect(within((await screen.findByText('Itaú PF')).closest('li')!).queryByRole('button', { name: 'Definir como principal' })).toBeNull()
+    expect(within((await screen.findByText('Itaú PF', { selector: '.account__name' })).closest('li')!).queryByRole('button', { name: 'Definir como principal' })).toBeNull()
 
     confirm.mockReturnValueOnce(false)
     fireEvent.click(within(pj).getByRole('button', { name: 'Definir como principal' }))
@@ -80,7 +80,7 @@ describe('Accounts — conta principal (T09.3.3)', () => {
     const calls = mockApi()
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<Accounts workspaceId="f1" members={members} />)
-    const pf = (await screen.findByText('Itaú PF')).closest('li')!
+    const pf = (await screen.findByText('Itaú PF', { selector: '.account__name' })).closest('li')!
 
     fireEvent.click(within(pf).getByRole('button', { name: 'Remover condição de principal' }))
 
@@ -92,7 +92,7 @@ describe('Accounts — conta principal (T09.3.3)', () => {
     const calls = mockApi()
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<Accounts workspaceId="f1" members={members} />)
-    const pf = (await screen.findByText('Itaú PF')).closest('li')!
+    const pf = (await screen.findByText('Itaú PF', { selector: '.account__name' })).closest('li')!
 
     fireEvent.click(within(pf).getByRole('button', { name: 'Desativar' }))
 
@@ -104,7 +104,7 @@ describe('Accounts — conta principal (T09.3.3)', () => {
   it('editar sem mexer na principal não envia isPrimary; marcar a opção envia true', async () => {
     const calls = mockApi()
     render(<Accounts workspaceId="f1" members={members} />)
-    const pj = (await screen.findByText('Itaú PJ')).closest('li')!
+    const pj = (await screen.findByText('Itaú PJ', { selector: '.account__name' })).closest('li')!
 
     fireEvent.click(within(pj).getByRole('button', { name: 'Editar' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Salvar' }))
@@ -114,7 +114,7 @@ describe('Accounts — conta principal (T09.3.3)', () => {
     cleanup()
     const second = mockApi()
     render(<Accounts workspaceId="f1" members={members} />)
-    fireEvent.click(within((await screen.findByText('Itaú PJ')).closest('li')!).getByRole('button', { name: 'Editar' }))
+    fireEvent.click(within((await screen.findByText('Itaú PJ', { selector: '.account__name' })).closest('li')!).getByRole('button', { name: 'Editar' }))
     fireEvent.click(await screen.findByLabelText('Definir como conta principal'))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(mutations(second)).toHaveLength(1))

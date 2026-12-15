@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   ACCOUNT_INSTITUTION_MAX_LENGTH,
   ACCOUNT_NAME_MAX_LENGTH,
@@ -25,6 +25,7 @@ import {
 import { isPluggyIntegrationAvailable } from '../api/pluggyIntegration'
 import { PluggyAccountLinkForm } from './PluggyAccountLinkForm'
 import { PluggyAccountPanel, PluggyIntegrationSection } from './PluggyIntegration'
+import { AccountsTable, type AccountFigures } from './AccountsTable'
 type ResponsibleUserOption = { userId: string; displayName: string; isCurrentUser: boolean }
 import { endOfMonth, todayInSaoPaulo } from '../dates'
 import { decimalToInput, formatBrlDecimal, formatDate, isNegativeDecimal, parseAmount } from '../money'
@@ -69,6 +70,15 @@ export function Accounts({
   const [newOrigin, setNewOrigin] = useState<'Manual' | 'Pluggy'>('Manual')
   // Entradas e saídas do mês por conta (receitas/despesas e transferências separadas), calculadas na API.
   const [flows, setFlows] = useState<AccountFlows | null>(null)
+  // Números que cada detalhe já carregou, reunidos na tabela (F2) sem consultar de novo; e quais detalhes estão abertos.
+  const [figures, setFigures] = useState<Record<string, AccountFigures>>({})
+  const report = useCallback((accountId: string, patch: AccountFigures) => setFigures((current) => ({ ...current, [accountId]: { ...current[accountId], ...patch } })), [])
+  const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set())
+  const setOpen = (accountId: string, open: boolean) => setOpenIds((current) => {
+    if (current.has(accountId) === open) return current
+    const next = new Set(current); if (open) next.add(accountId); else next.delete(accountId); return next
+  })
+  const openDetail = (accountId: string) => { setOpen(accountId, true); document.getElementById(`account-${accountId}`)?.scrollIntoView?.({ block: 'start' }) }
   useEffect(() => {
     const controller = new AbortController()
     getAccountFlows(workspaceId, todayInSaoPaulo().slice(0, 7), controller.signal).then((value) => setFlows(Array.isArray(value?.accounts) ? value : null)).catch(() => { if (!controller.signal.aborted) setFlows(null) })
@@ -206,16 +216,19 @@ export function Accounts({
         </p>
       )}
 
+      {list.kind === 'loaded' && list.accounts.length > 0 && <AccountsTable accounts={list.accounts} figures={figures} through={through} onOpen={openDetail} />}
       {list.kind === 'loaded' && list.accounts.length > 0 && (
         <ul className="account-list">
           {list.accounts.map((account) => (
-            <li key={account.id} className={account.isActive ? 'account' : 'account account--inactive'}>
+            <li key={account.id} id={`account-${account.id}`} className={account.isActive ? 'account' : 'account account--inactive'}>
               <div className="account__title">
                 <span className="account__name">{account.name}</span>
                 <span className={`badge badge--${account.financialScope.toLowerCase()}`}>{account.financialScope}</span>
                 <span className="badge">{account.origin === 'Pluggy' ? 'Origem: Pluggy' : 'Origem: Manual'}</span>
                 {account.isPrimary && <span className="badge badge--primary">Conta principal</span>}
               </div>
+              <details className="account__detail" open={openIds.has(account.id)} onToggle={(event) => setOpen(account.id, event.currentTarget.open)}>
+              <summary>Detalhes, conciliação e ações</summary>
               <dl className="account__details">
                 <div>
                   <dt>Instituição</dt>
@@ -236,15 +249,16 @@ export function Accounts({
               </dl>
               <OpeningBalanceSummary account={account} />
               {account.integration && (
-                <PluggyAccountPanel workspaceId={workspaceId} linkId={account.integration.linkId} refreshKey={`${reloadKey}:${balanceVersion}`} onChanged={reload} />
+                <PluggyAccountPanel workspaceId={workspaceId} linkId={account.integration.linkId} refreshKey={`${reloadKey}:${balanceVersion}`} onChanged={reload} onDetail={(link) => report(account.id, { link })} />
               )}
-              <RealizedBalance workspaceId={workspaceId} accountId={account.id} refreshKey={`${reloadKey}:${balanceVersion}`} />
+              <RealizedBalance workspaceId={workspaceId} accountId={account.id} refreshKey={`${reloadKey}:${balanceVersion}`} onLoaded={(balance) => report(account.id, { balance })} />
               <MonthFlows flow={flows?.accounts.find((item) => item.accountId === account.id) ?? null} period={flows} onOpenStatement={onOpenStatement} />
               <ProjectedBalance
                 workspaceId={workspaceId}
                 accountId={account.id}
                 through={through}
                 refreshKey={`${reloadKey}:${balanceVersion}`}
+                onLoaded={(projection) => report(account.id, { projection })}
               />
               <div className="form__actions">
                 <button type="button" onClick={() => setEditing(account)}>
@@ -269,6 +283,7 @@ export function Accounts({
                   {account.isActive ? 'Desativar' : 'Reativar'}
                 </button>
               </div>
+              </details>
             </li>
           ))}
         </ul>
@@ -311,20 +326,25 @@ function ProjectedBalance({
   accountId,
   through,
   refreshKey,
+  onLoaded,
 }: {
   workspaceId: string
   accountId: string
   through: string
   refreshKey: string
+  onLoaded?: (projection: AccountProjection | null) => void
 }) {
   const [state, setState] = useState<ProjectionState>({ kind: 'loading' })
+  // O aviso à tabela não refaz a consulta: guarda-se a função mais recente.
+  const onLoadedRef = useRef(onLoaded)
+  useEffect(() => { onLoadedRef.current = onLoaded })
 
   useEffect(() => {
     const controller = new AbortController()
     getAccountProjection(workspaceId, accountId, through, controller.signal)
-      .then((projection) => setState({ kind: 'loaded', projection }))
+      .then((projection) => { setState({ kind: 'loaded', projection }); onLoadedRef.current?.(projection) })
       .catch((error: unknown) => {
-        if (!controller.signal.aborted) setState({ kind: 'error', message: errorMessage(error) })
+        if (!controller.signal.aborted) { setState({ kind: 'error', message: errorMessage(error) }); onLoadedRef.current?.(null) }
       })
     return () => controller.abort()
   }, [workspaceId, accountId, through, refreshKey])
@@ -399,15 +419,17 @@ type BalanceState = { kind: 'loading' } | { kind: 'loaded'; balance: AccountBala
  * data de referência). Os valores chegam como texto decimal e são só formatados: nada é somado aqui.
  * Indisponível nunca aparece como zero.
  */
-function RealizedBalance({ workspaceId, accountId, refreshKey }: { workspaceId: string; accountId: string; refreshKey: string }) {
+function RealizedBalance({ workspaceId, accountId, refreshKey, onLoaded }: { workspaceId: string; accountId: string; refreshKey: string; onLoaded?: (balance: AccountBalance | null) => void }) {
   const [state, setState] = useState<BalanceState>({ kind: 'loading' })
+  const onLoadedRef = useRef(onLoaded)
+  useEffect(() => { onLoadedRef.current = onLoaded })
 
   useEffect(() => {
     const controller = new AbortController()
     getAccountBalance(workspaceId, accountId, controller.signal)
-      .then((balance) => setState({ kind: 'loaded', balance }))
+      .then((balance) => { setState({ kind: 'loaded', balance }); onLoadedRef.current?.(balance) })
       .catch((error: unknown) => {
-        if (!controller.signal.aborted) setState({ kind: 'error', message: errorMessage(error) })
+        if (!controller.signal.aborted) { setState({ kind: 'error', message: errorMessage(error) }); onLoadedRef.current?.(null) }
       })
     return () => controller.abort()
   }, [workspaceId, accountId, refreshKey])
