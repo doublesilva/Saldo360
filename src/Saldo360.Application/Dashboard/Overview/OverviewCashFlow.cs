@@ -59,7 +59,7 @@ public sealed partial class DashboardOverviewService
         {
             var first = new DateOnly(int.Parse(month[..4]), int.Parse(month[5..]), 1);
             var last = first.AddMonths(1).AddDays(-1);
-            var period = await accountService.GetPeriodCashAsync(workspaceId, userId, first, last, ct);
+            var period = await TimedAsync("cashFlow.periodCash", () => accountService.GetPeriodCashAsync(workspaceId, userId, first, last, ct));
             if (period is null) return null;
             // Conjunto: a conta escolhida (mesmo inativa) ou todas as contas do orçamento com saldo/movimento. Só ele define o que neutraliza.
             var set = accountId is { } one ? period.Where(p => p.AccountId == one).ToList() : period.ToList();
@@ -89,7 +89,7 @@ public sealed partial class DashboardOverviewService
             string? refunds = null;
             try
             {
-                var agenda = await calendar.ListAsync(workspaceId, userId, new(first, last, accountId, null), ct);
+                var agenda = await CalendarOnceAsync(workspaceId, userId, new(first, last, accountId, null), ct);
                 if (agenda.Calendar is { } data) refunds = Money.Format(data.Summary.RealizedRefunds);
             }
             catch (Exception) when (!ct.IsCancellationRequested) { /* devoluções são informativas */ }
@@ -107,9 +107,9 @@ public sealed partial class DashboardOverviewService
             // A soma das pontas das transferências (mesmo snapshot das contas) tem de bater com a perspectiva: senão algo mudou durante a leitura.
             var snapshotConsistent = set.Sum(p => p.Totals.TransferIn + p.Totals.PjRepasse) - set.Sum(p => p.Totals.TransferOut) == received - sent;
             var state = set.Count > 0 && missing.Count == 0 && identity == true && snapshotConsistent ? "Complete" : "Partial";
-            var bank = await BuildBankPositionAndReconciliationAsync(workspaceId, set, ct);
+            var bank = await TimedAsync("cashFlow.bank", () => BuildBankPositionAndReconciliationAsync(workspaceId, set, ct));
             // Recuperação do cheque especial: só para UMA conta (um conjunto não compensa saldos de contas diferentes) que abre a competência negativa.
-            var recovery = set.Count == 1 && accountId is not null && missing.Count == 0 ? await BuildRecoveryAsync(workspaceId, userId, month, accountId, first, last, today, set[0], ct) : null;
+            var recovery = set.Count == 1 && accountId is not null && missing.Count == 0 ? await TimedAsync("cashFlow.recovery", () => BuildRecoveryAsync(workspaceId, userId, month, accountId, first, last, today, set[0], ct)) : null;
             return new(state, month, first, last, last > today, set.Count, opening, missing,
                 new(Money.Format(inflows), Money.Format(credits), refunds, Money.Format(received)), new(Money.Format(outflows), Money.Format(debits), Money.Format(sent)), closing,
                 identity, snapshotConsistent, bank.Position, bank.Reconciliation, Money.Format(internalMoved), lines.Take(MaxCashTransfers).ToList(), competence, recovery);

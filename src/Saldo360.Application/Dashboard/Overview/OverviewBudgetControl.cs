@@ -103,7 +103,7 @@ public sealed partial class DashboardOverviewService
             try
             {
                 // A receita atrasada de uma conta é contexto bancário: não faz parte do orçamento PF.
-                if (pfAccounts is null && (await calendar.ListAsync(workspaceId, userId, new(first, last, selected?.Id, null), ct)).Calendar is { } data) overdueIncome = data.Summary.OverdueIncome;
+                if (pfAccounts is null && (await CalendarOnceAsync(workspaceId, userId, new(first, last, selected?.Id, null), ct)).Calendar is { } data) overdueIncome = data.Summary.OverdueIncome;
             }
             catch (Exception) when (!ct.IsCancellationRequested) { /* a receita atrasada é informativa: sem ela o fator simplesmente não aparece */ }
 

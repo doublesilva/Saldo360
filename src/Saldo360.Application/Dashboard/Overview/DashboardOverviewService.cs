@@ -296,7 +296,7 @@ public sealed partial class DashboardOverviewService(
         if (inScope.Count > 0) available = Money.Format(inScope.Sum(a => decimal.Parse(a.Balance!, System.Globalization.CultureInfo.InvariantCulture)));
         try
         {
-            var plan = await PlanOnceAsync(workspaceId, userId, month, requestedScope, accountId, ct);
+            var plan = await TimedAsync("planActual", () => PlanOnceAsync(workspaceId, userId, month, requestedScope, accountId, ct));
             if (plan.Value is { } dashboard)
             {
                 var parse = (string v) => decimal.Parse(v, System.Globalization.CultureInfo.InvariantCulture);
@@ -305,7 +305,7 @@ public sealed partial class DashboardOverviewService(
             // Totais de CAIXA, com a mesma definição da tela Contas e do saldo: todos os créditos e todos os débitos efetivos da conta (devoluções e estornos entram como
             // crédito/débito de caixa, mas aparecem à parte e NUNCA como receita econômica), mais as transferências que cruzam o conjunto.
             var first = new DateOnly(int.Parse(month[..4]), int.Parse(month[5..]), 1);
-            var cash = await accountService.GetFlowsAsync(workspaceId, userId, first, ct);
+            var cash = await TimedAsync("transfers.accountFlows", () => accountService.GetFlowsAsync(workspaceId, userId, first, ct));
             if (cash is not null)
             {
                 var chosen = cash.Accounts.Where(a => selected.Contains(a.AccountId)).ToList();
@@ -315,7 +315,7 @@ public sealed partial class DashboardOverviewService(
                 outflows = Money.Format(debits + decimal.Parse(flows.Sent, System.Globalization.CultureInfo.InvariantCulture));
                 cashExpenses = Money.Format(debits);
             }
-            var agenda = await calendar.ListAsync(workspaceId, userId, new(first, first.AddMonths(1).AddDays(-1), accountId, null), ct);
+            var agenda = await CalendarOnceAsync(workspaceId, userId, new(first, first.AddMonths(1).AddDays(-1), accountId, null), ct);
             if (agenda.Calendar is { } calendarData)
             {
                 refunds = Money.Format(calendarData.Summary.RealizedRefunds);
@@ -360,7 +360,26 @@ public sealed partial class DashboardOverviewService(
         }
     }
 
-    private async Task<List<FinancialTransferDto>> LoadTransfersAsync(Guid workspaceId, DateOnly first, DateOnly last, CancellationToken ct)
+    private readonly Dictionary<(Guid Workspace, DateOnly First, DateOnly Last), Task<List<FinancialTransferDto>>> _transfersMemo = [];
+    private readonly Dictionary<(Guid Workspace, Guid User, FinancialCalendarQuery Query), Task<FinancialCalendarResult>> _calendarMemo = [];
+
+    /// <summary>Transferências do período lidas uma vez por requisição: o bloco de transferências e o fluxo de caixa usam o mesmo retrato.</summary>
+    private Task<List<FinancialTransferDto>> LoadTransfersAsync(Guid workspaceId, DateOnly first, DateOnly last, CancellationToken ct)
+    {
+        var key = (workspaceId, first, last);
+        if (!_transfersMemo.TryGetValue(key, out var task)) _transfersMemo[key] = task = TimedAsync("transfers.read", () => ReadTransfersAsync(workspaceId, first, last, ct));
+        return task;
+    }
+
+    /// <summary>Agenda do mês lida uma vez por requisição (devoluções e entradas que não são receita vêm do mesmo resumo).</summary>
+    private Task<FinancialCalendarResult> CalendarOnceAsync(Guid workspaceId, Guid userId, FinancialCalendarQuery query, CancellationToken ct)
+    {
+        var key = (workspaceId, userId, query);
+        if (!_calendarMemo.TryGetValue(key, out var task)) _calendarMemo[key] = task = TimedAsync("agenda.month", () => calendar.ListAsync(workspaceId, userId, query, ct));
+        return task;
+    }
+
+    private async Task<List<FinancialTransferDto>> ReadTransfersAsync(Guid workspaceId, DateOnly first, DateOnly last, CancellationToken ct)
     {
         var items = new List<FinancialTransferDto>();
         for (var page = 1; page <= 20; page++)
