@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { getPlanActual, type PlanActualDashboard, type PlanActualScopeChoice } from '../../api/planActual'
 import { getDashboardOverview } from '../../api/overview'
 import type { BudgetGroup } from '../budget/budgetText'
@@ -24,6 +24,15 @@ import { monthTitle, periodLabels, scopeLabel } from './overviewText'
 import { useLoad } from './useLoad'
 import { CompetenceInput } from '../CompetenceInput'
 import '../../Overview.css'
+
+// Visão móvel (V4/FINUX-35): no celular, o que se consulta todo dia vem primeiro; orçamento, evolução, contas e metas ficam recolhidos em seguida.
+const compactMedia = '(max-width: 42rem)'
+function subscribeCompact(change: () => void) {
+  const media = window.matchMedia?.(compactMedia)
+  media?.addEventListener('change', change)
+  return () => media?.removeEventListener('change', change)
+}
+const isCompact = () => window.matchMedia?.(compactMedia).matches ?? false
 
 
 export type OverviewSection = 'accounts' | 'cards' | 'goals' | 'budgets' | 'calendar' | 'transactions' | 'transfers' | 'automation' | 'planning'
@@ -75,6 +84,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
   const items = useMemo(() => buildPriorityItems({ competence, decision: data?.decision ?? null, control: data?.budgetControl ?? null, pfControl: data?.pfBudgetControl ?? null, plan: planData, classification: data?.classification ?? null, decisions: queueData }),
     [competence, data, planData, queueData])
   const alertsState = { loading: planBlock.loading || overviewBlock.loading || queue.load.state === 'loading', failed: Boolean(planBlock.error || overviewBlock.error || queue.load.state === 'error' || queueData?.failedSources.length) }
+  const compact = useSyncExternalStore(subscribeCompact, isCompact)
   const [bellOpen, setBellOpen] = useState(false)
   const [qualityOpen, setQualityOpen] = useState(false)
   const openAutomation = (connectionIds: string[]) => onNavigate('automation', { automationTab: 'connections', connectionIds })
@@ -82,6 +92,20 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
   const step = (months: number) => setCompetence(addCalendarMonths(`${competence}-01`, months).slice(0, 7))
   const recentRange = data ? { from: data.recent.from, to: data.recent.through, accountId: data.scopeAccountId } : null
   const monthlyCashProps = { competence, plan: sixMonths, workspaceId, scope, refreshKey: projectionKey, onNavigate, onDiscarded: () => setProjectionRevision(revision => revision + 1) }
+
+  const budget = <div className="ov-budget-area">
+    <OverviewBudgetProgress key={projectionKey} control={data?.pfBudgetControl ?? null} fixedTarget={data?.budget.state === 'Complete' ? data.budget.fixed?.planned ?? null : null}
+      scopeLabel="Todas as contas PF" queriedAt={overview.loadedAt} monthLabel={monthTitle(competence)} workspaceId={workspaceId} competence={competence} {...overviewBlock}
+      onOpenBudget={() => onNavigate('budgets', { competence })} onOpenCards={() => onNavigate('cards')} />
+  </div>
+  const evolution = <OverviewEvolutionSection competence={competence} plan={sixMonths} />
+  const recent = <OverviewRecent recent={data?.recent ?? null} {...overviewBlock}
+    onOpenAll={() => recentRange && onNavigate('transactions', { transactions: recentRange, newTransaction: data?.recent.items.length === 0 })} />
+  const accounts = <OverviewAccounts accounts={data?.accounts ?? null} {...overviewBlock} onOpen={() => onNavigate('accounts')} />
+  const upcoming = <OverviewUpcoming commitments={data?.commitments ?? null} {...overviewBlock}
+    onOpenAgenda={month => onNavigate('calendar', { month: month ?? competence })} onOpenCards={() => onNavigate('cards')} />
+  const hasGoals = Boolean(data && data.goals.state === 'Complete' && data.goals.activeCount > 0)
+  const goals = hasGoals && data ? <OverviewGoals goals={data.goals} onOpen={() => onNavigate('goals')} onOpenGoal={goalId => onNavigate('goals', { goalId })} /> : null
 
   return <div className="ov" aria-live="polite">
     <header className="ov-header">
@@ -117,25 +141,23 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
     </div>
     <OverviewSetupGuide workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey} plan={sixMonths} onNavigate={onNavigate} />
 
-    <div className="ov-grid">
+    {compact ? <div className="ov-grid ov-grid--compact">
+      {upcoming}
+      {recent}
+      <details className="ov-details ov-more"><summary>Orçamento e evolução</summary><div className="ov-grid">{budget}{evolution}</div></details>
+      <details className="ov-details ov-more"><summary>Contas{hasGoals ? ' e metas' : ''}</summary><div className="ov-grid">{accounts}{goals}</div></details>
+    </div> : <div className="ov-grid">
       <div className="ov-grid__main">
-        <div className="ov-budget-area">
-          <OverviewBudgetProgress key={projectionKey} control={data?.pfBudgetControl ?? null} fixedTarget={data?.budget.state === 'Complete' ? data.budget.fixed?.planned ?? null : null}
-            scopeLabel="Todas as contas PF" queriedAt={overview.loadedAt} monthLabel={monthTitle(competence)} workspaceId={workspaceId} competence={competence} {...overviewBlock}
-            onOpenBudget={() => onNavigate('budgets', { competence })} onOpenCards={() => onNavigate('cards')} />
-        </div>
-        <OverviewEvolutionSection competence={competence} plan={sixMonths} />
-        <OverviewRecent recent={data?.recent ?? null} {...overviewBlock}
-          onOpenAll={() => recentRange && onNavigate('transactions', { transactions: recentRange, newTransaction: data?.recent.items.length === 0 })} />
+        {budget}
+        {evolution}
+        {recent}
       </div>
       <aside className="ov-grid__side" aria-label="Contas, compromissos e metas">
-        <OverviewAccounts accounts={data?.accounts ?? null} {...overviewBlock} onOpen={() => onNavigate('accounts')} />
-        <OverviewUpcoming commitments={data?.commitments ?? null} {...overviewBlock}
-          onOpenAgenda={month => onNavigate('calendar', { month: month ?? competence })} onOpenCards={() => onNavigate('cards')} />
-        {data && data.goals.state === 'Complete' && data.goals.activeCount > 0
-          && <OverviewGoals goals={data.goals} onOpen={() => onNavigate('goals')} onOpenGoal={goalId => onNavigate('goals', { goalId })} />}
+        {accounts}
+        {upcoming}
+        {goals}
       </aside>
-    </div>
+    </div>}
 
     {/* Nível "Investigar" (diretriz, princípio 4): conferências detalhadas ficam no fim, recolhidas; o selo do cabeçalho resume a qualidade dos dados. */}
     <section className="ov-investigate" aria-labelledby="ov-investigate-title">

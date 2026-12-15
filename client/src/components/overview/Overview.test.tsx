@@ -184,6 +184,17 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     await waitFor(() => expect(within(actions).getAllByRole('listitem')).toHaveLength(2))
     expect(within(await openBell(actions)).getAllByRole('listitem').length).toBeGreaterThan(2)
     expect(screen.getByText('Consultar fluxo de caixa PF e PJ').closest('details')?.open).toBe(false)
+    // Visão móvel (V4): indicadores, avisos, próximos compromissos e últimos lançamentos primeiro; orçamento, evolução e contas recolhidos em seguida.
+    fireEvent.keyDown(window, { key: 'Escape' })
+    const headings = screen.getAllByRole('heading', { level: 3 }).map(title)
+    const firsts = ['Resumo do mês', 'Próximas ações', 'Próximos compromissos', 'Últimos lançamentos', 'Orçamento mensal'].map(name => headings.indexOf(name))
+    expect(firsts.every((index, position) => index >= 0 && (position === 0 || index > firsts[position - 1]))).toBe(true)
+    for (const [summary, inside] of [['Orçamento e evolução', 'Orçamento mensal'], ['Contas e metas', 'Contas']]) {
+      const disclosure = screen.getByText(summary).closest('details')!
+      expect(disclosure.open).toBe(false)
+      expect(within(disclosure).getAllByRole('heading').map(title)).toContain(inside)
+    }
+    expect(screen.queryByRole('complementary', { name: 'Contas, compromissos e metas' })).toBeNull()
   })
 
   it('expõe o diagnóstico parcial sob demanda e sinaliza projeção indisponível', async () => {
