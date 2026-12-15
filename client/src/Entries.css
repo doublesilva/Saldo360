@@ -1,7 +1,9 @@
 /* T13.1: página Lançamentos (tabela única), no padrão Folio escuro. Layout fluido, sem rolagem horizontal da página; no celular cada linha vira um bloco compacto. */
 .entries {
-  --en-card: #1b211f; --en-fg: #e5eae7; --en-muted: #9ca7a0; --en-muted-bg: #242b28; --en-border: #303934; --en-primary: #82c8ad; --en-primary-fg: #14241d; --en-danger: #e28d88; --en-warning: #d0a563;
-  --en-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* F8: tokens do shell; ação no tom de ação, verde só para entrada (sinal do valor), vermelho para saída/negativo. */
+  --en-card: var(--surface); --en-fg: var(--text); --en-muted: var(--muted); --en-muted-bg: var(--surface-muted); --en-border: var(--border);
+  --en-primary: var(--accent); --en-primary-fg: var(--on-accent); --en-positive: var(--ok); --en-danger: var(--fail); --en-warning: var(--warning);
+  --en-mono: var(--font-number);
   display: grid; gap: 1rem; min-width: 0; color: var(--en-fg);
 }
 .entries > * { min-width: 0; }
@@ -29,12 +31,12 @@
 .entries__narrow { display: none; }
 .entries__row--cancelled { opacity: .6; }
 .entries__row--cancelled .entries__amount { text-decoration: line-through; }
-.entries__amount--In { color: var(--en-primary); }
+.entries__amount--In { color: var(--en-positive); }
 .entries__amount--Out { color: var(--en-fg); }
 .entries__amount--Neutral { color: var(--en-muted); }
 .entries__badge { display: inline-flex; align-items: center; gap: .35rem; padding: 0 .5rem; border: 1px solid var(--en-border); border-radius: 999px; font-size: .75rem; color: var(--en-muted); white-space: nowrap; }
 .entries__badge::before { content: ''; width: .4rem; height: .4rem; border-radius: 50%; background: var(--en-muted); }
-.entries__badge--Realized::before { background: var(--en-primary); }
+.entries__badge--Realized::before { background: var(--en-positive); }
 .entries__badge--Pending::before { background: var(--en-warning); }
 .entries__badge--Overdue { color: var(--en-danger); border-color: var(--en-danger); }
 .entries__badge--Overdue::before { background: var(--en-danger); }
@@ -103,7 +105,7 @@
 .entries__invoice > p { margin: .4rem 0 0; }
 /* Selo da conciliação da fatura: o detalhe (orçamento, identificado, diferença, pago) abre sob demanda. */
 .entries__invoice-badge { display: inline-block; padding: .1rem .55rem; border: 1px solid currentColor; border-radius: 999px; font-weight: 600; }
-.entries__invoice-badge--Reconciled { color: var(--en-primary); }
+.entries__invoice-badge--Reconciled { color: var(--en-positive); }
 .entries__invoice-badge--Divergent, .entries__invoice-badge--Incomplete { color: var(--en-warning); }
 .entries__invoice strong { color: var(--en-fg); white-space: nowrap; }
 .entries__invoice .ov-mono { white-space: nowrap; }

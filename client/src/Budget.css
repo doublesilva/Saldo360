@@ -48,7 +48,7 @@
 
 .notice {
   border: 1px solid var(--border);
-  border-left: 4px solid var(--warn, #d6b35a);
+  border-left: 4px solid var(--warning);
   border-radius: 0.5rem;
   padding: 0.5rem 0.75rem;
   margin: 0.5rem 0;

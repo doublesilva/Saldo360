@@ -26,6 +26,8 @@ Definidos em `client/src/index.css` (`:root`, claro e escuro do sistema) e sobre
 
 Números usam `font-variant-numeric: tabular-nums` (`.financial-amount`, `.internal-page`, `.ov-mono`). A Visão Geral (`Overview.css`) passou a derivar seus tokens locais `--ov-*` dos tokens compartilhados.
 
+Paleta única (F8, relatório Folio): um só tom de ação (`--accent`); verde (`--ok`) e vermelho (`--fail`) para o sinal do valor; âmbar (`--warning`) para atenção, inclusive passar do limite do orçamento; vermelho de alerta reservado ao aviso de prioridade alta. Folhas de tela não definem cor fixa nem usam variável fora do sistema de tokens — `layout-tests/PaletteContract.test.ts` verifica.
+
 Contraste: `layout-tests/DesignTokens.test.ts` calcula a razão WCAG nos três temas — texto, estados e ação ≥ 4,5:1 sobre `--bg`, `--surface` e `--surface-muted`; foco e séries ≥ 3:1.
 
 ## 3. Componentes financeiros (FINUX-30)

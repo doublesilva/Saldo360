@@ -9,10 +9,10 @@
 .card-invoice { border-top: 1px dashed var(--border); padding-top: .6rem; margin-top: .6rem; }
 .card-invoice__dims { display: flex; flex-wrap: wrap; gap: .3rem; }
 .card-invoice__totals { margin: .6rem 0; }
-.badge--cycle-closed, .badge--pay-paid { color: var(--success, #1a7f37); }
-.badge--cycle-open, .badge--pay-partial { color: var(--warning, #9a6700); }
-.badge--pay-overpaid, .badge--pay-unpaid { color: var(--danger, #b42318); }
-.badge--estimated, .estimated { color: var(--warning, #9a6700); }
+.badge--cycle-closed, .badge--pay-paid { color: var(--ok); }
+.badge--cycle-open, .badge--pay-partial { color: var(--warning); }
+.badge--pay-overpaid, .badge--pay-unpaid { color: var(--fail); }
+.badge--estimated, .estimated { color: var(--warning); }
 .confirmed { font-weight: 600; }
 .notice--warning ul { margin: .3rem 0 0 1.1rem; padding: 0; }
 .card-planning__scroll { overflow-x: auto; max-width: 100%; }
@@ -28,15 +28,15 @@
   .card-planning__table th, .card-planning__table td { padding: .35rem .4rem; font-size: .85rem; }
 }
 
-.badge--status-nodivergence { color: var(--success, #1a7f37); }
-.badge--status-movementsinreview, .badge--status-incompletehistory { color: var(--warning, #9a6700); }
-.badge--status-divergencefound, .badge--status-insufficientbankreference { color: var(--danger, #b42318); }
+.badge--status-nodivergence { color: var(--ok); }
+.badge--status-movementsinreview, .badge--status-incompletehistory { color: var(--warning); }
+.badge--status-divergencefound, .badge--status-insufficientbankreference { color: var(--fail); }
 
 /* T09.6: estado da sincronização das conexões */
 .pluggy-sync { margin: .5rem 0 1rem; }
-.badge--sync-completed { color: var(--success, #1a7f37); }
-.badge--sync-running, .badge--sync-sourcenotupdated, .badge--sync-completedwitherrors, .badge--sync-neversynced { color: var(--warning, #9a6700); }
-.badge--sync-failed, .badge--sync-consentexpired { color: var(--danger, #b42318); }
+.badge--sync-completed { color: var(--ok); }
+.badge--sync-running, .badge--sync-sourcenotupdated, .badge--sync-completedwitherrors, .badge--sync-neversynced { color: var(--warning); }
+.badge--sync-failed, .badge--sync-consentexpired { color: var(--fail); }
 
 .pluggy-sync__title { display: inline; margin: 0; font-size: inherit; font-weight: 650; }
 .pluggy-sync__item--highlight { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }

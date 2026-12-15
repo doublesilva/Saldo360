@@ -220,8 +220,8 @@
 .ov-goal-row__foot { font-size: .875rem; }
 .ov-goal-row__diff { font-size: .8125rem; font-weight: 600; text-align: right; }
 .ov-goal-row--within .ov-goal-row__pct, .ov-goal-row--within .ov-goal-row__diff { color: var(--ov-positive); }
-.ov-goal-row--over .ov-goal-row__pct, .ov-goal-row--over .ov-goal-row__diff { color: var(--ov-danger); }
-.ov-goal-row--over .ov-track__done { background: var(--ov-danger); }
+.ov-goal-row--over .ov-goal-row__pct, .ov-goal-row--over .ov-goal-row__diff { color: var(--ov-warning); }
+.ov-goal-row--over .ov-track__done { background: var(--ov-warning); }
 .ov-goal-row--none .ov-goal-row__diff { color: var(--ov-muted); font-weight: 500; }
 .ov-budget__fixed { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding-top: 1rem; border-top: 1px solid var(--ov-border); font-weight: 600; font-size: .9375rem; }
 .ov-goals__list { display: grid; gap: .8rem; }
@@ -439,7 +439,7 @@
 .ov-summary__budget { display: grid; gap: .6rem; padding-top: 1rem; border-top: 1px solid var(--ov-border); }
 .ov-summary__budget-head, .ov-summary__budget-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .2rem .75rem; }
 .ov-summary__budget-head h4 { font-size: 1rem; font-weight: 650; }
-.ov-track--over .ov-track__done { background: var(--ov-danger); }
+.ov-track--over .ov-track__done { background: var(--ov-warning); }
 .ov-more > summary { padding: .5rem 1rem; border: 1px solid var(--ov-border); border-radius: var(--ov-radius); background: var(--ov-card); font-weight: 600; }
 .ov-more[open] > summary { margin-bottom: 1rem; }
 @container ov (max-width: 26rem) { .ov-summary__balances, .ov-summary__flows { grid-template-columns: minmax(0, 1fr); } }

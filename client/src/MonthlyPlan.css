@@ -31,14 +31,14 @@
 .monthly-plan__table td { font-variant-numeric: tabular-nums; }
 .monthly-plan__table:not(.monthly-plan__table--months) th[scope="col"] { white-space: nowrap; }
 .monthly-plan__table th small, .monthly-plan__table td small { display: block; color: var(--muted); font-weight: 400; }
-.monthly-plan__table--months th[scope="row"] { position: sticky; left: 0; background: var(--surface, #fff); min-width: 11rem; }
+.monthly-plan__table--months th[scope="row"] { position: sticky; left: 0; background: var(--surface); min-width: 11rem; }
 .monthly-plan__table--months td { min-width: 8.5rem; }
 .monthly-plan__row-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
 .monthly-plan__row-actions button { min-height: 2.25rem; }
 .monthly-plan__warn { color: var(--fail); }
 .monthly-plan__risk { display: inline-block; padding: .1rem .55rem; border-radius: 999px; font-weight: 600; font-size: .8rem; border: 1px solid var(--border); }
 .monthly-plan__risk--High { color: var(--fail); border-color: var(--fail); }
-.monthly-plan__risk--Medium { color: var(--warning-text, var(--fail)); border-color: var(--warning, var(--border)); }
+.monthly-plan__risk--Medium { color: var(--warning); border-color: var(--warning); }
 .monthly-plan__history { margin: 0; padding-left: 1.1rem; display: grid; gap: .4rem; font-size: .9rem; overflow-wrap: anywhere; }
 .monthly-plan__days { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); column-gap: 1.5rem; }
 .monthly-plan__days-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
@@ -54,8 +54,7 @@
 
 /* Entrega 3: Projeção financeira. Cenário Atual = linha cheia; Tetos = tracejada (a cor nunca é a única diferença). Sem rolagem horizontal da página:
    gráficos escalam pela largura (viewBox) e a tabela de meses rola dentro do próprio contêiner. */
-.proj { --proj-current: var(--accent); --proj-ceilings: #b45309; --proj-warn: #b45309; }
-@media (prefers-color-scheme: dark) { .proj, .ov { --proj-ceilings: #f0b266; --proj-warn: #f0b266; } }
+.proj { --proj-current: var(--accent); --proj-ceilings: var(--series-3); --proj-warn: var(--warning); }
 .proj-scenario-hints { margin: 0 0 .5rem; padding-left: 1.1rem; font-size: .85rem; color: var(--muted); display: grid; gap: .2rem; }
 .proj-indicators { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: .75rem; margin-bottom: 1rem; }
 .proj-indicator { border: 1px solid var(--border); border-left-width: 4px; border-radius: .6rem; padding: .75rem .9rem; display: grid; gap: .5rem; min-width: 0; }
@@ -87,7 +86,7 @@
 .proj-series--Current circle { fill: var(--proj-current); stroke: var(--proj-current); }
 .proj-series--Ceilings path { stroke: var(--proj-ceilings); stroke-dasharray: 7 4; }
 .proj-series--Ceilings circle { fill: var(--proj-ceilings); stroke: var(--proj-ceilings); }
-.proj-series circle.proj-point--worse { fill: var(--surface, #fff); stroke: var(--fail); stroke-width: 2.5; }
+.proj-series circle.proj-point--worse { fill: var(--surface); stroke: var(--fail); stroke-width: 2.5; }
 .proj-legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; list-style: none; margin: 0; padding: 0; font-size: .85rem; }
 .proj-swatch { display: inline-block; width: 1.4rem; height: 0; border-top: 3px solid; margin-right: .35rem; vertical-align: middle; }
 .proj-swatch--Current { border-color: var(--proj-current); }

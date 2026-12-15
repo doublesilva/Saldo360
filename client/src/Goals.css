@@ -9,14 +9,14 @@
 .goal-card__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .5rem; margin: 0; }
 .goal-card__facts dt { color: var(--muted); font-size: .8rem; }
 .goal-card__facts dd { margin: .1rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
-.goal-card__overdue { color: var(--danger, #b42318); }
+.goal-card__overdue { color: var(--fail); }
 .goal-card .meta, .goal-details .meta { overflow-wrap: anywhere; }
 .goal-progress { display: grid; gap: .35rem; }
 .goal-progress__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .4rem; }
 .goal-progress__track { height: .7rem; border-radius: 999px; background: var(--border); overflow: hidden; }
 .goal-progress__track span { display: block; height: 100%; background: var(--accent); }
-.goal-standing--funded, .goal-standing--overfunded { color: var(--success, #1a7f37); }
-.goal-standing--empty, .goal-standing--unavailable { color: var(--warning, #9a6700); }
+.goal-standing--funded, .goal-standing--overfunded { color: var(--ok); }
+.goal-standing--empty, .goal-standing--unavailable { color: var(--warning); }
 .goal-details { margin-top: 1rem; min-width: 0; }
 .goal-allocations { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .5rem; }
 .goal-allocation { display: grid; gap: .2rem; border-top: 1px dashed var(--border); padding-top: .5rem; overflow-wrap: anywhere; }
