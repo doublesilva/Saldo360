@@ -408,6 +408,9 @@
 
 /* Resumo do mês (topo): saldos em destaque, receitas e consumo em caixas, orçamento PF com barra. */
 .ov-summary__balances, .ov-summary__flows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem 1.5rem; }
+/* Faixa de indicadores (F1): até cinco números lado a lado, cada um com a sua linha de explicação. */
+.ov-summary__balances { grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); }
+.ov-figure__value--text { font-size: 1.25rem; font-weight: 600; margin: 0; }
 .ov-figure { display: grid; gap: .35rem; align-content: start; min-width: 0; }
 .ov-figure--boxed { padding: 1rem; border: 1px solid var(--ov-border); border-radius: calc(var(--ov-radius) * 2); }
 .ov-figure__value { font-family: var(--ov-mono); font-size: clamp(1.5rem, 3.2vw, 2rem); font-weight: 650; letter-spacing: -.02em; line-height: 1.15; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }

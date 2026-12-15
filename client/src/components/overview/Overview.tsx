@@ -7,6 +7,7 @@ import { addCalendarMonths } from '../../dates'
 import { OverviewResult, OverviewComposition } from './OverviewResult'
 import { OverviewBalanceCard } from './OverviewBalanceCard'
 import { OverviewSummary } from './OverviewSummary'
+import { OverviewOverdraftOutlook } from './OverviewOverdraftOutlook'
 import { OverviewDataQuality } from './OverviewDataQuality'
 import { OverviewFinancialHealth } from './OverviewFinancialHealth'
 import { OverviewMonthlyCash } from './OverviewMonthlyCash'
@@ -111,7 +112,9 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
     </header>
 
     <div className="ov-dashboard-lead">
-      <OverviewSummary queriedAt={overview.loadedAt} competence={competence} result={data?.monthlyResult ?? null} decision={data?.decision ?? null} plan={planData} planLoading={planBlock.loading} control={data?.pfBudgetControl ?? null} repassePj={data?.transfers?.state === 'Complete' ? data.transfers.receivedFromPj ?? null : null} naoReceita={data?.transfers?.nonRevenue ?? null} block={overviewBlock} onNavigate={onNavigate} />
+      <OverviewSummary queriedAt={overview.loadedAt} competence={competence} result={data?.monthlyResult ?? null} decision={data?.decision ?? null} plan={planData} planLoading={planBlock.loading} control={data?.pfBudgetControl ?? null} repassePj={data?.transfers?.state === 'Complete' ? data.transfers.receivedFromPj ?? null : null} naoReceita={data?.transfers?.nonRevenue ?? null} block={overviewBlock} onNavigate={onNavigate}
+        overdraft={data?.scopeAccountId && planData?.periodKind === 'Current'
+          ? <OverviewOverdraftOutlook workspaceId={workspaceId} competence={competence} accountId={data.scopeAccountId} refreshKey={projectionKey} /> : null} />
       <OverviewAlerts items={items} compact={compact} state={{ loading: planBlock.loading || overviewBlock.loading || queue.load.state === 'loading', failed: Boolean(planBlock.error || overviewBlock.error || queue.load.state === 'error' || queueData?.failedSources.length) }} onNavigate={onNavigate} onReload={reloadAll} />
     </div>
     {data && <details className="ov-details ov-more"><summary>Saúde financeira e disponibilidade</summary><OverviewFinancialHealth data={data} onNavigate={onNavigate} /></details>}

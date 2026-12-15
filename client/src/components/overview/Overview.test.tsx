@@ -13,7 +13,7 @@ import { overview as baseOverview, monthlyResult } from './overviewFixtures'
 import { decision } from './decisionFixtures'
 import { budgetControl, group } from './budgetControlFixtures'
 
-type Overrides = { plan?: PlanActualDashboard | Response; overview?: DashboardOverview | Response; evolution?: SixMonthPlan | Response; all?: ExpenseDistribution | Response; budgetCards?: BudgetCards | Response; budgetOutside?: BudgetOutside | Response; budgetCategories?: BudgetCategories | Response; review?: unknown | Response; classification?: unknown | Response }
+type Overrides = { projection?: unknown; plan?: PlanActualDashboard | Response; overview?: DashboardOverview | Response; evolution?: SixMonthPlan | Response; all?: ExpenseDistribution | Response; budgetCards?: BudgetCards | Response; budgetOutside?: BudgetOutside | Response; budgetCategories?: BudgetCategories | Response; review?: unknown | Response; classification?: unknown | Response }
 const emptyReview = { items: [], total: 0, page: 1, pageSize: 25, counts: {} }
 const emptyClassification = { kind: 'category', from: null, to: null, wholeBudget: true, items: [], total: 0, page: 1, pageSize: 25, unclassifiableCount: 0 }
 let calls: string[] = []
@@ -54,6 +54,7 @@ function mockApi(overrides: Overrides = {}) {
     if (url.includes('/financial-dashboard/budget-outside')) return answer(overrides.budgetOutside ?? budgetOutside())
     if (url.includes('/financial-dashboard/expense-distribution')) return answer(overrides.all ?? distribution())
     if (url.includes('/monthly-plan/six-months')) return answer(overrides.evolution ?? sixMonths)
+    if (url.includes('/financial-calendar/monthly-projection')) return overrides.projection ? answer(overrides.projection) : new Response('{}', { status: 404 })
     if (url.includes('/pluggy-integration/review')) return answer(overrides.review ?? emptyReview)
     if (url.includes('/pluggy-integration/classification-review')) return answer(overrides.classification ?? emptyClassification)
     return new Response('{}', { status: 404 })
@@ -744,6 +745,29 @@ describe('Visão Geral — alertas do orçamento PF', () => {
       await waitFor(() => expect(calls.some(url => url.includes(choice === 'all' ? 'scope=all' : 'accountId=pj'))).toBe(true))
       await waitFor(() => expect(text(cards()[0].closest('li'))).toContain('Excesso de R$ 400,00'))
     }
+  })
+})
+
+describe('Visão Geral — faixa de indicadores', () => {
+  const month = (m: string, minimum: string) => ({ month: m, realizedIncome: '0.00', realizedExpense: '0.00', pendingIncome: '0.00', pendingExpense: '0.00', overdueIncome: '0.00',
+    overdueExpense: '0.00', openingBalance: '0.00', closingBalance: minimum, minimumProjectedBalance: minimum, firstNegativeProjectedDate: null, unavailableReason: null })
+
+  it('mês corrente numa conta: menor saldo com o dia, resultado de caixa com o do orçamento e a saída do cheque especial sem juros', async () => {
+    mockApi({ projection: { from: '2026-10', months: [month('2026-10', '-900.00'), month('2026-11', '-1500.00'), month('2026-12', '250.00')] } }); renderPage()
+    const minimum = await screen.findByRole('article', { name: 'Menor saldo do mês' })
+    expect(text(minimum)).toContain('R$ 400,00'); expect(text(minimum)).toContain('Em 20/11/2026')
+    expect(text(screen.getByRole('article', { name: 'Resultado de caixa do mês' }))).toContain('Orçamento (receitas − consumo)')
+    const exit = await screen.findByRole('article', { name: 'Saída do cheque especial' })
+    await waitFor(() => expect(text(exit)).toContain('Dezembro de 2026'))
+    expect(text(exit)).toContain('-R$ 1.500,00'); expect(text(exit)).toContain('em novembro de 2026'); expect(text(exit)).toContain('Sem juros e IOF')
+    expect(calls.some(url => url.includes('monthly-projection') && url.includes('months=12') && url.includes('accountId=pf'))).toBe(true)
+  })
+
+  it('conta que não fica negativa no horizonte (ou projeção indisponível) não ganha o indicador', async () => {
+    mockApi({ projection: { from: '2026-10', months: [month('2026-10', '100.00'), month('2026-11', '50.00')] } }); renderPage()
+    await screen.findByRole('article', { name: 'Menor saldo do mês' })
+    await waitFor(() => expect(calls.some(url => url.includes('monthly-projection'))).toBe(true))
+    expect(screen.queryByRole('article', { name: 'Saída do cheque especial' })).toBeNull()
   })
 })
 

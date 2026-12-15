@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { BudgetControl, FinancialDecision, MonthlyResult } from '../../api/overview'
 import type { PlanActualDashboard } from '../../api/planActual'
 import { formatDate } from '../../money'
@@ -5,14 +6,16 @@ import { OperationalError } from '../OperationalFeedback'
 import type { Go } from './Overview'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
 import type { ResultBlock } from './OverviewResult'
-import { barWidth, explain, isZeroAmount, money, monthTitle, percentNow, percentText } from './overviewText'
+import { barWidth, dateTime, explain, isZeroAmount, money, monthTitle, percentNow, percentText } from './overviewText'
 import { CoverageLine, SourceLine } from './OverviewProvenance'
 import { FinancialAmount } from '../FinancialAmount'
 
 // T14.3 — topo da Visão Geral: os dois saldos em destaque, o que entrou como receita e o consumo do mês, e o orçamento PF com a barra. É só leitura: todo valor, percentual e
 // "restam" vem do servidor. Na conta PF, o repasse recebido da PJ é receita e aparece destacado na legenda dela. Num mês futuro, o primeiro saldo é o de início do mês (projetado) e receitas e consumo são os previstos. O consumo é a perspectiva orçamentária (inclui compras no cartão) e por isso não é chamado de saída de caixa.
 
-export function OverviewSummary({ competence, result, decision, plan, planLoading, control, repassePj = null, naoReceita = null, block, queriedAt, onNavigate }: {
+export function OverviewSummary({ competence, result, decision, plan, planLoading, control, repassePj = null, naoReceita = null, block, queriedAt, onNavigate, overdraft = null }: {
+  /** Indicador de saída do cheque especial (só conta única no mês corrente); montado por quem tem a projeção de 12 meses. */
+  overdraft?: ReactNode
   repassePj?: string | null; naoReceita?: string | null; queriedAt: number | null; competence: string; result: MonthlyResult | null; decision: FinancialDecision | null; plan: PlanActualDashboard | null; planLoading: boolean; control: BudgetControl | null; block: ResultBlock; onNavigate: Go
 }) {
   // Enquanto o servidor não responde, o mês futuro já é reconhecido pela competência: os títulos não piscam com os do mês corrente.
@@ -41,9 +44,14 @@ export function OverviewSummary({ competence, result, decision, plan, planLoadin
           : past ? <Figure label="Saldo de abertura" loading={loading || planLoading} value={opening}
             caption={opening === null && !planLoading ? 'Ainda não é possível calcular' : `Em ${formatDate(firstDay(competence))} · calculado pelos lançamentos`} />
           : <Figure label="Saldo bancário observado" loading={loading} value={bank}
-            caption={bank === null ? 'O banco ainda não informou o saldo' : ctx?.bankPositionDate ? `Em ${formatDate(ctx.bankPositionDate)}` : 'Data da posição indisponível'} />}
+            caption={bank === null ? 'O banco ainda não informou o saldo' : ctx?.bankObservedAt ? `Em ${dateTime(ctx.bankObservedAt)}` : ctx?.bankPositionDate ? `Em ${formatDate(ctx.bankPositionDate)}` : 'Data da posição indisponível'} />}
         <Figure label={past ? 'Saldo no fechamento' : 'Saldo projetado no fim do mês'} loading={loading || planLoading} value={closing ?? null}
-          caption={closing == null && !planLoading ? explain(plan?.situation.reasons ?? [])[0] ?? 'Ainda não é possível calcular' : past ? `Em ${formatDate(lastDay(competence))} · calculado pelos lançamentos` : undefined} />
+          caption={closing == null && !planLoading ? explain(plan?.situation.reasons ?? [])[0] ?? 'Ainda não é possível calcular' : past ? `Em ${formatDate(lastDay(competence))} · calculado pelos lançamentos` : bridgeCaption(result)} />
+        {!past && <Figure label="Menor saldo do mês" loading={loading} value={decision?.coverage.minimumBalance ?? null}
+          caption={minimumCaption(decision)} />}
+        {!past && <Figure label="Resultado de caixa do mês" loading={loading} value={result ? result.result.projected ?? null : null}
+          caption={result?.budget.projected != null ? `Orçamento (receitas − consumo): ${money(result.budget.projected)}` : undefined} />}
+        {overdraft}
       </div>
       <div className="ov-summary__flows">
         {future ? <>
@@ -111,6 +119,21 @@ function Budget({ control, loading, month, queriedAt, onOpen }: { control: Budge
           <button type="button" className="ov-link" onClick={onOpen}>Ver orçamento ›</button>
         </>}
   </div>
+}
+
+/** Ponte entre o saldo de hoje e o fechamento (servidor): hoje + entradas − saídas até o fim do mês. Só quando a ponte fecha; senão nada é inventado. */
+function bridgeCaption(result: MonthlyResult | null): string | undefined {
+  const bridge = result?.bridge
+  if (!bridge || bridge.state !== 'Complete' || bridge.observedBalance == null || bridge.inflowsAfter == null || bridge.outflowsAfter == null) return undefined
+  return `Hoje ${money(bridge.observedBalance)} + entradas ${money(bridge.inflowsAfter)} − saídas ${money(bridge.outflowsAfter)}`
+}
+
+/** Dia do menor saldo: só faz sentido numa conta; no consolidado cada conta tem o seu. */
+function minimumCaption(decision: FinancialDecision | null): string | undefined {
+  const coverage = decision?.coverage
+  if (!coverage || coverage.minimumBalance == null) return coverage?.unavailableReason ? 'Ainda não é possível calcular' : undefined
+  const single = coverage.accounts.length === 1 ? coverage.accounts[0] : null
+  return single?.minimumDate ? `Em ${formatDate(single.minimumDate)}` : coverage.accounts.length > 1 ? 'No conjunto das contas' : undefined
 }
 
 /** Composição das receitas da PF: quanto delas é repasse da PJ (já somado) e, à parte, as entradas que não são receita (resgate, crédito do cartão para Pix). */
