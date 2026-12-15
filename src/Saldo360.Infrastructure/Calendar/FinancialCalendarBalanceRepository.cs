@@ -122,6 +122,8 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
             : [];
 
         var lastRealizedDate = through < today ? through : today;
+        // Compromissos logo depois do período servem só de evidência para os débitos do fim dele (ver PendingBankCoverage): nunca são somados aqui.
+        var evidenceThrough = through.AddDays(PendingBankCoverage.CandidateDays);
         // Receita e despesa pela regra única dos indicadores (devolução bancária: entrada de caixa que reduz a despesa, nunca receita). O saldo não muda:
         // Receita − Despesa líquida = Entradas − Saídas.
         var transactionRows = await (
@@ -229,9 +231,9 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
         // Transferências PREVISTAS (pendentes: não canceladas e ainda sem transferência realizada associada): saída na origem e entrada no destino. Numa conta, só a ponta dela; no
         // consolidado, o líquido por dia (as duas pontas dentro do conjunto se anulam). Associada, a previsão deixa de projetar: o realizado já conta a transferência uma única vez.
         var plannedTransfers = await (from item in db.FinancialPlannedTransfers.AsNoTracking()
-                                      where item.WorkspaceId == workspaceId && !item.IsCancelled && item.RealizedTransferId == null && item.DueDate <= through
+                                      where item.WorkspaceId == workspaceId && !item.IsCancelled && item.RealizedTransferId == null && item.DueDate <= evidenceThrough
                                       select new { item.DueDate, item.SourceAccountId, item.DestinationAccountId, item.Amount }).ToListAsync(cancellationToken);
-        var plannedTransferRows = plannedTransfers
+        var plannedTransferRows = plannedTransfers.Where(item => item.DueDate <= through)
             .Select(item => new
             {
                 item.DueDate,
@@ -263,15 +265,16 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
             if (autoIsIncome) pjRepasse.AddRange(autoRows.Select(row => new FinancialCalendarDailyTotals(row.Date, row.Income, 0m, 0m, 0m)));
         }
 
-        var debtRows = await (from installment in db.FinancialDebtInstallments.AsNoTracking()
+        var debtCandidates = await (from installment in db.FinancialDebtInstallments.AsNoTracking()
                               join debt in db.FinancialDebts.AsNoTracking() on new { installment.WorkspaceId, DebtId = installment.DebtId } equals new { debt.WorkspaceId, DebtId = debt.Id }
                               where installment.WorkspaceId == workspaceId && debt.Status != Saldo360.Domain.Debts.DebtStatus.Archived
-                                  && installment.CancelledAt == null && installment.DueDate <= through
+                                  && installment.CancelledAt == null && installment.DueDate <= evidenceThrough
                                   && (accountId == null || debt.ResponsibleAccountId == accountId)
                               let paid = db.FinancialDebtPayments.Where(payment => payment.WorkspaceId == workspaceId && payment.InstallmentId == installment.Id && payment.CancelledAt == null).Sum(payment => (decimal?)payment.Amount) ?? 0m
                               let remaining = installment.ScheduledAmount - paid
                               where remaining > 0m
                               select new { installment.Id, installment.DueDate, debt.ResponsibleAccountId, remaining }).ToListAsync(cancellationToken);
+        var debtRows = debtCandidates.Where(row => row.DueDate <= through).ToList();
         var debtPending = debtRows.GroupBy(row => row.DueDate).Select(group => new FinancialCalendarDailyTotals(group.Key, 0m, group.Sum(row => row.remaining), 0m, 0m)).ToList();
         var hasUnallocatedDebt = debtRows.Any(row => row.ResponsibleAccountId == null || !selectedAccountIds.Contains(row.ResponsibleAccountId.Value));
         // Parcela sem conta responsável não aparece no filtro por conta: é lida à parte para a cobertura ser sinalizada como incompleta, nunca atribuída a uma conta.
@@ -291,7 +294,8 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
         var cardWithoutPayer = false;
         var cardItems = await Saldo360.Infrastructure.CreditCards.CardProjectionRepository.ReadItemsAsync(db, workspaceId, today, cancellationToken);
         // PendingBank (PROJ-03): débito bancário pendente da Pluggy. Lido antes dos cartões porque um agendamento de pagamento de fatura substitui a estimativa dela.
-        var pendingDebits = await PendingBankReader.LoadDebitsAsync(db, workspaceId, selectedAccountIds, through, cancellationToken);
+        // Todos os agendamentos, inclusive depois do período: dizem QUANDO cada compromisso sai. No saldo só entram os do período (o resultado de um dia não depende da data final).
+        var pendingDebits = await PendingBankReader.LoadDebitsAsync(db, workspaceId, selectedAccountIds, null, cancellationToken);
         var scheduledBills = await PendingBankReader.ScheduledCardBillsAsync(db, workspaceId, cardItems, pendingDebits, cancellationToken);
         if (scheduledBills.Count > 0)
         {
@@ -304,7 +308,8 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
             if (scheduledBills.TryGetValue(index, out var scheduled))
             {
                 // Fatura com pagamento agendado no banco (estimada, ou com total do banco e valor exato): sai o valor agendado, na data do banco, uma vez só (nem a estimativa nem o débito avulso).
-                if (scheduled.Debit.Date <= through && item.PayerAccountId is { } schedulePayer && selectedAccountIds.Contains(schedulePayer))
+                // Vence no período e sai depois dele: a linha permanece com a data do banco, para a fatura em aberto não desaparecer da leitura; o saldo do período não a desconta.
+                if ((scheduled.Debit.Date <= through || item.DueDate <= through) && item.PayerAccountId is { } schedulePayer && selectedAccountIds.Contains(schedulePayer))
                     cardPending.Add(new FinancialCalendarDailyTotals(scheduled.Debit.Date, 0m, scheduled.Debit.Amount, 0m, 0m));
                 continue;
             }
@@ -322,14 +327,16 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
         {
             // Obrigações da agenda: recorrências/previsões fixas (leitor único) + previsões avulsas pendentes (mesma regra de pendência da agenda). Cada uma conta uma vez.
             var fixedObligations = await PendingBankReader.LoadCoverageObligationsAsync(db, workspaceId, selectedAccountIds, pendingDebits, through, today, cancellationToken);
-            var otherCandidates = debtRows.Where(r => r.ResponsibleAccountId != null).Select(r => new PendingBankCandidate(r.Id, r.ResponsibleAccountId!.Value, r.remaining, r.DueDate, "DebtInstallment"))
+            var otherCandidates = debtCandidates.Where(r => r.ResponsibleAccountId != null).Select(r => new PendingBankCandidate(r.Id, r.ResponsibleAccountId!.Value, r.remaining, r.DueDate, "DebtInstallment"))
                 .Concat(plannedTransfers.Select(t => new PendingBankCandidate(Guid.Empty, t.SourceAccountId, t.Amount, t.DueDate, "PlannedTransfer")))
                 .Concat(cardCandidates).ToList();
-            pendingBank = PendingBankCoverage.Classify(pendingDebits, fixedObligations, otherCandidates);
+            var classified = PendingBankCoverage.Classify(pendingDebits, fixedObligations, otherCandidates);
+            pendingBank = classified.Where(c => c.Debit.Date <= through).ToList();
             // Vencida com débito já no banco: não está atrasada; sai na data agendada, ou hoje se o pagamento está em processamento (valor da obrigação, contado uma vez).
+            // Agendada para depois do período, a linha permanece com essa data: o saldo do período não a desconta e o compromisso em aberto não desaparece da leitura.
             var obligationsById = fixedObligations.ToDictionary(o => o.StableId);
             var shifted = pending.ToList();
-            foreach (var (obligationId, debit) in PendingBankCoverage.ScheduledOverdue(pendingBank, fixedObligations, today))
+            foreach (var (obligationId, debit) in PendingBankCoverage.ScheduledOverdue(classified, fixedObligations, today))
             {
                 var obligation = obligationsById[obligationId];
                 if (!selectedAccountIds.Contains(obligation.AccountId)) continue;

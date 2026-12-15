@@ -63,6 +63,24 @@ public sealed partial class PluggyFinancialIntegrationTests
     }
 
     [Fact]
+    public async Task ABillScheduledForTheDayAfterThePeriodDoesNotLeaveTheAccountInsideIt()
+    {
+        var (c, account, due) = await ArrangeScheduledCardBillAsync("card-bill-after-period", NuBoleto);
+        async Task<Dictionary<string, string>> ClosingsAsync(DateOnly through) =>
+            (await JsonGetAsync(c, $"/api/financial-workspaces/{c.Workspace}/financial-calendar/balances?from={Today:yyyy-MM-dd}&through={through:yyyy-MM-dd}&accountId={account}"))
+                .GetProperty("days").EnumerateArray().ToDictionary(d => d.GetProperty("date").GetString()!, d => d.GetProperty("closingBalance").GetString()!);
+
+        var complete = await ClosingsAsync(due.AddDays(5));
+        var untilDue = await ClosingsAsync(due); // vence em due; o banco agendou para o dia seguinte
+
+        Assert.NotEmpty(untilDue);
+        Assert.All(untilDue, day => Assert.Equal(complete[day.Key], day.Value));
+        await AssertAccountProjectionMatchesTheAgendaAsync(c, account, due);
+        var projection = await JsonGetAsync(c, $"/api/financial-workspaces/{c.Workspace}/accounts/{account}/projection?through={due:yyyy-MM-dd}");
+        Assert.Equal("0.00", projection.GetProperty("creditCardOutstanding").GetString());
+    }
+
+    [Fact]
     public async Task AScheduledDebitWithoutPaymentHistoryForTheCardKeepsTheEstimateAndTheDebitSeparate()
     {
         var (c, account, due) = await ArrangeScheduledCardBillAsync("card-bill-unrelated", "PAGAMENTO DE BOLETO CONDOMINIO");

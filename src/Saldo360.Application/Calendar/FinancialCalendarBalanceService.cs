@@ -189,7 +189,7 @@ public sealed class FinancialCalendarBalanceService(
         return new FinancialCalendarBalances(
             query.From, query.Through, query.AccountId, openingBalance, null, days, risk,
             !snapshot.HasUnallocatedCreditCardObligations && !snapshot.HasUnallocatedDebtObligations,
-            (snapshot.CreditCardObligations ?? []).Sum(row => row.Expense),
+            (snapshot.CreditCardObligations ?? []).Where(row => row.Date <= query.Through).Sum(row => row.Expense),
             !snapshot.HasUnallocatedDebtObligations,
             (snapshot.DebtObligations ?? []).Sum(row => row.Expense),
             PendingBankDebits(snapshot, query))
@@ -238,7 +238,7 @@ public sealed class FinancialCalendarBalanceService(
             days,
             new FinancialCalendarBalanceRisk(null, null, null),
             !snapshot.HasUnallocatedCreditCardObligations && !snapshot.HasUnallocatedDebtObligations,
-            (snapshot.CreditCardObligations ?? []).Sum(row => row.Expense),
+            (snapshot.CreditCardObligations ?? []).Where(row => row.Date <= query.Through).Sum(row => row.Expense),
             !snapshot.HasUnallocatedDebtObligations,
             (snapshot.DebtObligations ?? []).Sum(row => row.Expense),
             PendingBankDebits(snapshot, query));

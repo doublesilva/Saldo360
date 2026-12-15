@@ -8,6 +8,7 @@ using Saldo360.Domain.Pluggy;
 using Saldo360.Domain.Planning;
 using Saldo360.Domain.Recurrences;
 using Saldo360.Domain.Transactions;
+using Saldo360.Domain.Transfers;
 using Saldo360.Domain.Workspaces;
 using Saldo360.Infrastructure.Accounts;
 using Saldo360.Infrastructure.Budgets;
@@ -186,6 +187,92 @@ public sealed class PendingBankReconciliationT142Tests(PostgresFixture postgres)
         var balance = (await new FinancialCalendarBalanceRepository(db).ReadAsync(_ws.Id, null, new DateOnly(2026, 11, 30), Today, default))!;
         Assert.Equal(PendingBankCoverageState.Covered, Assert.Single(balance.PendingBank!).State);
         Assert.Equal([(scheduled, 320.00m)], balance.Pending.Where(p => p.Expense != 0m).Select(p => (p.Date, p.Expense)).ToList()); // uma vez, na data do banco; nada vencido
+    }
+
+    // ---- O saldo de um dia não depende da data final consultada -----------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>Fechamento diário da conta, de hoje até <paramref name="through"/>.</summary>
+    private async Task<Dictionary<DateOnly, decimal>> ClosingsAsync(DateOnly through, DateOnly today)
+    {
+        await using var db = Db();
+        var snapshot = (await new FinancialCalendarBalanceRepository(db).ReadAsync(_ws.Id, _account.Id, through, today, default))!;
+        return FinancialCalendarBalanceService.CalculateBalances(new(today, through, _account.Id), today, snapshot).Days.ToDictionary(d => d.Date, d => d.ClosingBalance!.Value);
+    }
+
+    [Fact]
+    public async Task TheBalanceOfADayIsTheSameWhenThePeriodEndsBeforeTheScheduledDebitOfAnOverdueForecast()
+    {
+        // Produção, 15/12/2026: Vivo (R$ 361,00) venceu dia 10 e o banco agendou para 17/12; consultar até 16/12 tirava o valor hoje.
+        var due = new DateOnly(2026, 10, 30); var scheduled = new DateOnly(2026, 11, 5);
+        var planned = await AddStandaloneAsync("Seguro do carro", 320.00m, due);
+        await AddBankAsync("seguro", "SEGURO DO CARRO", 320.00m, scheduled, PluggyTransactionStatus.Pending);
+        await ProcessAsync();
+
+        var complete = await ClosingsAsync(new DateOnly(2026, 11, 30), Today);
+        Assert.Equal((1000m, 1000m, 680m), (complete[Today], complete[scheduled.AddDays(-1)], complete[scheduled]));
+        for (var through = Today; through <= scheduled.AddDays(1); through = through.AddDays(1))
+            Assert.All(await ClosingsAsync(through, Today), day => Assert.Equal(complete[day.Key], day.Value));
+
+        // A Agenda concorda em qualquer período que mostre a conta, inclusive o mês já encerrado em que ela venceu.
+        foreach (var through in new[] { new DateOnly(2026, 10, 31), Today, scheduled.AddDays(-1), scheduled })
+        {
+            await using var db = Db();
+            var agenda = await new FinancialCalendarRepository(db).ListAsync(_ws.Id, new(new DateOnly(2026, 10, 1), through, null, null, Today), default);
+            var item = Assert.Single(agenda.Items, i => i.Id == planned);
+            Assert.Equal((FinancialCalendarStatus.Pending, due, (DateOnly?)scheduled), (item.Status, item.Date, item.BankScheduledDate));
+            Assert.Equal(0m, agenda.Summary.OverdueExpense);
+        }
+    }
+
+    [Fact]
+    public async Task AForecastOverdueAtTheEndOfTheMonthWithTheDebitInTheNextMonthLeavesInTheNextMonthAndIsNeverLost()
+    {
+        var today = new DateOnly(2026, 11, 28); var monthEnd = new DateOnly(2026, 11, 30); var scheduled = new DateOnly(2026, 12, 2);
+        await AddStandaloneAsync("Seguro do carro", 320.00m, new DateOnly(2026, 11, 26));
+        await AddBankAsync("seguro", "SEGURO DO CARRO", 320.00m, scheduled, PluggyTransactionStatus.Pending);
+
+        Assert.Equal(1000m, (await ClosingsAsync(monthEnd, today))[monthEnd]);
+        var december = await ClosingsAsync(new DateOnly(2026, 12, 31), today);
+        Assert.Equal((1000m, 680m), (december[monthEnd], december[scheduled]));
+
+        // O compromisso em aberto de um mês anterior (Plano × Realizado soma estas linhas) continua na leitura, uma vez, na data do banco.
+        await using var db = Db();
+        foreach (var through in new[] { monthEnd, new DateOnly(2026, 11, 27) })
+        {
+            var snapshot = (await new FinancialCalendarBalanceRepository(db).ReadAsync(_ws.Id, _account.Id, through, today, default))!;
+            Assert.Equal([(scheduled, 320.00m)], snapshot.Pending.Where(p => p.Expense != 0m).Select(p => (p.Date, p.Expense)).ToList());
+            Assert.Empty(snapshot.PendingBank!); // o débito em si é de fora do período
+        }
+    }
+
+    [Fact]
+    public async Task AnUnrelatedDebitAfterThePeriodNeverEntersIt()
+    {
+        await AddBankAsync("outro", "BOLETO QUALQUER", 90.00m, new DateOnly(2026, 12, 2), PluggyTransactionStatus.Pending);
+
+        await using var db = Db();
+        var snapshot = (await new FinancialCalendarBalanceRepository(db).ReadAsync(_ws.Id, _account.Id, new DateOnly(2026, 11, 30), Today, default))!;
+        Assert.Equal(0m, snapshot.Pending.Sum(p => p.Expense));
+        Assert.Empty(snapshot.PendingBank!);
+        Assert.Equal(1000m, (await ClosingsAsync(new DateOnly(2026, 11, 30), Today))[new DateOnly(2026, 11, 30)]);
+    }
+
+    [Fact]
+    public async Task ADebitAtTheEndOfThePeriodSeesTheCommitmentOfTheFollowingDaysThatItMayPay()
+    {
+        var other = FinancialAccount.Create(_ws.Id, AccountDetails.TryCreate("Poupança", null, nameof(AccountType.Savings), nameof(FinancialScope.PF), null, 0m, new DateOnly(2026, 9, 1), out _)!, _user, Now);
+        await using (var db = Db())
+        {
+            db.Add(other);
+            db.FinancialPlannedTransfers.Add(FinancialPlannedTransfer.Create(_ws.Id,
+                TransferDetails.TryCreate(_account.Id, other.Id, 320.00m, new DateOnly(2026, 12, 2), "Reserva", Today, out _, allowFutureDate: true)!, _user, Now));
+            await db.SaveChangesAsync();
+        }
+        await AddBankAsync("pix", "PIX AGENDADO", 320.00m, new DateOnly(2026, 11, 30), PluggyTransactionStatus.Pending);
+
+        // Pode ser a mesma saída: ambíguo, não soma de novo. A resposta é a mesma terminando em novembro ou em dezembro.
+        var monthEnd = new DateOnly(2026, 11, 30);
+        Assert.Equal((await ClosingsAsync(new DateOnly(2026, 12, 31), Today))[monthEnd], (await ClosingsAsync(monthEnd, Today))[monthEnd]);
     }
 
     [Fact]
