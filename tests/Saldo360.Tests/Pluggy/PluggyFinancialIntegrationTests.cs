@@ -526,6 +526,47 @@ public sealed partial class PluggyFinancialIntegrationTests(PostgresFixture post
     }
 
     [Fact]
+    public async Task AReviewItemFromBeforeTheImportStartLeavesTheQueueWithoutBecomingAPurchase()
+    {
+        var c = await ArrangeAsync("issue9-before-import", seed: false);
+        var old = Tx("old", CardA, 40, 10m, operation: "OUTROS", description: "SERVICO ANTIGO", type: "DEBIT") with { CurrencyCode = "USD", AmountInAccountCurrency = 54.60m };
+        Pluggy.TransactionsByAccount[CardA] = [old, old with { Id = "decided" }, old with { Id = "current", Date = DateTimeOffset.Parse(D(20) + "T12:00:00Z") }];
+        var payer = await PayerAsync(c);
+        var response = await PostAsync(c, $"{Integration(c.Workspace)}/links", new
+        {
+            connectionId = c.Connection, pluggyAccountId = CardA, mode = "CreateNew", name = "Cartão", closingDay = Today.AddDays(-15).Day, dueDay = Today.AddDays(-8).Day, paymentAccountId = payer, importFrom = D(30),
+        });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        await SyncAsync(c);
+
+        // Rastros criados quando a regra ainda olhava a moeda antes da data; um deles com decisão do usuário, que nunca é trocada.
+        await using (var db = Db())
+        {
+            var link = await db.PluggyAccountLinks.SingleAsync();
+            foreach (var imported in await db.PluggyImportedTransactions.Where(t => t.PluggyTransactionId != "current").ToListAsync())
+            {
+                Assert.False(await db.PluggyPostings.AnyAsync(p => p.ImportedTransactionId == imported.Id));
+                var posting = PluggyPosting.Create(c.Workspace, imported.Id, link.Id, DateTimeOffset.UtcNow);
+                posting.Review("ForeignCurrency", DateTimeOffset.UtcNow);
+                if (imported.PluggyTransactionId == "decided") posting.Resolve(PluggyResolution.AsCardPurchase, link.LinkedByUserId, DateTimeOffset.UtcNow);
+                db.PluggyPostings.Add(posting);
+            }
+            await db.SaveChangesAsync();
+        }
+
+        await SyncAsync(c);
+        await SyncAsync(c);
+
+        await using var check = Db();
+        async Task<PluggyPosting> Of(string id) => await check.PluggyPostings.AsNoTracking().SingleAsync(p => check.PluggyImportedTransactions.Any(t => t.Id == p.ImportedTransactionId && t.PluggyTransactionId == id));
+        var retired = await Of("old");
+        Assert.Equal((PluggyPostingState.Ignored, "BeforeImportFrom"), (retired.State, retired.Reason));
+        Assert.Equal(PluggyPostingState.NeedsReview, (await Of("decided")).State);
+        Assert.Equal((PluggyPostingState.Applied, PluggyPostingKind.CardPurchase), ((await Of("current")).State, (await Of("current")).Kind));
+        Assert.Equal(54.60m, (await check.FinancialCreditCardPurchases.SingleAsync()).TotalAmount); // só a compra do período
+    }
+
+    [Fact]
     public async Task CardPurchasesAndInstallmentsBecomeInvoiceObligationsAndNeverBankExpenses()
     {
         var c = await ArrangeAsync("t93-card", seed: false);

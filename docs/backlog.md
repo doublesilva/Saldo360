@@ -119,7 +119,7 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 
 ### P0 — Compras internacionais no cartão
 
-- A leitura da Pluggy preserva valor e moeda originais e usa o valor na moeda da conta quando o cartão está em BRL e o débito foi efetivado. Compras sem valor BRL verificável ficam em revisão. Os seis casos históricos ainda precisam de nova coleta e homologação. [Issue #9](https://github.com/doublesilva/Saldo360/issues/9)
+- A leitura da Pluggy preserva valor e moeda originais e usa o valor na moeda da conta quando o cartão está em BRL e o débito foi efetivado. Compras sem valor BRL verificável ficam em revisão. O débito em moeda estrangeira com valor em BRL é compra mesmo quando o emissor usa operação genérica ou o rotula como transferência. Movimentos anteriores ao início da importação não pedem mais decisão, e os que já estavam na fila saem dela sem serem contabilizados. Em 15/12/2026 a fila tinha cinco casos: quatro anteriores ao início da importação e um de setembro. A homologação em produção segue pendente. [Issue #9](https://github.com/doublesilva/Saldo360/issues/9)
 
 ### P0 — Pagamentos e créditos de fatura
 

@@ -152,23 +152,26 @@ public static class PluggyFinancialMapper
 
         if (f.Date is not { } rawDate) return Review("MissingDate");
         var date = BusinessDate(rawDate);
+        // Antes de qualquer outra regra: o que é anterior ao início da importação não pede decisão, mesmo com tipo, valor ou moeda incompletos.
+        if (f.ImportFrom is { } start && date < start) return new(PluggyDisposition.OutOfRange, "BeforeImportFrom", null, 0m, date, description);
         var isDebit = string.Equals(f.Type, "DEBIT", StringComparison.OrdinalIgnoreCase);
         var isCredit = string.Equals(f.Type, "CREDIT", StringComparison.OrdinalIgnoreCase);
         if (!isDebit && !isCredit) return Review("MissingType", date: date);
         var direction = isDebit ? CategoryType.Expense : CategoryType.Income;
         if (f.Amount is not { } raw || raw == 0m) return Review("MissingAmount", direction, date: date);
-        var foreign = f.Currency is { Length: > 0 } currency && !string.Equals(currency, "BRL", StringComparison.OrdinalIgnoreCase);
+        var foreign = IsForeign(f);
         if (foreign && (f.LinkKind != PluggyLinkedAccountKind.Card || !isDebit || f.AmountInBrl is not > 0m))
             return Review("ForeignCurrency", direction, date: date);
         if (ExactCents(foreign ? f.AmountInBrl!.Value : Math.Abs(raw)) is not { } amount) return Review("AmountPrecision", direction, date: date);
 
         PluggyMovement Result(PluggyDisposition disposition, string? reason = null, CategoryType? dir = null) => new(disposition, reason, dir ?? direction, amount, date, description);
 
-        if (f.ImportFrom is { } start && date < start) return Result(PluggyDisposition.OutOfRange, "BeforeImportFrom");
         if (f.Status == PluggyTransactionStatus.Unknown) return Review("UnknownStatus", direction, amount, date);
 
         return f.LinkKind == PluggyLinkedAccountKind.Card ? DecideCard(f, resolution, Result) : DecideBank(f, today, resolution, isDebit, isCredit, Result);
     }
+
+    private static bool IsForeign(ImportedFacts f) => f.Currency is { Length: > 0 } currency && !string.Equals(currency, "BRL", StringComparison.OrdinalIgnoreCase);
 
     private static readonly HashSet<string> CardChargeCategories = new(StringComparer.Ordinal)
         { "tax on financial operations", "bank fees", "interests charged", "late payment and overdraft costs" };
@@ -200,6 +203,10 @@ public static class PluggyFinancialMapper
             // Débito de operação genérica, mas com categoria de consumo do banco: é compra comum (transferência e financiamento continuam em revisão).
             PluggyTransactionClass.InsufficientInformation when isDebit && f.ClassReason == "UnclassifiedCardOperation" && inCatalog =>
                 result(PluggyDisposition.CardPurchase, "CardPurchaseByCategory", CategoryType.Expense),
+            // Débito efetivado em moeda estrangeira (já com o valor em reais, exigido em Decide): é compra internacional, ainda que o emissor o rotule como
+            // "transferência" ou não informe categoria. Pix, boleto, encargo e crédito contratado existem só em reais; saque e demais operações têm código próprio.
+            PluggyTransactionClass.InsufficientInformation when isDebit && f.ClassReason == "UnclassifiedCardOperation" && operation is null or "" or "OUTROS" && IsForeign(f) =>
+                result(PluggyDisposition.CardPurchase, "ForeignCardPurchase", CategoryType.Expense),
             // Estornos, devoluções e cashback: crédito da fatura quando há evidência estruturada; senão revisão (nunca receita comum).
             PluggyTransactionClass.InsufficientInformation when !isDebit && f.ClassReason is "CardRefund" or "CardCredit" => CardCreditDecision(f, category, operation, result),
             // Operações de crédito contratadas e demais casos: sem decisão humana não são consumo nem receita.

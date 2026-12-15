@@ -23,6 +23,30 @@ public sealed class PluggyFinancialMapperTests
         Assert.Equal("ForeignCurrency", PluggyFinancialMapper.Decide(foreign with { Type = "CREDIT", AmountInBrl = 113.24m }, Today).Reason);
     }
 
+    [Theory]
+    [InlineData("OUTROS", "Transfers", PluggyDisposition.CardPurchase, "ForeignCardPurchase")]
+    [InlineData("OUTROS", null, PluggyDisposition.CardPurchase, "ForeignCardPurchase")]
+    [InlineData(null, "Transfers", PluggyDisposition.CardPurchase, "ForeignCardPurchase")]
+    [InlineData("SAQUE", "Transfers", PluggyDisposition.Review, "Card:UnclassifiedCardOperation")]
+    [InlineData("OPERACOES_CREDITO_CONTRATADAS_CARTAO", null, PluggyDisposition.Review, "Card:CardCreditOperation")]
+    public void AForeignCardDebitSettledInBrlIsAPurchaseEvenWhenTheIssuerLabelsItGenerically(string? operation, string? category, PluggyDisposition disposition, string reason)
+    {
+        var foreign = Facts(PluggyLinkedAccountKind.Card, amount: 10m, operation: operation, currency: "USD", category: category) with { AmountInBrl = 54.60m };
+        var decision = PluggyFinancialMapper.Decide(foreign, Today);
+        Assert.Equal((disposition, reason, 54.60m), (decision.Disposition, decision.Reason, decision.Amount));
+        // A mesma operação genérica em reais continua em revisão: sem moeda estrangeira não há evidência de compra.
+        Assert.Equal(PluggyDisposition.Review, PluggyFinancialMapper.Decide(foreign with { Currency = "BRL", AmountInBrl = null }, Today).Disposition);
+    }
+
+    [Fact]
+    public void NothingBeforeTheImportStartIsEverSentToReview()
+    {
+        var old = Facts(PluggyLinkedAccountKind.Card, amount: 10m, operation: "OUTROS", currency: "USD", day: "2026-08-31", importFrom: new DateOnly(2026, 9, 1));
+        ImportedFacts[] incomplete = [old, old with { AmountInBrl = 54.60m }, old with { Type = null }, old with { Amount = null }, old with { Currency = "BRL", Amount = 10.123m }];
+        Assert.All(incomplete, f => Assert.Equal((PluggyDisposition.OutOfRange, "BeforeImportFrom"), (PluggyFinancialMapper.Decide(f, Today).Disposition, PluggyFinancialMapper.Decide(f, Today).Reason)));
+        Assert.Equal("ForeignCurrency", PluggyFinancialMapper.Decide(old with { ImportFrom = new DateOnly(2026, 8, 31) }, Today).Reason);
+    }
+
     private static ImportedFacts Facts(PluggyLinkedAccountKind kind = PluggyLinkedAccountKind.Bank, string? type = "DEBIT", decimal? amount = -10.25m, string status = "Posted",
         string? operation = "BOLETO", string day = "2026-10-05", PluggyTransactionClass? cls = null, string reason = "BankDebit:BOLETO", string? currency = "BRL",
         int? number = null, int? total = null, string? description = "Mercado", DateOnly? importFrom = null, string? category = null)

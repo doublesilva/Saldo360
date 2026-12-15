@@ -339,7 +339,12 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
                     if (resolution is not null) creditEvidence[t.Id] = evidence with { Treatment = PriorTreatment.LearnedExpense };
                 }
                 var movement = PluggyFinancialMapper.Decide(ImportedFacts.From(t, link), today, resolution);
-                if (movement.Disposition == PluggyDisposition.OutOfRange) { outOfRange++; continue; }
+                if (movement.Disposition == PluggyDisposition.OutOfRange)
+                {
+                    // Rastro antigo, sem efeito e sem decisão do usuário, de algo anterior ao início da importação: sai da fila e não é contabilizado.
+                    if (existing is { Resolution: null, State: PluggyPostingState.NeedsReview or PluggyPostingState.WaitingPosted }) existing.Ignore("BeforeImportFrom", null, now);
+                    outOfRange++; continue;
+                }
                 decisions[t.Id] = movement;
                 if (existing is null)
                 {

@@ -63,7 +63,8 @@ Usa campos **estruturados** (tipo `DEBIT`/`CREDIT`, operação, metadados de car
 |---|---|
 | Conta bancária, `POSTED`, `DEBIT`/`CREDIT` | Despesa/receita realizada (`PluggyImport`), na data do banco (dia UTC). |
 | `PENDING`, data futura | Aguarda (`WaitingPosted`): **não** entra no realizado. Ao efetivar, entra. |
-| Anterior a `importFrom` | Ignorada (não gera rastro). |
+| Anterior a `importFrom` | Ignorada (não gera rastro), antes de qualquer outra verificação. Rastro antigo ainda em revisão ou aguardando, sem decisão do usuário, passa a `Ignored` (`BeforeImportFrom`). |
+| Compra de cartão em moeda estrangeira, `POSTED`, com valor em BRL informado | Compra pelo valor em BRL, inclusive com operação `OUTROS` ou ausente e categoria genérica. Sem valor em BRL → revisão. |
 | Compra ou parcela de cartão (`POSTED`) | Compra de **uma parcela** na fatura do cartão. Parcela `k/N` recebe o sufixo `(k/N)` só a partir dos metadados estruturados. Categoria: mapeada ou "Outros". |
 | Crédito no cartão com operação `PAGAMENTO_FATURA` | Evidência do pagamento (`Covered`); nunca receita. |
 | Débito bancário igual (valor) e próximo (±3 dias) a um pagamento de fatura de cartão integrado, **correspondência única** (ou, para o débito rotulado como pagamento de cartão, igual a um `payments[]` da fatura, ±2 dias) | Pagamento de fatura (ver abaixo e §13). A dica "descrição cita fatura" só desempata. |
