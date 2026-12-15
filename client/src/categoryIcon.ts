@@ -10,7 +10,7 @@ const rules: readonly (readonly [RegExp, IconName])[] = [
   [/saude|farmacia|medic|esporte|academia/, 'health'],
   [/educa|escola|\bcurso/, 'school'],
   [/tecnologia|digita|internet|telefon|software|equipamento/, 'device'],
-  [/imposto|seguro|iptu|ipva/, 'document'],
+  [/imposto|tribut|seguro|iptu|ipva/, 'document'],
   [/encargo|\bjuros|multa|\biof\b|tarifa|financiamento/, 'percent'],
   [/lazer|viage|passeio|assinatura|roupa|compras|presente|festa/, 'bag'],
   [/rendimento|investimento|receita|recebimento|venda/, 'coin'],

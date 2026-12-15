@@ -291,8 +291,10 @@ export function Transactions({
       if (key !== lastKey) lastDay = null
       lastKey = key
       if (key && collapsed.has(key)) continue
-      if (byDay && entry.date !== lastDay) bodyRows.push(<tr key={`day-${entry.id}`} className="entries__day"><th colSpan={8} scope="rowgroup">{formatDayLabel(entry.date)}</th></tr>)
-      lastDay = entry.date
+      // No grupo do cartão a data é o vencimento da fatura, não o dia da compra: o cabeçalho diz isso.
+      const day = group?.kind === 'Card' && entry.dateKind === 'Invoice' ? `${dateKindLabels.Invoice}: ${formatDate(entry.date).slice(0, 5)}` : formatDayLabel(entry.date)
+      if (byDay && day !== lastDay) bodyRows.push(<tr key={`day-${entry.id}`} className="entries__day"><th colSpan={8} scope="rowgroup">{day}</th></tr>)
+      lastDay = day
       bodyRows.push(<Row key={entry.id} entry={entry} byDay={byDay} categories={categories} busy={busyId === entry.id} detailOpen={detailId === entry.id} menuOpen={menuId === entry.id} menuRef={menuRef}
         onMenu={() => setMenuId(current => current === entry.id ? null : entry.id)} onAction={action => void run(entry, action)}
         onRecategorize={id => void recategorize(entry, id)} onNature={nature => void changeNature(entry, nature)} />)

@@ -108,6 +108,10 @@
 @media (max-width: 48rem) {
   .entries__table tr.entries__group, .entries__table tr.entries__group > th { display: block; }
   .entries__group-totals { gap: .4rem 1rem; }
+  /* Rodapé em blocos: como linha de tabela ele passava da largura da tela e cortava as somas. */
+  .entries__table tfoot, .entries__table .entries__summary, .entries__table .entries__summary > * { display: block; }
+  .entries__table .entries__summary > th { white-space: normal; }
+  .entries__table .entries__summary > .entries__num { padding: .4rem .75rem .6rem; border-top: 0; }
   /* Grupos em uma linha que desliza para o lado: o atalho não empurra a lista para fora da primeira tela. */
   .entries__groups ul { flex-wrap: nowrap; padding: .2rem .2rem .5rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--en-border) transparent; }
   .entries__groups li { flex: none; }

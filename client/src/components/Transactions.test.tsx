@@ -389,6 +389,14 @@ describe('Lançamentos — formulário e avisos', () => {
       summary({ key: 'account:acc-itau', kind: 'Account', id: 'acc-itau', name: 'Itaú PF', count: 3, activeCount: 2, cancelledCount: 1, transferCount: 1, outflow: '10.00', inflow: '5000.00', paymentsOut: '300.00', budgetNet: '10.00', startsOnPage: 2 }),
     ]
 
+    it('no celular o grupo do cartão diz que a data é o vencimento da fatura, e o da conta mostra o dia', async () => {
+      vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+      mockApi({ items: items.map(item => item.card ? { ...item, dateKind: 'Invoice' as const } : item), page: { groups, totalCount: 43, pageSize: 25 } }); renderPage()
+      await screen.findAllByText('Mercado')
+      const days = [...document.querySelectorAll('.entries__day')].map(row => row.textContent)
+      expect(days).toHaveLength(2); expect(days[0]).toBe('Vencimento da fatura: 05/10'); expect(days[1]).toMatch(/^Segunda-feira, 05\/10/)
+    })
+
     it('mostra o cabeçalho de cada grupo com o total do grupo INTEIRO, distinguindo o que aparece nesta página, e destaca o financiamento de fatura', async () => {
       mockApi({ items, page: { groups, totals: summary({ key: 'all', kind: 'All', id: null, name: 'Todos os lançamentos filtrados', count: 43, outflow: '4010.00', inflow: '5000.00', budgetNet: '3510.00' }), totalCount: 43, pageSize: 25 } }); renderPage()
       await screen.findAllByText('Mercado')

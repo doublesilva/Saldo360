@@ -6,7 +6,7 @@ const expense = (name: string, path: string | null = null) => entryIcon({ type: 
 describe('entryIcon', () => {
   it.each([
     ['Mercado e feira', 'cart'], ['Refeições fora e delivery', 'food'], ['Financiamento do veículo', 'car'], ['Aluguel e financiamento', 'home'],
-    ['Farmácia e cuidados pessoais', 'health'], ['Cursos e formação', 'school'], ['Software e serviços digitais', 'device'], ['Impostos PF', 'document'],
+    ['Farmácia e cuidados pessoais', 'health'], ['Cursos e formação', 'school'], ['Software e serviços digitais', 'device'], ['Impostos PF', 'document'], ['Tributos', 'document'],
     ['Juros e multas', 'percent'], ['Assinaturas e clubes', 'bag'], ['Rendimentos financeiros', 'coin'], ['Salário', 'work'],
   ])('%s → %s', (name, icon) => expect(expense(name)).toBe(icon))
 
