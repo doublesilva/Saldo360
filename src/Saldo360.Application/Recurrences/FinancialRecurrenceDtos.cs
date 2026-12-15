@@ -17,3 +17,11 @@ public sealed record RecurrenceDetailsResult(RecurrenceDto? Recurrence, IDiction
 public sealed record RecurrenceListResult(IReadOnlyList<RecurrenceDto>? Items, IDictionary<string,string[]>? Errors, bool NotFound);
 public enum RecurrenceAccess { Allowed, NotFound, Invalid, Conflict }
 public sealed record RecurrenceOperationResult(RecurrenceAccess Access, RecurrenceDto? Recurrence, IDictionary<string,string[]>? Errors, string? Message = null);
+
+/// <summary>
+/// Resumo da tela de Recorrências (F4), calculado pelo mesmo calendário das ocorrências: o que as recorrências ativas somam no mês de hoje
+/// (America/Sao_Paulo), quantas vencem nos próximos 7 dias e a próxima ocorrência de cada uma. Pausadas e encerradas não entram.
+/// </summary>
+public sealed record RecurrenceSummaryDto(DateOnly Today, string Competence, int ActiveCount, int PausedCount, decimal ExpenseInMonth, decimal IncomeInMonth,
+    int DueInNextSevenDays, IReadOnlyList<RecurrenceNextOccurrenceDto> Next);
+public sealed record RecurrenceNextOccurrenceDto(Guid RecurrenceId, DateOnly Date, decimal Amount);

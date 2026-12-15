@@ -27,6 +27,12 @@ async function problem(response: Response): Promise<Record<string, string[]>> { 
 async function mutate<T>(url: string, method: string, body?: unknown): Promise<T> { const response = await fetch(url, { method, headers: { ...headers, 'Content-Type': 'application/json', [CSRF_HEADER]: await getCsrfToken() }, body: body === undefined ? undefined : JSON.stringify(body) }); if (!response.ok) { const errors = await problem(response); throw Object.assign(new Error(Object.values(errors).flat()[0] ?? 'Falha na operação.'), { errors, status: response.status }) } return await response.json() as T }
 
 export async function listRecurrences(workspaceId: string, includeArchived = true, signal?: AbortSignal) { const response = await fetch(`${base(workspaceId)}?includeArchived=${includeArchived}`, { signal, headers }); if (!response.ok) throw new Error(`Falha ao carregar recorrências (HTTP ${response.status}).`); return await response.json() as FinancialRecurrence[] }
+/** Resumo da tela (F4), calculado no servidor pelo calendário das ocorrências: soma do mês de hoje, vencimentos em 7 dias e a próxima ocorrência de cada ativa. */
+export interface RecurrenceSummary {
+  today: string; competence: string; activeCount: number; pausedCount: number; expenseInMonth: string; incomeInMonth: string; dueInNextSevenDays: number
+  next: Array<{ recurrenceId: string; date: string; amount: string }>
+}
+export async function getRecurrenceSummary(workspaceId: string, signal?: AbortSignal) { const response = await fetch(`${base(workspaceId)}/summary`, { signal, headers }); if (!response.ok) throw new Error('Não foi possível carregar o resumo das recorrências.'); return response.json() as Promise<RecurrenceSummary> }
 export async function createRecurrence(workspaceId: string, input: RecurrenceInput) { return mutate<FinancialRecurrence>(base(workspaceId), 'POST', input) }
 export async function updateRecurrence(workspaceId: string, id: string, input: RecurrenceInput) { return mutate<FinancialRecurrence>(base(workspaceId, id), 'PUT', input) }
 export async function changeRecurrence(workspaceId: string, id: string, action: 'pause' | 'resume' | 'end') { return mutate<FinancialRecurrence>(`${base(workspaceId, id)}/${action}`, 'POST') }

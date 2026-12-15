@@ -15,6 +15,7 @@ public static class FinancialRecurrenceEndpoints
         g.MapPost("/{id:guid}/resume",(Guid workspaceId,Guid id,CurrentUser u,FinancialRecurrenceService s,CancellationToken ct)=>Change(workspaceId,id,u,s,"resume",ct)).AddEndpointFilter<ValidateCsrfTokenFilter>();
         g.MapPost("/{id:guid}/end",(Guid workspaceId,Guid id,CurrentUser u,FinancialRecurrenceService s,CancellationToken ct)=>Change(workspaceId,id,u,s,"end",ct)).AddEndpointFilter<ValidateCsrfTokenFilter>();
         g.MapDelete("/{id:guid}", (Guid workspaceId,Guid id,CurrentUser u,FinancialRecurrenceService s,CancellationToken ct)=>Change(workspaceId,id,u,s,"archive",ct)).AddEndpointFilter<ValidateCsrfTokenFilter>();
+        g.MapGet("/summary",Summary);
         g.MapGet("/{id:guid}/occurrences",Occurrences);
         g.MapPost("/{id:guid}/materialize",Materialize).AddEndpointFilter<ValidateCsrfTokenFilter>();
         g.MapGet("/{id:guid}/materializations",Materializations);
@@ -29,6 +30,7 @@ public static class FinancialRecurrenceEndpoints
     }
     private static async Task<IResult> Create(Guid workspaceId,RecurrenceRequest? request,CurrentUser user,FinancialRecurrenceService service,CancellationToken ct){if(await user.GetUserIdAsync(ct) is not{ } uid)return Results.Unauthorized();var r=await service.CreateAsync(workspaceId,uid,ToInput(request),ct);return Result(r,x=>Results.Created($"/api/financial-workspaces/{workspaceId}/recurrences/{x.Id}",RecurrenceResponse.From(x)));}
     private static async Task<IResult> Get(Guid workspaceId,Guid id,CurrentUser user,FinancialRecurrenceService service,CancellationToken ct){if(await user.GetUserIdAsync(ct) is not{ } uid)return Results.Unauthorized();var r=await service.GetAsync(workspaceId,id,uid,ct);return r is null?Results.NotFound():Results.Ok(RecurrenceResponse.From(r));}
+    private static async Task<IResult> Summary(Guid workspaceId,CurrentUser user,FinancialRecurrenceService service,CancellationToken ct){if(await user.GetUserIdAsync(ct) is not{ } uid)return Results.Unauthorized();var r=await service.SummaryAsync(workspaceId,uid,ct);return r is null?Results.NotFound():Results.Ok(RecurrenceSummaryResponse.From(r));}
     private static async Task<IResult> List(Guid workspaceId,bool? includeArchived,CurrentUser user,FinancialRecurrenceService service,CancellationToken ct){if(await user.GetUserIdAsync(ct) is not{ } uid)return Results.Unauthorized();var r=await service.ListAsync(workspaceId,uid,includeArchived??false,ct);return r.NotFound?Results.NotFound():Results.Ok(r.Items!.Select(RecurrenceResponse.From));}
     private static async Task<IResult> Update(Guid workspaceId,Guid id,RecurrenceRequest? request,CurrentUser user,FinancialRecurrenceService service,CancellationToken ct){if(await user.GetUserIdAsync(ct) is not{ } uid)return Results.Unauthorized();return Result(await service.UpdateAsync(workspaceId,id,uid,ToInput(request),ct),x=>Results.Ok(RecurrenceResponse.From(x)));}
     private static async Task<IResult> Change(Guid workspaceId,Guid id,CurrentUser user,FinancialRecurrenceService service,string operation,CancellationToken ct){if(await user.GetUserIdAsync(ct) is not{ } uid)return Results.Unauthorized();return Result(await service.ChangeAsync(workspaceId,id,uid,operation,ct),x=>Results.Ok(RecurrenceResponse.From(x)));}
@@ -90,3 +92,9 @@ public sealed record LinkBankTransactionRequest(Guid? TransactionId);
 public sealed record SettleReviewRequest(Guid? TransactionId);
 public sealed record ReviewCandidateResponse(Guid TransactionId,DateOnly Date,string Amount,string Description,string AccountName);
 public sealed record BankCandidateResponse(Guid TransactionId,DateOnly Date,string Amount,string Description,string Status);
+public sealed record RecurrenceNextOccurrenceResponse(Guid RecurrenceId,DateOnly Date,string Amount);
+public sealed record RecurrenceSummaryResponse(DateOnly Today,string Competence,int ActiveCount,int PausedCount,string ExpenseInMonth,string IncomeInMonth,int DueInNextSevenDays,IReadOnlyList<RecurrenceNextOccurrenceResponse> Next)
+{
+    public static RecurrenceSummaryResponse From(RecurrenceSummaryDto x)=>new(x.Today,x.Competence,x.ActiveCount,x.PausedCount,Money.Format(x.ExpenseInMonth),Money.Format(x.IncomeInMonth),x.DueInNextSevenDays,
+        x.Next.Select(n=>new RecurrenceNextOccurrenceResponse(n.RecurrenceId,n.Date,Money.Format(n.Amount))).ToList());
+}

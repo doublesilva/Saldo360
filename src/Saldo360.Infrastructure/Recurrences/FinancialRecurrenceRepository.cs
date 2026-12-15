@@ -10,6 +10,8 @@ internal sealed class FinancialRecurrenceRepository(Saldo360DbContext db) : IFin
     public async Task AddAsync(FinancialRecurrence recurrence,CancellationToken ct){db.FinancialRecurrences.Add(recurrence);await db.SaveChangesAsync(ct);}
     public Task<FinancialRecurrence?> FindEntityAsync(Guid workspaceId,Guid id,CancellationToken ct)=>db.FinancialRecurrences.SingleOrDefaultAsync(x=>x.WorkspaceId==workspaceId&&x.Id==id,ct);
     public Task SaveAsync(CancellationToken ct)=>db.SaveChangesAsync(ct);
+    public async Task<IReadOnlyList<FinancialRecurrence>> ListActiveEntitiesAsync(Guid workspaceId, CancellationToken ct) =>
+        await db.FinancialRecurrences.AsNoTracking().Where(x => x.WorkspaceId == workspaceId && x.Status == RecurrenceStatus.Active).OrderBy(x => x.StartDate).ThenBy(x => x.Id).ToListAsync(ct);
     public Task<bool> HasMaterializationsAsync(Guid workspaceId, Guid recurrenceId, CancellationToken ct) => db.FinancialRecurrenceMaterializations.AnyAsync(x => x.WorkspaceId == workspaceId && x.RecurrenceId == recurrenceId, ct);
     public Task<RecurrenceDto?> GetAsync(Guid workspaceId,Guid id,CancellationToken ct)=>Project(db.FinancialRecurrences.Where(x=>x.WorkspaceId==workspaceId&&x.Id==id)).SingleOrDefaultAsync(ct);
     public async Task<IReadOnlyList<RecurrenceDto>> ListAsync(Guid workspaceId, bool includeArchived, CancellationToken ct)

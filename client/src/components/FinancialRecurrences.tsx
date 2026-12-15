@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { listAccounts, type FinancialAccount } from '../api/accounts'
 import { listCategories, type FinancialCategory } from '../api/categories'
-import { archiveRecurrence, changeRecurrence, createRecurrence, listMaterializations, listOccurrences, listRecurrences, materializeRecurrence, updateRecurrence, type FinancialRecurrence, type RecurrenceFrequency, type RecurrenceInput, type RecurrenceMaterialization, type RecurrenceOccurrence } from '../api/recurrences'
+import { archiveRecurrence, changeRecurrence, createRecurrence, getRecurrenceSummary, listMaterializations, listOccurrences, listRecurrences, materializeRecurrence, updateRecurrence, type FinancialRecurrence, type RecurrenceSummary, type RecurrenceFrequency, type RecurrenceInput, type RecurrenceMaterialization, type RecurrenceOccurrence } from '../api/recurrences'
 import { decimalToInput, formatBrlDecimal, formatDate, parseAmount } from '../money'
 import { expenseNatureLabels, type ExpenseNature } from '../api/expenseNature'
 import { categoryPath } from '../categoryTree'
@@ -15,14 +15,68 @@ const errorMessage = (error: unknown) => error instanceof Error ? error.message 
 const firstError = (error: unknown) => { const errors = (error as { errors?: Record<string, string[]> })?.errors; return errors ? Object.values(errors).flat()[0] ?? errorMessage(error) : errorMessage(error) }
 const frequencyLabel: Record<RecurrenceFrequency, string> = { Weekly: 'Semanal', Monthly: 'Mensal', Yearly: 'Anual' }
 const statusLabel = { Active: 'Ativa', Paused: 'Pausada', Ended: 'Encerrada', Archived: 'Arquivada' }
+const monthName = (competence: string) => new Date(`${competence}-15T12:00:00`).toLocaleDateString('pt-BR', { month: 'long' })
 
+type RecurrenceFilter = 'active' | 'inactive' | 'all'
+const filterLabel: Record<RecurrenceFilter, string> = { active: 'Ativas', inactive: 'Pausadas e encerradas', all: 'Todas, incluindo arquivadas' }
+const inFilter = (filter: RecurrenceFilter, item: FinancialRecurrence) =>
+  filter === 'all' || (filter === 'active' ? item.status === 'Active' : item.status === 'Paused' || item.status === 'Ended')
+const periodicity = (item: FinancialRecurrence) => item.interval > 1 ? `${frequencyLabel[item.frequency]} · a cada ${item.interval}` : frequencyLabel[item.frequency]
+
+/**
+ * Recorrências no modelo F4: números do mês no topo (calculados no servidor pelo calendário das ocorrências) e uma tabela com a próxima data,
+ * o valor, a periodicidade, a conta e a situação, que pausa ou retoma na própria linha. O detalhe (ocorrências e materializações) abre ao escolher a linha.
+ */
 export function FinancialRecurrences({ workspaceId, refreshKey = 0, onChanged, onNavigateToAgenda }: { workspaceId: string; refreshKey?: number; onChanged?: () => void; onNavigateToAgenda?: (competence: string) => void }) {
-  const [items, setItems] = useState<FinancialRecurrence[]>([]); const [accounts, setAccounts] = useState<FinancialAccount[]>([]); const [categories, setCategories] = useState<FinancialCategory[]>([]); const [selectedId, setSelectedId] = useState<string | null>(null); const [showArchived, setShowArchived] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null); const [editing, setEditing] = useState<FinancialRecurrence | null>(null)
-  const load = useCallback(async (signal: AbortSignal) => { const [recurrences, loadedAccounts, loadedCategories] = await Promise.all([listRecurrences(workspaceId, true, signal), listAccounts(workspaceId, true, signal), listCategories(workspaceId, true, signal)]); setItems(recurrences); setAccounts(loadedAccounts); setCategories(loadedCategories) }, [workspaceId])
+  const [items, setItems] = useState<FinancialRecurrence[]>([]); const [accounts, setAccounts] = useState<FinancialAccount[]>([]); const [categories, setCategories] = useState<FinancialCategory[]>([])
+  const [summary, setSummary] = useState<RecurrenceSummary | null>(null); const [loaded, setLoaded] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(null); const [filter, setFilter] = useState<RecurrenceFilter>('active'); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null); const [editing, setEditing] = useState<FinancialRecurrence | null>(null)
+  const load = useCallback(async (signal: AbortSignal) => {
+    const [recurrences, loadedAccounts, loadedCategories, loadedSummary] = await Promise.all([listRecurrences(workspaceId, true, signal), listAccounts(workspaceId, true, signal), listCategories(workspaceId, true, signal),
+      getRecurrenceSummary(workspaceId, signal).catch(() => null)]) // sem o resumo, a tabela continua útil; os números do topo ficam indisponíveis
+    setItems(recurrences); setAccounts(loadedAccounts); setCategories(loadedCategories); setSummary(loadedSummary); setLoaded(true)
+  }, [workspaceId])
   useEffect(() => { const controller = new AbortController(); void load(controller.signal).catch((failure) => { if (!controller.signal.aborted) setError(errorMessage(failure)) }); return () => controller.abort() }, [load, refreshKey])
-  const visible = items.filter((item) => showArchived || item.status !== 'Archived')
-  const selected = visible.find((item) => item.id === selectedId) ?? (visible[0] ?? null)
-  return <section className="family-section recurrence-page" aria-live="polite"><div className="section-heading"><div><h3>Recorrências</h3></div><button type="button" className="button--primary" onClick={() => setEditing({} as FinancialRecurrence)}>Nova recorrência</button></div><div className="form-row"><label>Exibir<select value={showArchived ? 'all' : 'active'} onChange={(event) => setShowArchived(event.target.value === 'all')}><option value="active">Ativas e encerradas</option><option value="all">Incluindo arquivadas</option></select></label></div>{error && <p className="status status--down" role="alert">{error}</p>}{visible.length === 0 ? <div className="empty-state"><p>Nenhuma recorrência cadastrada.</p><button type="button" onClick={() => setEditing({} as FinancialRecurrence)}>Cadastrar recorrência</button></div> : <div className="recurrence-layout"><div className="recurrence-list" aria-label="Recorrências">{visible.map((item) => <button type="button" key={item.id} className={selected?.id === item.id ? 'recurrence-card recurrence-card--selected' : 'recurrence-card'} onClick={() => setSelectedId(item.id)}><strong>{item.description}</strong><span>{item.type === 'Income' ? 'Receita' : 'Despesa'} · {formatBrlDecimal(item.amount)}</span><span>{frequencyLabel[item.frequency]} · {statusLabel[item.status]}</span></button>)}</div>{selected && <RecurrenceDetails workspaceId={workspaceId} recurrence={selected} accounts={accounts} categories={categories} busy={busy} setBusy={setBusy} onEdit={() => setEditing(selected)} onChanged={() => { void load(new AbortController().signal); onChanged?.() }} onNavigateToAgenda={onNavigateToAgenda} />}</div>}{editing && <RecurrenceForm workspaceId={workspaceId} recurrence={editing.id ? editing : null} accounts={accounts} categories={categories} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(new AbortController().signal); onChanged?.() }} />}</section>
+  const reload = () => { void load(new AbortController().signal); onChanged?.() }
+  const visible = items.filter((item) => inFilter(filter, item))
+  const selected = visible.find((item) => item.id === selectedId) ?? null
+  const next = new Map((summary?.next ?? []).map((item) => [item.recurrenceId, item]))
+  const destination = (item: FinancialRecurrence) => item.creditCardId ? 'Cartão de crédito' : accounts.find((account) => account.id === item.accountId)?.name ?? 'Conta'
+  const toggle = async (item: FinancialRecurrence) => {
+    setBusy(true); setError(null)
+    try { await changeRecurrence(workspaceId, item.id, item.status === 'Active' ? 'pause' : 'resume'); reload() } catch (failure) { setError(firstError(failure)) } finally { setBusy(false) }
+  }
+  const unavailable = 'Indisponível'
+  return <section className="family-section recurrence-page" aria-live="polite">
+    <div className="section-heading"><div><h3>Recorrências</h3></div><button type="button" className="button--primary" onClick={() => setEditing({} as FinancialRecurrence)}>Nova recorrência</button></div>
+    {items.length > 0 && <div className="recurrence-figures">
+      <article aria-label="Despesas recorrentes no mês"><span>Despesas recorrentes em {summary ? monthName(summary.competence) : 'este mês'}</span><strong>{summary ? formatBrlDecimal(summary.expenseInMonth) : unavailable}</strong>
+        {summary && Number(summary.incomeInMonth) > 0 && <small>Receitas recorrentes: {formatBrlDecimal(summary.incomeInMonth)}</small>}</article>
+      <article aria-label="Vencem nos próximos 7 dias"><span>Vencem nos próximos 7 dias</span><strong>{summary ? summary.dueInNextSevenDays : unavailable}</strong></article>
+      <article aria-label="Recorrências ativas"><span>Ativas</span><strong>{summary ? summary.activeCount : unavailable}</strong>{summary && summary.pausedCount > 0 && <small>{summary.pausedCount} {summary.pausedCount === 1 ? 'pausada' : 'pausadas'}</small>}</article>
+    </div>}
+    {items.length > 0 && <div className="form-row"><label>Exibir<select value={filter} onChange={(event) => setFilter(event.target.value as RecurrenceFilter)}>
+      {(Object.keys(filterLabel) as RecurrenceFilter[]).map((key) => <option key={key} value={key}>{filterLabel[key]}</option>)}</select></label></div>}
+    {error && <p className="status status--down" role="alert">{error}</p>}
+    {loaded && items.length === 0 ? <div className="empty-state"><p>Nenhuma recorrência cadastrada.</p><button type="button" onClick={() => setEditing({} as FinancialRecurrence)}>Cadastrar recorrência</button></div>
+      : visible.length === 0 ? loaded && <p className="meta">Nenhuma recorrência em “{filterLabel[filter]}”.</p>
+      : <div className="recurrence-table__scroll"><table className="recurrence-table">
+        <thead><tr><th scope="col">Descrição</th><th scope="col">Próxima</th><th scope="col" className="recurrence-table__amount">Valor</th><th scope="col">Periodicidade</th><th scope="col">Conta ou cartão</th><th scope="col">Situação</th></tr></thead>
+        <tbody>{visible.map((item) => { const upcoming = next.get(item.id); return <tr key={item.id} className={selected?.id === item.id ? 'recurrence-table__row--selected' : undefined}>
+          <th scope="row"><button type="button" className="recurrence-table__open" aria-expanded={selected?.id === item.id} onClick={() => setSelectedId(selected?.id === item.id ? null : item.id)}>{item.description}</button>
+            <small>{item.type === 'Income' ? 'Receita' : 'Despesa'}{item.isEstimated ? ' · valor estimado' : ''}</small></th>
+          <td>{upcoming ? formatDate(upcoming.date) : '—'}</td>
+          <td className="recurrence-table__amount">{formatBrlDecimal(item.amount)}</td>
+          <td>{periodicity(item)}</td>
+          <td>{destination(item)}</td>
+          <td>{item.status === 'Active' || item.status === 'Paused'
+            ? <button type="button" className="recurrence-switch" role="switch" aria-checked={item.status === 'Active'} aria-label={`${item.description} ativa`} disabled={busy} onClick={() => void toggle(item)}>{statusLabel[item.status]}</button>
+            : <span className="status">{statusLabel[item.status]}</span>}</td>
+        </tr> })}</tbody>
+      </table></div>}
+    {selected && <RecurrenceDetails workspaceId={workspaceId} recurrence={selected} accounts={accounts} categories={categories} busy={busy} setBusy={setBusy} onEdit={() => setEditing(selected)} onChanged={reload} onNavigateToAgenda={onNavigateToAgenda} />}
+    {editing && <RecurrenceForm workspaceId={workspaceId} recurrence={editing.id ? editing : null} accounts={accounts} categories={categories} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload() }} />}
+  </section>
 }
 
 function RecurrenceDetails({ workspaceId, recurrence, accounts, categories, busy, setBusy, onEdit, onChanged, onNavigateToAgenda }: { workspaceId: string; recurrence: FinancialRecurrence; accounts: FinancialAccount[]; categories: FinancialCategory[]; busy: boolean; setBusy: (value: boolean) => void; onEdit: () => void; onChanged: () => void; onNavigateToAgenda?: (competence: string) => void }) {

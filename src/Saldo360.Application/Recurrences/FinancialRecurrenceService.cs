@@ -21,6 +21,31 @@ public sealed class FinancialRecurrenceService(IFinancialWorkspaceRepository wor
     public async Task<RecurrenceDto?> GetAsync(Guid workspaceId, Guid id, Guid userId, CancellationToken ct) => await IsParticipant(workspaceId,userId,ct) ? await repository.GetAsync(workspaceId,id,ct) : null;
     public async Task<RecurrenceListResult> ListAsync(Guid workspaceId, Guid userId, bool includeArchived, CancellationToken ct) =>
         !await IsParticipant(workspaceId,userId,ct) ? new(null,null,true) : new(await repository.ListAsync(workspaceId,includeArchived,ct),null,false);
+    /// <summary>Janela da próxima ocorrência: cobre uma recorrência anual com folga.</summary>
+    private const int NextOccurrenceHorizonDays = 400;
+
+    public async Task<RecurrenceSummaryDto?> SummaryAsync(Guid workspaceId, Guid userId, CancellationToken ct)
+    {
+        if (!await IsParticipant(workspaceId, userId, ct)) return null;
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo")).DateTime);
+        var monthStart = new DateOnly(today.Year, today.Month, 1);
+        var monthEnd = monthStart.AddMonths(1).AddDays(-1);
+        var weekEnd = today.AddDays(6);
+        var active = await repository.ListActiveEntitiesAsync(workspaceId, ct);
+        var paused = (await repository.ListAsync(workspaceId, false, ct)).Count(x => x.Status == RecurrenceStatus.Paused);
+        decimal expense = 0, income = 0; var dueSoon = 0; var next = new List<RecurrenceNextOccurrenceDto>();
+        foreach (var recurrence in active)
+        {
+            foreach (var occurrence in FinancialRecurrenceCalendar.CalculateOccurrences(recurrence, monthStart, monthEnd))
+                if (occurrence.Type == CategoryType.Income) income += occurrence.Amount; else expense += occurrence.Amount;
+            var upcoming = FinancialRecurrenceCalendar.CalculateOccurrences(recurrence, today, today.AddDays(NextOccurrenceHorizonDays)).FirstOrDefault();
+            if (upcoming is null) continue;
+            next.Add(new(recurrence.Id, upcoming.Date, upcoming.Amount));
+            if (upcoming.Date <= weekEnd) dueSoon++;
+        }
+        return new(today, $"{today:yyyy-MM}", active.Count, paused, expense, income, dueSoon, next);
+    }
+
     public async Task<RecurrenceOperationResult> UpdateAsync(Guid workspaceId, Guid id, Guid userId, RecurrenceInput input, CancellationToken ct)
     {
         if (!await IsParticipant(workspaceId,userId,ct)) return new(RecurrenceAccess.NotFound,null,null);
