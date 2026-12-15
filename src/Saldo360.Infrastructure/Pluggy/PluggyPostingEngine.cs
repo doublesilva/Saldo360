@@ -356,6 +356,8 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
 
             // 2) Desfaz pares cujo dado de origem mudou ou cuja outra ponta foi cancelada pelo usuário; depois pareia o que sobrou.
             UnwindBrokenPairs();
+            // Antes do pareamento: o crédito de um pagamento já registrado não pode sair à procura de outro débito de mesmo valor.
+            CoverCreditsOfRecordedPayments(linkOf);
             var pairing = Pair(linkOf);
             var confirmedIncome = FindConfirmedExternalIncome(order);
 
@@ -373,6 +375,7 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
             RecordInstitutionClosures();
             await db.SaveChangesAsync(ct);
             await ApplyBillPaymentsAsync(pairing, linkOf, ct);
+            review -= CoverCreditsOfRecordedPayments(linkOf); // créditos dos pagamentos registrados nesta passada, contados há pouco como revisão
             await db.SaveChangesAsync(ct);
             await RemoveStaleInvoicesAsync(ct);
             await db.SaveChangesAsync(ct);
@@ -743,8 +746,9 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
             }
             foreach (var posting in postings.Values.Where(Settled).ToList())
             {
+                if (posting.CounterpartPostingId is not { } counterpartId) continue; // já desfeito nesta passada pela outra ponta
                 if (!decisions.TryGetValue(posting.ImportedTransactionId, out var movement)) continue;
-                var counterpart = byId.GetValueOrDefault(posting.CounterpartPostingId!.Value);
+                var counterpart = byId.GetValueOrDefault(counterpartId);
                 var userBroke = counterpart is null || counterpart.State is PluggyPostingState.Ignored;
                 var changed = posting.State == PluggyPostingState.Applied && movement.Disposition is PluggyDisposition.TransferCandidate or PluggyDisposition.TransferProbe or PluggyDisposition.BankMovement or PluggyDisposition.BankDebitBillHint
                     && (posting.AppliedAmount != movement.Amount || posting.AppliedDate != movement.Date);
@@ -759,7 +763,60 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
                 if (counterpart is not null && !userBroke) UnwindPair(posting, counterpart, "SourceChanged");
                 else if (posting.State == PluggyPostingState.Covered) posting.Review("BillPaymentWithoutBankDebit", now);
             }
+            // Crédito que descrevia um pagamento desfeito acima volta a ser avaliado (um pagamento pode ter mais de um crédito apontando para ele).
+            foreach (var posting in postings.Values.Where(p => p.State == PluggyPostingState.Covered && p.CounterpartPostingId is not null).ToList())
+                if (byId.GetValueOrDefault(posting.CounterpartPostingId!.Value) is not { State: PluggyPostingState.Applied, Kind: PluggyPostingKind.CardBillPayment })
+                    posting.Review("BillPaymentWithoutBankDebit", now);
         }
+
+        /// <summary>
+        /// Crédito do cartão que descreve um pagamento de fatura já registrado pela saída bancária: é evidência dele, não pendência, e não cria nem altera
+        /// valor. Só com valor exato, data próxima e correspondência única no mesmo cartão:
+        /// <list type="bullet">
+        /// <item>crédito identificado como pagamento pelo banco: o pagamento ainda não pode ter a ponta do cartão (um segundo crédito igual pode ser outro pagamento);</item>
+        /// <item>crédito genérico (o emissor não informa a operação): a fatura precisa informar exatamente um pagamento desse valor. Nunca pela descrição. Pode
+        /// conviver com o crédito identificado, porque há emissor que envia o mesmo pagamento nas duas formas.</item>
+        /// </list>
+        /// </summary>
+        private int CoverCreditsOfRecordedPayments(Dictionary<Guid, PluggyAccountLink> linkOf)
+        {
+            var invoiceById = invoices.Values.ToDictionary(i => i.Id);
+            var recorded = new List<(PluggyPosting Posting, FinancialCreditCardInvoice Invoice, PairItem Item)>();
+            foreach (var posting in postings.Values.Where(p => p.State == PluggyPostingState.Applied && p.Kind == PluggyPostingKind.CardBillPayment))
+            {
+                if (posting.CreditCardInvoicePaymentId is not { } paymentId || !corePayments.TryGetValue(paymentId, out var payment)
+                    || payment.Status != FinancialCreditCardInvoicePaymentStatus.Active || !invoiceById.TryGetValue(payment.InvoiceId, out var invoice)) continue;
+                recorded.Add((posting, invoice, new PairItem(posting.Id, posting.AccountLinkId, payment.Amount, payment.PaymentDate, false)));
+            }
+            if (recorded.Count == 0) return 0;
+
+            var postingById = recorded.ToDictionary(r => r.Posting.Id, r => r.Posting);
+            var count = 0;
+            foreach (var link in links.Values.Where(l => l.Kind == PluggyLinkedAccountKind.Card && l.CreditCardId != null))
+            {
+                var ofCard = recorded.Where(r => r.Invoice.CreditCardId == link.CreditCardId).ToList();
+                if (ofCard.Count == 0) continue;
+                List<PairItem> Credits(Func<Guid, PluggyMovement, bool> matches) => decisions
+                    .Where(d => linkOf[d.Key].Id == link.Id && postings[d.Key] is { Resolution: null, State: PluggyPostingState.WaitingPosted or PluggyPostingState.NeedsReview } && matches(d.Key, d.Value))
+                    .Select(d => new PairItem(d.Key, link.Id, d.Value.Amount, d.Value.Date, false)).ToList();
+
+                var identified = PluggyPairing.Match(Credits((_, m) => m.Disposition == PluggyDisposition.CardBillPayment),
+                    ofCard.Where(r => r.Posting.CounterpartPostingId is null).Select(r => r.Item).ToList(), BillPaymentToleranceDays, differentLinks: true);
+                var generic = PluggyPairing.Match(Credits((id, m) => IsGenericCardCredit(imported[id], m)),
+                    ofCard.Where(r => ReportedPayments(r.Invoice.CreditCardId, r.Invoice).Count(p => p.Amount == r.Item.Amount
+                        && Math.Abs(p.PaymentDate.DayNumber - r.Item.Date.DayNumber) <= BillEvidenceToleranceDays) == 1).Select(r => r.Item).ToList(),
+                    BillEvidenceToleranceDays, differentLinks: true);
+
+                foreach (var (creditId, paymentPostingId) in identified.Pairs) { postingById[paymentPostingId].AttachCardCredit(postings[creditId].Id, now); Cover(creditId, paymentPostingId); }
+                foreach (var (creditId, paymentPostingId) in generic.Pairs) Cover(creditId, paymentPostingId);
+            }
+            return count;
+
+            void Cover(Guid creditId, Guid paymentPostingId) { postings[creditId].Cover(paymentPostingId, now); covered++; count++; }
+        }
+
+        private static bool IsGenericCardCredit(PluggyImportedTransaction t, PluggyMovement movement) =>
+            movement is { Disposition: PluggyDisposition.Review, Reason: "Card:CardCredit" } && !PluggyFinancialMapper.DescribesRefund(t.Description, t.DescriptionRaw);
 
         private void UnwindPair(PluggyPosting a, PluggyPosting b, string reason)
         {
@@ -1199,7 +1256,7 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
             var transaction = FinancialTransaction.CreateInvoicePayment(workspaceId, bankLink.FinancialAccountId!.Value, $"Pagamento de fatura {invoice.Competence}", bank.Amount, bank.Date, userId, now);
             var payment = FinancialCreditCardInvoicePayment.Create(workspaceId, invoice.Id, bankLink.FinancialAccountId.Value, transaction.Id, OperationId(bankPosting.ImportedTransactionId), bank.Date, bank.Amount, userId, now);
             db.FinancialTransactions.Add(transaction); db.FinancialCreditCardInvoicePayments.Add(payment);
-            coreTransactions[transaction.Id] = transaction;
+            coreTransactions[transaction.Id] = transaction; corePayments[payment.Id] = payment;
             bankPosting.ApplyBillPayment(transaction.Id, payment.Id, cardPosting?.Id, bank.Amount, bank.Date, now);
             if (cardPosting is not null) { cardPosting.Cover(bankPosting.Id, now); covered++; }
             billsPaired++; created++;

@@ -123,7 +123,7 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 
 ### P0 — Pagamentos e créditos de fatura
 
-- A projeção e o pagamento manual usam o saldo da fatura fechada informado pelo emissor e consideram pagamentos em BRL com data até hoje. Valores do emissor e do caixa podem representar a mesma quitação, então prevalece o maior total. Se a fatura ainda tiver saldo e o total confirmado pelo emissor superar o registrado no caixa, a API pede conciliação antes de aceitar outro pagamento manual. Um débito integrado posterior registra a saída de caixa sem duplicar o pagamento projetado. A homologação dos dois casos históricos segue pendente. [Issue #8](https://github.com/doublesilva/Saldo360/issues/8)
+- A projeção e o pagamento manual usam o saldo da fatura fechada informado pelo emissor e consideram pagamentos em BRL com data até hoje. Valores do emissor e do caixa podem representar a mesma quitação, então prevalece o maior total. Se a fatura ainda tiver saldo e o total confirmado pelo emissor superar o registrado no caixa, a API pede conciliação antes de aceitar outro pagamento manual. Um débito integrado posterior registra a saída de caixa sem duplicar o pagamento projetado. O crédito do cartão que chega depois do pagamento registrado é reconhecido como evidência dele e sai da revisão, inclusive quando o emissor não identifica a operação. A homologação em produção dos casos que estavam na fila em 15/12/2026 segue pendente. [Issue #8](https://github.com/doublesilva/Saldo360/issues/8)
 
 ### P0 — Financiamento de fatura e Pix no cartão
 

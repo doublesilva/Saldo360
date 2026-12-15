@@ -1409,6 +1409,149 @@ public sealed partial class PluggyFinancialIntegrationTests(PostgresFixture post
         Assert.Equal(("230.00", "0.00"), (Money(invoice, "paid"), Money(invoice, "remaining")));
     }
 
+    // ---- Crédito do cartão que descreve um pagamento já registrado ------------------------------------------------------------
+
+    private static PluggyTransaction IdentifiedPaymentCredit(string id, decimal amount, int daysAgo = 10) =>
+        Tx(id, CardA, daysAgo, -amount, operation: "PAGAMENTO_FATURA", description: "Pagamento recebido", card: OnBill("bill-1"), type: "CREDIT", category: "Credit card payment");
+
+    /// <summary>Mesmo pagamento sem a operação estruturada: o emissor manda "OUTROS" e só a fatura (payments[]) diz que é pagamento.</summary>
+    private static PluggyTransaction GenericPaymentCredit(string id, decimal amount, int daysAgo = 10, string description = "PAGAMENTO DEBITO AUTOMATICO") =>
+        Tx(id, CardA, daysAgo, -amount, operation: "OUTROS", description: description, card: OnBill("bill-1"), type: "CREDIT", category: "Transfer - Internal");
+
+    private async Task<PluggyPosting> PostingOfAsync(string pluggyId)
+    {
+        await using var db = Db();
+        return await db.PluggyPostings.AsNoTracking().SingleAsync(p => db.PluggyImportedTransactions.Any(t => t.Id == p.ImportedTransactionId && t.PluggyTransactionId == pluggyId));
+    }
+
+    private async Task AssertOnePaymentAsync(Ctx c, decimal amount)
+    {
+        await using var db = Db();
+        Assert.Equal(amount, (await db.FinancialCreditCardInvoicePayments.AsNoTracking().SingleAsync(p => p.Status == FinancialCreditCardInvoicePaymentStatus.Active)).Amount);
+        var core = Assert.Single(await CoreAsync(c.Workspace), t => !t.IsCancelled);
+        Assert.Equal((FinancialTransactionOrigin.CreditCardInvoicePayment, amount), (core.Origin, core.Amount)); // uma saída de caixa, nenhuma receita
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ACardCreditThatArrivesAfterThePaymentWasRecordedIsItsEvidenceAndLeavesTheReview(bool identified)
+    {
+        var c = await ArrangeAsync("issue8-late-credit", seed: false);
+        Pluggy.TransactionsByAccount[BankA] = [BankPayment("pay", 10, 230m)];
+        SeedCycle(230m, payments: [(230m, 10)]);
+        await LinkBankAsync(c);
+        var cardLink = await LinkCardAsync(c, 3, 12);
+        await SyncAsync(c); // o débito quita a fatura pelo payments[], sem a ponta do cartão
+        await AssertOnePaymentAsync(c, 230m);
+
+        SeedCycle(230m, payments: [(230m, 10)], extra: [identified ? IdentifiedPaymentCredit("late", 230m) : GenericPaymentCredit("late", 230m)]);
+        await SyncAsync(c);
+        await PostAsync(c, $"{Integration(c.Workspace)}/reprocess");
+
+        Assert.Empty(Reasons(await ReviewAsync(c)));
+        var credit = await PostingOfAsync("late");
+        Assert.Equal((PluggyPostingState.Covered, PluggyPostingKind.CardBillPayment, (Guid?)(await PostingOfAsync("pay")).Id), (credit.State, credit.Kind, credit.CounterpartPostingId));
+        await AssertOnePaymentAsync(c, 230m);
+        Assert.Equal(("Closed", "Paid", "Reconciled"), States((await BillsOfAsync(c, cardLink))[0]));
+    }
+
+    [Fact]
+    public async Task TheSamePaymentDescribedByTwoCardCreditsIsRecordedOnceWhateverTheirOrder()
+    {
+        var c = await ArrangeAsync("issue8-twin-credit", seed: false);
+        Pluggy.TransactionsByAccount[BankA] = [BankPayment("pay", 10, 230m)];
+        SeedCycle(230m, payments: [(230m, 10)], extra: [GenericPaymentCredit("generic", 230m)]);
+        await LinkBankAsync(c);
+        await LinkCardAsync(c, 3, 12);
+        await SyncAsync(c); // reconhecido já na primeira passada
+        Assert.Empty(Reasons(await ReviewAsync(c)));
+
+        SeedCycle(230m, payments: [(230m, 10)], extra: [GenericPaymentCredit("generic", 230m), IdentifiedPaymentCredit("identified", 230m)]);
+        await SyncAsync(c);
+        await SyncAsync(c);
+
+        Assert.Empty(Reasons(await ReviewAsync(c)));
+        Assert.All(new[] { await PostingOfAsync("generic"), await PostingOfAsync("identified") }, p => Assert.Equal(PluggyPostingState.Covered, p.State));
+        await AssertOnePaymentAsync(c, 230m);
+    }
+
+    [Theory]
+    [InlineData("amount")]
+    [InlineData("date")]
+    [InlineData("refund")]
+    [InlineData("twice")]
+    public async Task AGenericCardCreditWithoutUnequivocalPaymentEvidenceStaysInReview(string difference)
+    {
+        var c = await ArrangeAsync("issue8-generic-" + difference, seed: false);
+        Pluggy.TransactionsByAccount[BankA] = [BankPayment("pay", 10, 230m)];
+        PluggyTransaction[] credits = difference switch
+        {
+            "amount" => [GenericPaymentCredit("g1", 229.99m)],
+            "date" => [GenericPaymentCredit("g1", 230m, daysAgo: 4)],
+            "refund" => [GenericPaymentCredit("g1", 230m, description: "ESTORNO LOJA")],
+            _ => [GenericPaymentCredit("g1", 230m), GenericPaymentCredit("g2", 230m)],
+        };
+        SeedCycle(230m, payments: [(230m, 10)], extra: credits);
+        await LinkBankAsync(c);
+        await LinkCardAsync(c, 3, 12);
+
+        await SyncAsync(c);
+        await SyncAsync(c);
+
+        Assert.Equal(credits.Select(_ => "Card:CardCredit"), Reasons(await ReviewAsync(c)));
+        await AssertOnePaymentAsync(c, 230m);
+    }
+
+    [Fact]
+    public async Task ASecondIdentifiedCreditWithoutItsOwnDebitStaysInReviewAndALateCreditNeverTakesAnotherDebit()
+    {
+        var c = await ArrangeAsync("issue8-second-credit", seed: false);
+        Pluggy.TransactionsByAccount[BankA] = [BankPayment("pay", 10, 100m)];
+        SeedCycle(230m, payments: [(100m, 10)]);
+        await LinkBankAsync(c);
+        await LinkCardAsync(c, 3, 12);
+        await SyncAsync(c);
+
+        // A fatura ainda comporta 130: o crédito tardio é do pagamento registrado, nunca motivo para quitar com outra despesa de mesmo valor.
+        Pluggy.TransactionsByAccount[BankA] = [BankPayment("pay", 10, 100m), Tx("market", BankA, 9, -100m, operation: "CARTAO", description: "MERCADO", category: "Groceries")];
+        SeedCycle(230m, payments: [(100m, 10)], extra: [IdentifiedPaymentCredit("late", 100m)]);
+        await SyncAsync(c);
+        Assert.Equal(PluggyPostingState.Covered, (await PostingOfAsync("late")).State);
+        Assert.Equal(PluggyPostingKind.BankMovement, (await PostingOfAsync("market")).Kind);
+
+        Pluggy.TransactionsByAccount[BankA] = [BankPayment("pay", 10, 100m)];
+        SeedCycle(230m, payments: [(100m, 10)], extra: [IdentifiedPaymentCredit("late", 100m), IdentifiedPaymentCredit("second", 100m, daysAgo: 4)]);
+        await SyncAsync(c);
+        Assert.Equal(["BillPaymentWithoutBankDebit"], Reasons(await ReviewAsync(c)));
+        await using var db = Db();
+        Assert.Equal(1, await db.FinancialCreditCardInvoicePayments.CountAsync(p => p.Status == FinancialCreditCardInvoicePaymentStatus.Active));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WhenTheRecordedPaymentIsUndoneTheCreditStopsBeingItsEvidence(bool identified)
+    {
+        var c = await ArrangeAsync("issue8-undone", seed: false);
+        PluggyTransaction credit = identified ? IdentifiedPaymentCredit("late", 230m) : GenericPaymentCredit("late", 230m);
+        Pluggy.TransactionsByAccount[BankA] = [BankPayment("pay", 10, 230m)];
+        SeedCycle(230m, payments: [(230m, 10)]);
+        await LinkBankAsync(c);
+        await LinkCardAsync(c, 3, 12);
+        await SyncAsync(c);
+        SeedCycle(230m, payments: [(230m, 10)], extra: [credit]);
+        await SyncAsync(c);
+        Assert.Equal(PluggyPostingState.Covered, (await PostingOfAsync("late")).State);
+
+        Pluggy.TransactionsByAccount[BankA] = [BankPayment("pay", 10, 200m)]; // o banco corrige o débito: já não é o pagamento que o crédito descreve
+        await SyncAsync(c);
+
+        Assert.Equal(PluggyPostingState.NeedsReview, (await PostingOfAsync("late")).State);
+        await using var db = Db();
+        Assert.Equal(0, await db.FinancialCreditCardInvoicePayments.CountAsync(p => p.Status == FinancialCreditCardInvoicePaymentStatus.Active));
+    }
+
     [Fact]
     public async Task ManualPaymentUsesTheProjectedRemainderAndWaitsForAnUnreconciledIssuerPayment()
     {

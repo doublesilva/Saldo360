@@ -139,6 +139,16 @@ public sealed class PluggyPosting : Entity
         CounterpartPostingId = counterpartPostingId;
     }
 
+    /// <summary>
+    /// O crédito identificado do cartão chegou depois de este pagamento ter sido registrado pelos <c>payments[]</c> da fatura: as duas pontas passam a
+    /// apontar uma para a outra, como se tivessem chegado juntas. Não altera o pagamento.
+    /// </summary>
+    public void AttachCardCredit(Guid cardPostingId, DateTimeOffset now)
+    {
+        if (State != PluggyPostingState.Applied || Kind != PluggyPostingKind.CardBillPayment || CounterpartPostingId is not null) return;
+        CounterpartPostingId = cardPostingId; UpdatedAt = now;
+    }
+
     public void Ignore(string reason, Guid? userId, DateTimeOffset now)
     {
         Move(PluggyPostingState.Ignored, PluggyPostingKind.None, reason, now);
