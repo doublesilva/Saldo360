@@ -964,6 +964,17 @@ describe('Visão Geral — saldo e cheque especial (T14.3)', () => {
     expect(text(screen.getByLabelText('Cheque especial'))).not.toContain('Juros e IOF estimados')
   })
 
+  it('avisa quando o limite utilizado e o saldo informados pelo banco não batem, com os dois valores; sem divergência não há aviso', async () => {
+    const base = decision(), diverging = overdraftPlan({ usedLatest: '854.85', reasons: ['OverdraftNotDerivableFromBalance'] })
+    mockApi({ plan: diverging, overview: withDecision({ context: { ...base.context, bankBalance: '-1729.83', overdraftUsed: '1729.83' } }) }); renderPage()
+    await waitFor(() => expect(text(screen.getByLabelText('Cheque especial'))).toContain('Valores do banco não batem'))
+    expect(text(screen.getByLabelText('Cheque especial'))).toContain('O banco informou R$ 854,85 de limite utilizado, mas o saldo da conta indica R$ 1.729,83.')
+    cleanup()
+    mockApi({ plan: overdraftPlan(), overview: withDecision({}) }); renderPage()
+    await waitFor(() => expect(text(screen.getByLabelText('Cheque especial'))).toContain('R$ 1.000,00'))
+    expect(text(screen.getByLabelText('Cheque especial'))).not.toContain('não batem')
+  })
+
   it('meta cumprida só quando a projeção a cumpre; abaixo da meta é dito em texto', async () => {
     const base = decision()
     mockApi({ plan: overdraftPlan(), overview: withDecision({ recovery: { ...base.recovery, band: 'Met' } }) }); renderPage()

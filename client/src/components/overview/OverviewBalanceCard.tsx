@@ -65,6 +65,9 @@ function Overdraft({ plan, decision, limit: summary, onOpen }: { plan: PlanActua
   const awaiting = perAccount && recovery.state === 'Pending'
   const showRecovery = perAccount || consolidated && (recovered !== null || projected !== null)
   const met = hasTarget && recovery.band !== null && (recovery.band === 'Met' || recovery.band === 'Exceeded')
+  // O banco informa o saldo e o limite utilizado em campos separados; o servidor sinaliza quando um não reproduz o outro. Os dois valores são mostrados como vieram, sem escolher nem corrigir.
+  const usedByBalance = decision?.context.overdraftUsed ?? null
+  const bankFiguresDisagree = used !== null && usedByBalance !== null && used !== usedByBalance && overdraft.reasons.includes('OverdraftNotDerivableFromBalance')
   return <div className="ov-overdraft" aria-label="Cheque especial">
     <div className="ov-overdraft__head">
       <span className="ov-label">Limite utilizado</span>
@@ -72,6 +75,8 @@ function Overdraft({ plan, decision, limit: summary, onOpen }: { plan: PlanActua
     </div>
     {used !== null && limit !== null && isPositiveAmount(limit) && <div className="ov-meter ov-meter--danger" role="meter" aria-label="Limite do cheque especial utilizado"
       aria-valuetext={`${money(used)} de ${money(limit)}`} style={meterStyle(used, limit)}><span /></div>}
+    {bankFiguresDisagree && <p className="ov-note"><span className="ov-tag ov-tag--warning">Valores do banco não batem</span> O banco informou {money(used)} de limite utilizado, mas o saldo da conta indica {money(usedByBalance)}.
+      {' '}Isso costuma se resolver quando os lançamentos chegam: confira depois da próxima sincronização.</p>}
     {summary && <dl className="ov-overdraft__limit">
       <div><dt>Limite disponível</dt><dd className="ov-mono">{money(summary.available)}</dd></div>
       <div><dt>Utilização</dt><dd className="ov-mono">{percentText(summary.utilizationPercent) ?? '—'}</dd></div>
