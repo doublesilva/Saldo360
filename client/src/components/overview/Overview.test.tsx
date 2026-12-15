@@ -13,7 +13,7 @@ import { overview as baseOverview, monthlyResult } from './overviewFixtures'
 import { decision } from './decisionFixtures'
 import { budgetControl, group } from './budgetControlFixtures'
 
-type Overrides = { projection?: unknown; plan?: PlanActualDashboard | Response; overview?: DashboardOverview | Response; evolution?: SixMonthPlan | Response; all?: ExpenseDistribution | Response; budgetCards?: BudgetCards | Response; budgetOutside?: BudgetOutside | Response; budgetCategories?: BudgetCategories | Response; review?: unknown | Response; classification?: unknown | Response }
+type Overrides = { projection?: unknown; classify?: Response; plan?: PlanActualDashboard | Response; overview?: DashboardOverview | Response; evolution?: SixMonthPlan | Response; all?: ExpenseDistribution | Response; budgetCards?: BudgetCards | Response; budgetOutside?: BudgetOutside | Response; budgetCategories?: BudgetCategories | Response; review?: unknown | Response; classification?: unknown | Response }
 const emptyReview = { items: [], total: 0, page: 1, pageSize: 25, counts: {} }
 const emptyClassification = { kind: 'category', from: null, to: null, wholeBudget: true, items: [], total: 0, page: 1, pageSize: 25, unclassifiableCount: 0 }
 let calls: string[] = []
@@ -44,9 +44,12 @@ const overview = withSummary()
 const answer = (value: unknown) => value instanceof Response ? value.clone() : new Response(JSON.stringify(value), { status: 200, headers: { 'Content-Type': 'application/json' } })
 function mockApi(overrides: Overrides = {}) {
   calls = []
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
-    calls.push(url)
+    calls.push(init?.method && init.method !== 'GET' ? `${init.method} ${url}` : url)
+    if (url === '/auth/csrf') return answer({ token: 'csrf' })
+    if (url.endsWith('/categories')) return answer([{ id: 'c-sal', name: 'Salário', type: 'Income', isActive: true, parentId: null }, { id: 'c-mer', name: 'Mercado', type: 'Expense', isActive: true, parentId: null }])
+    if (url.includes('/transactions/') && url.endsWith('/category') && init?.method === 'PUT') return overrides.classify ?? answer({ id: 'r2' })
     if (url.includes('/financial-dashboard/plan-actual')) return answer(overrides.plan ?? planActual)
     if (url.includes('/financial-dashboard/overview')) return answer(overrides.overview ?? overview)
     if (url.includes('/financial-dashboard/budget-categories')) return answer(overrides.budgetCategories ?? budgetCategories())
@@ -840,6 +843,26 @@ describe('Visão Geral — contas, compromissos, metas e lançamentos', () => {
     mockApi({ overview: withSummary({ goals: { ...overview.goals, items: [], activeCount: 0 } }) }); renderPage()
     await loaded()
     expect(screen.queryByRole('region', { name: 'Metas' })).toBeNull()
+  })
+
+  it('quem aguarda classificação é classificado na própria linha: grava só a categoria e recarrega a Visão Geral', async () => {
+    mockApi(); renderPage()
+    const recent = await findCard('Últimos lançamentos')
+    const select = await within(recent).findByRole('combobox', { name: 'Categoria de Salário' })
+    await waitFor(() => expect(within(select).getAllByRole('option').map(option => option.textContent)).toEqual(['Classificar…', 'Salário'])) // só categorias de receita
+    const before = calls.filter(url => url.includes('/financial-dashboard/overview')).length
+    fireEvent.change(select, { target: { value: 'c-sal' } })
+    await waitFor(() => expect(calls).toContain('PUT /api/financial-workspaces/w/transactions/r2/category'))
+    await waitFor(() => expect(calls.filter(url => url.includes('/financial-dashboard/overview')).length).toBeGreaterThan(before))
+    expect(within(recent).queryByRole('combobox', { name: 'Categoria de Mercado' })).toBeNull() // já classificado: sem seletor
+  })
+
+  it('classificação recusada pelo servidor mostra o motivo e não recarrega', async () => {
+    mockApi({ classify: new Response(JSON.stringify({ errors: { categoryId: ['Categoria inativa.'] } }), { status: 400, headers: { 'Content-Type': 'application/problem+json' } }) }); renderPage()
+    const select = await within(await findCard('Últimos lançamentos')).findByRole('combobox', { name: 'Categoria de Salário' })
+    await waitFor(() => expect(within(select).getAllByRole('option')).toHaveLength(2))
+    fireEvent.change(select, { target: { value: 'c-sal' } })
+    expect((await screen.findByText('Categoria inativa.')).getAttribute('role')).toBe('alert')
   })
 
   it('últimos lançamentos em tabela, com receita e despesa ditas em texto, e "Ver todos" no período e conta', async () => {

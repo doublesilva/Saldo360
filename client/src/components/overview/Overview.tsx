@@ -99,7 +99,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
       onOpenBudget={() => onNavigate('budgets', { competence })} onOpenCards={() => onNavigate('cards')} />
   </div>
   const evolution = <OverviewEvolutionSection competence={competence} plan={sixMonths} />
-  const recent = <OverviewRecent recent={data?.recent ?? null} {...overviewBlock}
+  const recent = <OverviewRecent recent={data?.recent ?? null} {...overviewBlock} workspaceId={workspaceId} onClassified={reloadAll}
     onOpenAll={() => recentRange && onNavigate('transactions', { transactions: recentRange, newTransaction: data?.recent.items.length === 0 })} />
   const accounts = <OverviewAccounts accounts={data?.accounts ?? null} {...overviewBlock} onOpen={() => onNavigate('accounts')} />
   const upcoming = <OverviewUpcoming commitments={data?.commitments ?? null} {...overviewBlock}

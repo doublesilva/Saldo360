@@ -2,6 +2,7 @@ import type { OverviewAccounts, OverviewCommitments, OverviewGoals, OverviewRece
 import { formatDate } from '../../money'
 import { todayInSaoPaulo } from '../../dates'
 import { OperationalError, OperationalLoading } from '../OperationalFeedback'
+import { OverviewClassify, useClassifyCategories } from './OverviewClassify'
 import { barWidth, dateTime, exceedsHundred, isNegative, isPositiveAmount, money, percentNow, percentText, unavailableBalanceReasons } from './overviewText'
 
 // Dashboard Folio: blocos compactos de apoio (contas, próximos compromissos, metas e últimos lançamentos). Só listas e totais que o servidor já calculou.
@@ -97,7 +98,11 @@ export function OverviewGoals({ goals, onOpen, onOpenGoal }: { goals: OverviewGo
 }
 
 /** Últimos lançamentos efetivos do mês e do escopo (sem pagamentos de fatura: as compras do cartão já são o consumo). */
-export function OverviewRecent({ recent, onOpenAll, ...block }: Block & { recent: OverviewRecent | null; onOpenAll: () => void }) {
+export function OverviewRecent({ recent, onOpenAll, workspaceId, onClassified, ...block }: Block & { recent: OverviewRecent | null; onOpenAll: () => void
+  /** Com os dois, quem aguarda classificação ganha a escolha da categoria na própria linha. */
+  workspaceId?: string; onClassified?: () => void }) {
+  const classifiable = Boolean(workspaceId && onClassified && recent?.items.some(item => item.awaitingClassification))
+  const categories = useClassifyCategories(workspaceId ?? '', classifiable)
   return <section className="ov-card ov-recent" aria-labelledby="ov-recent-title">
     <header className="ov-card__head"><h3 id="ov-recent-title">Últimos lançamentos {recent && recent.state === 'Complete' && <small>{recent.totalCount} no mês</small>}</h3>
       <button type="button" className="ov-link" onClick={onOpenAll}>Ver todos ›</button></header>
@@ -110,7 +115,9 @@ export function OverviewRecent({ recent, onOpenAll, ...block }: Block & { recent
             <tbody role="rowgroup">{recent.items.map(item => <tr key={item.id} role="row">
               <td role="cell" className="ov-mono ov-muted ov-recent__date">{formatDate(item.date).slice(0, 5)}</td>
               <td role="cell" className="ov-recent__desc"><strong>{item.description}</strong><small className="ov-narrow">{item.categoryName ?? 'Sem categoria'} · {item.accountName}</small>
-                {item.awaitingClassification && <span className="ov-tag ov-tag--warning">Aguardando classificação</span>}</td>
+                {item.awaitingClassification && <span className="ov-tag ov-tag--warning">Aguardando classificação</span>}
+                {item.awaitingClassification && classifiable && <OverviewClassify workspaceId={workspaceId!} transactionId={item.id} description={item.description} type={item.type}
+                  categories={categories} onClassified={onClassified!} />}</td>
               <td role="cell" className="ov-wide">{item.categoryName ?? 'Sem categoria'}</td>
               <td role="cell" className="ov-wide">{item.accountName}</td>
               <td role="cell" className={`ov-num ov-mono${item.type === 'Income' ? ' ov-positive' : ''}`}><span className="visually-hidden">{item.type === 'Income' ? 'Receita ' : 'Despesa '}</span>{item.type === 'Income' ? '+' : '−'} {money(item.amount)}</td>
