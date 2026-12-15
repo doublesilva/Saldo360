@@ -134,7 +134,6 @@
 
 /* Grade principal: corpo e coluna de apoio */
 .ov-grid, .ov-grid__main, .ov-grid__side { display: grid; gap: 1rem; align-content: start; }
-.ov-grid__main { container: ovmain / inline-size; }
 /* Orçamento mensal e despesas por categoria: um abaixo do outro em todas as larguras, mesma largura, cada um com a sua altura. */
 .ov-budget-area { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }
 .ov-budget-area > .ov-card { width: 100%; height: auto; align-self: start; gap: 1.1rem; }
@@ -253,6 +252,8 @@
 .ov .ov-goals__name { color: var(--ov-fg); font-size: .875rem; padding: 0; min-height: 1.5rem; }
 
 /* Últimos lançamentos */
+/* A lista mede a própria largura: no celular ela fica fora da coluna principal. */
+.ov-recent { container: ovrecent / inline-size; }
 .ov-recent__table { width: 100%; border-collapse: collapse; font-size: .875rem; }
 .ov-recent__table th { padding: .5rem .5rem; color: var(--ov-muted); font-size: .75rem; font-weight: 500; text-align: left; background: var(--ov-muted-bg); }
 .ov-recent__table td { padding: .65rem .5rem; border-top: 1px solid var(--ov-border); vertical-align: top; overflow-wrap: anywhere; }
@@ -339,7 +340,7 @@
   .ov-result__kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ov-grid { grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr); }
 }
-@container ovmain (max-width: 34rem) {
+@container ovrecent (max-width: 34rem) {
   .ov-recent__table .ov-wide { display: none; }
   .ov-recent__table .ov-narrow { display: block; }
   /* Cada lançamento vira um bloco: data ao lado da descrição (que quebra) e o valor completo em linha própria, sem largura mínima de tabela. */
@@ -466,4 +467,4 @@
 
 /* Classificar na própria linha dos últimos lançamentos. */
 .ov-classify { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-top: .3rem; }
-.ov-classify select { min-height: 2rem; max-width: 100%; padding: 0 .4rem; border: 1px solid var(--ov-border); border-radius: var(--ov-radius); background: var(--ov-card); color: var(--ov-fg); font: inherit; font-size: .8rem; }
+.ov-classify select { width: 11rem; min-height: 2rem; max-width: 100%; padding: 0 .4rem; border: 1px solid var(--ov-border); border-radius: var(--ov-radius); background: var(--ov-card); color: var(--ov-fg); font: inherit; font-size: .8rem; }

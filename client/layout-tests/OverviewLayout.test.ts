@@ -33,9 +33,9 @@ describe('Responsividade da Visão Geral', () => {
     expect(css).not.toMatch(/\.ov-budget-area[^{]*\{[^}]*(?:stretch|[^-]height:\s*\d)/)
     expect(css).not.toMatch(/@container[^{]*\{[^@]*\.ov-budget-area/)
     // Em larguras estreitas a tabela de lançamentos esconde Categoria e Conta e as mostra sob a descrição.
-    expect(css).toMatch(/@container ovmain \(max-width: 34rem\)\s*\{\s*\.ov-recent__table \.ov-wide\s*\{\s*display:\s*none/)
+    expect(css).toMatch(/@container ovrecent \(max-width: 34rem\)\s*\{\s*\.ov-recent__table \.ov-wide\s*\{\s*display:\s*none/)
     // No celular cada lançamento é um bloco (sem largura mínima de tabela): descrição quebra e o valor completo ocupa linha própria, sem rolagem horizontal da página.
-    expect(css).toMatch(/@container ovmain \(max-width: 34rem\)\s*\{[^@]*\.ov-recent__table, \.ov-recent__table tbody\s*\{\s*display:\s*block/)
+    expect(css).toMatch(/@container ovrecent \(max-width: 34rem\)\s*\{[^@]*\.ov-recent__table, \.ov-recent__table tbody\s*\{\s*display:\s*block/)
     expect(css).toMatch(/\.ov-recent__table tr\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*2\.75rem minmax\(0, 1fr\)/)
     expect(css).toMatch(/\.ov-recent__table td\.ov-num\s*\{[^}]*white-space:\s*normal/)
     expect(css).not.toMatch(/position:\s*sticky/)
@@ -47,6 +47,12 @@ describe('Responsividade da Visão Geral', () => {
     expect(css).not.toMatch(/^:root/m)
     // As etiquetas continuam globais: Orçamento e Projeção as usam fora do dashboard.
     expect(css).toMatch(/^\.ov-tag\s*\{/m); expect(css).toMatch(/^\.ov-stale\s*\{/m)
+  })
+
+  it('últimos lançamentos medem a própria largura (no celular ficam fora da coluna principal) e a escolha de categoria não alarga a tabela', () => {
+    expect(css).toMatch(/\.ov-recent\s*\{[^}]*container:\s*ovrecent \/ inline-size/)
+    expect(src('components/overview/OverviewLists.tsx')).toMatch(/className="ov-card ov-recent"/)
+    expect(css).toMatch(/\.ov-classify select\s*\{[^}]*width:\s*11rem[^}]*max-width:\s*100%/)
   })
 
   it('nenhum texto abaixo de 12px e alvos de toque de 44px no celular', () => {
