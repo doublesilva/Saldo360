@@ -31,7 +31,7 @@ describe('Paleta única (F8)', () => {
 
   it('passar do limite do orçamento é atenção (âmbar), não alerta vermelho', () => {
     const overview = css(join(src, 'Overview.css'))
-    expect(overview).toMatch(/\.ov-track--over \.ov-track__done \{ background: var\(--ov-warning\)/)
+    expect(overview).toMatch(/\.ov-budget-bar__over \{ background: var\(--ov-warning\)/)
     expect(overview).toMatch(/\.ov-goal-row--over \.ov-track__done \{ background: var\(--ov-warning\)/)
   })
 })

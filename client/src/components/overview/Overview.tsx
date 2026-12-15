@@ -3,10 +3,14 @@ import { getPlanActual, type PlanActualDashboard, type PlanActualScopeChoice } f
 import { getDashboardOverview } from '../../api/overview'
 import type { BudgetGroup } from '../budget/budgetText'
 import type { ExpenseNature } from '../../api/expenseNature'
-import { addCalendarMonths } from '../../dates'
+import { addCalendarMonths, todayInSaoPaulo } from '../../dates'
 import { OverviewResult, OverviewComposition } from './OverviewResult'
 import { OverviewBalanceCard } from './OverviewBalanceCard'
-import { OverviewSummary } from './OverviewSummary'
+import { OverviewSummary, type PeriodKind } from './OverviewSummary'
+import { OverviewBalanceTrend } from './OverviewBalanceTrend'
+import { OverviewMovement } from './OverviewMovement'
+import { OverviewBudgetSummary } from './OverviewBudgetSummary'
+import { CoverageLine, SourceLine } from './OverviewProvenance'
 import { OverviewBell } from './OverviewBell'
 import { OverviewOverdraftOutlook } from './OverviewOverdraftOutlook'
 import { OverviewQualityBadge } from './OverviewQualityBadge'
@@ -18,6 +22,7 @@ import { OverviewBudgetProgress } from './OverviewBudgetProgress'
 import { OverviewAccounts, OverviewGoals, OverviewRecent, OverviewUpcoming } from './OverviewLists'
 import { OverviewSetupGuide } from './OverviewSetupGuide'
 import { useSixMonthPlan } from './useSixMonthPlan'
+import { useOverdraftOutlook } from './useOverdraftOutlook'
 import { buildPriorityItems } from './priorityItems'
 import { loadDecisionSummary } from '../decisionQueue/queueModel'
 import { monthTitle, periodLabels, scopeLabel } from './overviewText'
@@ -41,8 +46,8 @@ export type Go = (section: OverviewSection, context?: OverviewNavigation) => voi
 export interface BlockLoad<T> { data: T | null; loading: boolean; error: unknown; retry: () => void }
 
 /**
- * Visão Geral (T14.3): cabeçalho com competência e conta; A) resultado do mês, B) composição do fluxo de caixa e C) saldo e cheque especial; D) orçamento mensal; E) próximas ações;
- * F) evolução (resultado orçamentário) e últimos lançamentos; e, na coluna de apoio, contas, próximos compromissos e metas. Cada seção carrega e falha de forma independente. Consultas: `plan-actual`, `financial-dashboard/overview` e `monthly-plan/six-months` (e, ao pedir "Ver todas", a distribuição
+ * Visão Geral: cabeçalho com competência, conta e qualidade dos dados. Painel em quatro níveis: 1) saldo atual, saldo projetado e resultado; 2) evolução diária do saldo e recuperação do
+ * cheque especial; 3) movimentação e orçamento PF; 4) próximas ações. Abaixo, orçamento mensal detalhado, evolução de seis meses e últimos lançamentos; e, na coluna de apoio, contas, próximos compromissos e metas. Cada seção carrega e falha de forma independente. Consultas: `plan-actual`, `financial-dashboard/overview` e `monthly-plan/six-months` (e, ao pedir "Ver todas", a distribuição
  * completa das despesas). Todo valor vem do servidor.
  */
 export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionChange, onNavigate, notice }: {
@@ -79,6 +84,14 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
   const items = useMemo(() => buildPriorityItems({ competence, decision: data?.decision ?? null, control: data?.budgetControl ?? null, pfControl: data?.pfBudgetControl ?? null, plan: planData, classification: data?.classification ?? null, decisions: queueData }),
     [competence, data, planData, queueData])
   const alertsState = { loading: planBlock.loading || overviewBlock.loading || queue.load.state === 'loading', failed: Boolean(planBlock.error || overviewBlock.error || queue.load.state === 'error' || queueData?.failedSources.length) }
+  // Enquanto o servidor não responde, o mês já é reconhecido pela competência: os títulos não piscam com os do mês corrente.
+  const currentMonth = todayInSaoPaulo().slice(0, 7)
+  const kind: PeriodKind = data?.monthlyResult?.periodKind ?? planData?.periodKind ?? (competence > currentMonth ? 'Future' : competence < currentMonth ? 'Past' : 'Current')
+  const outlookLoad = useOverdraftOutlook(workspaceId, competence, planData?.periodKind === 'Current' ? data?.scopeAccountId ?? null : null, projectionKey)
+  // Reserva o lugar da recuperação enquanto a conta do recorte ainda não é conhecida: o painel não muda de forma ao carregar.
+  const outlook = overviewBlock.loading && kind === 'Current' && scope.kind !== 'all' ? { state: 'loading' as const } : outlookLoad
+  const overdraftAlert = items.find(item => item.key === 'overdraft-used')
+  const coveredKey = outlook.state === 'ready' && overdraftAlert?.accountId && overdraftAlert.accountId === data?.scopeAccountId ? overdraftAlert.key : null
   const compact = useMediaQuery(compactMedia)
   const [contextOpen, setContextOpen] = useState(false)
   const [bellOpen, setBellOpen] = useState(false)
@@ -119,6 +132,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
     </select>
   </>
   const bell = <OverviewBell items={items} state={alertsState} open={bellOpen} onOpenChange={setBellOpen} onNavigate={onNavigate} onReload={reloadAll} />
+  const actions = <OverviewAlerts items={items} coveredKey={coveredKey} state={alertsState} onNavigate={onNavigate} onReload={reloadAll} onOpenAll={() => setBellOpen(true)} />
   const newEntry = () => onNavigate('transactions', { newTransaction: true })
 
   return <div className="ov" aria-live="polite">
@@ -140,7 +154,12 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
           <p className="ov-meta">{scopeText || 'Carregando conta…'}</p>
         </>}
         {notice && <p className="ov-meta" role="status">{notice}</p>}
-        <OverviewQualityBadge quality={data?.quality} plan={planData} open={qualityOpen} onOpenChange={setQualityOpen} workspaceId={workspaceId} onSynced={reloadAll} onOpenAutomation={openAutomation} />
+        <OverviewQualityBadge quality={data?.quality} plan={planData} open={qualityOpen} onOpenChange={setQualityOpen} workspaceId={workspaceId} onSynced={reloadAll} onOpenAutomation={openAutomation}
+          origin={data && <>
+            {!data.quality && <CoverageLine partial={data.monthlyResult?.state === 'Partial' || planData?.coverage.complete === false} reasons={[...(data.monthlyResult?.reasons ?? []), ...(planData?.coverage.reasons ?? [])]} />}
+            {planData && planData.situation.unavailableAccounts > 0 && <p className="ov-meta">{planData.situation.unavailableAccounts === 1 ? 'Uma conta ficou' : `${planData.situation.unavailableAccounts} contas ficaram`} fora do saldo projetado.</p>}
+            <SourceLine source={data.decision?.context.source} updatedAt={data.decision?.context.lastSyncedAt} queriedAt={overview.loadedAt} />
+          </>} />
       </div>
       {!compact && <div className="ov-filters">
         {contextFields}
@@ -150,10 +169,13 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
     </header>
 
     <div className="ov-dashboard-lead">
-      <OverviewSummary queriedAt={overview.loadedAt} competence={competence} result={data?.monthlyResult ?? null} decision={data?.decision ?? null} plan={planData} planLoading={planBlock.loading} control={data?.pfBudgetControl ?? null} repassePj={data?.transfers?.state === 'Complete' ? data.transfers.receivedFromPj ?? null : null} naoReceita={data?.transfers?.nonRevenue ?? null} block={overviewBlock} onNavigate={onNavigate}
-        overdraft={data?.scopeAccountId && planData?.periodKind === 'Current'
-          ? <OverviewOverdraftOutlook workspaceId={workspaceId} competence={competence} accountId={data.scopeAccountId} refreshKey={projectionKey} /> : null} />
-      <OverviewAlerts items={items} state={alertsState} onNavigate={onNavigate} onReload={reloadAll} onOpenAll={() => setBellOpen(true)} />
+      <OverviewSummary competence={competence} kind={kind} result={data?.monthlyResult ?? null} decision={data?.decision ?? null} plan={planData} planLoading={planBlock.loading} block={overviewBlock} />
+      {compact && actions}
+      <OverviewBalanceTrend workspaceId={workspaceId} competence={competence} accountId={data?.scopeAccountId ?? null} refreshKey={projectionKey} decision={data?.decision ?? null} block={overviewBlock} wide={outlook.state === 'none'} />
+      <OverviewOverdraftOutlook load={outlook} onOpen={() => data?.scopeAccountId && onNavigate('planning', { planningTab: 'six', competence, recoveryScope: { kind: 'account', accountId: data.scopeAccountId } })} />
+      <OverviewMovement data={data} loading={overviewBlock.loading} future={kind === 'Future'} />
+      <OverviewBudgetSummary control={data?.pfBudgetControl ?? null} loading={overviewBlock.loading} onOpen={() => onNavigate('budgets', { competence })} />
+      {!compact && actions}
     </div>
     <OverviewSetupGuide workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey} plan={sixMonths} onNavigate={onNavigate} />
 

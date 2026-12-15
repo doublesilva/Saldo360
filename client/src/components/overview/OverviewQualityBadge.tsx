@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import type { DashboardOverview } from '../../api/overview'
 import type { PlanActualDashboard } from '../../api/planActual'
 import { OverviewSyncHealth, OverviewSyncLine } from './OverviewSync'
@@ -10,9 +10,11 @@ import { qualityPoints } from './qualityPoints'
  * Selo único de qualidade dos dados (F10/V3), no cabeçalho: quando o banco foi sincronizado e quantos pontos estão parciais. Abre os motivos, a saúde da
  * sincronização e o botão de sincronizar. O dado parcial continua visível (contagem sempre presente) sem repetir "cobertura parcial" no corpo da tela.
  */
-export function OverviewQualityBadge({ quality, plan, open, onOpenChange, workspaceId, onSynced, onOpenAutomation }: {
+export function OverviewQualityBadge({ quality, plan, open, onOpenChange, workspaceId, onSynced, onOpenAutomation, origin }: {
   quality: DashboardOverview['quality'] | undefined; plan: PlanActualDashboard | null; open: boolean; onOpenChange: (open: boolean) => void
   workspaceId: string; onSynced: () => void; onOpenAutomation: (connectionIds: string[]) => void
+  /** Origem e horário dos valores do resumo: centralizados aqui, em vez de repetidos no corpo da tela. */
+  origin?: ReactNode
 }) {
   const panel = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -30,7 +32,8 @@ export function OverviewQualityBadge({ quality, plan, open, onOpenChange, worksp
   const synced = health && health.state !== 'UpToDate' ? `Sincronização bancária: ${syncHealthSummaryLabel(health)}`
     : sync?.latestSuccessAt ? `Banco sincronizado ${dateTime(sync.latestSuccessAt)}` : sync ? 'Sem sincronização com o banco' : 'Sem integração bancária'
   const attention = points.length > 0 || Boolean(health && health.state !== 'UpToDate')
-  const label = `${synced} · ${points.length === 0 ? 'dados completos' : `${points.length} ${points.length === 1 ? 'ponto parcial' : 'pontos parciais'}`}`
+  // Sem a avaliação do servidor não se afirma que os dados estão completos.
+  const label = !quality ? synced : `${synced} · ${points.length === 0 ? 'dados completos' : `${points.length} ${points.length === 1 ? 'ponto parcial' : 'pontos parciais'}`}`
   return <div className="ov-quality-badge">
     <button type="button" className={`ov-quality-badge__button${attention ? ' ov-quality-badge__button--partial' : ''}`} aria-haspopup="dialog" aria-expanded={open}
       aria-controls="ov-quality-panel" onClick={() => onOpenChange(!open)}>{label}</button>
@@ -41,7 +44,8 @@ export function OverviewQualityBadge({ quality, plan, open, onOpenChange, worksp
       </header>
       {sync && <OverviewSyncHealth sync={sync} onOpenAutomation={ids => { onOpenChange(false); onOpenAutomation(ids) }} />}
       {sync && <OverviewSyncLine workspaceId={workspaceId} sync={sync} onSynced={onSynced} />}
-      {points.length === 0 ? <p className="ov-meta">Nenhum ponto parcial nos dados deste mês.</p>
+      {origin}
+      {!quality ? null : points.length === 0 ? <p className="ov-meta">Nenhum ponto parcial nos dados deste mês.</p>
         : <ul className="ov-quality-badge__list">{points.map(point => <li key={point.key}>
           <strong>{point.label}</strong> <span className="ov-tag ov-tag--warning">{point.state === 'Partial' ? 'Parcial' : 'Indisponível'}</span>
           <p className="ov-meta">{point.reasons.length > 0 ? point.reasons.join(' ') : 'A cobertura disponível limita a conferência deste bloco.'}</p>

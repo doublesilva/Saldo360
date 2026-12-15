@@ -1,15 +1,18 @@
 import type { Go } from './Overview'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
+import { Icon } from '../Icon'
 import { severityText, visibleItems, type PriorityAction, type PriorityItem } from './priorityItems'
 
-// Próximas ações: logo abaixo dos filtros, até duas decisões — o que precisa de atenção (título), por quê (evidência) e onde resolver (ação). Os demais ficam no sino do
-// cabeçalho, na mesma ordem. A gravidade vem em texto além da cor. Cada fonte carrega e falha de forma independente: o que já está confirmado aparece enquanto o resto carrega.
+// Próximas ações: até duas decisões em linhas compactas que levam direto a onde resolver. As evidências e os demais avisos ficam no sino do cabeçalho, na mesma ordem.
+// A gravidade vem no ícone e em texto (para leitores de tela), além da cor. Cada fonte carrega e falha de forma independente: o que já está confirmado aparece enquanto o resto carrega.
 
 export interface AlertsState { loading: boolean; failed: boolean }
 
-/** Lista de avisos com evidências e ações; a mesma na página e no sino. */
+const runner = (onNavigate: Go, onReload: () => void) => (action: PriorityAction) => { if (action.reload) onReload(); else if (action.to) onNavigate(action.to.section, action.to.context) }
+
+/** Lista completa de avisos, com evidências e ações (sino). */
 export function AlertList({ id, items, onNavigate, onReload }: { id?: string; items: PriorityItem[]; onNavigate: Go; onReload: () => void }) {
-  const run = (action: PriorityAction) => { if (action.reload) onReload(); else if (action.to) onNavigate(action.to.section, action.to.context) }
+  const run = runner(onNavigate, onReload)
   return <ul id={id} className="ov-alerts__list">{items.map(item => <li key={item.key} className={`ov-alert ov-alert--${item.rank}`}>
     <p className="ov-alert__head"><span className="ov-alert__severity">{severityText[item.rank]}</span> <strong>{item.title}</strong></p>
     <p className="ov-alert__evidence">{item.impact}</p>
@@ -24,17 +27,29 @@ export function AlertList({ id, items, onNavigate, onReload }: { id?: string; it
   </li>)}</ul>
 }
 
-export function OverviewAlerts({ items, state, onNavigate, onReload, onOpenAll }: { items: PriorityItem[]; state: AlertsState; onNavigate: Go; onReload: () => void; onOpenAll: () => void }) {
-  const shown = visibleItems(items, false)
+/** `coveredKey`: aviso já respondido por outro bloco da página (a recuperação do cheque especial); continua no sino, mas não repete aqui. */
+export function OverviewAlerts({ items, coveredKey = null, state, onNavigate, onReload, onOpenAll }: { items: PriorityItem[]; coveredKey?: string | null; state: AlertsState; onNavigate: Go; onReload: () => void; onOpenAll: () => void }) {
+  const shown = visibleItems(items.filter(item => item.key !== coveredKey), false)
+  const run = runner(onNavigate, onReload)
   const hidden = items.length - shown.length
-  return <section className="ov-alerts" aria-labelledby="ov-alerts-title" aria-busy={state.loading || undefined}>
-    <h3 id="ov-alerts-title" className="ov-alerts__title">Próximas ações</h3>
-    {items.length > 0 && <AlertList id="ov-alerts-list" items={shown} onNavigate={onNavigate} onReload={onReload} />}
+  return <section className="ov-card ov-alerts" aria-labelledby="ov-alerts-title" aria-busy={state.loading || undefined}>
+    <h3 id="ov-alerts-title" className="ov-card__title"><Icon name="bell" />Próximas ações</h3>
+    {shown.length > 0 && <ul id="ov-alerts-list" className="ov-actions">{shown.map(item => <li key={item.key} className={`ov-action ov-action--${item.rank}`}>
+      {item.action ? <button type="button" onClick={() => run(item.action as PriorityAction)}><ActionText item={item} /><span className="visually-hidden">{item.action.label}</span><span className="ov-action__go" aria-hidden="true">›</span></button>
+        : <div><ActionText item={item} /></div>}
+    </li>)}</ul>}
     {state.loading && (items.length === 0
       ? <div className="ov-alerts__loading"><LoadingNote>Verificando pontos de atenção</LoadingNote><Skeleton width="min(22rem, 90%)" height="1rem" /><Skeleton width="min(14rem, 60%)" height=".8rem" /></div>
       : <p className="ov-meta" role="status">Carregando mais sinais…</p>)}
     {state.failed && !state.loading && <p className="ov-meta ov-alerts__failed" role="alert">Não foi possível carregar todos os sinais, então esta lista pode estar incompleta. <button type="button" className="ov-link" onClick={onReload}>Tentar novamente</button></p>}
-    {!state.loading && !state.failed && items.length === 0 && <p className="ov-empty ov-alerts__empty">Nenhuma ação prioritária identificada com os dados atuais.</p>}
-    {hidden > 0 && <button type="button" className="ov-link ov-alerts__more" aria-haspopup="dialog" onClick={onOpenAll}>{`Ver todas as ${items.length} ações no sino`}</button>}
+    {!state.loading && !state.failed && shown.length === 0 && <p className="ov-empty ov-alerts__empty">{items.length === 0 ? 'Nenhuma ação prioritária identificada com os dados atuais.' : 'Nenhuma outra ação além da recuperação do cheque especial.'}</p>}
+    {hidden > 0 && <button type="button" className="ov-link ov-alerts__more" aria-haspopup="dialog" onClick={onOpenAll}>{items.length === 1 ? 'Ver o aviso no sino' : `Ver todas as ${items.length} ações no sino`}</button>}
   </section>
+}
+
+function ActionText({ item }: { item: PriorityItem }) {
+  return <>
+    <Icon name={item.rank === 1 ? 'alert' : 'notice'} />
+    <span className="ov-action__text"><span className="visually-hidden">{severityText[item.rank]}: </span><strong>{item.title}</strong> <small>{item.impact}</small></span>
+  </>
 }

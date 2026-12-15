@@ -20,6 +20,10 @@ const paths = {
   work: 'M4 8h16v11.5H4zM9 8V5h6v3M4 13h16',
   card: 'M3.5 6h17v12.5h-17zM3.5 10h17M7 15h3',
   tag: 'M4 4h8l8 8-8 8-8-8zM8 8v.2',
+  bars: 'M5 19.5v-6M10 19.5v-9M15 19.5V8M20 19.5v-15',
+  trend: 'm3.5 16.5 5.5-6 4 3.5 7.5-8',
+  alert: 'M12 4 2.8 19.5h18.4zM12 10v4.5M12 17v.2',
+  notice: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 8v5M12 16v.2',
 } as const
 
 export type IconName = keyof typeof paths

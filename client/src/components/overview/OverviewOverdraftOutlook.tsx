@@ -1,33 +1,26 @@
-import { useCallback } from 'react'
-import { getFinancialCalendarMonthlyProjection } from '../../api/financialCalendar'
-import { OVERDRAFT_OUTLOOK_MONTHS, overdraftOutlook } from './overdraftOutlook'
-import { FinancialAmount } from '../FinancialAmount'
+import { Icon } from '../Icon'
+import { OVERDRAFT_OUTLOOK_MONTHS } from './overdraftOutlook'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
-import { isPositiveAmount, monthTitle } from './overviewText'
-import { useLoad } from './useLoad'
+import { money, monthTitle, shortMonth } from './overviewText'
+import type { OutlookLoad } from './useOverdraftOutlook'
 
-/**
- * Saída do cheque especial de UMA conta: o primeiro mês em que o menor saldo projetado fica positivo o mês inteiro, e o maior uso previsto até lá.
- * Os saldos vêm da projeção mensal do servidor; aqui só se escolhe o mês. Conta que não fica negativa no horizonte não mostra o indicador.
- */
-export function OverviewOverdraftOutlook({ workspaceId, competence, accountId, refreshKey }: { workspaceId: string; competence: string; accountId: string; refreshKey: number }) {
-  const { load } = useLoad(`${workspaceId}|${competence}|${accountId}|${refreshKey}`,
-    useCallback((signal: AbortSignal) => getFinancialCalendarMonthlyProjection(workspaceId, competence, OVERDRAFT_OUTLOOK_MONTHS, accountId, signal), [workspaceId, competence, accountId]))
-  const label = 'Saída do cheque especial'
-  if (load.state === 'loading') return <article className="ov-figure" aria-label={label}><h4 className="ov-label">{label}</h4>
-    <LoadingNote>{`Carregando ${label.toLowerCase()}`}</LoadingNote><Skeleton width="min(9rem, 80%)" height="2rem" /></article>
-  if (load.state === 'error') return null
-  const outlook = overdraftOutlook(load.data.months)
-  if (outlook === null) return null
-  const chargesIncluded = load.data.months.some(month => isPositiveAmount(month.projectedOverdraftCharges ?? '0.00'))
-  return <article className="ov-figure" aria-label={label}>
-    <h4 className="ov-label">{label}</h4>
-    {outlook.exit
-      ? <p className="ov-figure__value ov-figure__value--text">{monthTitle(outlook.exit.month)}</p>
-      : <p className="ov-figure__value ov-figure__value--text ov-negative">Não sai em {OVERDRAFT_OUTLOOK_MONTHS} meses</p>}
-    <p className="ov-figure__caption">
-      {outlook.exit ? 'Positivo o mês inteiro a partir daí · ' : ''}maior uso previsto <FinancialAmount value={outlook.deepest.minimumProjectedBalance} /> em {monthTitle(outlook.deepest.month).toLowerCase()}
-    </p>
-    <p className="ov-figure__caption">{chargesIncluded ? 'Com juros e IOF estimados do cheque especial' : 'Sem juros e IOF do cheque especial'}</p>
-  </article>
+/** Recuperação financeira: quando a conta sai do cheque especial (primeiro mês positivo o mês inteiro) e o maior uso previsto até lá. Sem uso previsto, o bloco não existe. */
+export function OverviewOverdraftOutlook({ load, onOpen }: { load: OutlookLoad; onOpen: () => void }) {
+  if (load.state === 'none') return null
+  return <section className="ov-card ov-outlook" aria-labelledby="ov-outlook-title" aria-busy={load.state === 'loading' || undefined}>
+    <header className="ov-card__head"><h3 id="ov-outlook-title" className="ov-card__title"><Icon name="calendar" />Recuperação financeira</h3></header>
+    {load.state === 'loading' ? <><LoadingNote>Carregando a recuperação</LoadingNote><Skeleton width="min(12rem, 80%)" height="2rem" /><Skeleton width="60%" height=".8rem" /></> : <>
+      <div className="ov-outlook__main">
+        {load.outlook.exit
+          ? <><p className="ov-outlook__month ov-positive">{monthTitle(load.outlook.exit.month)}</p><p className="ov-meta">Saída prevista do cheque especial</p></>
+          : <><p className="ov-outlook__month ov-negative">Sem saída prevista</p><p className="ov-meta">A conta segue no cheque especial nos próximos {OVERDRAFT_OUTLOOK_MONTHS} meses</p></>}
+      </div>
+      <div className="ov-outlook__peak">
+        <p className="ov-meta">Maior uso previsto</p>
+        <p className="ov-outlook__peak-value">{money(load.outlook.deepest.minimumProjectedBalance.replace('-', ''))} · {shortMonth(load.outlook.deepest.month)}</p>
+        {!load.chargesIncluded && <p className="ov-meta">Sem juros e IOF do cheque especial</p>}
+      </div>
+      <button type="button" className="ov-link ov-link--action" onClick={onOpen}>Ver recuperação ›</button>
+    </>}
+  </section>
 }

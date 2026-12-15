@@ -1,5 +1,5 @@
 import { formatBrlDecimal, formatDate } from '../../money'
-import { formatMonthYear } from '../../dates'
+import { addCalendarMonths, formatMonthYear } from '../../dates'
 import type { PlanActualScope } from '../../api/planActual'
 
 // Textos e formatadores da Visão Geral. Valores monetários continuam sendo texto decimal exato: aqui só se formata, nunca se calcula.
@@ -27,6 +27,11 @@ export const shortMonth = (competence: string) => {
   const names = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
   return `${names[Number(month) - 1] ?? month}/${year.slice(2)}`
 }
+
+/** "DD/MM" de uma data civil. */
+export const dayMonth = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`
+/** Nome do mês da competência (ou a `offset` meses dela), em minúsculas. */
+export const monthName = (competence: string, offset = 0) => formatMonthYear(addCalendarMonths(`${competence}-01`, offset)).split(' ')[0].toLowerCase()
 
 export const dateTime = (iso: string | null) => iso
   ? `${formatDate(iso.slice(0, 10))} às ${new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })}`
