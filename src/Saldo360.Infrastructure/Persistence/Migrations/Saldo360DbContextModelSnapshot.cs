@@ -96,9 +96,17 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("opening_balance_date");
 
+                    b.Property<int?>("OverdraftInterestDay")
+                        .HasColumnType("integer")
+                        .HasColumnName("overdraft_interest_day");
+
                     b.Property<decimal?>("OverdraftLimit")
                         .HasColumnType("numeric")
                         .HasColumnName("overdraft_limit");
+
+                    b.Property<decimal?>("OverdraftMonthlyRate")
+                        .HasColumnType("numeric")
+                        .HasColumnName("overdraft_monthly_rate");
 
                     b.Property<Guid?>("ResponsibleUserId")
                         .HasColumnType("uuid")
@@ -151,6 +159,8 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_financial_accounts_opening_balance_range", "abs(opening_balance) < 10000000000000");
 
                             t.HasCheckConstraint("ck_financial_accounts_opening_balance_scale", "scale(opening_balance) <= 2");
+
+                            t.HasCheckConstraint("ck_financial_accounts_overdraft_charges", "(overdraft_monthly_rate IS NULL) = (overdraft_interest_day IS NULL) AND (overdraft_monthly_rate IS NULL OR (overdraft_monthly_rate > 0 AND overdraft_monthly_rate <= 100 AND scale(overdraft_monthly_rate) <= 4 AND overdraft_interest_day BETWEEN 1 AND 28))");
 
                             t.HasCheckConstraint("ck_financial_accounts_overdraft_limit", "overdraft_limit IS NULL OR (overdraft_limit >= 0 AND overdraft_limit < 10000000000000 AND scale(overdraft_limit) <= 2)");
 

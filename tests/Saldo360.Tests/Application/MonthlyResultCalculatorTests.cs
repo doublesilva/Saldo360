@@ -198,6 +198,18 @@ public sealed class MonthlyResultCalculatorTests
     }
 
     [Fact]
+    public void EstimatedOverdraftChargesAreOnlyThoseOfTheCompetence_AndAbsentWhenNothingWasEstimated()
+    {
+        var plan = WithOverdraft(new OverdraftDto(true, "Ok", "1000.00", "1000.00", null, "400.00", null, null, "5000.00", "Current", [], []));
+        ProjectedOverdraftCharge Charge(OverdraftChargeKind kind, DateOnly date, decimal amount) => new(Guid.NewGuid(), kind, date, date.AddMonths(-1), date.AddDays(-1), amount);
+        var snapshot = new FinancialCalendarBalanceSnapshot([], [], []).WithOverdraftCharges([Charge(OverdraftChargeKind.Iof, new(2026, 11, 12), 16.74m), Charge(OverdraftChargeKind.Interest, new(2026, 11, 16), 806.41m), Charge(OverdraftChargeKind.Iof, new(2026, 12, 2), 40m)]);
+
+        Assert.Equal("823.15", MonthlyResultCalculator.Build(plan, null, null, snapshot).Overdraft!.EstimatedCharges);
+        Assert.Null(MonthlyResultCalculator.Build(plan, null, null, new FinancialCalendarBalanceSnapshot([], [], [])).Overdraft!.EstimatedCharges);
+        Assert.Equal(863.15m, snapshot.Pending.Sum(row => row.Expense));
+    }
+
+    [Fact]
     public void OverdraftBeyondTheLimitHasZeroAvailableAndNoLimitOrIneligibleAccountHasNoBlock()
     {
         var beyond = MonthlyResultCalculator.Build(WithOverdraft(new OverdraftDto(true, "Ok", "1000.00", "6000.00", null, null, null, null, "5000.00", "Current", [], [])), null, null).Overdraft!;

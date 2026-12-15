@@ -192,7 +192,8 @@ public sealed class FinancialCalendarBalanceService(
             (snapshot.CreditCardObligations ?? []).Sum(row => row.Expense),
             !snapshot.HasUnallocatedDebtObligations,
             (snapshot.DebtObligations ?? []).Sum(row => row.Expense),
-            PendingBankDebits(snapshot, query));
+            PendingBankDebits(snapshot, query))
+        { ProjectedOverdraftCharges = (snapshot.ProjectedOverdraftCharges ?? []).Where(charge => charge.Date >= query.From && charge.Date <= query.Through).ToList() };
     }
 
     private static FinancialCalendarBalances Unavailable(

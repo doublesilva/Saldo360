@@ -160,7 +160,26 @@ function FinancialCalendarPageContent({ workspaceId, onChanged, initialMonth, on
         }
       })
     : []
-  const calendarItems = calendar.kind === 'loaded' ? [...calendar.data.items, ...bankDebits] : []
+  // Juros e IOF estimados do cheque especial: já estão no saldo projetado, então aparecem no dia, ditos como estimativa.
+  const overdraftCharges: FinancialCalendarItem[] = balance.kind === 'loaded' && type !== 'Income'
+    ? (balance.data.projectedOverdraftCharges ?? []).map((charge) => {
+        const account = accounts.kind === 'loaded' ? accounts.data.find((item) => item.id === charge.accountId) : undefined
+        return {
+          id: `${charge.accountId}-${charge.kind}-${charge.usageFrom}`,
+          source: 'OverdraftCharge',
+          type: 'Expense',
+          status: 'Pending',
+          date: charge.date,
+          amount: charge.amount,
+          description: charge.description,
+          account: account ? { id: account.id, name: account.name, isActive: account.isActive } : null,
+          category: null,
+          currency: 'BRL',
+          plannedTransactionId: null,
+        }
+      })
+    : []
+  const calendarItems = calendar.kind === 'loaded' ? [...calendar.data.items, ...bankDebits, ...overdraftCharges] : []
   const selectedItems = calendarItems.filter((item) => item.date === selectedDate)
 
   return (
@@ -817,13 +836,14 @@ export function FinancialCalendarEvents({
                 <span>{item.source === 'Transfer' ? (item.type === 'Income' ? 'Transferência recebida' : 'Transferência enviada') : typeLabels[item.type]}</span>
                 <span>{item.account?.name ?? 'Sem conta atribuída'}{item.account && !item.account.isActive ? ' (inativa)' : ''}</span>
                 {item.source === 'PendingBankDebit' && <span>Débito bancário incluído na projeção do saldo</span>}
+                {item.source === 'OverdraftCharge' && <span>Estimado pela taxa da conta; sai quando o banco debitar</span>}
                 {item.category && <span>{item.category.name}{item.category.isActive ? '' : ' (inativa)'}</span>}
               </div>
               <span className={`badge badge--calendar-${item.status.toLowerCase()}`}>{bankScheduleLabel(item, todayInSaoPaulo()) ?? statusLabels[item.status]}</span>
               {item.source === 'Transfer' && item.plannedTransferId && item.allowedActions?.includes('CancelPlannedTransfer') && onCancelPlannedTransfer && (
                 <button type="button" onClick={() => onCancelPlannedTransfer(item.plannedTransferId!)}>Cancelar previsão de transferência</button>
               )}
-              {item.source !== 'Transfer' && item.source !== 'PendingBankDebit' && <button
+              {item.source !== 'Transfer' && item.source !== 'PendingBankDebit' && item.source !== 'OverdraftCharge' && <button
                 type="button"
                 className="button--link calendar-event__details"
                 onClick={(event) => onOpen(item, event.currentTarget)}

@@ -3,7 +3,7 @@ import { getFinancialCalendarMonthlyProjection } from '../../api/financialCalend
 import { OVERDRAFT_OUTLOOK_MONTHS, overdraftOutlook } from './overdraftOutlook'
 import { FinancialAmount } from '../FinancialAmount'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
-import { monthTitle } from './overviewText'
+import { isPositiveAmount, monthTitle } from './overviewText'
 import { useLoad } from './useLoad'
 
 /**
@@ -19,6 +19,7 @@ export function OverviewOverdraftOutlook({ workspaceId, competence, accountId, r
   if (load.state === 'error') return null
   const outlook = overdraftOutlook(load.data.months)
   if (outlook === null) return null
+  const chargesIncluded = load.data.months.some(month => isPositiveAmount(month.projectedOverdraftCharges ?? '0.00'))
   return <article className="ov-figure" aria-label={label}>
     <h4 className="ov-label">{label}</h4>
     {outlook.exit
@@ -27,6 +28,6 @@ export function OverviewOverdraftOutlook({ workspaceId, competence, accountId, r
     <p className="ov-figure__caption">
       {outlook.exit ? 'Positivo o mês inteiro a partir daí · ' : ''}maior uso previsto <FinancialAmount value={outlook.deepest.minimumProjectedBalance} /> em {monthTitle(outlook.deepest.month).toLowerCase()}
     </p>
-    <p className="ov-figure__caption">Sem juros e IOF do cheque especial</p>
+    <p className="ov-figure__caption">{chargesIncluded ? 'Com juros e IOF estimados do cheque especial' : 'Sem juros e IOF do cheque especial'}</p>
   </article>
 }

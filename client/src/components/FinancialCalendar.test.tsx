@@ -703,3 +703,19 @@ it('exibe na Agenda o débito pendente que compõe a projeção bancária', asyn
   expect(within(events).getByText(/4\.200,00/)).toBeTruthy()
   expect(within(events).queryByRole('button')).toBeNull()
 })
+
+it('exibe na Agenda os juros estimados do cheque especial, ditos como estimativa e sem ações', async () => {
+  mockApi(undefined, () => Response.json(balanceResponse({
+    projectedOverdraftCharges: [
+      { accountId: itau.id, kind: 'Interest', date: '2026-12-16', amount: '720.00', description: 'Juros do cheque especial (estimativa)', usageFrom: '2026-11-15', usageThrough: '2026-12-14' },
+    ],
+  })))
+  render(<FinancialCalendarPage workspaceId="family-1" />)
+
+  fireEvent.click(await screen.findByRole('gridcell', { name: /16\/12\/2026: 1 acontecimento/ }))
+  const events = screen.getByRole('region', { name: 'Compromissos de 16/12/2026' })
+  expect(within(events).getByText('Juros do cheque especial (estimativa)')).toBeTruthy()
+  expect(within(events).getByText(/720,00/)).toBeTruthy()
+  expect(within(events).getByText(/sai quando o banco debitar/)).toBeTruthy()
+  expect(within(events).queryByRole('button')).toBeNull()
+})

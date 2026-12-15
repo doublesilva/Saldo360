@@ -54,7 +54,7 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
                 : sharing is null ? await PjTransferProjection.PlanAsync(db, workspaceId, today, through, cancellationToken)
                 : await sharing.PlanAsync((workspaceId, today, through), () => PjTransferProjection.PlanAsync(db, workspaceId, today, through, cancellationToken));
             var planned = System.Diagnostics.Stopwatch.GetTimestamp();
-            var snapshot = await ReadCoreAsync(workspaceId, accountId, periodFrom, through, today, autoPlan, cancellationToken);
+            var snapshot = await ReadCoreAsync(workspaceId, accountId, periodFrom, through, today, autoPlan, includeAutoPlan, cancellationToken);
             if (timings is not null)
             {
                 // Uma entrada por leitura: o repasse PJ projetado (outra leitura, da PJ) e o retrato em si.
@@ -82,6 +82,7 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
         DateOnly through,
         DateOnly today,
         AutoTransferPlan? autoPlan,
+        bool includeAutoPlan,
         CancellationToken cancellationToken)
     {
         // Saldo inicial efetivo: o manual (quando informado) ou, sem ele, o derivado da referência bancária confiável (âncora). Nada é gravado na conta.
@@ -98,10 +99,13 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
                 account.Id,
                 OpeningBalance = manual ? account.OpeningBalance : anchor.DerivedOpeningAmount,
                 OpeningBalanceDate = manual ? account.OpeningBalanceDate : anchor.DerivedOpeningDate,
+                account.OverdraftMonthlyRate,
+                account.OverdraftInterestDay,
             };
         var accounts = await selectedAccounts
             .Select(account => new FinancialCalendarBalanceAccount(
-                account.Id, account.OpeningBalance, account.OpeningBalanceDate))
+                account.Id, account.OpeningBalance, account.OpeningBalanceDate,
+                account.OverdraftMonthlyRate == null || account.OverdraftInterestDay == null ? null : new OverdraftChargeTerms(account.OverdraftMonthlyRate.Value, account.OverdraftInterestDay.Value)))
             .ToListAsync(cancellationToken);
         if (accountId is not null && accounts.Count == 0)
         {
@@ -391,7 +395,50 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
                 db, workspaceId, firstPeriodDate, through.AddDays(1), null, cancellationToken, today);
         }
 
-        return new FinancialCalendarBalanceSnapshot(accounts, realized, pending, periodRealized, cardPending, allCardObligations, debtPending, hasUnallocatedDebt, cardPayments, budgets, pendingBank, inferred, cardWithoutPayer, debtWithoutResponsible)
+        var snapshot = new FinancialCalendarBalanceSnapshot(accounts, realized, pending, periodRealized, cardPending, allCardObligations, debtPending, hasUnallocatedDebt, cardPayments, budgets, pendingBank, inferred, cardWithoutPayer, debtWithoutResponsible)
         { PjRepasse = pjRepasse, ProjectedTax = projectedTax };
+        if (through < today || accounts.All(account => account.OverdraftCharges is null)) return snapshot;
+
+        // Juros e IOF do cheque especial: dependem do saldo da PRÓPRIA conta. Numa conta, do retrato recém-montado; no consolidado, do retrato de cada conta com taxa cadastrada.
+        if (accountId is not null)
+            return snapshot.WithOverdraftCharges(await ProjectOverdraftChargesAsync(workspaceId, snapshot, virtualPending, pendingDebits, through, today, cancellationToken));
+        var charges = new List<ProjectedOverdraftCharge>();
+        foreach (var account in accounts.Where(account => account.OverdraftCharges is not null))
+        {
+            Task<FinancialCalendarBalanceSnapshot?> ReadAccountAsync() => ReadCoreAsync(workspaceId, account.Id, null, through, today, autoPlan, includeAutoPlan, cancellationToken);
+            var own = sharing is null ? await ReadAccountAsync() : await sharing.SnapshotAsync((workspaceId, account.Id, null, through, today, includeAutoPlan), ReadAccountAsync);
+            charges.AddRange(own?.ProjectedOverdraftCharges ?? []);
+        }
+
+        return snapshot.WithOverdraftCharges(charges);
+    }
+
+    /// <summary>
+    /// Encargos estimados de uma conta. O encargo que já existe por outro caminho (debitado na conta, agendado no banco ou previsto pelo usuário) tira a estimativa do mesmo ciclo:
+    /// o mesmo débito nunca é contado duas vezes.
+    /// </summary>
+    private async Task<IReadOnlyList<ProjectedOverdraftCharge>> ProjectOverdraftChargesAsync(Guid workspaceId, FinancialCalendarBalanceSnapshot snapshot,
+        IReadOnlyList<Saldo360.Application.Recurrences.FixedObligation> virtualPending, IReadOnlyList<PendingBankDebit> pendingDebits, DateOnly through, DateOnly today, CancellationToken cancellationToken)
+    {
+        var account = snapshot.Accounts.Single();
+        if (account is not { OverdraftCharges: { } terms, OpeningBalanceDate: { } opening } || opening > today) return [];
+        var start = OverdraftChargeProjection.UsageStart(today);
+        var balances = FinancialCalendarBalanceService.CalculateBalances(new(opening > start ? opening : start, through, account.Id), today, snapshot);
+
+        // O filtro do banco só reduz a leitura; quem decide se a descrição é um encargo é OverdraftChargeProjection.KindOf.
+        var debited = await db.FinancialTransactions.AsNoTracking()
+            .Where(t => t.WorkspaceId == workspaceId && t.AccountId == account.Id && !t.IsCancelled && t.Type == CategoryType.Expense && t.TransactionDate >= start
+                && (EF.Functions.ILike(t.Description, "%juros%") || EF.Functions.ILike(t.Description, "%iof%")))
+            .Select(t => new { t.Description, Date = t.TransactionDate }).ToListAsync(cancellationToken);
+        var planned = await db.PendingPlanned(workspaceId)
+            .Where(p => p.AccountId == account.Id && p.Type == CategoryType.Expense && p.DueDate <= through
+                && (EF.Functions.ILike(p.Description, "%juros%") || EF.Functions.ILike(p.Description, "%iof%")))
+            .Select(p => new { p.Description, Date = p.DueDate }).ToListAsync(cancellationToken);
+        var known = debited.Concat(planned)
+            .Concat(virtualPending.Where(o => o.Type == CategoryType.Expense).Select(o => new { o.Description, Date = o.DueDate }))
+            .Concat(pendingDebits.Where(d => d.AccountId == account.Id).Select(d => new { d.Description, d.Date }))
+            .Select(item => (Kind: OverdraftChargeProjection.KindOf(item.Description), item.Date))
+            .Where(item => item.Kind is not null).Select(item => new KnownOverdraftCharge(item.Kind!.Value, item.Date)).ToList();
+        return OverdraftChargeProjection.Project(account.Id, terms, balances.Days, known, today);
     }
 }

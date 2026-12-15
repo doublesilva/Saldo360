@@ -77,6 +77,7 @@ function Overdraft({ plan, decision, limit: summary, onOpen }: { plan: PlanActua
       <div><dt>Utilização</dt><dd className="ov-mono">{percentText(summary.utilizationPercent) ?? '—'}</dd></div>
       {summary.projectedUsed !== null && <div><dt>Utilizado no fechamento</dt><dd className="ov-mono">{money(summary.projectedUsed)}{summary.projectedPercent !== null && <small> ({percentText(summary.projectedPercent)})</small>}</dd></div>}
       {summary.projectedAvailable !== null && <div><dt>Disponível no fechamento</dt><dd className="ov-mono">{money(summary.projectedAvailable)}</dd></div>}
+      {summary.estimatedCharges && <div><dt>Juros e IOF estimados no mês</dt><dd className="ov-mono">{money(summary.estimatedCharges)}</dd></div>}
     </dl>}
     {summary && <p className="ov-note">Limite disponível é crédito do banco, não saldo próprio.{summary.exceedsLimit && <> <span className="ov-tag ov-tag--danger">Acima do limite contratado</span></>}</p>}
     {showRecovery && <dl className="ov-overdraft__recovery">

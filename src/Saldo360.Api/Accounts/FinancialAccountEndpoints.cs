@@ -191,7 +191,8 @@ public static class FinancialAccountEndpoints
 
         var input = new AccountInput(
             request?.Name, request?.Institution, request?.Type, request?.FinancialScope, request?.ResponsibleUserId,
-            request?.OpeningBalance, request?.OpeningBalanceDate, request?.OverdraftLimit, request?.IsPrimary, request?.ReplacementPrimaryAccountId);
+            request?.OpeningBalance, request?.OpeningBalanceDate, request?.OverdraftLimit, request?.IsPrimary, request?.ReplacementPrimaryAccountId,
+            request?.OverdraftMonthlyRate, request?.OverdraftInterestDay);
         var result = await accounts.UpdateAsync(workspaceId, accountId, userId, input, request?.IsActive, cancellationToken);
         return result.Access switch
         {
@@ -203,7 +204,8 @@ public static class FinancialAccountEndpoints
 
     private static AccountInput ToInput(CreateAccountRequest? request) =>
         new(request?.Name, request?.Institution, request?.Type, request?.FinancialScope, request?.ResponsibleUserId,
-            request?.OpeningBalance, request?.OpeningBalanceDate, request?.OverdraftLimit, request?.IsPrimary);
+            request?.OpeningBalance, request?.OpeningBalanceDate, request?.OverdraftLimit, request?.IsPrimary,
+            OverdraftMonthlyRate: request?.OverdraftMonthlyRate, OverdraftInterestDay: request?.OverdraftInterestDay);
 }
 
 /// <summary>
@@ -222,7 +224,9 @@ public sealed record CreateAccountRequest(
     decimal? OpeningBalance,
     DateOnly? OpeningBalanceDate,
     decimal? OverdraftLimit,
-    bool? IsPrimary = null);
+    bool? IsPrimary = null,
+    decimal? OverdraftMonthlyRate = null,
+    int? OverdraftInterestDay = null);
 
 /// <summary>
 /// Edição (substituição completa): os mesmos campos cadastrais mais a situação. Saldo inicial ausente ou nulo
@@ -240,7 +244,9 @@ public sealed record UpdateAccountRequest(
     decimal? OverdraftLimit,
     bool? IsActive,
     bool? IsPrimary = null,
-    Guid? ReplacementPrimaryAccountId = null);
+    Guid? ReplacementPrimaryAccountId = null,
+    decimal? OverdraftMonthlyRate = null,
+    int? OverdraftInterestDay = null);
 
 /// <summary>
 /// Saldo realizado. Valores monetários como texto decimal exato com duas casas ("1300.00"), nunca number JSON,
@@ -302,7 +308,9 @@ public sealed record AccountResponse(
     DateTimeOffset CreatedAt,
     string Origin = AccountOrigins.Manual,
     AccountIntegrationResponse? Integration = null,
-    bool IsPrimary = false)
+    bool IsPrimary = false,
+    string? OverdraftMonthlyRate = null,
+    int? OverdraftInterestDay = null)
 {
     public static AccountResponse From(FinancialAccountDto dto) => new(
         dto.Id,
@@ -319,7 +327,9 @@ public sealed record AccountResponse(
         dto.CreatedAt,
         dto.Origin,
         dto.Integration is { } integration ? AccountIntegrationResponse.From(integration) : null,
-        dto.IsPrimary);
+        dto.IsPrimary,
+        dto.OverdraftMonthlyRate?.ToString("0.00##", System.Globalization.CultureInfo.InvariantCulture),
+        dto.OverdraftInterestDay);
 }
 
 /// <summary>Integração da conta. <c>observedBalance</c> é o saldo informado pelo banco (texto decimal com duas casas), separado do saldo calculado.</summary>

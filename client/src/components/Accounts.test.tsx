@@ -159,6 +159,8 @@ describe('Accounts', () => {
       openingBalance: null,
       openingBalanceDate: null,
       overdraftLimit: null,
+      overdraftMonthlyRate: null,
+      overdraftInterestDay: null,
       isActive: false,
     })
   })
@@ -186,7 +188,25 @@ describe('Accounts', () => {
       openingBalance: null,
       openingBalanceDate: null,
       overdraftLimit: null,
+      overdraftMonthlyRate: null,
+      overdraftInterestDay: null,
     })
+  })
+
+  it('taxa e dia do débito dos juros do cheque especial vão juntos; só um deles é recusado antes de enviar', async () => {
+    const calls = mockApi()
+    render(<Accounts workspaceId="f1" members={members} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Nova conta' }))
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Conta' } })
+    fireEvent.change(screen.getByLabelText('Taxa de juros (% ao mês)'), { target: { value: '8,00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(await screen.findByText('Informe o dia do débito dos juros.')).toBeTruthy()
+    expect(calls.some((c) => c.init?.method === 'POST')).toBe(false)
+
+    fireEvent.change(screen.getByLabelText('Dia do débito dos juros'), { target: { value: '15' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(calls.some((c) => c.init?.method === 'POST')).toBe(true))
+    expect(JSON.parse(String(calls.find((c) => c.init?.method === 'POST')!.init!.body))).toMatchObject({ overdraftMonthlyRate: '8.00', overdraftInterestDay: 15 })
   })
 
   it('opção Conjunta envia responsável nulo', async () => {

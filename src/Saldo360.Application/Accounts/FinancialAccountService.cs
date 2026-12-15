@@ -418,7 +418,7 @@ public sealed class FinancialAccountService(
     {
         var details = AccountDetails.TryCreate(
             input.Name, input.Institution, input.Type, input.FinancialScope, input.ResponsibleUserId,
-            input.OpeningBalance, input.OpeningBalanceDate, input.OverdraftLimit, out var errors);
+            input.OpeningBalance, input.OpeningBalanceDate, input.OverdraftLimit, out var errors, input.OverdraftMonthlyRate, input.OverdraftInterestDay);
 
         // Responsável precisa ser vínculo desta família. A mensagem não diz se o Id existe em outra.
         if (input.ResponsibleUserId is { } memberId && !errors.ContainsKey(ResponsibleField)

@@ -240,6 +240,8 @@ internal sealed class FinancialAccountRepository(Saldo360DbContext db, AccountLi
             account.Currency,
             account.CreatedAt,
             account.IsPrimary,
+            account.OverdraftMonthlyRate,
+            account.OverdraftInterestDay,
             link == null ? null : new AccountIntegrationDto(link.Id, link.ConnectionId, link.DisplayName, link.InstitutionName, link.Status.ToString(), link.LastSyncedAt,
                 link.ImportFrom, link.ObservedBalance, link.ObservedAt));
 
@@ -258,7 +260,9 @@ internal sealed class FinancialAccountRepository(Saldo360DbContext db, AccountLi
         row.CreatedAt,
         row.Integration is null ? AccountOrigins.Manual : AccountOrigins.Pluggy,
         row.Integration,
-        row.IsPrimary);
+        row.IsPrimary,
+        row.OverdraftMonthlyRate,
+        row.OverdraftInterestDay);
 
     private sealed record AccountRow(
         Guid Id,
@@ -275,5 +279,7 @@ internal sealed class FinancialAccountRepository(Saldo360DbContext db, AccountLi
         string Currency,
         DateTimeOffset CreatedAt,
         bool IsPrimary,
+        decimal? OverdraftMonthlyRate,
+        int? OverdraftInterestDay,
         AccountIntegrationDto? Integration);
 }

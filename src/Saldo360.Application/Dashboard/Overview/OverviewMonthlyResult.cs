@@ -31,8 +31,10 @@ public sealed record MonthlyBridgeEntryDto(DateOnly Date, string Status, string 
 /// <summary>
 /// Limite do cheque especial no escopo: contratado, utilizado, disponível (nunca negativo) e utilização percentual (uma casa; nulo sem limite). Limite disponível não é saldo próprio.
 /// <c>ProjectedUsed</c>/<c>ProjectedAvailable</c> = no fechamento da competência; nulos quando a projeção não é confiável. Só existe quando a conta tem limite contratado.
+/// <c>EstimatedCharges</c> = juros e IOF estimados com débito ainda por vir na competência, já somados nas saídas previstas; nulo sem taxa cadastrada ou sem encargo estimado.
 /// </summary>
-public sealed record MonthlyOverdraftDto(string ContractedLimit, string Used, string Available, string? UtilizationPercent, bool ExceedsLimit, string? ProjectedUsed, string? ProjectedAvailable, string? ProjectedPercent);
+public sealed record MonthlyOverdraftDto(string ContractedLimit, string Used, string Available, string? UtilizationPercent, bool ExceedsLimit, string? ProjectedUsed, string? ProjectedAvailable, string? ProjectedPercent,
+    string? EstimatedCharges = null);
 
 /// <summary>
 /// <c>Highlight</c>: Realized (mês passado) ou Projected (mês corrente e futuro). <c>Status</c> do resultado destacado: Positive, Negative, Neutral ou Unavailable.
@@ -105,7 +107,7 @@ public static class MonthlyResultCalculator
         var highlighted = past ? result.Realized : result.Projected;
         var status2 = highlighted is null ? "Unavailable" : Num(highlighted) > 0m ? "Positive" : Num(highlighted) < 0m ? "Negative" : "Neutral";
         return new(reasons.Count == 0 ? "Complete" : "Partial", plan.PeriodKind, past ? "Realized" : "Projected", status2, inflows, outflows, result, receivedText, sentText, components, budget,
-            Bridge(plan, decision, past, snapshot, reconciliation, mixedDates), reasons, Overdraft(plan.Overdraft), CompareExpenseBasis(cash, consumption));
+            Bridge(plan, decision, past, snapshot, reconciliation, mixedDates), reasons, Overdraft(plan, snapshot), CompareExpenseBasis(cash, consumption));
     }
 
     private static ExpenseBasisBridgeDto CompareExpenseBasis(IndicatorDto cash, IndicatorDto consumption)
@@ -119,16 +121,19 @@ public static class MonthlyResultCalculator
             cash.State != PlanActualStates.Complete || consumption.State != PlanActualStates.Complete);
     }
 
-    private static MonthlyOverdraftDto? Overdraft(OverdraftDto overdraft)
+    private static MonthlyOverdraftDto? Overdraft(PlanActualDashboardDto plan, FinancialCalendarBalanceSnapshot? snapshot)
     {
+        var overdraft = plan.Overdraft;
         if (!overdraft.Eligible || overdraft.ContractedLimit is null || overdraft.UsedLatest is null) return null;
         var limit = Num(overdraft.ContractedLimit);
         if (limit <= 0m) return null;
         var used = Num(overdraft.UsedLatest);
         string? Percent(decimal value) => Fmt1(value / limit * 100m);
         var projected = overdraft.ProjectedUsedAtEnd is null ? (decimal?)null : Num(overdraft.ProjectedUsedAtEnd);
+        var charges = (snapshot?.ProjectedOverdraftCharges ?? []).Where(c => c.Date.ToString("yyyy-MM", CultureInfo.InvariantCulture) == plan.Competence).Sum(c => c.Amount);
         return new(overdraft.ContractedLimit, Fmt(used), Fmt(Math.Max(limit - used, 0m)), Percent(used), used > limit,
-            projected is null ? null : Fmt(projected.Value), projected is null ? null : Fmt(Math.Max(limit - projected.Value, 0m)), projected is null ? null : Percent(projected.Value));
+            projected is null ? null : Fmt(projected.Value), projected is null ? null : Fmt(Math.Max(limit - projected.Value, 0m)), projected is null ? null : Percent(projected.Value),
+            charges == 0m ? null : Fmt(charges));
     }
 
     private static string Fmt1(decimal value) => decimal.Round(value, 1, MidpointRounding.AwayFromZero).ToString("0.0", CultureInfo.InvariantCulture);

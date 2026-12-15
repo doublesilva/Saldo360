@@ -40,9 +40,14 @@ public sealed partial class DashboardOverviewService
                 items.Add(new($"{item.Source}:{item.Id}:{item.OccurrenceNumber}", item.Date, item.Description, item.Category?.Name, item.Account?.Name ?? account.Name, PlanActualCalculator.Cents(item.Amount), state));
             }
             // Débito agendado no banco que nenhuma previsão cobre: entra uma vez, como comprometido (o coberto já está na previsão que o cobre).
+            // Juros e IOF estimados do cheque especial também entram como previstos: já estão no total oficial.
             if (last >= today && await calendarBalances.ReadSnapshotAsync(workspaceId, account.Id, last, today, ct) is { } read)
+            {
                 foreach (var pending in (read.Snapshot.PendingBank ?? []).Where(c => c.State == PendingBankCoverageState.Uncovered && c.Debit.Date >= first && c.Debit.Date <= last))
                     items.Add(new($"PendingBank:{pending.Debit.Id}", pending.Debit.Date, pending.Debit.BankDescription ?? pending.Debit.Description, null, account.Name, PlanActualCalculator.Cents(pending.Debit.Amount), "BankScheduled"));
+                foreach (var charge in (read.Snapshot.ProjectedOverdraftCharges ?? []).Where(c => c.Date >= first && c.Date <= last))
+                    items.Add(new($"OverdraftCharge:{account.Id}:{charge.Kind}:{charge.UsageFrom:yyyy-MM-dd}", charge.Date, charge.Description, null, account.Name, PlanActualCalculator.Cents(charge.Amount), "Pending"));
+            }
         }
         var ordered = items.OrderBy(i => i.Date).ThenByDescending(i => decimal.Parse(i.Amount, System.Globalization.CultureInfo.InvariantCulture)).ThenBy(i => i.Description, StringComparer.CurrentCultureIgnoreCase).ToList();
         var realized = ordered.Where(i => i.State == "Realized").Sum(i => Dec(i.Amount));

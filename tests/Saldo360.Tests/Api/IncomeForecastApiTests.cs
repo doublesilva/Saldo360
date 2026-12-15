@@ -557,5 +557,15 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
 
         Assert.Contains("OverdraftChargesNotEstimated", withUse.GetProperty("quality").EnumerateArray().Select(q => q.GetString()));
         Assert.DoesNotContain("OverdraftChargesNotEstimated", without.GetProperty("quality").EnumerateArray().Select(q => q.GetString()));
+
+        // Com a taxa cadastrada os encargos estão no saldo: o aviso de "desconhecidos" dá lugar à nota de que são estimados.
+        await JsonAsync(await SendWithCsrfAsync(HttpMethod.Put, $"{negative.Root}/accounts/{negative.Pf}", negative.Session, new { name = "Itaú PF", type = "Checking", financialScope = "PF", openingBalance = "-5000.00",
+            openingBalanceDate = ThisMonth.AddMonths(-1), overdraftLimit = "16100.00", overdraftMonthlyRate = "8.00", overdraftInterestDay = 15, isActive = true }));
+        var estimated = await ProjectionAsync(negative, 2);
+        var notes = estimated.GetProperty("notes").EnumerateArray().Select(n => n.GetString()).ToList();
+        Assert.Contains("OverdraftChargesEstimated", notes);
+        Assert.DoesNotContain("OverdraftChargesNotEstimated", notes);
+        Assert.DoesNotContain("OverdraftChargesNotEstimated", Scenario(estimated, "Current")[0].GetProperty("quality").EnumerateArray().Select(q => q.GetString()));
+        Assert.True(Num(Scenario(estimated, "Current")[1], "pf", "closing") < Num(Scenario(await ProjectionAsync(await ArrangeAsync("proj08", pfOpening: "-5000.00"), 2), "Current")[1], "pf", "closing"));
     }
 }

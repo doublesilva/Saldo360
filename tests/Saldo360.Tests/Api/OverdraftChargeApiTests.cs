@@ -1,0 +1,135 @@
+using System.Globalization;
+using System.Net;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Saldo360.Domain.Common;
+using Saldo360.Tests.Support;
+
+namespace Saldo360.Tests.Api;
+
+/// <summary>Juros e IOF estimados do cheque especial, ponta a ponta: cadastro da taxa, projeção do saldo, Visão Geral e substituição pelo débito real. Nenhuma leitura cria lançamento.</summary>
+[Collection(PostgresCollection.Name)]
+[Trait("Category", "CORE")]
+[Trait("Area", "Planning")]
+[Trait("Dependency", "PostgreSQL")]
+public sealed class OverdraftChargeApiTests(PostgresFixture postgres) : PostgresApiTestBase(postgres, Today)
+{
+    private static readonly DateOnly Today = new(2026, 12, 15);
+    private sealed record IdDto(Guid Id);
+    private sealed record Setup(string Session, string Root, Guid Pf, Guid Expense);
+
+    private static decimal Num(JsonElement element, string name) => decimal.Parse(element.GetProperty(name).GetString()!, CultureInfo.InvariantCulture);
+
+    private static object AccountBody(string? rate, int? day, string type = "Checking") => new
+    {
+        name = "Itaú PF", type, financialScope = "PF", isPrimary = true, openingBalance = "-9000.00", openingBalanceDate = "2026-10-01", overdraftLimit = "16100.00",
+        overdraftMonthlyRate = rate, overdraftInterestDay = day,
+    };
+
+    private async Task<Setup> ArrangeAsync(string user, string? rate = "8.00", int? day = 15)
+    {
+        var session = await SignInAsync(user);
+        var root = $"/api/financial-workspaces/{(await CreateWorkspaceAsync(session)).Id}";
+        async Task<Guid> Create(string path, object body) => (await JsonAsync(await SendWithCsrfAsync(HttpMethod.Post, $"{root}/{path}", session, body), HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        return new(session, root, await Create("accounts", AccountBody(rate, day)), await Create("categories", new { name = "Despesas", type = "Expense" }));
+    }
+
+    private static async Task<JsonElement> JsonAsync(HttpResponseMessage response, HttpStatusCode expected = HttpStatusCode.OK)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == expected, $"{(int)response.StatusCode}: {body}");
+        return JsonDocument.Parse(body).RootElement.Clone();
+    }
+
+    private async Task<JsonElement> GetAsync(Setup s, string path) => await JsonAsync(await SendAsync(HttpMethod.Get, $"{s.Root}/{path}", s.Session));
+
+    private Task<JsonElement> BalancesAsync(Setup s, bool consolidated = false) =>
+        GetAsync(s, "financial-calendar/balances?from=2026-12-15&through=2027-01-31" + (consolidated ? "" : $"&accountId={s.Pf}"));
+
+    private static List<(string Kind, string Date, string Amount)> Charges(JsonElement balances) => balances.GetProperty("projectedOverdraftCharges").EnumerateArray()
+        .Select(c => (c.GetProperty("kind").GetString()!, c.GetProperty("date").GetString()!, c.GetProperty("amount").GetString()!)).ToList();
+
+    private static string? Closing(JsonElement balances, string date) =>
+        balances.GetProperty("days").EnumerateArray().Single(d => d.GetProperty("date").GetString() == date).GetProperty("closingBalance").GetString();
+
+    [Fact]
+    public async Task RateOnTheAccount_PutsTheEstimatedChargesInTheProjectedBalance_OnceInEachView()
+    {
+        var s = await ArrangeAsync("od01");
+        List<(string, string, string)> expected = [("Interest", "2026-12-15", "720.00"), ("Iof", "2027-01-05", "26.62"), ("Interest", "2027-01-15", "804.23")];
+
+        var account = await BalancesAsync(s);
+        Assert.Equal(expected, Charges(account));
+        Assert.Equal("-9720.00", Closing(account, "2026-12-15"));
+        Assert.Equal("-10550.85", Closing(account, "2027-01-31"));
+
+        // No consolidado os encargos vêm da conta e contam uma vez só.
+        var consolidated = await BalancesAsync(s, consolidated: true);
+        Assert.Equal(expected, Charges(consolidated));
+        Assert.Equal("-10550.85", Closing(consolidated, "2027-01-31"));
+
+        var months = (await GetAsync(s, $"financial-calendar/monthly-projection?from=2026-12&months=2&accountId={s.Pf}")).GetProperty("months").EnumerateArray().ToList();
+        Assert.Equal([720.00m, 830.85m], months.Select(m => Num(m, "projectedOverdraftCharges")));
+        Assert.Equal([720.00m, 830.85m], months.Select(m => Num(m, "pendingExpense")));
+
+        await using var db = Db();
+        Assert.Empty(await db.FinancialTransactions.ToListAsync());
+        Assert.Empty(await db.FinancialPlannedTransactions.ToListAsync());
+    }
+
+    [Fact]
+    public async Task WithoutTheRate_NothingIsEstimated()
+    {
+        var balances = await BalancesAsync(await ArrangeAsync("od02", null, null));
+        Assert.Empty(Charges(balances));
+        Assert.Equal("-9000.00", Closing(balances, "2027-01-31"));
+    }
+
+    [Theory]
+    [InlineData("od03", true)]
+    [InlineData("od04", false)]
+    public async Task ARegisteredChargeReplacesTheEstimate_InsteadOfAddingToIt(string user, bool realized)
+    {
+        var s = await ArrangeAsync(user);
+        object body = realized
+            ? new { accountId = s.Pf, categoryId = s.Expense, type = "Expense", amount = "715.30", transactionDate = "2026-12-15", description = "Saída JUROS LIMITE DA CONTA" }
+            : new { accountId = s.Pf, categoryId = s.Expense, type = "Expense", amount = "715.30", dueDate = "2026-12-15", description = "Juros do limite" };
+        await JsonAsync(await SendWithCsrfAsync(HttpMethod.Post, $"{s.Root}/{(realized ? "transactions" : "planned-transactions")}", s.Session, body), HttpStatusCode.Created);
+
+        var balances = await BalancesAsync(s);
+        Assert.DoesNotContain(Charges(balances), c => c.Date == "2026-12-15");
+        Assert.Equal("-9715.30", Closing(balances, "2026-12-15"));
+        Assert.Contains(Charges(balances), c => c.Date == "2027-01-15");
+    }
+
+    [Fact]
+    public async Task Budget_ExplainsTheEstimate_AsAnEstimateAndAnOutsideCardItem()
+    {
+        var s = await ArrangeAsync("od05");
+        var categories = await GetAsync(s, "financial-dashboard/budget-categories?month=2026-12");
+        Assert.Equal("0.00", categories.GetProperty("unallocatedCommitted").GetString());
+        Assert.Equal("720.00", categories.GetProperty("unallocatedEstimated").GetString());
+
+        var outside = await GetAsync(s, "financial-dashboard/budget-outside?month=2026-12");
+        Assert.Contains("Juros do cheque especial (estimativa)", outside.GetRawText());
+        Assert.DoesNotContain("UnexplainedDifference", outside.GetRawText());
+    }
+
+    [Fact]
+    public async Task AccountForm_RoundTripsTheRate_AndRejectsHalfFilledOrInvalidValues()
+    {
+        var s = await ArrangeAsync("od06");
+        var account = (await GetAsync(s, $"accounts/{s.Pf}"));
+        Assert.Equal("8.00", account.GetProperty("overdraftMonthlyRate").GetString());
+        Assert.Equal(15, account.GetProperty("overdraftInterestDay").GetInt32());
+
+        async Task<JsonElement> Rejected(string? rate, int? day, string type = "Checking") =>
+            (await JsonAsync(await SendWithCsrfAsync(HttpMethod.Post, $"{s.Root}/accounts", s.Session, AccountBody(rate, day, type)), HttpStatusCode.BadRequest)).GetProperty("errors");
+        Assert.True((await Rejected("8.00", null)).TryGetProperty("overdraftInterestDay", out _));
+        Assert.True((await Rejected(null, 15)).TryGetProperty("overdraftMonthlyRate", out _));
+        Assert.True((await Rejected("0", 15)).TryGetProperty("overdraftMonthlyRate", out _));
+        Assert.True((await Rejected("100.01", 15)).TryGetProperty("overdraftMonthlyRate", out _));
+        Assert.True((await Rejected("8.00", 29)).TryGetProperty("overdraftInterestDay", out _));
+        Assert.True((await Rejected("8.00", 15, "Cash")).TryGetProperty("overdraftMonthlyRate", out _));
+    }
+}

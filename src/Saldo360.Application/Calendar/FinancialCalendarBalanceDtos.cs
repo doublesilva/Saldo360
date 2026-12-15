@@ -11,7 +11,8 @@ public enum FinancialCalendarBalanceKind
 public sealed record FinancialCalendarBalanceAccount(
     Guid Id,
     decimal? OpeningBalance,
-    DateOnly? OpeningBalanceDate);
+    DateOnly? OpeningBalanceDate,
+    OverdraftChargeTerms? OverdraftCharges = null);
 
 public sealed record FinancialCalendarDailyTotals(
     DateOnly Date,
@@ -44,6 +45,16 @@ public sealed record FinancialCalendarBalanceSnapshot(
 
     /// <summary>DAS projetado (PROJ-06) já somado como despesa em <c>Pending</c>: o imposto do mês (percentual × recebimento PJ do mês anterior) no dia do vencimento.</summary>
     public IReadOnlyList<FinancialCalendarDailyTotals>? ProjectedTax { get; init; }
+
+    /// <summary>Juros e IOF estimados do cheque especial, já somados como despesa em <c>Pending</c>. Só de contas com a taxa cadastrada; informativo, para as telas dizerem que é estimativa.</summary>
+    public IReadOnlyList<ProjectedOverdraftCharge>? ProjectedOverdraftCharges { get; init; }
+
+    /// <summary>O mesmo snapshot com os encargos estimados do cheque especial entre as despesas previstas.</summary>
+    public FinancialCalendarBalanceSnapshot WithOverdraftCharges(IReadOnlyList<ProjectedOverdraftCharge> charges) => charges.Count == 0 ? this : this with
+    {
+        Pending = Pending.Concat(charges.Select(charge => new FinancialCalendarDailyTotals(charge.Date, 0m, charge.Amount, 0m, 0m))).ToList(),
+        ProjectedOverdraftCharges = charges,
+    };
 
     /// <summary>
     /// O mesmo snapshot sem as previsões INFERIDAS (receita PJ estimada por horas e repasse PJ → PF projetado a partir dela), que já estão somadas em <c>Pending</c>.
@@ -86,7 +97,11 @@ public sealed record FinancialCalendarBalances(
     decimal? CreditCardOutstanding = null,
     bool DebtProjectionComplete = true,
     decimal? DebtInstallmentOutstanding = null,
-    IReadOnlyList<PendingBankDebit>? PendingBankDebits = null);
+    IReadOnlyList<PendingBankDebit>? PendingBankDebits = null)
+{
+    /// <summary>Encargos estimados do cheque especial com débito no período.</summary>
+    public IReadOnlyList<ProjectedOverdraftCharge> ProjectedOverdraftCharges { get; init; } = [];
+}
 
 public sealed record FinancialCalendarBalanceQuery(
     DateOnly From,

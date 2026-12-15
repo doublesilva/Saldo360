@@ -2,7 +2,7 @@ import type { BalanceUnavailableReason, FinancialAccount } from './accounts'
 import type { CategoryType } from './categories'
 import type { TransactionReference } from './transactions'
 
-export type FinancialCalendarSource = 'Transaction' | 'PlannedTransaction' | 'DebtInstallment' | 'Transfer' | 'RecurrenceOccurrence' | 'PendingBankDebit'
+export type FinancialCalendarSource = 'Transaction' | 'PlannedTransaction' | 'DebtInstallment' | 'Transfer' | 'RecurrenceOccurrence' | 'PendingBankDebit' | 'OverdraftCharge'
 export type FinancialCalendarStatus = 'Realized' | 'Pending' | 'Overdue' | 'NeedsReview'
 
 export interface FinancialCalendarItem {
@@ -114,7 +114,19 @@ export interface PendingBankDebit {
   description: string
 }
 
+/** Juros ou IOF ESTIMADO do cheque especial, já incluído nas saídas previstas do saldo. Não é lançamento: sai quando o débito real aparece. */
+export interface ProjectedOverdraftCharge {
+  accountId: string
+  kind: 'Interest' | 'Iof'
+  date: string
+  amount: string
+  description: string
+  usageFrom: string
+  usageThrough: string
+}
+
 export interface FinancialCalendarBalanceResponse {
+  projectedOverdraftCharges?: ProjectedOverdraftCharge[]
   pendingBankDebits?: PendingBankDebit[]
   creditCardProjectionComplete?: boolean
   debtProjectionComplete?: boolean
@@ -148,6 +160,8 @@ export interface FinancialCalendarMonthlyProjectionMonth {
   budgetTarget?: string | null
   budgetConsumption?: string | null
   budgetStatus?: string
+  /** Juros e IOF estimados do cheque especial no mês, já incluídos em pendingExpense. */
+  projectedOverdraftCharges?: string
   periodKind?: 'Historical' | 'Current' | 'Future'
   status?: string
 }

@@ -795,6 +795,12 @@ describe('Visão Geral — faixa de indicadores', () => {
     expect(calls.some(url => url.includes('monthly-projection') && url.includes('months=12') && url.includes('accountId=pf'))).toBe(true)
   })
 
+  it('com a taxa cadastrada, a saída do cheque especial diz que juros e IOF estimados estão na conta', async () => {
+    mockApi({ projection: { from: '2026-10', months: [{ ...month('2026-10', '-900.00'), projectedOverdraftCharges: '72.00' }, month('2026-11', '250.00')] } }); renderPage()
+    const exit = await screen.findByRole('article', { name: 'Saída do cheque especial' })
+    await waitFor(() => expect(text(exit)).toContain('Com juros e IOF estimados'))
+  })
+
   it('conta que não fica negativa no horizonte (ou projeção indisponível) não ganha o indicador', async () => {
     mockApi({ projection: { from: '2026-10', months: [month('2026-10', '100.00'), month('2026-11', '50.00')] } }); renderPage()
     await screen.findByRole('article', { name: 'Menor saldo do mês' })
@@ -947,6 +953,15 @@ describe('Visão Geral — saldo e cheque especial (T14.3)', () => {
     expect(text(overdraft)).toMatch(/Utilizado no fechamentoR\$ 400,00 \(8,0%\)/); expect(text(overdraft)).toMatch(/Disponível no fechamentoR\$ 4\.600,00/)
     expect(text(overdraft)).toContain('Limite disponível é crédito do banco, não saldo próprio.')
     expect(text(card('Saldo e cheque especial'))).toContain('Saldo bancário observado'); expect(text(card('Saldo e cheque especial'))).toContain('Posição do banco em 04/11/2026')
+  })
+
+  it('juros e IOF estimados aparecem só quando a API os calculou', async () => {
+    mockApi({ plan: overdraftPlan(), overview: withSummary({ monthlyResult: { ...monthlyResult, overdraft: { ...limit, estimatedCharges: '823.15' } } }) }); renderPage()
+    await waitFor(() => expect(text(screen.getByLabelText('Cheque especial'))).toMatch(/Juros e IOF estimados no mêsR\$ 823,15/))
+    cleanup()
+    mockApi({ plan: overdraftPlan(), overview: withSummary({ monthlyResult: { ...monthlyResult, overdraft: limit } }) }); renderPage()
+    await waitFor(() => expect(text(screen.getByLabelText('Cheque especial'))).toContain('Limite disponível'))
+    expect(text(screen.getByLabelText('Cheque especial'))).not.toContain('Juros e IOF estimados')
   })
 
   it('meta cumprida só quando a projeção a cumpre; abaixo da meta é dito em texto', async () => {

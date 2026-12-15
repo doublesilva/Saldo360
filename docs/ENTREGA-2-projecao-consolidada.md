@@ -29,7 +29,16 @@ Tabela `financial_food_provisions` (migration `AddFoodProvision`, aditiva): linh
 
 ## Juros e IOF
 
-Encargos já lançados pelo Pluggy seguem nos movimentos. Nenhuma taxa futura é inventada; mês com abertura ou fechamento negativo recebe o sinal `OverdraftChargesNotEstimated` (e a nota geral da projeção), logo não é "completo".
+Encargos já lançados pelo Pluggy seguem nos movimentos. Nenhuma taxa futura é inventada: sem a taxa cadastrada na conta PF, mês com abertura ou fechamento negativo recebe o sinal `OverdraftChargesNotEstimated` (e a nota geral da projeção), logo não é "completo".
+
+Com **taxa (% ao mês) e dia do débito dos juros** cadastrados em Contas, os encargos entram como despesa prevista (`OverdraftChargeProjection`), dia a dia sobre o saldo da própria conta:
+
+- Juros: limite usado × taxa ÷ 30 por dia, do dia do débito de um mês à véspera do mesmo dia no seguinte; débito em dia não útil vai para o próximo dia útil.
+- IOF: 0,0082% ao dia sobre o limite usado mais 0,38% de cada aumento do uso, do mês civil, debitado no 2º dia útil do mês seguinte.
+- O encargo estimado reduz o saldo dos dias seguintes e aumenta os próximos encargos.
+- Sem contagem dupla: débito já lançado, agendado no banco ou previsto pelo usuário ("juros", exceto mora/multa; "IOF") tira a estimativa do mesmo ciclo. Vencida e sem débito reconhecido, a estimativa espera 7 dias e sai.
+- Nunca vira lançamento. Aparece como "estimativa" na Agenda, no cheque especial da Visão Geral e no detalhamento do orçamento.
+- Limitações: dias sem juros oferecidos pelo banco não são modelados (a estimativa pode ficar alta em meses com poucos dias negativos) e o cenário Tetos não soma o custo do uso adicional do limite.
 
 ## Cartões além de 12 meses
 

@@ -38,6 +38,9 @@ export interface FinancialAccount {
   openingBalanceDate: string | null
   /** Limite manual contratado: null desconhecido; "0.00" significa explicitamente sem limite. */
   overdraftLimit?: string | null
+  /** Taxa do cheque especial em % ao mês ("8.00") e dia do débito dos juros (1 a 28): juntos ou ambos null. Sem eles os encargos futuros não são estimados. */
+  overdraftMonthlyRate?: string | null
+  overdraftInterestDay?: number | null
   isActive: boolean
   currency: string
   createdAt: string
@@ -72,6 +75,8 @@ export interface AccountInput {
   openingBalance: string | null
   openingBalanceDate: string | null
   overdraftLimit?: string | null
+  overdraftMonthlyRate?: string | null
+  overdraftInterestDay?: number | null
   /** true define (e substitui a anterior), false remove a condição de principal e ausente não altera. */
   isPrimary?: boolean
   /** Só ao desativar a conta principal: a substituta vira a principal na mesma operação. */
@@ -153,6 +158,8 @@ export function toInput(account: FinancialAccount): AccountInput {
     openingBalance: account.openingBalance,
     openingBalanceDate: account.openingBalanceDate,
     overdraftLimit: account.overdraftLimit ?? null,
+    overdraftMonthlyRate: account.overdraftMonthlyRate ?? null,
+    overdraftInterestDay: account.overdraftInterestDay ?? null,
   }
 }
 

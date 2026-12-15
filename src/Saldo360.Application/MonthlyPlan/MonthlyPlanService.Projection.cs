@@ -47,7 +47,7 @@ public sealed partial class MonthlyPlanService
         else if (!food.Applicable) notes.Add("FoodProvisionCategoriesNotConfigured");
         else { if (food.CategoriesInferred) notes.Add("FoodCategoriesInferred"); if (!food.AmountConfigured) notes.Add("FoodProvisionDefaultAmount"); notes.Add("FoodKnownFromCategorizedPurchasesOnly"); }
         if (!cardsCarryProvision && food.Applicable && facts.Any(f => f.Month >= currentMonth && f.CardTarget is null)) notes.Add("FoodProvisionNeedsCardTarget");
-        if (ceilings.Any(x => x.CurrentClosing is { } v && v < 0m)) notes.Add("OverdraftChargesNotEstimated");
+        if (ceilings.Any(x => x.CurrentClosing is { } v && v < 0m)) notes.Add(pf.OverdraftMonthlyRate is null ? "OverdraftChargesNotEstimated" : "OverdraftChargesEstimated");
         return MonthlyPlanResult<FinancialProjectionDto>.Ok(new(Key(first), count, today, pjId, pfId, [new("Current", current), new("Ceilings", ceiling)], notes));
     }
 
@@ -57,7 +57,7 @@ public sealed partial class MonthlyPlanService
         if (ceilingScenario && !c.TargetsDefined) quality.Add("CeilingTargetsNotDefined");
         if (ceilingScenario && c.OutsideExcess > 0m) quality.Add("OutsideCardsCeilingExceeded");
         if (f.FoodComplement > 0m) quality.Add("FoodProvisionEstimated");
-        if (opening is < 0m || closing is < 0m) quality.Add("OverdraftChargesNotEstimated");
+        if (pf.OverdraftMonthlyRate is null && (opening is < 0m || closing is < 0m)) quality.Add("OverdraftChargesNotEstimated");
         if (ceilingScenario && c.CardExcess > 0m) quality.Add("CardsCeilingExceeded");
         var cardComplement = ceilingScenario ? c.CardComplement : 0m; var outsideComplement = ceilingScenario ? c.OutsideComplement : 0m;
         var cardProjected = f.CardProjected + f.FoodComplement + cardComplement; var outsideProjected = f.OutsideKnown + outsideComplement;

@@ -92,6 +92,7 @@ public sealed class FinancialCalendarMonthlyProjectionService(
                 pendingTotals.TransferIn, pendingTotals.TransferOut)
             {
                 PjRepasseIncome = (snapshot.PjRepasse ?? []).Where(row => row.Date >= month && row.Date <= monthThrough).Sum(row => row.Income),
+                ProjectedOverdraftCharges = balances.ProjectedOverdraftCharges.Sum(charge => charge.Amount),
             });
         }
 

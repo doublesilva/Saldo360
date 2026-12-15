@@ -30,6 +30,9 @@ internal sealed class FinancialAccountConfiguration : IEntityTypeConfiguration<F
                 $"abs(opening_balance) < {Money.Limit}");
             table.HasCheckConstraint("ck_financial_accounts_overdraft_limit",
                 $"overdraft_limit IS NULL OR (overdraft_limit >= 0 AND overdraft_limit < {Money.Limit} AND scale(overdraft_limit) <= {Money.MaxScale})");
+            // Encargos do cheque especial: taxa (% ao mês) e dia do débito dos juros existem juntos.
+            table.HasCheckConstraint("ck_financial_accounts_overdraft_charges",
+                $"(overdraft_monthly_rate IS NULL) = (overdraft_interest_day IS NULL) AND (overdraft_monthly_rate IS NULL OR (overdraft_monthly_rate > 0 AND overdraft_monthly_rate <= {AccountDetails.MaxOverdraftMonthlyRate} AND scale(overdraft_monthly_rate) <= {AccountDetails.MaxOverdraftRateScale} AND overdraft_interest_day BETWEEN 1 AND {AccountDetails.MaxOverdraftInterestDay}))");
 
             // Conta principal (T09.3.3): só conta bancária e ativa pode ser a principal.
             table.HasCheckConstraint("ck_financial_accounts_primary_eligible",
@@ -45,6 +48,7 @@ internal sealed class FinancialAccountConfiguration : IEntityTypeConfiguration<F
         builder.Property(account => account.OpeningBalance).HasColumnType("numeric");
         builder.Property(account => account.OpeningBalanceDate).HasColumnType("date");
         builder.Property(account => account.OverdraftLimit).HasColumnType("numeric");
+        builder.Property(account => account.OverdraftMonthlyRate).HasColumnType("numeric");
         builder.Property(account => account.Currency).HasMaxLength(3).IsFixedLength();
         builder.HasIndex(account => new { account.WorkspaceId, account.IsActive });
         builder.Property(account => account.IsPrimary).HasDefaultValue(false);

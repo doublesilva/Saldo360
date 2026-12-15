@@ -260,12 +260,21 @@ public sealed record FinancialCalendarBalancesResponse(
         balances.DebtProjectionComplete,
         Format(balances.DebtInstallmentOutstanding),
         (balances.PendingBankDebits ?? []).Select(debit => new PendingBankDebitResponse(
-            debit.Id, debit.AccountId, debit.Date, Money.Format(debit.Amount), debit.Description)).ToList());
+            debit.Id, debit.AccountId, debit.Date, Money.Format(debit.Amount), debit.Description)).ToList())
+    {
+        ProjectedOverdraftCharges = balances.ProjectedOverdraftCharges.Select(charge => new ProjectedOverdraftChargeResponse(
+            charge.AccountId, charge.Kind, charge.Date, Money.Format(charge.Amount), charge.Description, charge.UsageFrom, charge.UsageThrough)).ToList(),
+    };
+
+    /// <summary>Juros e IOF estimados do cheque especial com débito no período, já incluídos nas saídas previstas (aditivo).</summary>
+    public IReadOnlyList<ProjectedOverdraftChargeResponse> ProjectedOverdraftCharges { get; init; } = [];
 
     internal static string? Format(decimal? amount) => amount is { } value ? Money.Format(value) : null;
 }
 
 public sealed record PendingBankDebitResponse(Guid Id, Guid AccountId, DateOnly Date, string Amount, string Description);
+
+public sealed record ProjectedOverdraftChargeResponse(Guid AccountId, OverdraftChargeKind Kind, DateOnly Date, string Amount, string Description, DateOnly UsageFrom, DateOnly UsageThrough);
 
 public sealed record FinancialCalendarBalanceDayResponse(
     DateOnly Date,
@@ -350,6 +359,9 @@ public sealed record FinancialCalendarMonthlyProjectionMonthResponse(
     string? FixedExpenses = null,
     bool DebtProjectionComplete = true)
 {
+    /// <summary>Juros e IOF estimados do cheque especial, já incluídos em <c>PendingExpense</c> (aditivo).</summary>
+    public string ProjectedOverdraftCharges { get; init; } = "0.00";
+
     public static FinancialCalendarMonthlyProjectionMonthResponse From(
         FinancialCalendarMonthlyProjectionMonth month) => new(
             month.Month.ToString("yyyy-MM", CultureInfo.InvariantCulture),
@@ -368,7 +380,8 @@ public sealed record FinancialCalendarMonthlyProjectionMonthResponse(
             FinancialCalendarBalancesResponse.Format(month.CreditCardOutstanding), Money.Format(month.CardPayments),
             Money.Format(month.TotalIncome), Money.Format(month.TotalExpense),
             FinancialCalendarBalancesResponse.Format(month.BudgetTarget), FinancialCalendarBalancesResponse.Format(month.BudgetConsumption),
-            month.BudgetStatus, month.PeriodKind, month.Status, null, month.DebtProjectionComplete);
+            month.BudgetStatus, month.PeriodKind, month.Status, null, month.DebtProjectionComplete)
+        { ProjectedOverdraftCharges = Money.Format(month.ProjectedOverdraftCharges) };
 }
 
 public sealed record FinancialCalendarItemResponse(

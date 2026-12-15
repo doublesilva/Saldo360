@@ -21,7 +21,9 @@ public sealed record FinancialAccountDto(
     DateTimeOffset CreatedAt,
     string Origin = AccountOrigins.Manual,
     AccountIntegrationDto? Integration = null,
-    bool IsPrimary = false);
+    bool IsPrimary = false,
+    decimal? OverdraftMonthlyRate = null,
+    int? OverdraftInterestDay = null);
 
 /// <summary>Origem do cadastro: digitado pelo usuário ou integrado a uma conta externa (T09.3). A origem é derivada do vínculo.</summary>
 public static class AccountOrigins
@@ -60,7 +62,9 @@ public sealed record AccountInput(
     DateOnly? OpeningBalanceDate,
     decimal? OverdraftLimit,
     bool? IsPrimary = null,
-    Guid? ReplacementPrimaryAccountId = null);
+    Guid? ReplacementPrimaryAccountId = null,
+    decimal? OverdraftMonthlyRate = null,
+    int? OverdraftInterestDay = null);
 
 /// <summary>Saldo inicial da conta; ambos nulos = não configurado.</summary>
 /// <summary>Saldo inicial usado no cálculo. <c>Source</c>: Manual (cadastro) ou BalanceAnchor (derivado da referência bancária, sem cadastro manual).</summary>

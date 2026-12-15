@@ -49,6 +49,12 @@ public sealed class FinancialAccount : Entity
     /// <summary>Limite de cheque especial informado pelo usuário. Null = desconhecido; zero = explicitamente sem limite.</summary>
     public decimal? OverdraftLimit { get; private set; }
 
+    /// <summary>Taxa de juros do cheque especial, em % ao mês (8 = 8% a.m.). Null = desconhecida: os encargos futuros não são estimados.</summary>
+    public decimal? OverdraftMonthlyRate { get; private set; }
+
+    /// <summary>Dia do mês em que o banco debita os juros do cheque especial (1 a 28). Existe junto com a taxa.</summary>
+    public int? OverdraftInterestDay { get; private set; }
+
     public bool IsActive { get; private set; }
 
     /// <summary>
@@ -117,15 +123,21 @@ public sealed class FinancialAccount : Entity
         OpeningBalance = details.OpeningBalance?.Amount;
         OpeningBalanceDate = details.OpeningBalance?.Date;
         OverdraftLimit = details.OverdraftLimit;
+        OverdraftMonthlyRate = details.OverdraftMonthlyRate;
+        OverdraftInterestDay = details.OverdraftInterestDay;
     }
 }
 
 /// <summary>Campos cadastrais já validados (ver <see cref="AccountDetails.TryCreate"/>).</summary>
 public sealed record AccountDetails
 {
+    public const decimal MaxOverdraftMonthlyRate = 100m;
+    public const int MaxOverdraftRateScale = 4;
+    public const int MaxOverdraftInterestDay = 28;
+
     private AccountDetails(
         string name, string? institution, AccountType type, FinancialScope scope, Guid? responsibleUserId,
-        OpeningBalance? openingBalance, decimal? overdraftLimit)
+        OpeningBalance? openingBalance, decimal? overdraftLimit, decimal? overdraftMonthlyRate, int? overdraftInterestDay)
     {
         Name = name;
         Institution = institution;
@@ -134,6 +146,8 @@ public sealed record AccountDetails
         ResponsibleUserId = responsibleUserId;
         OpeningBalance = openingBalance;
         OverdraftLimit = overdraftLimit;
+        OverdraftMonthlyRate = overdraftMonthlyRate;
+        OverdraftInterestDay = overdraftInterestDay;
     }
 
     public string Name { get; }
@@ -151,6 +165,10 @@ public sealed record AccountDetails
 
     public decimal? OverdraftLimit { get; }
 
+    public decimal? OverdraftMonthlyRate { get; }
+
+    public int? OverdraftInterestDay { get; }
+
     /// <summary>
     /// Valida nome (obrigatório, até 100), instituição (opcional, até 100), os valores textuais de tipo e
     /// escopo, que precisam ser exatamente um dos nomes permitidos, e o saldo inicial (valor e data juntos ou
@@ -165,7 +183,7 @@ public sealed record AccountDetails
     public static AccountDetails? TryCreate(
         string? name, string? institution, string? type, string? scope, Guid? responsibleUserId,
         decimal? openingBalance, DateOnly? openingBalanceDate, decimal? overdraftLimit,
-        out Dictionary<string, string[]> errors)
+        out Dictionary<string, string[]> errors, decimal? overdraftMonthlyRate = null, int? overdraftInterestDay = null)
     {
         errors = [];
         var trimmedName = name?.Trim() ?? string.Empty;
@@ -209,9 +227,23 @@ public sealed record AccountDetails
             else if (Money.Validate(limit, "O limite de cheque especial") is { } limitError) errors["overdraftLimit"] = [limitError];
         }
 
+        ValidateOverdraftCharges(parsedType, overdraftMonthlyRate, overdraftInterestDay, errors);
+
         return errors.Count == 0
-            ? new AccountDetails(trimmedName, trimmedInstitution, parsedType, parsedScope, responsibleUserId, parsedBalance, overdraftLimit)
+            ? new AccountDetails(trimmedName, trimmedInstitution, parsedType, parsedScope, responsibleUserId, parsedBalance, overdraftLimit, overdraftMonthlyRate, overdraftInterestDay)
             : null;
+    }
+
+    /// <summary>Taxa e dia do débito existem juntos: sem um deles não há como estimar quando e quanto o banco cobra.</summary>
+    private static void ValidateOverdraftCharges(AccountType type, decimal? rate, int? day, Dictionary<string, string[]> errors)
+    {
+        if (rate is null && day is null) return;
+        if (rate is not { } value) errors["overdraftMonthlyRate"] = ["Informe a taxa do cheque especial ou remova o dia do débito."];
+        else if (!FinancialAccount.IsBankType(type)) errors["overdraftMonthlyRate"] = ["Taxa de cheque especial só pode ser informada para conta bancária."];
+        else if (value <= 0m || value > MaxOverdraftMonthlyRate) errors["overdraftMonthlyRate"] = ["A taxa do cheque especial deve ser maior que zero e de no máximo 100% ao mês."];
+        else if (value.Scale > MaxOverdraftRateScale) errors["overdraftMonthlyRate"] = ["A taxa do cheque especial deve ter no máximo 4 casas decimais."];
+        if (day is not { } due) errors["overdraftInterestDay"] = ["Informe o dia do débito dos juros."];
+        else if (due is < 1 or > MaxOverdraftInterestDay) errors["overdraftInterestDay"] = ["O dia do débito dos juros deve estar entre 1 e 28."];
     }
 }
 

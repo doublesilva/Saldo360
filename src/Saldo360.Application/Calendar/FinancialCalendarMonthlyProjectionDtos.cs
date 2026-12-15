@@ -36,6 +36,9 @@ public sealed record FinancialCalendarMonthlyProjectionMonth(
     /// <summary>Conta PF sozinha: parte de <see cref="TotalIncome"/> que é repasse recebido de contas PJ (realizado + previsto + projetado).</summary>
     public decimal PjRepasseIncome { get; init; }
 
+    /// <summary>Juros e IOF estimados do cheque especial no mês, já somados em <see cref="PendingExpense"/>.</summary>
+    public decimal ProjectedOverdraftCharges { get; init; }
+
     public decimal TotalIncome => RealizedIncome + PendingIncome;
     public decimal TotalExpense => RealizedExpense + PendingExpense;
     public decimal? FixedExpenses => null; // Recurrence is not a reliable fixed-expense classification.

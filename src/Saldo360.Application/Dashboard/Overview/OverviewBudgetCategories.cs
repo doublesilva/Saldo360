@@ -60,7 +60,7 @@ public static class BudgetCategoryForecastCalculator
     /// cartão (ex.: parcela de dívida pendente) não é atribuível ao escopo e fica na diferença da conciliação.
     /// </summary>
     public static BudgetCategoriesDto Build(string competence, IReadOnlyList<BudgetFact> facts, IReadOnlyDictionary<Guid, FinancialCategoryDto> categories, IReadOnlyDictionary<Guid, Guid> cardPayers,
-        IReadOnlySet<Guid> pfAccountIds, BudgetReference? reference, int top = OverviewTop, IReadOnlyList<BudgetProjectedCardLine>? projectedCards = null)
+        IReadOnlySet<Guid> pfAccountIds, BudgetReference? reference, int top = OverviewTop, IReadOnlyList<BudgetProjectedCardLine>? projectedCards = null, decimal uncategorizedEstimates = 0m)
     {
         bool InScope(BudgetFact f) => f.CardId is { } card ? cardPayers.TryGetValue(card, out var payer) && pfAccountIds.Contains(payer) : f.AccountId is { } account && pfAccountIds.Contains(account);
         bool IsCommitted(BudgetFact f) => f.State == BudgetFactState.Pending || f.Origin == BudgetFactOrigin.CardKnownInstallment;
@@ -123,6 +123,8 @@ public static class BudgetCategoryForecastCalculator
         else
         {
             unallocatedRealized = reference.Realized - realized; unallocatedCommitted = reference.Committed - committed; unallocatedEstimated = reference.Estimated - estimatedAllocated;
+            // Juros e IOF estimados do cheque especial: despesa prevista sem categoria, de origem conhecida. Fica com as estimativas não alocadas, não como compromisso sem explicação.
+            unallocatedCommitted -= uncategorizedEstimates; unallocatedEstimated += uncategorizedEstimates;
             if (unallocatedRealized != 0m) reasons.Add(Reasons.RealizedNotDiscriminated);
             if (unallocatedCommitted != 0m) reasons.Add(Reasons.CommittedNotDiscriminated);
             projected = Cents(reference.Realized + reference.Committed + reference.Estimated);
@@ -155,6 +157,13 @@ public sealed partial class DashboardOverviewService
         var projectedCards = (await cardProjection.ComputeAsync(workspaceId, today, null, ct)).SelectMany(p => p.Occurrences ?? [])
             .Where(o => o.Competence == month && o.CategoryId is not null && o.Kind is "KnownInstallment" or "EstimatedInstallment" or "InvoiceFinancing" or "Recurring" or "ManualRecurring")
             .Select(o => new BudgetProjectedCardLine(o.CardId, o.CategoryId!.Value, o.Amount, o.Quality == "Known")).ToList();
-        return PlanActualResult<BudgetCategoriesDto>.Ok(BudgetCategoryForecastCalculator.Build(month, facts, categories, payers, pfAccounts.Select(a => a.Id).ToHashSet(), reference, projectedCards: projectedCards));
+        var last = first.AddMonths(1).AddDays(-1);
+        var overdraftCharges = 0m;
+        if (last >= today)
+            foreach (var account in pfAccounts.Where(a => a.OverdraftMonthlyRate is not null))
+                overdraftCharges += ((await calendarBalances.ReadSnapshotAsync(workspaceId, account.Id, last, today, ct))?.Snapshot.ProjectedOverdraftCharges ?? [])
+                    .Where(c => c.Date >= first && c.Date <= last).Sum(c => c.Amount);
+        return PlanActualResult<BudgetCategoriesDto>.Ok(BudgetCategoryForecastCalculator.Build(month, facts, categories, payers, pfAccounts.Select(a => a.Id).ToHashSet(), reference, projectedCards: projectedCards,
+            uncategorizedEstimates: overdraftCharges));
     }
 }
