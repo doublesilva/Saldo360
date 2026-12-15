@@ -61,11 +61,21 @@ describe('Responsividade da Visão Geral', () => {
 })
 
 describe('Composição Folio', () => {
-  it('coloca resumo e ações antes do fluxo e mantém o detalhe financeiro sob demanda', () => {
+  it('coloca resumo e ações no topo, o selo de qualidade no cabeçalho e as conferências no nível Investigar, no fim', () => {
     const page = src('components/overview/Overview.tsx')
-    const order = ['<OverviewSummary', '<OverviewAlerts', '<OverviewMonthlyCash', '<OverviewDataQuality', '<OverviewResult', '<OverviewComposition', '<OverviewBalanceCard', '<OverviewBudgetProgress', '<OverviewEvolutionSection', '<OverviewRecent', '<OverviewAccounts', '<OverviewUpcoming', '<OverviewGoals'].map(tag => page.indexOf(tag))
-    expect(order.every(index => index > 0)).toBe(true)
-    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    const view = page.slice(page.indexOf('return <div className="ov"'))
+    const inOrder = (text: string, tags: string[]) => {
+      const order = tags.map(tag => text.indexOf(tag))
+      expect(order.every(index => index >= 0)).toBe(true)
+      expect([...order].sort((a, b) => a - b)).toEqual(order)
+    }
+    inOrder(view, ['<OverviewQualityBadge', '<OverviewSummary', '<OverviewAlerts', 'ov-grid--compact', 'ov-investigate', '<OverviewMonthlyCash', '<OverviewResult', '<OverviewComposition', '<OverviewBalanceCard'])
+    // Celular: compromissos e lançamentos antes do orçamento recolhido; desktop: coluna principal e lateral.
+    inOrder(view.slice(view.indexOf('ov-grid--compact')), ['{upcoming}', '{recent}', '{budget}', '{evolution}', '{accounts}', '{goals}'])
+    inOrder(view.slice(view.indexOf('ov-grid__main')), ['{budget}', '{evolution}', '{recent}', '{accounts}', '{upcoming}', '{goals}', 'ov-investigate'])
+    // Os blocos da grade são montados uma vez e só mudam de lugar entre desktop e celular (V4).
+    for (const block of ['<OverviewBudgetProgress', '<OverviewEvolutionSection', '<OverviewRecent', '<OverviewAccounts', '<OverviewUpcoming', '<OverviewGoals']) expect(page.split(block)).toHaveLength(2)
+    expect(page).not.toContain('OverviewDataQuality')
     for (const legacy of ['Disclosure', 'OverviewDecision', 'OverviewBudgetControl', 'OverviewCashFlow', 'OverviewRecovery', 'OverviewProjectedRecovery', 'OverviewActions', 'OverviewIndicators', 'OverviewAside']) {
       expect(page).not.toContain(legacy)
       expect(existsSync(join(overviewDir, `${legacy}.tsx`))).toBe(false)

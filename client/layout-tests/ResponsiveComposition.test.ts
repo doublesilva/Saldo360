@@ -8,6 +8,7 @@ const src = (relative: string) => readFileSync(join(process.cwd(), 'src', relati
 const css = src('Overview.css')
 const overview = src('components/overview/Overview.tsx')
 const alerts = src('components/overview/OverviewAlerts.tsx')
+const priority = src('components/overview/priorityItems.ts')
 const shell = src('components/AppShell.tsx')
 
 describe('Composição responsiva da Visão Geral', () => {
@@ -18,7 +19,9 @@ describe('Composição responsiva da Visão Geral', () => {
 
   it('mobile: competência e escopo no topo, no máximo dois alertas iniciais e detalhes sob demanda', () => {
     expect(overview.indexOf('ov-filters')).toBeLessThan(overview.indexOf('ov-dashboard-lead'))
-    expect(alerts).toContain('items.slice(0, 2)')
+    // No máximo dois avisos na página (V2); a lista completa fica no sino do cabeçalho.
+    expect(priority).toContain('VISIBLE_ITEMS = 2')
+    expect(alerts).toContain('visibleItems(items, false)')
     expect(overview).toMatch(/<details className="ov-details ov-more"><summary>Consultar fluxo de caixa PF e PJ/)
   })
 
