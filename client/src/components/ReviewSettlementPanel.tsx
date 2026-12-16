@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { listReviewCandidates, settleReview, type ReviewCandidate } from '../api/recurrences'
-import { formatBrlDecimal, formatDate } from '../money'
+import { formatBrlDecimal, formatBrlExact, formatDate } from '../money'
 
 type Load = { kind: 'loading' } | { kind: 'loaded'; items: ReviewCandidate[] } | { kind: 'error'; message: string }
 
@@ -31,7 +31,7 @@ export function ReviewSettlementPanel({ workspaceId, recurrenceId, competence, d
   }, [workspaceId, recurrenceId, competence])
 
   const settle = async (candidate: ReviewCandidate) => {
-    if (!window.confirm(`Marcar ${description} de ${competence.slice(5)}/${competence.slice(0, 4)} (${formatBrlDecimal(amount)}) como paga pela movimentação de ${formatBrlDecimal(candidate.amount)} em ${formatDate(candidate.date)}? Nenhuma despesa nova é criada.`)) return
+    if (!window.confirm(`Marcar ${description} de ${competence.slice(5)}/${competence.slice(0, 4)} (${formatBrlExact(amount)}) como paga pela movimentação de ${formatBrlExact(candidate.amount)} em ${formatDate(candidate.date)}? Nenhuma despesa nova é criada.`)) return
     setBusy(candidate.transactionId); setError(null)
     try { await settleReview(workspaceId, recurrenceId, competence, candidate.transactionId); onSettled() }
     catch (e: unknown) { setError(e instanceof Error ? e.message : 'Não foi possível marcar como paga.'); setBusy(null) }

@@ -73,7 +73,7 @@ describe('FinancialDebts', () => {
     api.createPayment.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectFirst = reject })).mockResolvedValueOnce({ id: 'payment-1' })
     render(<FinancialDebts workspaceId="family-1" />)
     fireEvent.click(await screen.findByText('Financiamento'))
-    const row = await screen.findByText(/nominal 400\.00/)
+    const row = await screen.findByText(/nominal R\$\s400,00/)
     const container = row.closest('li') as HTMLElement
     const pay = within(container).getByRole('button', { name: 'Registrar pagamento' })
     fireEvent.click(pay)
@@ -93,10 +93,10 @@ describe('FinancialDebts', () => {
       operationId = input.operationId
       return Promise.reject(new ApiRequestError('Resultado incerto.', 'timeout', undefined, true))
     })
-    api.listPayments.mockImplementation(() => Promise.resolve(operationId ? [{ id: 'payment-1', operationId }] : []))
+    api.listPayments.mockImplementation(() => Promise.resolve(operationId ? [{ id: 'payment-1', operationId, amount: '400.00' }] : []))
     render(<FinancialDebts workspaceId="family-1" />)
     fireEvent.click(await screen.findByText('Financiamento'))
-    const row = await screen.findByText(/nominal 400\.00/)
+    const row = await screen.findByText(/nominal R\$\s400,00/)
     fireEvent.click(within(row.closest('li') as HTMLElement).getByRole('button', { name: 'Registrar pagamento' }))
     await waitFor(() => expect(api.listPayments).toHaveBeenCalled())
     expect(api.createPayment).toHaveBeenCalledTimes(1)

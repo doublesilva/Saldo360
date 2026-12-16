@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { createPurchase, previewPurchase, updatePurchase, type CreditCardPurchase, type FinancialCreditCard, type PurchaseInput, type PurchasePreview } from '../api/creditCards'
 import type { FinancialCategory } from '../api/categories'
 import { todayInSaoPaulo } from '../dates'
-import { formatBrlDecimal, parseAmount } from '../money'
+import { formatBrlExact, parseAmount } from '../money'
 import { OperationalError } from './OperationalFeedback'
 import type { ExpenseNature } from '../api/expenseNature'
 import { CategoryOptions } from './CategoryOptions'
@@ -75,7 +75,8 @@ export function CreditCardPurchaseForm({ workspaceId, cards, cardId, categories,
     <ExpenseNatureField id="purchase-expense-nature" value={expenseNature} onChange={setExpenseNature} disabled={busy} />
     <p className="meta">Cartão e parcelas não definem o tipo de despesa: ele só muda quando você escolhe.</p>
     <button type="button" disabled={busy} onClick={() => void run(false)}>Revisar resumo</button>
-    {current && <section aria-label="Resumo da compra" className="purchase-preview"><h6>Resumo calculado pelo servidor</h6><p>Total original: <strong>{formatBrlDecimal(current.totalAmount)}</strong></p><p>Já pagas: {current.previouslyPaidInstallments} · Primeira pendente: {current.previouslyPaidInstallments + 1}/{current.installmentCount}</p><p>Restam {current.installments.length} parcelas · Valor restante: <strong>{formatBrlDecimal(current.remainingAmount)}</strong></p><ul>{current.installments.map(i => <li key={i.number}>{i.number}/{current.installmentCount} · {i.competence} · vence {i.dueDate} · {formatBrlDecimal(i.amount)}</li>)}</ul></section>}
+    {/* Conferência do que será salvo: mostra o valor mesmo com "Ocultar valores" ligado. */}
+    {current && <section aria-label="Resumo da compra" className="purchase-preview"><h6>Resumo calculado pelo servidor</h6><p>Total original: <strong>{formatBrlExact(current.totalAmount)}</strong></p><p>Já pagas: {current.previouslyPaidInstallments} · Primeira pendente: {current.previouslyPaidInstallments + 1}/{current.installmentCount}</p><p>Restam {current.installments.length} parcelas · Valor restante: <strong>{formatBrlExact(current.remainingAmount)}</strong></p><ul>{current.installments.map(i => <li key={i.number}>{i.number}/{current.installmentCount} · {i.competence} · vence {i.dueDate} · {formatBrlExact(i.amount)}</li>)}</ul></section>}
     {error != null && <OperationalError error={error} />}
     <div className="form__actions"><button className="button--primary" disabled={busy || !current}>{busy ? 'Processando…' : purchase ? 'Salvar alterações' : 'Adicionar'}</button><button type="button" disabled={busy} onClick={onCancel}>Cancelar</button></div>
   </form>

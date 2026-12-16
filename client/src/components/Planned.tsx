@@ -20,7 +20,7 @@ import {
 } from '../api/planned'
 import { getTransaction, type FinancialTransaction } from '../api/transactions'
 import { todayInSaoPaulo } from '../dates'
-import { decimalToInput, formatBrlDecimal, formatDate, isZeroDecimal, parseAmount } from '../money'
+import { decimalToInput, formatBrlDecimal, formatBrlExact, formatDate, isZeroDecimal, parseAmount } from '../money'
 import { expenseNatureLabels, expenseNatures, type ExpenseNature } from '../api/expenseNature'
 import { categoryPath, hasAvailableCategory } from '../categoryTree'
 import { CategoryFilterOptions, CategoryOptions } from './CategoryOptions'
@@ -434,7 +434,7 @@ export function RealizeForm({
   }, [workspaceId, planned.id])
 
   const settle = async (candidate: SettlementCandidate) => {
-    if (!window.confirm(`Vincular "${planned.description}" ao débito de ${formatBrlDecimal(candidate.amount)} em ${formatDate(candidate.transactionDate)}? Nenhum lançamento novo é criado.`)) return
+    if (!window.confirm(`Vincular "${planned.description}" ao débito de ${formatBrlExact(candidate.amount)} em ${formatDate(candidate.transactionDate)}? Nenhum lançamento novo é criado.`)) return
     setBusy(true)
     setErrors({})
     try {
@@ -465,9 +465,9 @@ export function RealizeForm({
 
     const question =
       (found ? 'Já existe um débito do banco que pode ser este pagamento. Realizar cria uma SEGUNDA despesa. ' : '') +
-      `Realizar "${planned.description}" por ${formatBrlDecimal(toDecimalText(amount.text))} em ${formatDate(date)}? ` +
+      `Realizar "${planned.description}" por ${formatBrlExact(toDecimalText(amount.text))} em ${formatDate(date)}? ` +
       `Será criado um lançamento efetivo na conta ${planned.account.name}, que passa a contar no saldo. ` +
-      `O valor previsto (${formatBrlDecimal(planned.amount)}) é mantido na previsão.`
+      `O valor previsto (${formatBrlExact(planned.amount)}) é mantido na previsão.`
     if (!window.confirm(question)) return
 
     setBusy(true)

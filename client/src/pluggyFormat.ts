@@ -1,4 +1,5 @@
-import { formatBrlDecimal, formatDate } from './money'
+import { formatBrlDecimal, formatDate, HIDDEN_AMOUNT } from './money'
+import { valuesHidden } from './privacy'
 
 export const NOT_INFORMED = 'Não informado'
 
@@ -11,6 +12,7 @@ export const resourceStates: Record<string, string> = {
 
 export function money(value: string | null, currency?: string | null): string {
   if (value === null) return NOT_INFORMED
+  if (valuesHidden()) return HIDDEN_AMOUNT
   const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value)
   if (!match || (match[3]?.length ?? 0) > 2) return currency && currency !== 'BRL' ? `${currency} ${value}` : value
   const normalized = `${match[1]}${match[2]}.${(match[3] ?? '').padEnd(2, '0')}`

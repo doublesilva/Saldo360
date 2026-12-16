@@ -15,7 +15,7 @@ import {
 import { undoTransfer } from '../api/pluggyIntegration'
 import { linkOriginLabels } from '../pluggyFormat'
 import { todayInSaoPaulo } from '../dates'
-import { formatBrlDecimal, formatDate, isZeroDecimal, parseAmount } from '../money'
+import { formatBrlDecimal, formatBrlExact, formatDate, isZeroDecimal, parseAmount } from '../money'
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Erro desconhecido.'
@@ -80,7 +80,7 @@ export function Transfers({ workspaceId, onChanged }: { workspaceId: string; onC
 
   const handleCancel = async (transfer: FinancialTransfer) => {
     const question =
-      `Cancelar a transferência de ${formatBrlDecimal(transfer.amount)} de ${transfer.sourceAccount.name} para ` +
+      `Cancelar a transferência de ${formatBrlExact(transfer.amount)} de ${transfer.sourceAccount.name} para ` +
       `${transfer.destinationAccount.name} (${formatDate(transfer.transferDate)})? Os saldos das duas contas voltam ` +
       'ao que eram; o registro é preservado (aparece em "Mostrar canceladas").'
     if (!window.confirm(question)) return
@@ -103,7 +103,7 @@ export function Transfers({ workspaceId, onChanged }: { workspaceId: string; onC
   const handleUndoLink = async (transfer: FinancialTransfer) => {
     if (!transfer.integration) return
     const question =
-      `Desfazer o vínculo desta transferência de ${formatBrlDecimal(transfer.amount)}? Ela será cancelada (o registro é preservado) e os dois movimentos do banco ` +
+      `Desfazer o vínculo desta transferência de ${formatBrlExact(transfer.amount)}? Ela será cancelada (o registro é preservado) e os dois movimentos do banco ` +
       'voltam a aparecer como a receita e a despesa que são. O Saldo360 não voltará a pareá-los sozinho.'
     if (!window.confirm(question)) return
     setUndoingId(transfer.id)

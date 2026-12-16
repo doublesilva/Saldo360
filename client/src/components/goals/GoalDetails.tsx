@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { cancelAllocation, changeGoal, createContribution, createWithdrawal, listAllocations, type FinancialGoal, type GoalAllocation, type GoalProgress } from '../../api/goals'
 import type { FinancialAccount } from '../../api/accounts'
 import { normalizeRequestError } from '../../api/apiErrors'
-import { formatBrlDecimal, formatDate } from '../../money'
+import { formatBrlDecimal, formatBrlExact, formatDate } from '../../money'
 import { todayInSaoPaulo } from '../../dates'
 import { GoalProgressBar } from './GoalCard'
 import { deadlineInfo, goalStatusLabels, goalTypeLabels } from './goalText'
@@ -71,7 +71,7 @@ export function GoalDetails({ workspaceId, goal, progress, allocations, accounts
       <span className="goal-allocation__what"><strong>{contribution ? 'Aporte' : 'Retirada'}</strong> · {formatBrlDecimal(item.amount)} · {accountName(item.financialAccountId)}</span>
       <span className="meta">{formatDate(item.effectiveDate)} · {item.cancelledAt ? 'Cancelado (não conta no progresso)' : contribution ? 'Ativo (soma ao progresso)' : 'Ativo (subtrai do progresso)'}</span>
       {!item.cancelledAt && <button type="button" disabled={busy} onClick={() => {
-        if (window.confirm(`Cancelar ${contribution ? 'o aporte' : 'a retirada'} de ${formatBrlDecimal(item.amount)}? A disponibilidade da conta e o progresso do objetivo serão recalculados.`)) onAction(() => cancelGoalAllocation(item))
+        if (window.confirm(`Cancelar ${contribution ? 'o aporte' : 'a retirada'} de ${formatBrlExact(item.amount)}? A disponibilidade da conta e o progresso do objetivo serão recalculados.`)) onAction(() => cancelGoalAllocation(item))
       }}>Cancelar operação</button>}
     </li>
   }

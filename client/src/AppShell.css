@@ -61,6 +61,12 @@
 .app-topbar h1 { overflow-wrap: anywhere; font-size: clamp(1.4rem, 2vw, 1.9rem); font-weight: 650; letter-spacing: -.04em; line-height: 1.2; margin: 0; }
 .app-topbar__user .user-menu { margin: 0; flex-wrap: wrap; justify-content: flex-end; font-size: .85rem; }
 .app-topbar__user, .app-topbar__actions { display: flex; align-items: center; gap: .75rem; }
+/* Ocultar valores: alvo de toque de 44px sem aumentar a altura do cabeçalho de uma linha. */
+.app-topbar .app-privacy-toggle { display: grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
+.app-topbar .app-privacy-toggle:hover { color: var(--text); }
+.app-topbar .app-privacy-toggle[aria-pressed='true'] { color: var(--accent); }
+/* Campos de configuração sempre abertos: o valor aparece só enquanto o campo está em edição. */
+[data-values-hidden] .private-value:not(:focus) { -webkit-text-security: disc; }
 .app-topbar__controls { grid-column: 1 / -1; }
 .app-topbar__controls:empty { display: none; }
 .app-content { max-width: 100rem; margin: 0 auto; padding: 1.75rem clamp(1rem, 3vw, 3rem) 2.5rem; min-width: 0; }
@@ -121,8 +127,15 @@
   .app-content { padding-top: 1rem; }
 }
 @media (max-width: 30rem) {
+  .app-topbar { gap: .25rem; }
   .app-topbar h1 { font-size: 1.25rem; }
   .app-shell .dashboard-summary { grid-template-columns: 1fr; }
   .monthly-summary__figure { grid-template-columns: 1fr; justify-items: center; }
   .monthly-summary__figure figcaption { width: 100%; }
+}
+/* Telas muito estreitas: o título cabe em uma linha entre o menu e o botão de ocultar valores; o logotipo continua no menu lateral. */
+@media (max-width: 24rem) {
+  .app-topbar__brand { display: none; }
+  .app-topbar__title { gap: .5rem; }
+  .app-topbar h1 { font-size: 1.15rem; }
 }

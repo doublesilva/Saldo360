@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { FinancialAmount } from '../FinancialAmount'
 import { archiveBudgetTarget, updateBudgetTarget, type FinancialBudgetTarget, type FinancialBudgetTargetExecution } from '../../api/budgets'
-import { decimalToInput, formatBrlDecimal, parseAmount } from '../../money'
+import { decimalToInput, formatBrlDecimal, formatBrlExact, parseAmount } from '../../money'
 import { barWidth, percentNow, percentText } from '../overview/overviewText'
 import { BudgetComposition } from './BudgetComposition'
 import { groupHints, statusIcons, statusLabels } from './budgetText'
@@ -64,7 +64,7 @@ export function BudgetTargetCard({ workspaceId, budgetId, target, run, title, ca
         <button type="button" aria-expanded={open} onClick={onToggle}>{open ? 'Fechar composição' : 'Abrir composição'}</button>
         {canEdit && <button type="button" onClick={() => setEditing(true)}>Editar</button>}
         {canEdit && <button type="button" disabled={busy} onClick={() => {
-          if (!window.confirm(`Arquivar a meta ${title} (${formatBrlDecimal(target.plannedAmount)})? Isso retira a meta do orçamento, sem cancelar despesas.`)) return
+          if (!window.confirm(`Arquivar a meta ${title} (${formatBrlExact(target.plannedAmount)})? Isso retira a meta do orçamento, sem cancelar despesas.`)) return
           setBusy(true)
           void archiveBudgetTarget(workspaceId, budgetId, target.id).then((result) => result.ok ? onChanged() : onNotice(result.message)).finally(() => setBusy(false))
         }}>Arquivar meta</button>}

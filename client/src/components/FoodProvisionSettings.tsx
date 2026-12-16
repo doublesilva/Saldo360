@@ -63,7 +63,7 @@ function FoodForm({ workspaceId, competence, provision, categories, onSaved }: {
     {!provision.amountConfigured && <p className="meta" role="note">Valor de referência {money(provision.monthlyAmount)}, ainda não gravado: ele só vira configuração quando você salvar.</p>}
     {provision.categoriesInferred && <p className="meta" role="note">Categorias sugeridas pelo nome; elas só passam a valer por identificador quando você salvar.</p>}
     {provision.categoryIds.length === 0 && !provision.categoriesInferred && <p className="meta" role="note">Nenhuma categoria alimentar configurada: a provisão não é aplicada.</p>}
-    <label>Valor mensal padrão (R$)<input inputMode="decimal" aria-label="Valor mensal padrão da provisão" value={amount} onChange={event => setAmount(event.target.value)} /></label>
+    <label>Valor mensal padrão (R$)<input className="private-value" inputMode="decimal" aria-label="Valor mensal padrão da provisão" value={amount} onChange={event => setAmount(event.target.value)} /></label>
     <fieldset><legend>Categorias alimentares</legend>
       {categories.length === 0 ? <p className="meta">Nenhuma categoria de despesa cadastrada.</p>
         : <div className="proj-food__categories">{categories.map(category => <label key={category.id}><input type="checkbox" checked={selected.has(category.id)} onChange={() => toggle(category.id)} />{category.path ?? category.name}</label>)}</div>}
@@ -71,7 +71,7 @@ function FoodForm({ workspaceId, competence, provision, categories, onSaved }: {
     <div className="monthly-plan__actions"><button type="button" className="button--primary" disabled={busy || selected.size === 0} onClick={saveDefault}>Salvar provisão</button></div>
     {selected.size === 0 && <p className="meta">Selecione ao menos uma categoria para salvar.</p>}
     <hr />
-    <label>Ajuste de {title} (R$)<input inputMode="decimal" aria-label={`Valor da provisão em ${title}`} value={monthAmount} onChange={event => setMonthAmount(event.target.value)} /></label>
+    <label>Ajuste de {title} (R$)<input className="private-value" inputMode="decimal" aria-label={`Valor da provisão em ${title}`} value={monthAmount} onChange={event => setMonthAmount(event.target.value)} /></label>
     <p className="meta">{adjusted !== undefined ? `Há um ajuste para ${title}: ${money(adjusted)}.` : `${title} usa o valor padrão.`}</p>
     <div className="monthly-plan__actions">
       <button type="button" disabled={busy} onClick={saveMonth}>Ajustar competência</button>

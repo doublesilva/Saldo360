@@ -16,6 +16,7 @@ import {
 } from '../api/financialCalendar'
 import { addCalendarMonths, endOfMonth, formatMonthYear, startOfMonth, todayInSaoPaulo } from '../dates'
 import { formatBrlDecimal, formatDate, isZeroDecimal } from '../money'
+import { valuesHidden } from '../privacy'
 import { FinancialCalendarDetails } from './FinancialCalendarDetails'
 import { FinancialCalendarCardInvoices } from './FinancialCalendarCardInvoices'
 import { FinancialCalendarBudgetSummary } from './FinancialCalendarBudgetSummary'
@@ -761,7 +762,7 @@ export function FinancialCalendarGrid({
 
 /** Saldo compacto para a célula do dia ("−1,2 mil"); o valor exato está no rótulo acessível e na tabela da evolução. */
 const compactFormat = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 })
-const compactMoney = (value: string) => compactFormat.format(Number(value)).replace('-', '−')
+const compactMoney = (value: string) => valuesHidden() ? '•••' : compactFormat.format(Number(value)).replace('-', '−')
 
 export function FinancialCalendarDay({
   date,

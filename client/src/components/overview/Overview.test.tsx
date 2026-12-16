@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Overview, type OverviewNavigation, type OverviewSection, type OverviewSelection } from './Overview'
 import type { BankSource, BudgetCardItem, BudgetCards, BudgetCategories, BudgetOutside, BudgetOutsideItem, BudgetCategoryLine, BudgetControl, DashboardOverview, ExpenseCategoryShare, ExpenseDistribution, FinancialDecision } from '../../api/overview'
 import type { PlanActualDashboard, PlanSync } from '../../api/planActual'
 import type { SyncHealthState } from '../../api/syncHealth'
 import type { SixMonthPlan } from '../../api/monthlyPlan'
+import { setValuesHidden } from '../../privacy'
 import { planActual } from '../planActualFixtures'
 import { sixMonths } from '../monthlyPlanFixtures'
 import { projectionMonth } from '../projectionFixtures'
@@ -684,10 +685,25 @@ describe('Visão Geral — detalhamento das despesas fora dos cartões no orçam
   })
 })
 
+describe('Visão Geral — ocultar valores', () => {
+  afterEach(() => act(() => setValuesHidden(false)))
+  it('com a página já aberta, nenhum valor em reais sobra em texto, rótulo ou dica', async () => {
+    mockApi(); const { container } = renderPage(); await loaded()
+    await screen.findByRole('region', { name: 'Próximas ações' })
+    const amounts = () => [...container.querySelectorAll('*')].flatMap(element => [...[...element.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent), ...['aria-label', 'aria-valuetext', 'title'].map(name => element.getAttribute(name))])
+      .map(plain).filter(value => /R\$ ?\d|\d,\d{2}(?!\d|%)/.test(value))
+    expect(amounts().length).toBeGreaterThan(20)
+    act(() => setValuesHidden(true))
+    expect(amounts()).toEqual([])
+    expect(text(card('Próximas ações'))).toContain('R$ •••• em aberto.')
+  })
+})
+
 describe('Visão Geral — pontos de atenção', () => {
   it('risco de caixa ou da meta fica visível e objetivo; secundários levam à tela onde se resolvem', async () => {
     mockApi(); renderPage()
     const alerts = await screen.findByRole('region', { name: 'Próximas ações' })
+    await within(alerts).findByText('Há compromissos vencidos e não pagos.') // a região aparece antes de os itens carregarem
     const items = () => [...(alerts.querySelector('.ov-actions')?.children ?? [])]
     expect(text(items()[0])).toContain('Há compromissos vencidos e não pagos.'); expect(text(items()[0])).toContain('R$ 100,00 em aberto.'); expect(text(items()[0])).toContain('Prioridade alta')
     expect(text(items()[1])).toContain('A recuperação projetada está abaixo da meta.')

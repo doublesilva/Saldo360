@@ -5,7 +5,7 @@ import { bankScheduleLabel, type FinancialCalendarItem } from '../api/financialC
 import { todayInSaoPaulo } from '../dates'
 import { cancelPlanned, getPlanned, type PlannedTransaction } from '../api/planned'
 import { cancelTransaction, getTransaction, type FinancialTransaction } from '../api/transactions'
-import { formatBrlDecimal, formatDate, subtractMoneyDecimal } from '../money'
+import { formatBrlDecimal, formatBrlExact, formatDate, subtractMoneyDecimal } from '../money'
 import { FinancialAmount } from './FinancialAmount'
 import { PlannedForm, RealizeForm } from './Planned'
 import { TransactionForm } from './Transactions'
@@ -128,7 +128,7 @@ export function FinancialCalendarDetails({
         : 'O lançamento será preservado como cancelado, não poderá ser editado e deixará de contar no saldo.'
     const label = isPlanned ? 'previsão' : 'lançamento'
     if (!window.confirm(
-      `Cancelar ${label} "${data.value.description}" de ${formatBrlDecimal(data.value.amount)} em ${formatDate(date)}? ${consequence}`,
+      `Cancelar ${label} "${data.value.description}" de ${formatBrlExact(data.value.amount)} em ${formatDate(date)}? ${consequence}`,
     )) return
 
     cancelling.current = true

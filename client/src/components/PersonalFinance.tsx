@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppShell } from './AppShell'
 import { todayInSaoPaulo } from '../dates'
+import { useValuesHidden } from '../privacy'
 import { listAccounts } from '../api/accounts'
 import { accountFromParams, accountToParam, isCompetence, parseRoute, planningTabFromParams, planningTabParams, problemNotice, routeUrl, sectionPaths, unavailableAccountNotice, type AppRoute, type RouteSection } from '../routing'
 import type { CategoryType } from '../api/categories'
@@ -81,6 +82,8 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
   const [transactionContext, setTransactionContext] = useState<{ key: number; filters?: OverviewNavigation['transactions']; newTransaction?: boolean } | null>(null)
   const changed = () => setVersion(value => value + 1)
   const workspaceId = workspace.id
+  // Redesenha a seção aberta (sem remontar: filtros e formulários ficam) quando o usuário oculta ou mostra os valores.
+  useValuesHidden()
 
   const current = () => window.location.pathname + window.location.search
   const go = (target: RouteSection, params?: URLSearchParams, mode: 'push' | 'replace' = 'push') => {

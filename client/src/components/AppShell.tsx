@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon, type IconName } from './Icon'
 import { PageInfo } from './PageInfo'
 import { pageHelp } from '../pageHelp'
+import { setValuesHidden, useValuesHidden } from '../privacy'
 import type { RouteSection } from '../routing'
 import '../InternalPages.css'
 
@@ -24,6 +25,7 @@ export function AppShell({ section, onNavigate, workspaceName, controls, actions
   // "Automação" (central Pluggy + agente de IA) só aparece quando a integração está habilitada para este usuário.
   const groups: readonly NavigationGroup[] = navigationGroups.map(group => group.id === 'settings' && automation ? { ...group, items: [...group.items, ['automation', 'Automação'] as const] } : group)
   const activeGroup = groups.find(group => group.items.some(([id]) => id === section)) ?? groups[0]
+  const hidden = useValuesHidden()
   const [open, setOpen] = useState(false)
   const [mobile, setMobile] = useState(() => window.matchMedia?.('(max-width: 60rem)').matches ?? false)
   const [expandedGroup, setExpandedGroup] = useState(activeGroup.id)
@@ -52,7 +54,7 @@ export function AppShell({ section, onNavigate, workspaceName, controls, actions
     target?.focus()
     return () => { document.body.style.overflow = previous }
   }, [open])
-  return <div className="app-shell">
+  return <div className="app-shell" data-values-hidden={hidden || undefined}>
     <a className="skip-link" href="#finance-content">Ir para o conteúdo</a>
     {open && <button type="button" className="app-shell__scrim" aria-label="Fechar menu lateral" onClick={close} />}
     <aside ref={sidebar} id="finance-sidebar" className={`app-sidebar${open ? ' app-sidebar--open' : ''}`} role={open ? 'dialog' : undefined} aria-modal={open || undefined} aria-label="Menu lateral" onKeyDown={event => {
@@ -86,7 +88,7 @@ export function AppShell({ section, onNavigate, workspaceName, controls, actions
       {mobile && userArea && <div className="app-sidebar__user">{userArea}</div>}
     </aside>
     <div className="app-shell__main" inert={open}>
-      <header className="app-topbar"><div className="app-topbar__title"><button ref={toggle} className="app-menu-toggle" type="button" aria-label="Abrir menu lateral" aria-controls="finance-sidebar" aria-expanded={open} onClick={event => { menuTrigger.current = event.currentTarget; setExpandedGroup(activeGroup.id); setOpen(true) }}>☰</button><img className="saldo360-brand app-topbar__brand" src="/saldo360-brand.png" width={26} height={26} alt="" /><div className="page-info-heading"><h1 ref={heading} tabIndex={-1}>{title}</h1><PageInfo key={section} title={title}><p>{pageHelp[section]}</p></PageInfo></div></div>{(actions || !mobile) && <div className="app-topbar__user">{actions && <div className="app-topbar__actions">{actions}</div>}{!mobile && userArea}</div>}<div className="app-topbar__controls">{controls}</div></header>
+      <header className="app-topbar"><div className="app-topbar__title"><button ref={toggle} className="app-menu-toggle" type="button" aria-label="Abrir menu lateral" aria-controls="finance-sidebar" aria-expanded={open} onClick={event => { menuTrigger.current = event.currentTarget; setExpandedGroup(activeGroup.id); setOpen(true) }}>☰</button><img className="saldo360-brand app-topbar__brand" src="/saldo360-brand.png" width={26} height={26} alt="" /><div className="page-info-heading"><h1 ref={heading} tabIndex={-1}>{title}</h1><PageInfo key={section} title={title}><p>{pageHelp[section]}</p></PageInfo></div></div><div className="app-topbar__user">{actions && <div className="app-topbar__actions">{actions}</div>}<button type="button" className="app-privacy-toggle" aria-label="Ocultar valores" aria-pressed={hidden} title={hidden ? 'Mostrar valores' : 'Ocultar valores'} onClick={() => setValuesHidden(!hidden)}><Icon name={hidden ? 'eyeOff' : 'eye'} /></button>{!mobile && userArea}</div><div className="app-topbar__controls">{controls}</div></header>
       <div id="finance-content" tabIndex={-1} className={section === 'overview' ? 'app-content' : 'app-content internal-page'}>{children}</div>
       {mobile && <nav className="app-bottom-nav" aria-label="Atalhos da navegação" aria-hidden={open || undefined}>{groups.map(group => <button key={group.id} type="button"
         aria-label={mobileLabels[group.id] ? `${mobileLabels[group.id]} · ${group.label}` : undefined}

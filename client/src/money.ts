@@ -1,3 +1,5 @@
+import { valuesHidden } from './privacy'
+
 /**
  * Valores monetários no navegador são sempre texto decimal exato ("-1234.56"): a API os envia e recebe assim,
  * e aqui só se valida e formata texto. Nada converte dinheiro para number.
@@ -59,15 +61,25 @@ const DECIMAL_TEXT = /^(-?)(\d+)\.(\d{2})$/
 /**
  * Formata em BRL um valor que a API envia como texto decimal exato ("-1300.00"), só com manipulação de texto:
  * nunca converte para number, então somas grandes como "29999999999999.97" não perdem centavos.
- * Mesmo formato do Intl pt-BR ("-R$ 1.300,00").
+ * Mesmo formato do Intl pt-BR ("-R$ 1.300,00"). Ignora "Ocultar valores": só para perguntas de confirmação, em que decidir
+ * sem ver a quantia seria inseguro. Na tela, use formatBrlDecimal.
  */
-export function formatBrlDecimal(text: string): string {
+export function formatBrlExact(text: string): string {
   const match = DECIMAL_TEXT.exec(text)
   if (!match) throw new Error(`Valor monetário inválido: ${text}`)
   const [, sign, integer, cents] = match
   const grouped = integer.replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.')
   const negative = sign === '-' && /[1-9]/.test(integer + cents)
   return `${negative ? '-' : ''}R$ ${grouped},${cents}`
+}
+
+/** Mesma largura para qualquer quantia e sem sinal: o tamanho do texto não revela a ordem de grandeza. */
+export const HIDDEN_AMOUNT = 'R$ ••••'
+
+/** Valor em BRL para a tela: o formato de formatBrlExact, ou a máscara quando o usuário escolheu ocultar valores. */
+export function formatBrlDecimal(text: string): string {
+  const exact = formatBrlExact(text)
+  return valuesHidden() ? HIDDEN_AMOUNT : exact
 }
 
 /**

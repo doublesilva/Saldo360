@@ -30,6 +30,7 @@ import { useLoad } from './useLoad'
 import { CompetenceInput } from '../CompetenceInput'
 import { Icon } from '../Icon'
 import { useMediaQuery } from '../../useMediaQuery'
+import { useValuesHidden } from '../../privacy'
 import '../../Overview.css'
 
 // Visão móvel (V4/FINUX-35): no celular, o que se consulta todo dia vem primeiro; orçamento, evolução, contas e metas ficam recolhidos em seguida.
@@ -81,8 +82,11 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
     ? data.scopeKind === 'all' || !data.scopeAccountId ? 'Todas as contas'
       : `${data.scopeKind === 'primary' ? 'Conta principal · ' : ''}${data.accounts.items.find(a => a.accountId === data.scopeAccountId)?.name ?? 'Conta'}`
     : planData ? scopeLabel(planData.scope) : ''
+  const hidden = useValuesHidden()
   const items = useMemo(() => buildPriorityItems({ competence, decision: data?.decision ?? null, control: data?.budgetControl ?? null, pfControl: data?.pfBudgetControl ?? null, plan: planData, classification: data?.classification ?? null, decisions: queueData }),
-    [competence, data, planData, queueData])
+    // Os textos trazem valores já formatados: precisam ser refeitos quando "Ocultar valores" muda.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [competence, data, planData, queueData, hidden])
   const alertsState = { loading: planBlock.loading || overviewBlock.loading || queue.load.state === 'loading', failed: Boolean(planBlock.error || overviewBlock.error || queue.load.state === 'error' || queueData?.failedSources.length) }
   // Enquanto o servidor não responde, o mês já é reconhecido pela competência: os títulos não piscam com os do mês corrente.
   const currentMonth = todayInSaoPaulo().slice(0, 7)
