@@ -88,7 +88,9 @@ public static class PluggyCardPreview
     private static PluggyCardCutoffView Cutoff(DateOnly from, IReadOnlyList<PluggyBill> bills, IReadOnlyList<PluggyTransaction> all, List<string> flags)
     {
         var dated = all.Where(t => t.Date is not null).ToList();
-        var excluded = dated.Count(t => DayOf(t) < from);
+        // Mesma regra da importação: item antigo cobrado numa fatura toda dentro do período entra com ela.
+        var inWindow = bills.Where(b => b.ClosingDate is { } closing && PluggyFinancialMapper.IsBillInsideWindow(DateOnly.FromDateTime(closing.UtcDateTime), from)).Select(b => b.Id).ToHashSet(StringComparer.Ordinal);
+        var excluded = dated.Count(t => DayOf(t) < from && !(t.Card?.BillId is { } billId && inWindow.Contains(billId)));
 
         // Compra feita antes do corte (data da compra, ou a mais antiga conhecida) com parcelas dentro da janela: essas parcelas virão do banco nos movimentos a partir do corte.
         var series = dated.Where(t => t.Card?.TotalInstallments > 1).GroupBy(SeriesKey).ToList();
@@ -97,7 +99,7 @@ public static class PluggyCardPreview
 
         // Fatura a partir do corte que inclui lançamentos anteriores a ele: o total do banco continua valendo, mas a composição local ficaria incompleta.
         var spanning = new List<PluggyCardCutoffBill>();
-        foreach (var bill in bills.Where(b => b.DueDate is { } due && DateOnly.FromDateTime(due.UtcDateTime) >= from))
+        foreach (var bill in bills.Where(b => b.DueDate is { } due && DateOnly.FromDateTime(due.UtcDateTime) >= from && !inWindow.Contains(b.Id)))
         {
             var members = dated.Where(t => t.Card?.BillId == bill.Id).ToList();
             var before = members.Where(t => DayOf(t) < from).Sum(t => t.Amount ?? 0m);

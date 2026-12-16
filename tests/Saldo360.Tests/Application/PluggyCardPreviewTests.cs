@@ -99,6 +99,20 @@ public sealed class PluggyCardPreviewTests
     }
 
     [Fact]
+    public void AnOldItemBilledInAnInvoiceFullyInsideTheWindowWillBeImportedWithIt()
+    {
+        var cutoff = new DateOnly(2026, 9, 1);
+        var bill = new PluggyBill("bill-oct", At("2026-10-15"), 300m, "BRL", null, null, [], At("2026-10-08"), []);
+        var transactions = new[] { Installment("2026-07-20", 120m, 1, 1, "COMPRA A", billId: "bill-oct"), Installment("2026-10-02", 180m, 1, 1, "COMPRA B", billId: "bill-oct") };
+
+        var view = PluggyCardPreview.Build(Account(), [bill], transactions, false, Today, cutoff);
+
+        Assert.Equal((0, 2), (view.Cutoff!.ExcludedTransactions, view.Cutoff.ImportedTransactions));
+        Assert.Empty(view.Cutoff.BillsSpanningCutoff);
+        Assert.DoesNotContain("HistoryBeforeCutoffExcluded", view.Flags);
+    }
+
+    [Fact]
     public void WithoutACutoffNothingIsReportedAboutIt()
     {
         var view = PluggyCardPreview.Build(Account(), [], [Tx("2026-09-01", 10m)], false, Today);

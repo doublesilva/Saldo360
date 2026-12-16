@@ -10,12 +10,14 @@ namespace Saldo360.Application.Pluggy;
 public sealed record ImportedFacts(
     Guid Id, Guid LinkId, PluggyLinkedAccountKind LinkKind, DateOnly? ImportFrom, PluggyTransactionStatus Status, string? Type, decimal? Amount,
     string? Currency, DateTimeOffset? Date, string? Description, string? DescriptionRaw, string? OperationType, string? Category,
-    int? InstallmentNumber, int? TotalInstallments, PluggyTransactionClass Class, string ClassReason, decimal? AmountInBrl = null, string? PaymentMethod = null)
+    int? InstallmentNumber, int? TotalInstallments, PluggyTransactionClass Class, string ClassReason, decimal? AmountInBrl = null, string? PaymentMethod = null,
+    /// <summary>Fechamento da fatura em que o banco cobrou o item de cartão; nulo quando o banco não informou a fatura.</summary>
+    DateOnly? BillClosing = null)
 {
-    public static ImportedFacts From(PluggyImportedTransaction t, PluggyAccountLink link) => new(
+    public static ImportedFacts From(PluggyImportedTransaction t, PluggyAccountLink link, DateOnly? billClosing = null) => new(
         t.Id, link.Id, link.Kind, link.ImportFrom, t.Status, t.Type, t.Amount, t.Currency, t.Date, t.Description, t.DescriptionRaw, t.OperationType,
         t.Category, t.InstallmentNumber, t.TotalInstallments, t.Classification, t.ClassificationReason,
-        t.Status == PluggyTransactionStatus.Posted ? t.AmountInBrl : null, t.PaymentMethod);
+        t.Status == PluggyTransactionStatus.Posted ? t.AmountInBrl : null, t.PaymentMethod, billClosing);
 }
 
 public enum PluggyDisposition
@@ -153,7 +155,7 @@ public static class PluggyFinancialMapper
         if (f.Date is not { } rawDate) return Review("MissingDate");
         var date = BusinessDate(rawDate);
         // Antes de qualquer outra regra: o que é anterior ao início da importação não pede decisão, mesmo com tipo, valor ou moeda incompletos.
-        if (f.ImportFrom is { } start && date < start) return new(PluggyDisposition.OutOfRange, "BeforeImportFrom", null, 0m, date, description);
+        if (f.ImportFrom is { } start && date < start && !BilledInsideWindow(f, start)) return new(PluggyDisposition.OutOfRange, "BeforeImportFrom", null, 0m, date, description);
         var isDebit = string.Equals(f.Type, "DEBIT", StringComparison.OrdinalIgnoreCase);
         var isCredit = string.Equals(f.Type, "CREDIT", StringComparison.OrdinalIgnoreCase);
         if (!isDebit && !isCredit) return Review("MissingType", date: date);
@@ -170,6 +172,19 @@ public static class PluggyFinancialMapper
 
         return f.LinkKind == PluggyLinkedAccountKind.Card ? DecideCard(f, resolution, Result) : DecideBank(f, today, resolution, isDebit, isCredit, Result);
     }
+
+    /// <summary>Primeiro dia do ciclo da fatura do banco, estimado pelo fechamento (a Pluggy não informa o início).</summary>
+    public static DateOnly BillCycleStart(DateOnly closing) => closing.AddMonths(-1).AddDays(1);
+
+    /// <summary>A fatura está toda dentro do período importado? A que já estava em andamento no início da importação é histórico, com composição incompleta.</summary>
+    public static bool IsBillInsideWindow(DateOnly closing, DateOnly importFrom) => BillCycleStart(closing) >= importFrom;
+
+    /// <summary>
+    /// Item de cartão anterior ao início da importação que o banco só cobrou numa fatura inteira do período (parcela ou crédito lançado com atraso): faz parte dela.
+    /// Pagamento de fatura não entra: ele quita a fatura anterior, não compõe a atual.
+    /// </summary>
+    private static bool BilledInsideWindow(ImportedFacts f, DateOnly importFrom) =>
+        f.LinkKind == PluggyLinkedAccountKind.Card && f.ClassReason != "CardBillPayment" && f.BillClosing is { } closing && IsBillInsideWindow(closing, importFrom);
 
     private static bool IsForeign(ImportedFacts f) => f.Currency is { Length: > 0 } currency && !string.Equals(currency, "BRL", StringComparison.OrdinalIgnoreCase);
 

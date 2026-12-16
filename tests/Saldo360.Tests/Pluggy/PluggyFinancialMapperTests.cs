@@ -47,6 +47,22 @@ public sealed class PluggyFinancialMapperTests
         Assert.Equal("ForeignCurrency", PluggyFinancialMapper.Decide(old with { ImportFrom = new DateOnly(2026, 8, 31) }, Today).Reason);
     }
 
+    [Theory]
+    [InlineData("2026-10-08", PluggyDisposition.CardPurchase)]  // ciclo 09/09–08/10: todo dentro do período
+    [InlineData("2026-09-30", PluggyDisposition.OutOfRange)]    // ciclo começa em 31/08, um dia antes do início
+    [InlineData("2026-09-08", PluggyDisposition.OutOfRange)]    // fatura em andamento no início: histórico
+    [InlineData(null, PluggyDisposition.OutOfRange)]            // o banco não informou a fatura
+    public void AnOldCardItemFollowsTheInvoiceInWhichTheBankChargedIt(string? closing, PluggyDisposition expected)
+    {
+        var old = Facts(PluggyLinkedAccountKind.Card, amount: 167.93m, operation: "OUTROS", day: "2026-07-20", number: 1, total: 2, importFrom: new DateOnly(2026, 9, 1))
+            with { BillClosing = closing is null ? null : DateOnly.Parse(closing) };
+
+        Assert.Equal(expected, PluggyFinancialMapper.Decide(old, Today).Disposition);
+        // Pagamento de fatura e conta bancária continuam presos à data de início.
+        Assert.Equal(PluggyDisposition.OutOfRange, PluggyFinancialMapper.Decide(old with { Type = "CREDIT", Class = PluggyTransactionClass.PotentialTransfer, ClassReason = "CardBillPayment" }, Today).Disposition);
+        Assert.Equal(PluggyDisposition.OutOfRange, PluggyFinancialMapper.Decide(old with { LinkKind = PluggyLinkedAccountKind.Bank }, Today).Disposition);
+    }
+
     private static ImportedFacts Facts(PluggyLinkedAccountKind kind = PluggyLinkedAccountKind.Bank, string? type = "DEBIT", decimal? amount = -10.25m, string status = "Posted",
         string? operation = "BOLETO", string day = "2026-10-05", PluggyTransactionClass? cls = null, string reason = "BankDebit:BOLETO", string? currency = "BRL",
         int? number = null, int? total = null, string? description = "Mercado", DateOnly? importFrom = null, string? category = null)

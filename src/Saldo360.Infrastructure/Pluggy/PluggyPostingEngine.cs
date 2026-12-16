@@ -341,7 +341,8 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
                 }
                 // Pix pago com o cartão comprovado pelas duas pontas na conta: é cobrança da fatura, sem pedir decisão (e sem gravar uma decisão que o usuário não tomou).
                 if (resolution is null && cardPix.ContainsKey(t.Id)) resolution = PluggyResolution.AsCardPurchase;
-                var movement = PluggyFinancialMapper.Decide(ImportedFacts.From(t, link), today, resolution);
+                var billClosing = t.BillId is null ? null : bills.GetValueOrDefault(link.Id)?.GetValueOrDefault(t.BillId)?.ClosingDate;
+                var movement = PluggyFinancialMapper.Decide(ImportedFacts.From(t, link, billClosing), today, resolution);
                 if (existing?.Resolution is null && resolution == PluggyResolution.AsCardPurchase && movement.Disposition == PluggyDisposition.CardPurchase) movement = movement with { Reason = "CardPixFunded" };
                 if (movement.Disposition == PluggyDisposition.OutOfRange)
                 {
@@ -1437,7 +1438,7 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
                     // Evidência de pagamento sem saída bancária (ou ambígua) é assunto do pagamento, não da composição da fatura: não a torna incompleta.
                     var openItems = linkTransactions.Any(t => t.BillId == bill.PluggyBillId && postings.TryGetValue(t.Id, out var p)
                         && (p.State == PluggyPostingState.WaitingPosted || (p.State == PluggyPostingState.NeedsReview && !PaymentReasons.Contains(p.Reason ?? string.Empty))));
-                    var cycleStart = closing.AddMonths(-1).AddDays(1);
+                    var cycleStart = PluggyFinancialMapper.BillCycleStart(closing);
                     var (state, reason) =
                         openItems ? (PluggyBillReconciliation.Incomplete, "OpenItems")
                         : earliest != default && earliest > cycleStart || link.ImportFrom is { } from && from > cycleStart ? (PluggyBillReconciliation.Incomplete, "MissingHistory")
