@@ -61,6 +61,43 @@ public sealed class PluggyCategorizationIntegrationTests(PostgresFixture postgre
     }
 
     [Fact]
+    public async Task HouseholdBillsAndInterestUseStandardCategoriesInSyncAndWhenReprocessingTheQueue()
+    {
+        var c = await ArrangeAsync("standard-category-rules", link: false);
+        Pluggy.TransactionsByAccount[BankA] =
+        [
+            Tx("water", BankA, 6, -80m, operation: "CONVENIO_ARRECADACAO", description: "Débito automático AGUAS", category: "Water"),
+            Tx("phone", BankA, 5, -90m, operation: "CONVENIO_ARRECADACAO", description: "Débito automático TELEFONIA", category: "Telecommunications"),
+            Tx("interest", BankA, 4, -70m, operation: "OUTROS", description: "JUROS LIMITE DA CONTA", category: "Interests charged"),
+            Tx("shop", BankA, 3, -15m, description: "Compra débito LOJA", category: "Shopping"),
+        ];
+        await LinkBankAsync(c);
+        await SyncAsync(c);
+        await RunAsync(c);
+        Assert.All(await CategoriesByImportedAsync(c.Workspace), item => Assert.Null(item.Value.Category)); // sem as categorias, tudo espera na fila
+        var before = await MoneySnapshotAsync(c.Workspace);
+
+        foreach (var name in new[] { "Contas da casa", "Internet e telefonia", "Juros e multas" }) await CreateCategoryAsync(c, name, "Expense");
+        await RunAsync(c);
+        var queue = await CategoriesByImportedAsync(c.Workspace);
+        Assert.Equal("Contas da casa", queue["water"].Item1);
+        Assert.Equal("Internet e telefonia", queue["phone"].Item1);
+        Assert.Equal("Juros e multas", queue["interest"].Item1);
+        Assert.Null(queue["shop"].Item1);
+        Assert.Equal(before, await MoneySnapshotAsync(c.Workspace));
+
+        // Movimento novo já entra categorizado na sincronização, sem passar pela fila; repetir não muda nada.
+        Pluggy.TransactionsByAccount[BankA] = [.. Pluggy.TransactionsByAccount[BankA],
+            Tx("phone-next", BankA, 1, -91m, operation: "CONVENIO_ARRECADACAO", description: "Débito automático TELEFONIA", category: "Telecommunications")];
+        await SyncAsync(c);
+        var synced = await CategoriesByImportedAsync(c.Workspace);
+        Assert.Equal(("Internet e telefonia", PluggyCategorySource.Rule), synced["phone-next"]);
+        await SyncAsync(c);
+        await RunAsync(c);
+        Assert.Equal(synced.OrderBy(x => x.Key), (await CategoriesByImportedAsync(c.Workspace)).OrderBy(x => x.Key));
+    }
+
+    [Fact]
     public async Task CategoryBatchRequiresCurrentPreviewAndPreservesAllCashAmounts()
     {
         var c = await ArrangeAsync("categorization-batch", link: false);

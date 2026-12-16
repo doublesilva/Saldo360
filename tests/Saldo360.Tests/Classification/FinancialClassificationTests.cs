@@ -49,6 +49,75 @@ public sealed class FinancialClassificationTests
         Assert.Equal(0, model.Calls);
     }
 
+    private static IReadOnlyList<MappableCategory> StandardCategories() => Saldo360.Application.Categories.StandardDefaultCategoryCatalog.Instance.Categories
+        .SelectMany(c =>
+        {
+            var parent = new MappableCategory(Guid.NewGuid(), c.Name, c.Type, true);
+            return c.Subcategories.Select(s => new MappableCategory(Guid.NewGuid(), s, c.Type, true, parent.Id, parent.Name)).Prepend(parent);
+        }).ToList();
+
+    [Theory]
+    [InlineData("Electricity", "BOLETO", "Pagamento de boleto DISTRIBUIDORA", false, "Contas da casa")]
+    [InlineData("Water", "CONVENIO_ARRECADACAO", "Débito automático AGUAS 123", false, "Contas da casa")]
+    [InlineData("Telecommunications", "CONVENIO_ARRECADACAO", "Débito automático TELEFONIA 123", false, "Internet e telefonia")]
+    [InlineData("Bank fees", "PACOTE_TARIFA_SERVICOS", "TAR PLANO 07/26", false, "IOF e tarifas")]
+    [InlineData(null, "TARIFA_SERVICOS_AVULSOS", "TAR CARTAO", false, "IOF e tarifas")]
+    [InlineData("Bank fees", "OUTROS", "ENCARGOS PIX", true, "IOF e tarifas")]
+    [InlineData("Interests charged", "OUTROS", "JUROS LIMITE DA CONTA", false, "Juros e multas")]
+    [InlineData("Late payment and overdraft costs", "OUTROS", "JUROS DE MORA", true, "Juros e multas")]
+    [InlineData(null, "ENCARGOS_JUROS_CHEQUE_ESPECIAL", "ENCARGOS", false, "Juros e multas")]
+    [InlineData("Cinema, theater and concerts", "OUTROS", "Pix enviado com cartão CINEMA CENTRAL", false, "Passeios e viagens")]
+    [InlineData("Leisure", "PAGAMENTO", "PARQUE DE JOGOS", true, "Passeios e viagens")]
+    [InlineData("Accomodation", "CARTAO", "Compra débito HOTEL CENTRAL", false, "Passeios e viagens")]
+    [InlineData("Clothing", "PAGAMENTO", "SAPATARIA CENTRAL 02/03", true, "Roupas e compras pessoais")]
+    [InlineData("Clothing", "CARTAO", "Compra débito LOJA DE ROUPAS", false, "Roupas e compras pessoais")]
+    public void EachExpenseFamilyGoesToItsStandardCategory(string? external, string operation, string description, bool card, string expected)
+    {
+        var categories = StandardCategories();
+        var outcome = Assert.Single(Create().Service.ClassifyLocal([Input("x", description, external: external, operation: operation, card: card)], categories));
+        Assert.Equal(expected, categories.SingleOrDefault(c => c.Id == outcome.CategoryId)?.Name);
+        Assert.False(outcome.NeedsReview);
+    }
+
+    [Theory]
+    [InlineData("Telecommunications", "PIX", "Pix enviado ASSOCIACAO", false)] // mensalidade que o banco chama de telefonia
+    [InlineData("Telecommunications", "BOLETO", "Pagamento de boleto ASSOCIACAO", false)]
+    [InlineData("Clothing", "PAGAMENTO", "MERCADOLIVRE*MERCADOL 02/03", true)]
+    [InlineData("Clothing", "PAGAMENTO", "MERCADO*MERCADOLIVRE 01/02", true)]
+    [InlineData("Clothing", "PAGAMENTO", "SHOPEE *LOJA", true)]
+    [InlineData("Clothing", "PIX", "Pix enviado CONFECCAO", false)]
+    [InlineData("Clothing", "OUTROS", "Pix enviado com cartão CONFECCAO", false)]
+    [InlineData("Leisure", "PIX", "Pix enviado PESSOA", false)]
+    [InlineData("Shopping", "CARTAO", "Compra débito LOJA CENTRAL", false)]
+    [InlineData("Shopping", "OPERACAO_CREDITO", "PARCELA GIRO 1", false)] // empréstimo não é compra: a categoria é decisão do usuário
+    [InlineData("Transfer - PIX", "PIX", "Pix enviado PESSOA", false)]
+    [InlineData("Transfer - TED", "TED", "TED PESSOA", false)]
+    [InlineData("Transfer - Bank Slip", "BOLETO", "Pagamento de boleto BANCO", false)]
+    public void MovementsWithoutSecondEvidenceStayInReview(string external, string operation, string description, bool card)
+    {
+        // Como no orçamento: a categorização transforma a proposta de categoria nova em revisão e nunca cria nada.
+        var outcome = Assert.Single(Create().Service.ClassifyLocal([Input("x", description, external: external, operation: operation, card: card)], StandardCategories()));
+        Assert.Null(outcome.CategoryId);
+        Assert.True(outcome.NeedsReview || outcome.ProposedName is not null);
+    }
+
+    [Fact]
+    public void StandardCategoryRulesRespectDirectionInactiveCategoriesAndOlderNames()
+    {
+        var service = Create().Service;
+        var standard = StandardCategories();
+        FinancialClassificationInput Phone(FinancialMovementKind kind = FinancialMovementKind.Expense) =>
+            Input("phone", "Débito automático TELEFONIA", kind, "Telecommunications", "CONVENIO_ARRECADACAO");
+        Assert.Null(service.ClassifyLocal([Phone(FinancialMovementKind.Income)], standard)[0].CategoryId);
+
+        var inactive = standard.Select(c => c.Name == "Internet e telefonia" ? c with { IsActive = false } : c).ToList();
+        Assert.Null(service.ClassifyLocal([Phone()], inactive)[0].CategoryId);
+
+        // Quem já tem a categoria específica continua usando a sua.
+        var own = new MappableCategory(Guid.NewGuid(), "Energia elétrica", CategoryType.Expense, true);
+        Assert.Equal(own.Id, service.ClassifyLocal([Input("e", "BOLETO LUZ", external: "Electricity", operation: "BOLETO")], [.. standard, own])[0].CategoryId);
+    }
+
     [Fact]
     public void RedemptionsAndCardCreditForPixGoToTheCategoryMarkedAsNotRevenueOnlyWhenTheChoiceIsUnambiguous()
     {

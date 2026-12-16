@@ -54,6 +54,12 @@ public sealed class FinancialClassificationService(IFinancialClassificationModel
                 result.Add(new(input.Key, existing, FinancialClassificationSource.Pluggy, null, null, false, "Categoria informada pelo banco", FinancialClassificationVersions.Catalog));
                 continue;
             }
+            if (FinancialExternalCategoryCatalog.ResolveCorroborated(input.ExternalCategory, input.OperationType, input.Description, type, categories) is { } corroborated)
+            {
+                result.Add(new(input.Key, corroborated, FinancialClassificationSource.Rule, null, null, false,
+                    FinancialExternalCategoryCatalog.CorroboratedReason, FinancialExternalCategoryCatalog.CorroboratedMethod));
+                continue;
+            }
             if (input.IsCardPurchase && type == CategoryType.Expense
                 && FinancialExternalCategoryCatalog.ResolveCardMcc(input.MerchantCategoryCode, input.ExternalCategory, categories) is { } byMcc)
             {

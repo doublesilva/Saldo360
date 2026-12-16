@@ -60,6 +60,8 @@ public static class FinancialExternalCategoryCatalog
 
     public const string CardMccMethod = "rule:card-mcc:v1";
     public const string BankOperationMethod = "rule:bank-operation:v1";
+    public const string CorroboratedMethod = "rule:corroborated-category:v1";
+    public const string CorroboratedReason = "Categoria do banco confirmada pelo tipo de operação ou pelo estabelecimento";
     public const string NonRevenueMethod = "rule:non-revenue:v1";
     public const string NonRevenueReason = "Entrada que não é receita (resgate de aplicação ou crédito do cartão para Pix)";
 
@@ -88,12 +90,42 @@ public static class FinancialExternalCategoryCatalog
         if (Find(externalCategory, type) is not null) return null;
         var catalogKey = (type, Saldo360.Domain.Pluggy.PluggyOperationCodes.Normalize(operation)) switch
         {
-            (CategoryType.Expense, "PACOTE_TARIFA_SERVICOS" or "TARIFA_SERVICOS_AVULSOS" or "ENCARGOS_JUROS_CHEQUE_ESPECIAL") => "bank fees",
+            (CategoryType.Expense, "PACOTE_TARIFA_SERVICOS" or "TARIFA_SERVICOS_AVULSOS") => "bank fees",
+            (CategoryType.Expense, "ENCARGOS_JUROS_CHEQUE_ESPECIAL") => "interests charged",
             (CategoryType.Income, "RENDIMENTO_APLIC_FINANCEIRA") => "investment income",
             _ => null,
         };
         return catalogKey is null ? null : ResolveExisting(catalogKey, type, categories);
     }
+
+    private static readonly string[] MarketplaceMarkers = ["mercadolivre", "mercado livre", "mercadol", "amazon", "shopee", "magalu", "shein", "aliexpress", "temu", "marketplace"];
+
+    /// <summary>
+    /// Categorias da origem que sozinhas não bastam, porque o banco as usa também para outra coisa; só valem com uma segunda evidência. Telefonia exige débito de
+    /// convênio (o banco chama de telefonia mensalidades de associações). Roupa e lazer não valem para marketplace (vende de tudo) nem para Pix e transferência
+    /// (o favorecido não prova a finalidade); cinema vale no Pix, porque ali o favorecido define a finalidade. Usa as categorias padrão do sistema; sem elas, devolve null e o movimento segue para revisão.
+    /// </summary>
+    public static Guid? ResolveCorroborated(string? externalCategory, string? operation, string? description, CategoryType type, IReadOnlyCollection<Pluggy.MappableCategory> categories)
+    {
+        if (type != CategoryType.Expense) return null;
+        var code = Saldo360.Domain.Pluggy.PluggyOperationCodes.Normalize(operation);
+        var text = Pluggy.PluggyFinancialMapper.Normalize(description);
+        var name = FinancialCategoryMatching.Key(externalCategory) switch
+        {
+            "telecommunications" when code == "CONVENIO_ARRECADACAO" => "Internet e telefonia",
+            "clothing" when !IsMarketplace(text) && !IsTransfer(code, text) => "Roupas e compras pessoais",
+            "cinema theater and concerts" when !IsMarketplace(text) => "Passeios e viagens",
+            "leisure" or "entertainment" or "accomodation" or "accommodation" or "travel" when !IsMarketplace(text) && !IsTransfer(code, text) => "Passeios e viagens",
+            _ => null,
+        };
+        return name is null ? null : FinancialCategoryMatching.Find(categories, name, type)?.Id;
+    }
+
+    private static bool IsMarketplace(string text) => MarketplaceMarkers.Any(marker => text.Contains(marker, StringComparison.Ordinal));
+
+    /// <summary>O Pix pago com o cartão chega com a operação "OUTROS": só a descrição o identifica.</summary>
+    private static bool IsTransfer(string? operationCode, string text) =>
+        operationCode is "PIX" or "TED" or "DOC" || operationCode?.StartsWith("TRANSFERENCIA", StringComparison.Ordinal) == true || text.StartsWith("pix ", StringComparison.Ordinal);
 
     public static Guid? ResolveCardMcc(string? code, string? externalCategory, IReadOnlyCollection<Pluggy.MappableCategory> categories) =>
         code is "5812" or "5814" && Find(externalCategory, CategoryType.Expense) is null
@@ -119,15 +151,16 @@ public static class FinancialExternalCategoryCatalog
         Add(m, e, ["services", "servicos"], "Serviços");
         Add(m, e, ["digital services", "video streaming", "music streaming", "streaming", "subscriptions", "assinaturas"], "Assinaturas", "Serviços digitais", "Serviços");
         Add(m, e, ["telecommunications", "internet", "mobile", "phone"], "Telecomunicações", "Internet e telefone", "Internet");
-        Add(m, e, ["electricity"], "Energia elétrica", "Energia", "Luz");
-        Add(m, e, ["water"], "Água", "Água e esgoto");
+        Add(m, e, ["electricity"], "Energia elétrica", "Energia", "Luz", "Contas da casa");
+        Add(m, e, ["water"], "Água", "Água e esgoto", "Contas da casa");
         Add(m, e, ["gas stations", "fuel"], "Combustível", "Transporte");
         Add(m, e, ["vehicle maintenance", "automotive"], "Manutenção do veículo", "Veículo", "Transporte");
         Add(m, e, ["parking", "tolls and in vehicle payment", "taxi and ride-hailing", "public transport", "transportation", "transport", "transporte"], "Transporte");
         Add(m, e, ["vehicle ownership taxes and fees"], "Impostos do veículo", "Tributos", "Impostos");
         Add(m, e, ["insurance"], "Seguros");
         Add(m, e, ["taxes", "income taxes", "tax on financial operations"], "Tributos", "Impostos");
-        Add(m, e, ["bank fees", "interests charged", "late payment and overdraft costs"], "Tarifas e juros", "Tarifas bancárias", "Juros");
+        Add(m, e, ["bank fees"], "Tarifas e juros", "Tarifas bancárias", "Juros", "IOF e tarifas");
+        Add(m, e, ["interests charged", "late payment and overdraft costs"], "Tarifas e juros", "Tarifas bancárias", "Juros", "Juros e multas");
         Add(m, e, ["pharmacy"], "Farmácia", "Saúde");
         Add(m, e, ["healthcare", "hospital clinics and labs", "health", "saude"], "Saúde");
         Add(m, e, ["wellness", "wellness and fitness", "gyms and fitness centers"], "Academia e bem-estar", "Bem-estar", "Saúde");
