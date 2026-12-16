@@ -85,7 +85,7 @@ internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialC
                 .Concat(card.Installments.Where(o => !o.InInvoice && o.Number == 1 && !o.Financing).Select(o => (o.Date, o.Amount)));
             foreach (var (date, amount) in pendingNew)
             {
-                var competence = schedule.CycleFor(date).Competence;
+                var competence = schedule.CycleForUnbilled(date, card.Invoices).Competence;
                 spend[competence] = spend.GetValueOrDefault(competence) + amount;
             }
         }
@@ -245,6 +245,12 @@ internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialC
                 }
             }
 
+            // Estornos e créditos contratados que o emissor lançou, pendentes ou efetivados; pagamento de fatura e crédito genérico não servem de evidência.
+            var credits = link is null ? [] : transactions.Concat(postedSinglePurchases)
+                .Where(t => t.ConnectionId == link.ConnectionId && t.PluggyAccountId == link.PluggyAccountId && t.MissingSyncCount == 0 && t.Date is not null && t.Amount is not null and not 0m && t.Type == "CREDIT"
+                    && t.Currency is null or "" or "BRL" && t.ClassificationReason is "CardRefund" or "CardCreditOperation" && postings.GetValueOrDefault(t.Id)?.State != PluggyPostingState.Ignored)
+                .Select(t => new CardCreditFact(Math.Abs(t.Amount!.Value), PluggyFinancialMapper.BusinessDate(t.Date!.Value))).ToList();
+
             var recurring = new List<RecurringChargeFact>();
             var cardSchedule = CardCycleSchedule.Resolve(cardBills.Select(BillFactOf).ToList(), today, dto.ClosingDay, dto.DueDay);
             var cardManual = manualRecurrences.Where(r => r.FinancialCreditCardId == dto.Id).ToList();
@@ -275,7 +281,7 @@ internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialC
             }
             result.Add(new(info, cardBills.Select(BillFactOf).ToList(), invoiceFacts, pending, observations,
                 known.Where(k => k.CreditCardId == dto.Id).Select(k => new KnownImportedFact(k.Id, k.Amount, k.DueDate)).ToList(), recurring,
-                seriesByCard[dto.Id].ToDictionary(x => x.Key, x => x.Category)));
+                seriesByCard[dto.Id].ToDictionary(x => x.Key, x => x.Category)) { Credits = credits });
         }
         return result;
     }

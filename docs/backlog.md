@@ -151,7 +151,7 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 ### P0 — Agendamentos bancários obsoletos (PROJ-03)
 
 - Conciliar pendentes ausentes por identificador na Pluggy, preservar o histórico de importação e permitir descarte explícito na Visão Geral. Reaplicar a verificação aos registros existentes na próxima sincronização da conta.
-- O Pix agendado de 14/12 na Itaú PF foi conferido em produção em 16/12/2026: descartado pelo usuário, deixou de ser listado pela Pluggy e está fora das projeções. O débito pendente de uma fatura que outra conta já pagou também deixa de contar no saldo projetado; falta conferir esse caso em produção. Ver [PROJ-03](PROJ-03-pendentes-bancarios-obsoletos.md).
+- O Pix agendado de 14/12 na Itaú PF foi conferido em produção em 16/12/2026: descartado pelo usuário, deixou de ser listado pela Pluggy e está fora das projeções. O débito pendente de uma fatura que outra conta já pagou também deixou de contar no saldo projetado, conferido em produção em 16/12/2026. Ver [PROJ-03](PROJ-03-pendentes-bancarios-obsoletos.md).
 
 ### Correções do fechamento e dos indicadores de caixa
 
@@ -167,6 +167,12 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 Implementação local. O caixa usa as transferências previstas da Agenda. A ponte do saldo detalha movimentos por data e separa o ajuste no corte bancário de diferenças remanescentes. O cheque especial usa o saldo projetado da Agenda para o fechamento. Débitos com cancelamento ou exclusão explícita no registro Pluggy ficam fora das projeções. Segue pendente a homologação dos valores relatados e a identificação do registro do Pix de R$ 4.200,00 com dados bancários do caso.
 
 Auditoria de 10/12/2026 (leitura em produção). A diferença entre os dois valores de cheque especial corresponde a uma parcela de IPTU contada duas vezes: o débito automático importado e uma realização manual da previsão avulsa. As previsões avulsas ficavam fora do conciliador, que só avaliava obrigações de recorrência. Os dados foram corrigidos com autorização (realização duplicada cancelada e parcelas vinculadas aos débitos) e a [quitação por débito importado](previsoes.md#quitação-por-débito-importado-do-banco) evita a repetição. A diferença de conciliação relatada não foi reproduzida, porque o estado das contas mudou desde a avaliação.
+
+Homologação de 16/12/2026 (leitura em produção, dezembro a março). Conferem em Visão geral, Agenda, projeção mensal e plano de seis meses: o repasse PJ → PF entra uma vez na PF, sai uma vez da PJ e vale zero no consolidado (FINUX-05); o cheque especial usado e o projetado são os mesmos em todos os blocos (FINUX-06); a reserva tributária é 11% dos recebimentos PJ do mês anterior (FINUX-04). A diferença da conta PF no corte bancário é um débito ainda pendente no banco. Dois erros vieram das faturas e foram corrigidos localmente, com conferência em produção pendente: fatura dada como vencida quando o emissor abateu estornos posteriores ao fechamento, e pendentes do dia do fechamento que sumiam das duas faturas ([T09.4](T09.4-projecao-cartoes.md), seção 2).
+
+Pendente (FINUX-06): a conta Itaú PJ foi encerrada, mas o saldo final dela continua no consolidado e impede a conciliação do conjunto, por ter data de corte antiga. O mesmo valor entrou no Nubank PJ em 19/11/2026 como receita, e por isso também compõe a base da reserva tributária de dezembro. Registrar como transferência entre contas próprias depende de confirmação do usuário.
+
+Pix pago com o cartão e itens antigos cobrados em fatura nova (issue #10): conferidos em produção em 16/12/2026, depois da sincronização automática. O Pix pendente saiu da revisão sem decisão manual e a fatura de outubro do cartão PF passou a fechar com o total do banco.
 
 ### P0 — Baixa automática de débitos recorrentes
 

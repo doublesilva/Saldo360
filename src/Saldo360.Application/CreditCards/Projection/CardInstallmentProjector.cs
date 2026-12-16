@@ -17,11 +17,11 @@ public static class CardInstallmentProjector
     private static readonly Regex Suffix = new(@"[\s\-\*]*\(?\s*\d{1,2}\s*/\s*\d{1,2}\s*\)?\s*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     public static IReadOnlyList<InstallmentChain> Build(
-        IReadOnlyList<InstallmentObservation> observations, CardCycleSchedule schedule, DateOnly? latestClosedClosing)
+        IReadOnlyList<InstallmentObservation> observations, CardCycleSchedule schedule, DateOnly? latestClosedClosing, IReadOnlyList<CardInvoiceFact>? invoices = null)
     {
         var chains = new List<InstallmentChain>();
         foreach (var group in observations.Where(o => o.Total > 1 && o.Number >= 1 && o.Number <= o.Total).GroupBy(o => (Key: BaseKey(o.Description), o.Total)))
-            chains.Add(BuildChain(group.Key.Key, group.Key.Total, group.ToList(), schedule, latestClosedClosing));
+            chains.Add(BuildChain(group.Key.Key, group.Key.Total, group.ToList(), schedule, latestClosedClosing, invoices ?? []));
         return chains.OrderBy(c => c.Description, StringComparer.Ordinal).ThenBy(c => c.Total).ToList();
     }
 
@@ -36,12 +36,12 @@ public static class CardInstallmentProjector
 
     private sealed record Kept(InstallmentObservation Obs, CreditCardInvoiceCalendar Cycle);
 
-    private static InstallmentChain BuildChain(string key, int total, List<InstallmentObservation> observations, CardCycleSchedule schedule, DateOnly? latestClosed)
+    private static InstallmentChain BuildChain(string key, int total, List<InstallmentObservation> observations, CardCycleSchedule schedule, DateOnly? latestClosed, IReadOnlyList<CardInvoiceFact> invoices)
     {
         CreditCardInvoiceCalendar CycleOf(InstallmentObservation o) =>
             o.BillClosingDate is { } closing
                 ? new(closing.AddMonths(-1).AddDays(1), closing, o.BillDueDate ?? schedule.CycleFor(closing).DueDate, (o.BillDueDate ?? schedule.CycleFor(closing).DueDate).ToString("yyyy-MM"))
-                : schedule.CycleFor(o.Date);
+                : o.InInvoice ? schedule.CycleFor(o.Date) : schedule.CycleForUnbilled(o.Date, invoices);
 
         // Por número: a parcela já faturada vence a pendente; duas iguais no mesmo número são compras paralelas (ambíguo).
         var kept = new List<Kept>();

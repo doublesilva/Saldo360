@@ -79,6 +79,8 @@ function CardSummary({ card, onOpenCard }: { card: CardOverviewItem; onOpenCard?
   </article>
 }
 
+const hasCredit = (invoice: CardInvoiceView) => Number.parseFloat(invoice.credited ?? '0') > 0
+
 export function InvoiceRow({ invoice }: { invoice: CardInvoiceView }) {
   return <section className="card-invoice" aria-label={`Fatura ${invoice.competence}`}>
     <div className="card-invoice__dims" aria-label="Estado da fatura">
@@ -92,6 +94,7 @@ export function InvoiceRow({ invoice }: { invoice: CardInvoiceView }) {
       <span><dt>Total bancário</dt><dd>{invoice.bankTotal ? formatBrlDecimal(invoice.bankTotal) : '—'}</dd></span>
       <span><dt>Total projetado pelo Saldo360</dt><dd>{formatBrlDecimal(invoice.projectedTotal)}</dd></span>
       <span><dt>Pagamentos confirmados</dt><dd>{formatBrlDecimal(invoice.paid)}</dd></span>
+      {hasCredit(invoice) && <span><dt>Abatido por estornos</dt><dd>{formatBrlDecimal(invoice.credited!)}</dd></span>}
       <span><dt>Saldo restante</dt><dd>{formatBrlDecimal(invoice.remaining)}</dd></span>
     </dl>
     {invoice.difference && invoice.difference !== '0.00' && <p className="meta">Diferença de conciliação (banco − importado): {formatBrlDecimal(invoice.difference)}. O total do banco permanece; nada é compensado.</p>}

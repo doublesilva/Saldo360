@@ -43,7 +43,7 @@ export function FinancialCalendarCardInvoices({ workspaceId, month, accountId, s
     {visible.state === 'loaded' && rows.length === 0 && <p className="meta">Nenhuma fatura de cartão vence neste mês{accountId ? ' para os cartões pagos por esta conta' : ''}.</p>}
     {rows.length > 0 && <ul className="calendar-card-invoices__list">{rows.map(({ card, invoice }) => <li key={`${card.cardId}:${invoice.competence}`} className={invoice.due === selectedDate ? 'calendar-card-invoices__selected' : undefined}>
       <span><strong>{card.name}</strong> · vence em {formatDate(invoice.due)}{invoice.due === selectedDate ? ' (dia selecionado)' : ''}</span>
-      <span className="meta">{statusText(invoice)} · {paymentStateLabels[invoice.paymentState]}{Number.parseFloat(invoice.paid) > 0 ? ` · já pago ${formatBrlDecimal(invoice.paid)} de ${formatBrlDecimal(invoice.obligation)}` : ''}</span>
+      <span className="meta">{statusText(invoice)} · {paymentStateLabels[invoice.paymentState]}{Number.parseFloat(invoice.paid) > 0 ? ` · já pago ${formatBrlDecimal(invoice.paid)} de ${formatBrlDecimal(invoice.obligation)}` : ''}{Number.parseFloat(invoice.credited ?? '0') > 0 ? ` · ${formatBrlDecimal(invoice.credited!)} abatidos por estornos` : ''}</span>
       <strong>{Number.parseFloat(invoice.remaining) > 0 ? `Falta pagar ${formatBrlDecimal(invoice.remaining)}` : `Sem restante (${formatBrlDecimal(invoice.obligation)})`}</strong>
     </li>)}</ul>}
     {onOpenCards && <button type="button" onClick={onOpenCards}>Abrir Cartões</button>}

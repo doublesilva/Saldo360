@@ -58,6 +58,22 @@ public static class CardProjectionEngine
     /// <summary>Ciclos à frente em que a provisão de consumo pode cair (o horizonte da projeção consolidada é de 36 meses).</summary>
     public const int ProvisionHorizonCycles = 40;
 
+    /// <summary>Acima disto a combinação de créditos deixa de ser evidência: com muitos valores, alguma soma bate com a diferença por acaso.</summary>
+    public const int MaxCombinedCredits = 8;
+
+    /// <summary>
+    /// O que faltou pagar da fatura fechada é exatamente a soma de estornos lançados entre o fechamento e o vencimento: o emissor os abateu do valor cobrado. Sem soma exata, nada é abatido.
+    /// </summary>
+    private static bool SettledByCredits(IReadOnlyList<CardCreditFact> credits, Cycle cycle, decimal owed)
+    {
+        if (owed <= 0m) return false;
+        var eligible = credits.Where(c => c.Amount > 0m && c.Date > cycle.Closing && c.Date <= cycle.Due).Select(c => c.Amount).ToList();
+        if (eligible.Count > MaxCombinedCredits) return eligible.Sum() == owed;
+        var sums = new HashSet<decimal> { 0m };
+        foreach (var amount in eligible) sums.UnionWith(sums.Select(s => s + amount).ToList());
+        return sums.Contains(owed);
+    }
+
     public static CardProjection Compute(CardFacts facts, DateOnly today)
     {
         var card = facts.Card;
@@ -80,10 +96,11 @@ public static class CardProjectionEngine
 
         foreach (var fact in facts.Invoices) Ensure(fact.Closing, fact.CycleStart, fact.Due, fact.Competence).Fact = fact;
 
-        // Compras pendentes (à vista): entram na fatura aberta; se o ciclo já foi fechado pelo banco, o total bancário já as absorveu.
+        // Compras pendentes (à vista): entram na fatura aberta; se o ciclo já foi fechado pelo banco, o total bancário já as absorveu
+        // (salvo quando a fatura conciliada prova que ficaram para a seguinte).
         foreach (var pending in facts.Pending)
         {
-            var calendar = schedule.CycleFor(pending.Date);
+            var calendar = schedule.CycleForUnbilled(pending.Date, facts.Invoices);
             var cycle = EnsureFrom(calendar);
             if (cycle.Fact is { ClosedByBank: true } || latestClosed is { } closed && cycle.Closing <= closed) { cycle.Absorbed++; continue; }
             cycle.PendingKnown += pending.Amount; cycle.PendingAlreadySpent += pending.AlreadySpent;
@@ -91,7 +108,7 @@ public static class CardProjectionEngine
         }
 
         // Compras parceladas: parcelas já devolvidas (pendentes) e as estimadas por evidência.
-        var chains = CardInstallmentProjector.Build(facts.Installments, schedule, latestClosed);
+        var chains = CardInstallmentProjector.Build(facts.Installments, schedule, latestClosed, facts.Invoices);
         foreach (var chain in chains)
         {
             foreach (var installment in chain.Installments.Where(i => i.Origin != InstallmentOrigin.InInvoice))
@@ -178,7 +195,9 @@ public static class CardProjectionEngine
             var locallyPaid = fact?.Paid ?? 0m;
             var paid = Math.Max(locallyPaid, closed ? fact?.BankReportedPaid ?? 0m : 0m);
             externallyPaid += Math.Max(0m, Math.Min(paid, obligation) - locallyPaid);
-            var remaining = Math.Max(0m, obligation - paid);
+            var owed = Math.Max(0m, obligation - paid);
+            var credited = closed && paid > 0m && SettledByCredits(facts.Credits, cycle, owed) ? owed : 0m;
+            var remaining = owed - credited;
             var awaiting = !closed && cycle.Closing < today;
             var flags = new List<string>();
             if (awaiting) flags.Add(CardCoverageReasons.AwaitingBankBill);
@@ -188,14 +207,14 @@ public static class CardProjectionEngine
             if (unprojected > 0) flags.Add(CardCoverageReasons.UnprojectedInstallments);
             if (ambiguous > 0) flags.Add(CardCoverageReasons.AmbiguousInstallments);
             if (!closed && !schedule.Strong && (cycle.PendingKnown + cycle.KnownInstallments + cycle.Estimated - cycle.Provision > 0)) flags.Add(CardCoverageReasons.WeakSchedule);
-            var state = obligation <= 0m || paid <= 0m ? InvoicePaymentState.Unpaid : paid > obligation ? InvoicePaymentState.Overpaid : paid == obligation ? InvoicePaymentState.Paid : InvoicePaymentState.Partial;
+            var state = obligation <= 0m || paid <= 0m ? InvoicePaymentState.Unpaid : paid > obligation ? InvoicePaymentState.Overpaid : remaining == 0m ? InvoicePaymentState.Paid : InvoicePaymentState.Partial;
             invoices.Add(new CardInvoiceProjection(
                 card.Id, fact?.InvoiceId, cycle.Competence, cycle.CycleStart, cycle.Closing, cycle.Due, phase,
                 closed ? ObligationBasis.BankTotal : phase == InvoicePhase.Open ? ObligationBasis.ProjectedOpen : ObligationBasis.ProjectedFuture,
                 !closed, awaiting, bankTotal, closed ? fact!.ConfirmedSource : openBank is not null ? "BankOpenBill" : null, composition, cycle.PendingKnown, cycle.KnownInstallments, cycle.Estimated,
                 projected, obligation, paid, remaining, state, fact?.Reconciliation ?? "NotVerified", fact?.ReconciliationReason, fact?.BankReportedPaid,
                 closed ? confirmed - composition : null, cycle.Absorbed, unprojected, ambiguous, flags, financed, source, bankObservedAt, localTotal, bankTotal is { } bank ? bank - (localTotal - cycle.Provision) : null,
-                cycle.Provision) { AlreadySpent = new(fact?.AlreadySpent ?? 0m, cycle.PendingAlreadySpent, cycle.EstimatedAlreadySpent) });
+                cycle.Provision) { AlreadySpent = new(fact?.AlreadySpent ?? 0m, cycle.PendingAlreadySpent, cycle.EstimatedAlreadySpent), Credited = credited });
         }
 
         var items = new List<CardObligationItem>();

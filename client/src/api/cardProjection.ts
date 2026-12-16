@@ -29,6 +29,8 @@ export interface CardInvoiceView {
   obligation: string
   paid: string
   remaining: string
+  /** Estornos posteriores ao fechamento que abateram o valor a pagar desta fatura. */
+  credited?: string
   paymentState: InvoicePaymentState
   reconciliation: string
   reconciliationReason: string | null

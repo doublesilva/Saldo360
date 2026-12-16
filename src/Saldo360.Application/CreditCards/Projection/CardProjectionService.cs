@@ -28,7 +28,7 @@ public sealed record CardInvoiceViewDto(
     string? BankTotal, string? BankTotalSource, string ProjectedTotal, string Obligation, string Paid, string Remaining, string PaymentState,
     string Reconciliation, string? ReconciliationReason, string? Difference, string? BankReportedPaid, InvoiceComponentsDto Components,
     IReadOnlyList<string> Flags, int AbsorbedItems, int UnprojectedInstallments,
-    string Source = "LocalProjection", DateTimeOffset? BankObservedAt = null, string? LocalTotal = null, string? Undistributed = null);
+    string Source = "LocalProjection", DateTimeOffset? BankObservedAt = null, string? LocalTotal = null, string? Undistributed = null, string Credited = "0.00");
 
 public sealed record CardOverviewItemDto(
     Guid CardId, string Name, string Issuer, string? LastFour, string? Scope, string Origin, string CreditLimit, string AvailableLimit, string LimitSource,
@@ -179,7 +179,7 @@ public sealed class CardProjectionService(IFinancialWorkspaceRepository workspac
         i.BankTotal is { } bank ? Money.Format(bank) : null, i.BankTotalSource, Money.Format(i.ProjectedTotal), Money.Format(i.Obligation), Money.Format(i.Paid), Money.Format(i.Remaining), i.PaymentState.ToString(),
         i.Reconciliation, i.ReconciliationReason, i.Difference is { } difference ? Money.Format(difference) : null, i.BankReportedPaid is { } reported ? Money.Format(reported) : null,
         new(Money.Format(i.Composition), Money.Format(i.PendingKnown), Money.Format(i.KnownInstallments), Money.Format(i.Estimated)), i.Flags, i.AbsorbedItems, i.UnprojectedInstallments,
-        i.Source, i.BankObservedAt, Money.Format(i.LocalTotal), i.Undistributed is { } undistributed ? Money.Format(undistributed) : null);
+        i.Source, i.BankObservedAt, Money.Format(i.LocalTotal), i.Undistributed is { } undistributed ? Money.Format(undistributed) : null, Money.Format(i.Credited));
 
     private static bool TryMonth(string text, out DateOnly month) =>
         DateOnly.TryParseExact(text + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out month) && text.Length == 7;

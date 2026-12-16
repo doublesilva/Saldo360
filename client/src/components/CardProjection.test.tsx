@@ -51,6 +51,17 @@ describe('CardOverview', () => {
     expect(within(article).getByText(/não é saldo/)).toBeTruthy()
   })
 
+  it('mostra os estornos que abateram a fatura, e só quando existem', async () => {
+    const settled: CardInvoiceView = { ...closed, competence: '2026-09', paid: '450.00', credited: '50.00', remaining: '0.00', paymentState: 'Paid' }
+    vi.stubGlobal('fetch', vi.fn((_url: string, _init?: RequestInit) => json(overview([card({ invoices: [closed, settled] })]))))
+    render(<CardOverview workspaceId="w" />)
+
+    const invoice = await screen.findByLabelText('Fatura 2026-09')
+    expect(text(within(invoice).getByText('Abatido por estornos').parentElement)).toContain('R$ 50,00')
+    expect(within(invoice).getByText('Paga')).toBeTruthy()
+    expect(within(screen.getByLabelText('Fatura 2026-10')).queryByText('Abatido por estornos')).toBeNull()
+  })
+
   it('sinaliza dados incompletos sem esconder o valor conhecido', async () => {
     const incomplete = { complete: false, reasons: ['UnprojectedInstallments', 'MissingPayerAccount'] }
     vi.stubGlobal('fetch', vi.fn((_url: string, _init?: RequestInit) => json(overview([card({ payer: null, coverage: incomplete, invoices: [open] })], incomplete))))

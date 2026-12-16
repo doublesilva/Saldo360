@@ -25,6 +25,17 @@ public sealed record CardCycleSchedule(int ClosingDay, int DueDay, string Source
     /// <summary>Ciclo que contém a data (a compra no dia do fechamento entra naquele ciclo).</summary>
     public CreditCardInvoiceCalendar CycleFor(DateOnly date) => CreditCardInvoiceCalendarCalculator.ForInstallment(date, 1, ClosingDay, DueDay);
 
+    /// <summary>
+    /// Ciclo de um item que o banco ainda não faturou. Cair no ciclo da última fatura fechada quase sempre significa que ela já o cobrou; mas, quando a composição conhecida fecha com o total
+    /// do banco sem ele, está provado que o emissor o deixou para a fatura seguinte (compra no próprio dia do fechamento, por exemplo).
+    /// </summary>
+    public CreditCardInvoiceCalendar CycleForUnbilled(DateOnly date, IReadOnlyList<CardInvoiceFact> invoices)
+    {
+        var cycle = CycleFor(date);
+        var latest = invoices.Where(i => i.ClosedByBank).MaxBy(i => i.Closing);
+        return latest is { IsFullyReconciled: true } && latest.Competence == cycle.Competence ? CycleFor(cycle.ClosingDate.AddDays(1)) : cycle;
+    }
+
     /// <summary>Ciclo que fecha <paramref name="months"/> meses depois do ciclo informado.</summary>
     public CreditCardInvoiceCalendar CycleAfter(CreditCardInvoiceCalendar cycle, int months) =>
         CreditCardInvoiceCalendarCalculator.ForInstallment(cycle.ClosingDate, 1 + months, ClosingDay, DueDay);

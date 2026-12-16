@@ -46,7 +46,14 @@ public sealed record RecurringChargeFact(Guid RecurrenceId, string Description, 
 public sealed record CardInvoiceFact(
     Guid InvoiceId, DateOnly CycleStart, DateOnly Closing, DateOnly Due, string Competence,
     bool ClosedByBank, decimal? ConfirmedTotal, string? ConfirmedSource, decimal Composition, decimal Paid,
-    string Reconciliation, string? ReconciliationReason, decimal? BankReportedPaid, decimal Financed = 0m, DateTimeOffset? BankObservedAt = null, decimal AlreadySpent = 0m);
+    string Reconciliation, string? ReconciliationReason, decimal? BankReportedPaid, decimal Financed = 0m, DateTimeOffset? BankObservedAt = null, decimal AlreadySpent = 0m)
+{
+    /// <summary>Tudo o que o banco cobrou nesta fatura é conhecido: conciliada e com a composição igual ao total. Um item fora dela comprovadamente não é dela.</summary>
+    public bool IsFullyReconciled => ClosedByBank && Reconciliation == "Reconciled" && ConfirmedTotal == Composition;
+}
+
+/// <summary>Estorno ou crédito que o emissor lançou no cartão (valor positivo). Pagamento de fatura não é crédito.</summary>
+public sealed record CardCreditFact(decimal Amount, DateOnly Date);
 
 public sealed record CardInfo(
     Guid Id, string Name, string Issuer, string? LastFour, string? Scope, string Origin, int ClosingDay, int DueDay,
@@ -61,7 +68,11 @@ public sealed record CardFacts(
     /// <summary>Categoria única já conhecida de cada compra parcelada (chave "descrição-base|total"): as parcelas projetadas apenas a herdam, nada é gravado por ocorrência.</summary>
     IReadOnlyDictionary<string, Guid>? SeriesCategories = null,
     /// <summary>Provisão de consumo (só no cartão escolhido para carregá-la): uma por competência. Nula = o cartão não carrega provisão.</summary>
-    IReadOnlyList<ConsumptionProvisionFact>? Provisions = null);
+    IReadOnlyList<ConsumptionProvisionFact>? Provisions = null)
+{
+    /// <summary>Estornos e créditos do cartão: os lançados entre o fechamento e o vencimento podem ter abatido a fatura fechada.</summary>
+    public IReadOnlyList<CardCreditFact> Credits { get; init; } = [];
+}
 
 /// <summary>
 /// Provisão de consumo dos cartões PF numa competência: o valor configurado menos as compras novas (à vista e 1ª parcela) já lançadas ou pendentes nas faturas dessa competência,
@@ -108,6 +119,8 @@ public sealed record CardInvoiceProjection(
 {
     /// <summary>Pix pago com o cartão já contado como despesa na conta: está nos totais acima e só é descontado do consumo do orçamento.</summary>
     public InvoiceAlreadySpent AlreadySpent { get; init; } = InvoiceAlreadySpent.None;
+    /// <summary>Estornos posteriores ao fechamento que abateram o valor a pagar desta fatura. Não é pagamento: <c>Obligation</c> e <c>Paid</c> não mudam, só <c>Remaining</c>.</summary>
+    public decimal Credited { get; init; }
 }
 
 /// <summary>Obrigação consumida por Agenda, saldo projetado e Dashboard. Uma por fatura, mais uma por obrigação conhecida sem fatura.</summary>
