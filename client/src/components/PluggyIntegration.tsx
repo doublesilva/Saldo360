@@ -167,7 +167,7 @@ export function PluggyCategorizationPanel({ workspaceId, refreshKey, onChanged }
     </p>
     <ul className="meta" aria-label="Lançamentos por origem da categoria">
       <li>Pela Pluggy: {counts.pluggy}</li>
-      <li>Por regras (não são consumo): {counts.rule}</li>
+      <li>Por regras (inclui o que não é consumo): {counts.rule}</li>
       <li>Pela IA: {counts.ai}</li>
       <li>Escolhidas por você: {counts.manual}</li>
       <li>Sem categoria segura (precisam de revisão): {counts.needsReview}</li>

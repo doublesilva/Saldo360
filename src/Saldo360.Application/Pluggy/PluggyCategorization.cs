@@ -74,7 +74,7 @@ public sealed record PluggyCategoryDecision(Guid PostingId, Guid? CategoryId, st
 
 public sealed record PluggyCategorizationApplied(int Applied, int Recorded, int SkippedChanged, int CategoriesCreated);
 
-/// <summary>Lançamentos Pluggy por origem da categoria. <c>Rule</c> = regra determinou que não é consumo (sem categoria, sem pendência); <c>NeedsReview</c> = sem categoria segura; <c>NotEvaluated</c> = ainda não avaliados.</summary>
+/// <summary>Lançamentos Pluggy por origem da categoria. <c>Rule</c> = regra definiu a categoria ou determinou que não é consumo (sem categoria, sem pendência); <c>NeedsReview</c> = sem categoria segura; <c>NotEvaluated</c> = ainda não avaliados.</summary>
 public sealed record PluggyCategorizationCounts(int Total, int Manual, int Pluggy, int Rule, int Ai, int NeedsReview, int NotEvaluated);
 
 public interface IPluggyCategorizationRepository

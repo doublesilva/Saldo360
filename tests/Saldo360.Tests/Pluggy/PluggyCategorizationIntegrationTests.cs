@@ -93,8 +93,13 @@ public sealed class PluggyCategorizationIntegrationTests(PostgresFixture postgre
         var synced = await CategoriesByImportedAsync(c.Workspace);
         Assert.Equal(("Internet e telefonia", PluggyCategorySource.Rule), synced["phone-next"]);
         await SyncAsync(c);
-        await RunAsync(c);
+        var counts = (await RunAsync(c)).GetProperty("counts");
         Assert.Equal(synced.OrderBy(x => x.Key), (await CategoriesByImportedAsync(c.Workspace)).OrderBy(x => x.Key));
+
+        // O resumo conta também o que a regra categorizou: cada lançamento aparece em uma origem e a soma fecha com o total.
+        int Count(string name) => counts.GetProperty(name).GetInt32();
+        Assert.Equal((5, 2, 2, 1), (Count("total"), Count("pluggy"), Count("rule"), Count("needsReview")));
+        Assert.Equal(Count("total"), Count("manual") + Count("pluggy") + Count("rule") + Count("ai") + Count("needsReview") + Count("notEvaluated"));
     }
 
     [Fact]

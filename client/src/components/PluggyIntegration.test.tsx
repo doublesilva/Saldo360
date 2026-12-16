@@ -371,7 +371,7 @@ describe('PluggyCategorizationPanel', () => {
 
     const list = await screen.findByLabelText('Lançamentos por origem da categoria')
     expect(within(list).getByText('Pela Pluggy: 70')).toBeTruthy()
-    expect(within(list).getByText('Por regras (não são consumo): 6')).toBeTruthy()
+    expect(within(list).getByText('Por regras (inclui o que não é consumo): 6')).toBeTruthy()
     expect(within(list).getByText('Pela IA: 5')).toBeTruthy()
     expect(within(list).getByText('Escolhidas por você: 4')).toBeTruthy()
     expect(within(list).getByText('Sem categoria segura (precisam de revisão): 9')).toBeTruthy()

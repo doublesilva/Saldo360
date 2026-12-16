@@ -177,7 +177,7 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
         return new(rows.Sum(r => r.Count),
             rows.Where(r => r.CategorySource == PluggyCategorySource.User).Sum(r => r.Count),
             rows.Where(r => r.CategorySource is PluggyCategorySource.Pluggy or PluggyCategorySource.Mapped).Sum(r => r.Count),
-            rows.Where(r => r.CategorySource == PluggyCategorySource.None && r.ByRule && !r.CategoryNeedsReview).Sum(r => r.Count),
+            rows.Where(r => r.CategorySource == PluggyCategorySource.Rule || (r.CategorySource == PluggyCategorySource.None && r.ByRule && !r.CategoryNeedsReview)).Sum(r => r.Count),
             rows.Where(r => r.CategorySource == PluggyCategorySource.AI).Sum(r => r.Count),
             rows.Where(r => r.CategorySource == PluggyCategorySource.None && r.CategoryNeedsReview).Sum(r => r.Count),
             rows.Where(r => r.CategorySource == PluggyCategorySource.None && !r.Evaluated).Sum(r => r.Count));
