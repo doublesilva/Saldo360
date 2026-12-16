@@ -59,6 +59,10 @@ const flagLabels: Record<string, string> = {
   InstallmentInconsistent: 'A numeração escrita pelo banco diverge da usada pelo sistema; nada foi renumerado', PossibleDuplicate: 'Possível duplicidade: assinatura manual e detectada com o mesmo nome e valores diferentes. Revise; nada foi descartado', Estimated: 'Estimativa: ainda não confirmada pelo banco', Committed: 'Assinatura cadastrada: compromisso do cartão ainda sem cobrança na fatura',KnownImported: 'Conhecida pelo banco, ainda sem fatura fechada', PartialCoverage: 'Projeção do cartão incompleta: pode haver parcelas não previstas',
 }
 const budgetText = { Consumes: 'Consome o orçamento', Reduces: 'Reduz o consumo do orçamento', Planned: 'Previsto no orçamento', None: 'Não afeta o orçamento' } as const
+/** Pix pago com o cartão: a despesa já está na conta; na fatura só o que passa dela (juros) é gasto novo. */
+const budgetTextOf = (entry: FinancialEntry) => !entry.alreadySpent ? budgetText[entry.budgetImpact]
+  : entry.budgetImpact === 'None' ? `Não conta de novo: este Pix já é despesa na conta (${formatBrlDecimal(entry.alreadySpent)})`
+    : `Só conta o que passa de ${formatBrlDecimal(entry.alreadySpent)}: essa parte do Pix já é despesa na conta`
 const cashText = { Immediate: 'Movimenta o caixa na data', AtInvoicePayment: 'Movimenta o caixa no pagamento da fatura', Pending: 'Caixa ainda não movimentado', None: 'Não movimenta o caixa' } as const
 const actionLabel = (entry: FinancialEntry, action: EntryAction) => {
   const planned = entry.source === 'Planned'
@@ -441,6 +445,7 @@ function GroupHeader({ group, shown, expanded, onToggle }: { group: EntryGroupSu
         <summary><span className={`entries__invoice-badge entries__invoice-badge--${group.invoice.reconciliation}`}>Fatura {reconciliationLabels[group.invoice.reconciliation] ?? group.invoice.reconciliation}</span></summary>
         <p>
         Fatura {group.invoice.competence} ({group.invoice.phase === 'Closed' ? 'fechada' : 'aberta'}): usada no orçamento <strong className="ov-mono">{formatBrlDecimal(group.invoice.budgetTotal)}</strong> — {invoiceSourceLabels[group.invoice.source] ?? group.invoice.source}
+        {group.invoice.alreadySpent && <> (sem {formatBrlDecimal(group.invoice.alreadySpent)} de Pix no cartão, que já são despesa na conta)</>}
         {' '}· lançamentos identificados <span className="ov-mono">{formatBrlDecimal(group.invoice.identifiedTotal)}</span>
         {' '}· diferença não individualizada <span className="ov-mono">{formatBrlDecimal(group.invoice.difference)}</span>
         {' '}· conciliação {reconciliationLabels[group.invoice.reconciliation] ?? group.invoice.reconciliation}
@@ -500,7 +505,7 @@ function Row({ entry, byDay, categories, busy, detailOpen, menuOpen, menuRef, on
         {entry.account && <div><dt>{entry.card ? 'Conta pagadora' : 'Conta'}</dt><dd>{entry.account.name}{entry.account.scope ? ` · ${entry.account.scope}` : ''}</dd></div>}
         {entry.counterpart && <div><dt>Destino</dt><dd>{entry.counterpart.name}</dd></div>}
         {entry.card && <div><dt>Cartão</dt><dd>{entry.card.name}{entry.invoiceCompetence ? ` · fatura de ${formatMonthYear(`${entry.invoiceCompetence}-01`)}` : ''}</dd></div>}
-        <div><dt>Orçamento</dt><dd>{budgetText[entry.budgetImpact]}</dd></div>
+        <div><dt>Orçamento</dt><dd>{budgetTextOf(entry)}</dd></div>
         <div><dt>Caixa</dt><dd>{cashText[entry.cashImpact]}</dd></div>
         {entry.nature && entry.type === 'Expense' && <div><dt>Tipo de despesa</dt><dd>{expenseNatureLabels[entry.nature as ExpenseNature] ?? entry.nature}</dd></div>}
         {entry.plannedTransactionId && entry.source === 'Transaction' && <div><dt>Vínculo</dt><dd>Realiza uma previsão</dd></div>}

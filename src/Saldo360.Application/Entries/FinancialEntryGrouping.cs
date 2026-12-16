@@ -26,7 +26,9 @@ public sealed record EntryGroupSummary(
 /// <c>Reconciliation</c>: NotVerified, Reconciled, Divergent ou Incomplete, como persistido na fatura do banco.
 /// </summary>
 public sealed record EntryInvoiceSummary(string Competence, string Phase, string Source, string BudgetTotal, string IdentifiedTotal, string Difference, string? BankTotal, DateTimeOffset? BankObservedAt,
-    string Reconciliation, string Paid, string Remaining);
+    string Reconciliation, string Paid, string Remaining,
+    /// <summary>Pix pago com o cartão cuja despesa já conta na conta: está na fatura, mas fora de BudgetTotal e de IdentifiedTotal. Nulo quando não há.</summary>
+    string? AlreadySpent = null);
 
 /// <summary>Identidade do grupo de um lançamento.</summary>
 public sealed record EntryGroupKey(string Key, string Kind, Guid? Id, string Name, string? Scope, int KindOrder);
@@ -73,6 +75,8 @@ public static class FinancialEntryGrouping
             }
             if (e.Origin == "InvoiceFinancing") financing += amount;
             if (e.Type == "Payment") continue;   // pagamento de fatura/dívida nunca é consumo nem previsão de consumo
+            // Pix pago com o cartão: a cobrança é saída da fatura, mas o que já é despesa na conta não consome o orçamento de novo.
+            if (e.AlreadySpent is { } spent) amount -= decimal.Parse(spent, CultureInfo.InvariantCulture);
             if (e.BudgetImpact == "Consumes") consumed += amount;
             else if (e.BudgetImpact == "Reduces") reduced += amount;
             else if (e.BudgetImpact == "Planned" && e.Type == "Expense") planned += amount;

@@ -67,7 +67,11 @@ public static class CardInstallmentProjector
         var items = kept.Select(k => new ProjectedInstallment(
             k.Obs.Number, total, k.Obs.Amount, k.Cycle.ClosingDate, k.Cycle.DueDate,
             k.Obs.InInvoice ? InstallmentOrigin.InInvoice : InstallmentOrigin.Known,
-            Absorbed: !k.Obs.InInvoice && latestClosed is { } closed && k.Cycle.ClosingDate <= closed, k.Obs.SourceId)).ToList();
+            Absorbed: !k.Obs.InInvoice && latestClosed is { } closed && k.Cycle.ClosingDate <= closed, k.Obs.SourceId,
+            k.Obs.PixPrincipal is { } paid ? CardPixFunding.Share(paid, total, k.Obs.Number, k.Obs.Amount) : 0m)).ToList();
+        // Parcela estimada só desconta o principal quando todas as parcelas conhecidas da série foram ligadas ao mesmo Pix.
+        var principals = kept.Select(k => k.Obs.PixPrincipal).Distinct().ToList();
+        var pixPrincipal = principals.Count == 1 ? principals[0] : null;
 
         string? ambiguity = parallel ? "ParallelIdenticalPurchases" : inconsistentAmounts ? "InconsistentAmounts" : null;
         string? blocker = null;
@@ -89,7 +93,8 @@ public static class CardInstallmentProjector
                 blocker ??= ambiguity is not null ? null : !alive && isTail ? "Interrupted" : "InsufficientEvidence";
                 continue;
             }
-            items.Add(new ProjectedInstallment(number, total, last.Obs.Amount, projected.ClosingDate, projected.DueDate, InstallmentOrigin.Estimated, false, null));
+            items.Add(new ProjectedInstallment(number, total, last.Obs.Amount, projected.ClosingDate, projected.DueDate, InstallmentOrigin.Estimated, false, null,
+                pixPrincipal is { } principal ? CardPixFunding.Share(principal, total, number, last.Obs.Amount) : 0m));
         }
 
         string? reason = null;

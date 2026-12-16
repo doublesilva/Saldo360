@@ -21,10 +21,21 @@ public enum ObligationKind { Invoice, KnownImported }
 /// <summary>Parcela devolvida pela instituição (numero/total) que pertence a uma compra parcelada do cartão.</summary>
 public sealed record InstallmentObservation(
     string SourceId, string Description, decimal Amount, int Number, int Total, DateOnly Date,
-    bool InInvoice, DateOnly? BillClosingDate, DateOnly? BillDueDate, bool Financing = false);
+    bool InInvoice, DateOnly? BillClosingDate, DateOnly? BillDueDate, bool Financing = false,
+    /// <summary>Valor do Pix pago com o cartão que já é despesa na conta (principal da série inteira); nulo quando a parcela é uma compra comum.</summary>
+    decimal? PixPrincipal = null);
 
 /// <summary>Compra à vista ainda pendente (não faturada): entra na fatura aberta como valor provisório.</summary>
-public sealed record PendingPurchaseFact(string SourceId, string Description, decimal Amount, DateOnly Date);
+public sealed record PendingPurchaseFact(string SourceId, string Description, decimal Amount, DateOnly Date, decimal AlreadySpent = 0m);
+
+/// <summary>
+/// Quanto da fatura é Pix pago com o cartão cuja despesa já conta na conta bancária, por parte da fatura. Continua em todos os totais (é obrigação a pagar); só o consumo do orçamento o desconta.
+/// </summary>
+public sealed record InvoiceAlreadySpent(decimal Composition, decimal PendingKnown, decimal Estimated)
+{
+    public static readonly InvoiceAlreadySpent None = new(0m, 0m, 0m);
+    public decimal Total => Composition + PendingKnown + Estimated;
+}
 
 /// <summary>Obrigação conhecida importada sem fatura (extrato histórico); vence na data informada, se houver.</summary>
 public sealed record KnownImportedFact(Guid Id, decimal Amount, DateOnly? DueDate);
@@ -35,7 +46,7 @@ public sealed record RecurringChargeFact(Guid RecurrenceId, string Description, 
 public sealed record CardInvoiceFact(
     Guid InvoiceId, DateOnly CycleStart, DateOnly Closing, DateOnly Due, string Competence,
     bool ClosedByBank, decimal? ConfirmedTotal, string? ConfirmedSource, decimal Composition, decimal Paid,
-    string Reconciliation, string? ReconciliationReason, decimal? BankReportedPaid, decimal Financed = 0m, DateTimeOffset? BankObservedAt = null);
+    string Reconciliation, string? ReconciliationReason, decimal? BankReportedPaid, decimal Financed = 0m, DateTimeOffset? BankObservedAt = null, decimal AlreadySpent = 0m);
 
 public sealed record CardInfo(
     Guid Id, string Name, string Issuer, string? LastFour, string? Scope, string Origin, int ClosingDay, int DueDay,
@@ -62,7 +73,7 @@ public sealed record ConsumptionProvisionFact(string Competence, decimal Target,
 }
 
 public sealed record ProjectedInstallment(
-    int Number, int Total, decimal Amount, DateOnly Closing, DateOnly Due, InstallmentOrigin Origin, bool Absorbed, string? SourceId);
+    int Number, int Total, decimal Amount, DateOnly Closing, DateOnly Due, InstallmentOrigin Origin, bool Absorbed, string? SourceId, decimal AlreadySpent = 0m);
 
 /// <summary>Compra parcelada reconstruída a partir das parcelas devolvidas. A estimativa só existe com evidência (periodicidade, valor e ciclo).</summary>
 public sealed record InstallmentChain(
@@ -93,7 +104,11 @@ public sealed record CardInvoiceProjection(
     /// <summary>Diferença não individualizada = total bancário − <see cref="LocalTotal"/> (positiva ou negativa). Nula sem total bancário. Nunca vira lançamento nem é distribuída entre categorias.</summary>
     decimal? Undistributed = null,
     /// <summary>Provisão de consumo aplicada a esta fatura (já incluída em <c>Estimated</c> e, numa fatura aberta com total do banco, somada ao total informado, que ainda não tem o consumo futuro).</summary>
-    decimal Provision = 0m);
+    decimal Provision = 0m)
+{
+    /// <summary>Pix pago com o cartão já contado como despesa na conta: está nos totais acima e só é descontado do consumo do orçamento.</summary>
+    public InvoiceAlreadySpent AlreadySpent { get; init; } = InvoiceAlreadySpent.None;
+}
 
 /// <summary>Obrigação consumida por Agenda, saldo projetado e Dashboard. Uma por fatura, mais uma por obrigação conhecida sem fatura.</summary>
 public sealed record CardObligationItem(
@@ -112,7 +127,9 @@ public sealed record CardProjection(
 
 /// <summary>Ocorrência individual que compõe uma fatura ainda não fechada pelo banco (leitura): parcela conhecida ou estimada, compra pendente ou cobrança recorrente. Nada é gravado.</summary>
 public sealed record CardOccurrence(
-    Guid CardId, string Kind, string Key, string Description, decimal Amount, DateOnly Date, DateOnly Closing, DateOnly Due, string Competence, int? Number, int? Total, string Quality, Guid? CategoryId = null);
+    Guid CardId, string Kind, string Key, string Description, decimal Amount, DateOnly Date, DateOnly Closing, DateOnly Due, string Competence, int? Number, int? Total, string Quality, Guid? CategoryId = null,
+    /// <summary>Parte do valor que já é despesa na conta (Pix pago com o cartão).</summary>
+    decimal AlreadySpent = 0m);
 
 public static class CardCoverageReasons
 {

@@ -156,7 +156,7 @@ public sealed partial class DashboardOverviewService
         // Ocorrências do motor de cartões com categoria da série (leitura do que já foi classificado; o Dashboard nunca chama a IA).
         var projectedCards = (await cardProjection.ComputeAsync(workspaceId, today, null, ct)).SelectMany(p => p.Occurrences ?? [])
             .Where(o => o.Competence == month && o.CategoryId is not null && o.Kind is "KnownInstallment" or "EstimatedInstallment" or "InvoiceFinancing" or "Recurring" or "ManualRecurring")
-            .Select(o => new BudgetProjectedCardLine(o.CardId, o.CategoryId!.Value, o.Amount, o.Quality == "Known")).ToList();
+            .Select(o => new BudgetProjectedCardLine(o.CardId, o.CategoryId!.Value, o.Amount - o.AlreadySpent, o.Quality == "Known")).ToList();
         var last = first.AddMonths(1).AddDays(-1);
         var overdraftCharges = 0m;
         if (last >= today)

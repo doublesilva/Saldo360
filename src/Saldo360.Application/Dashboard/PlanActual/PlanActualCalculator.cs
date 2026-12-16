@@ -214,10 +214,12 @@ public static class PlanActualCalculator
         decimal confirmed = 0, pending = 0, estimated = 0;
         foreach (var invoice in projection.Invoices.Where(i => i.Competence == competence))
         {
+            // Pix pago com o cartão cuja despesa já está na conta: é obrigação da fatura, não um segundo gasto.
+            var spent = invoice.AlreadySpent;
             // Total do banco (fechado ou aberto informado e válido) é a referência monetária da fatura: realizado no cartão, sem somar a composição local nem estimativas por cima.
             // A provisão de consumo somada ao total aberto do banco continua estimativa.
-            if (invoice.Phase == InvoicePhase.Closed || invoice.Source == "BankOpen") { confirmed += invoice.Obligation - invoice.Provision; estimated += invoice.Provision; continue; }
-            confirmed += invoice.Composition; pending += invoice.PendingKnown + invoice.KnownInstallments; estimated += invoice.Estimated;
+            if (invoice.Phase == InvoicePhase.Closed || invoice.Source == "BankOpen") { confirmed += Math.Max(0m, invoice.Obligation - invoice.Provision - spent.Total); estimated += invoice.Provision; continue; }
+            confirmed += invoice.Composition - spent.Composition; pending += invoice.PendingKnown + invoice.KnownInstallments - spent.PendingKnown; estimated += invoice.Estimated - spent.Estimated;
         }
         pending += projection.Items.Where(i => i.Kind == ObligationKind.KnownImported && i.DueDate?.ToString("yyyy-MM", CultureInfo.InvariantCulture) == competence).Sum(i => i.Obligation);
         var charges = bills.Where(b => b.DueDate?.ToString("yyyy-MM", CultureInfo.InvariantCulture) == competence).Sum(b => b.FinanceChargesTotal ?? 0m);

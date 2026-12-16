@@ -23,6 +23,8 @@ export interface FinancialEntry {
   stage?: string
   /** Grupo da linha quando a consulta pede agrupamento; vem do servidor. */
   groupKey?: string | null
+  /** Pix pago com o cartão: parte de `amount` que já é despesa na conta e não consome o orçamento de novo. */
+  alreadySpent?: string | null
   installment?: { originalDescription: string; number: number | null; total: number | null; originalNumber: number | null; originalTotal: number | null; inconsistent: boolean }
 }
 
@@ -48,6 +50,8 @@ export interface EntryInvoiceSummary {
   competence: string; phase: 'Open' | 'Closed'; source: 'BankClosed' | 'BankOpen' | 'LocalProjection' | string
   budgetTotal: string; identifiedTotal: string; difference: string; bankTotal: string | null; bankObservedAt: string | null
   reconciliation: 'NotVerified' | 'Reconciled' | 'Divergent' | 'Incomplete' | string; paid: string; remaining: string
+  /** Pix pago com o cartão já contado como despesa na conta: está na fatura, mas fora de `budgetTotal` e de `identifiedTotal`. */
+  alreadySpent?: string | null
 }
 
 export interface FinancialEntriesPage {

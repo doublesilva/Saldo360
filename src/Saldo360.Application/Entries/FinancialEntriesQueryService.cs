@@ -37,7 +37,9 @@ public sealed record FinancialEntryDto(
     Guid? TransactionId, Guid? PlannedTransactionId, Guid? TransferId, Guid? PlannedTransferId, Guid? RecurrenceId, string? InvoiceCompetence,
     IReadOnlyList<string> Actions, IReadOnlyList<string> Flags, string Stage = "", InstallmentInfo? Installment = null,
     /// <summary>Grupo ao qual a linha pertence quando a consulta pede agrupamento (T13.4); nulo sem agrupamento.</summary>
-    string? GroupKey = null);
+    string? GroupKey = null,
+    /// <summary>Pix pago com o cartão: parte de <c>Amount</c> que já é despesa na conta e por isso não consome o orçamento de novo. Nulo nos demais.</summary>
+    string? AlreadySpent = null);
 
 /// <summary>Rastreabilidade da parcela: a descrição original do banco, a numeração que ele escreveu e a usada pelo motor. <c>Inconsistent</c> = divergem (nada é renumerado).</summary>
 public sealed record InstallmentInfo(string OriginalDescription, int? Number, int? Total, int? OriginalNumber, int? OriginalTotal, bool Inconsistent);
@@ -170,8 +172,9 @@ public sealed class FinancialEntriesQueryService(
         if (invoice is null) return group;
         return group with
         {
-            Invoice = new(invoice.Competence, invoice.Phase == InvoicePhase.Closed ? "Closed" : "Open", invoice.Source, Money.Format(invoice.Obligation), Money.Format(invoice.LocalTotal), Money.Format(invoice.Undistributed ?? 0m),
-                invoice.BankTotal is { } bank ? Money.Format(bank) : null, invoice.BankObservedAt, invoice.Reconciliation, Money.Format(invoice.Paid), Money.Format(invoice.Remaining)),
+            Invoice = new(invoice.Competence, invoice.Phase == InvoicePhase.Closed ? "Closed" : "Open", invoice.Source, Money.Format(invoice.Obligation - invoice.AlreadySpent.Total), Money.Format(invoice.LocalTotal - invoice.AlreadySpent.Total), Money.Format(invoice.Undistributed ?? 0m),
+                invoice.BankTotal is { } bank ? Money.Format(bank) : null, invoice.BankObservedAt, invoice.Reconciliation, Money.Format(invoice.Paid), Money.Format(invoice.Remaining),
+                invoice.AlreadySpent.Total > 0m ? Money.Format(invoice.AlreadySpent.Total) : null),
         };
     }
 
@@ -280,9 +283,10 @@ public sealed class FinancialEntriesQueryService(
             if (label is not { Number: not null }) label = null;
             if (label is { Inconsistent: true }) flags.Add("InstallmentInconsistent");
             yield return new($"{(f.Origin == BudgetFactOrigin.CardAdjustment ? "CardAdjustment" : "CardInstallment")}:{f.RecordId}", f.Origin == BudgetFactOrigin.CardAdjustment ? "CardAdjustment" : "CardPurchase", competence, f.Date, "Invoice", label?.Display ?? f.Description,
-                credit ? "Income" : "Expense", credit ? "In" : "Out", "Realized", Money.Format(Math.Abs(f.Amount)), payer is { } p ? new(p, accountNames.GetValueOrDefault(p) ?? "Conta", scopeOf.GetValueOrDefault(p)) : null, null, cardRef, category,
-                f.Nature.ToString(), f.InvoiceFinancing ? "InvoiceFinancing" : f.Origin.ToString(), credit ? "Reduces" : "Consumes", "AtInvoicePayment", null, null, null, null, null, competence, ["ViewDetails", "OpenCards"], flags,
-                Installment: label is null ? null : new(label.OriginalDescription, label.Number, label.Total, label.OriginalNumber, label.OriginalTotal, label.Inconsistent));
+                credit ? "Income" : "Expense", credit ? "In" : "Out", "Realized", Money.Format(Math.Abs(f.Amount) + f.AlreadySpent), payer is { } p ? new(p, accountNames.GetValueOrDefault(p) ?? "Conta", scopeOf.GetValueOrDefault(p)) : null, null, cardRef, category,
+                f.Nature.ToString(), f.InvoiceFinancing ? "InvoiceFinancing" : f.Origin.ToString(), credit ? "Reduces" : f.IsFullyAlreadySpent ? "None" : "Consumes", "AtInvoicePayment", null, null, null, null, null, competence, ["ViewDetails", "OpenCards"], flags,
+                Installment: label is null ? null : new(label.OriginalDescription, label.Number, label.Total, label.OriginalNumber, label.OriginalTotal, label.Inconsistent),
+                AlreadySpent: f.AlreadySpent > 0m ? Money.Format(f.AlreadySpent) : null);
         }
     }
 
@@ -312,7 +316,7 @@ public sealed class FinancialEntriesQueryService(
                 yield return new($"CardProjected:{o.CardId}:{o.Key}", "CardProjected", competence, o.Date, "Invoice", description, "Expense", "Out", "Pending", Money.Format(o.Amount),
                     payer is { } p ? new(p, accountNames.GetValueOrDefault(p) ?? projection.Card.PayerName ?? "Conta", scopeOf.GetValueOrDefault(p)) : null, null, new EntryReference(o.CardId, projection.Card.Name),
                     o.CategoryId is { } cid && categories.TryGetValue(cid, out var cat) ? new EntryCategory(cid, cat.Name, cat.Name) : null,
-                    null, o.Kind, "Planned", "AtInvoicePayment", null, null, null, null, o.Kind == "ManualRecurring" ? RecurrenceIdOf(o.Key) : null, competence, o.Kind == "ManualRecurring" ? ["ViewDetails", "OpenRecurrences"] : ["ViewDetails", "OpenCards"], flags, Installment: label is null ? null : new(label.OriginalDescription, label.Number, label.Total, label.OriginalNumber, label.OriginalTotal, label.Inconsistent));
+                    null, o.Kind, o.AlreadySpent > 0m && o.AlreadySpent == o.Amount ? "None" : "Planned", "AtInvoicePayment", null, null, null, null, o.Kind == "ManualRecurring" ? RecurrenceIdOf(o.Key) : null, competence, o.Kind == "ManualRecurring" ? ["ViewDetails", "OpenRecurrences"] : ["ViewDetails", "OpenCards"], flags, Installment: label is null ? null : new(label.OriginalDescription, label.Number, label.Total, label.OriginalNumber, label.OriginalTotal, label.Inconsistent));
             }
         }
     }

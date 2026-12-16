@@ -48,6 +48,8 @@ public static class CardProjectionEngine
         public decimal Estimated { get; set; }
         public decimal Financed { get; set; }
         public decimal Provision { get; set; }
+        public decimal PendingAlreadySpent { get; set; }
+        public decimal EstimatedAlreadySpent { get; set; }
         public int Absorbed { get; set; }
     }
 
@@ -65,7 +67,7 @@ public static class CardProjectionEngine
         DateOnly? latestClosed = closedByBank.Count == 0 ? null : closedByBank.Max();
 
         var cycles = new Dictionary<DateOnly, Cycle>();
-        var occurrences = new List<(Cycle Cycle, string Kind, string Key, string Description, decimal Amount, DateOnly Date, int? Number, int? Total, string Quality, Guid? CategoryId)>();
+        var occurrences = new List<(Cycle Cycle, string Kind, string Key, string Description, decimal Amount, DateOnly Date, int? Number, int? Total, string Quality, Guid? CategoryId, decimal AlreadySpent)>();
         Cycle Ensure(DateOnly closing, DateOnly start, DateOnly due, string competence)
         {
             if (cycles.TryGetValue(closing, out var cycle)) return cycle;
@@ -84,8 +86,8 @@ public static class CardProjectionEngine
             var calendar = schedule.CycleFor(pending.Date);
             var cycle = EnsureFrom(calendar);
             if (cycle.Fact is { ClosedByBank: true } || latestClosed is { } closed && cycle.Closing <= closed) { cycle.Absorbed++; continue; }
-            cycle.PendingKnown += pending.Amount;
-            occurrences.Add((cycle, "Pending", pending.SourceId, pending.Description, pending.Amount, pending.Date, null, null, "Known", null));
+            cycle.PendingKnown += pending.Amount; cycle.PendingAlreadySpent += pending.AlreadySpent;
+            occurrences.Add((cycle, "Pending", pending.SourceId, pending.Description, pending.Amount, pending.Date, null, null, "Known", null, pending.AlreadySpent));
         }
 
         // Compras parceladas: parcelas já devolvidas (pendentes) e as estimadas por evidência.
@@ -99,13 +101,14 @@ public static class CardProjectionEngine
                 var estimated = installment.Origin != InstallmentOrigin.Known;
                 // Cada prestação (inclusive a de financiamento de saldo de fatura) é consumo da competência da sua fatura, como numa compra parcelada: o valor já traz principal e juros embutidos informados pelo banco.
                 if (installment.Origin == InstallmentOrigin.Known) cycle.KnownInstallments += installment.Amount; else cycle.Estimated += installment.Amount;
+                if (estimated) cycle.EstimatedAlreadySpent += installment.AlreadySpent; else cycle.PendingAlreadySpent += installment.AlreadySpent;
                 // Financiamento é só um rótulo/destaque: o valor segue dentro de KnownInstallments/Estimated e do total da fatura (nunca somado duas vezes).
                 if (chain.IsFinancing) cycle.Financed += installment.Amount;
                 var kind = chain.IsFinancing ? "InvoiceFinancing" : estimated ? "EstimatedInstallment" : "KnownInstallment";
                 var occurrenceKey = $"{chain.Key}:{installment.Number}:{installment.SourceId ?? installment.Amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}";
                 occurrences.Add((cycle, kind, occurrenceKey, chain.Description, installment.Amount, installment.Due, installment.Number, installment.Total,
                     estimated ? (chain.Status == ChainStatus.Estimated ? "Estimated" : "Partial") : "Known",
-                    facts.SeriesCategories is { } series && series.TryGetValue($"{CardInstallmentProjector.BaseKey(chain.Description)}|{chain.Total}", out var seriesCategory) ? seriesCategory : null));
+                    facts.SeriesCategories is { } series && series.TryGetValue($"{CardInstallmentProjector.BaseKey(chain.Description)}|{chain.Total}", out var seriesCategory) ? seriesCategory : null, installment.AlreadySpent));
             }
         }
 
@@ -118,7 +121,7 @@ public static class CardProjectionEngine
             var committed = recurring.Manual && !recurring.IsEstimated;
             if (committed) cycle.PendingKnown += recurring.Amount; else cycle.Estimated += recurring.Amount;
             var key = recurring.Sequence is { } sequence ? $"{recurring.RecurrenceId}:{sequence}" : $"{recurring.RecurrenceId}:{recurring.ChargeDate:yyyyMMdd}";
-            occurrences.Add((cycle, recurring.Manual ? "ManualRecurring" : "Recurring", key, recurring.Description, recurring.Amount, recurring.ChargeDate, null, null, committed ? "Known" : "Estimated", recurring.CategoryId));
+            occurrences.Add((cycle, recurring.Manual ? "ManualRecurring" : "Recurring", key, recurring.Description, recurring.Amount, recurring.ChargeDate, null, null, committed ? "Known" : "Estimated", recurring.CategoryId, 0m));
         }
 
         // Provisão de consumo: só em fatura ainda aberta ou futura (ciclo não encerrado); fatura fechada ou aguardando o banco já tem todo o consumo do ciclo.
@@ -133,7 +136,7 @@ public static class CardProjectionEngine
                 var cycle = EnsureFrom(calendar);
                 if (cycle.Closing < today || cycle.Fact is { ClosedByBank: true } || latestClosed is { } closed && cycle.Closing <= closed) continue;
                 cycle.Estimated += provision.Amount; cycle.Provision += provision.Amount;
-                occurrences.Add((cycle, "ConsumptionProvision", $"provision:{provision.Competence}", "Provisão de consumo do cartão", provision.Amount, cycle.Closing, null, null, "Estimated", null));
+                occurrences.Add((cycle, "ConsumptionProvision", $"provision:{provision.Competence}", "Provisão de consumo do cartão", provision.Amount, cycle.Closing, null, null, "Estimated", null, 0m));
             }
         }
 
@@ -192,7 +195,7 @@ public static class CardProjectionEngine
                 !closed, awaiting, bankTotal, closed ? fact!.ConfirmedSource : openBank is not null ? "BankOpenBill" : null, composition, cycle.PendingKnown, cycle.KnownInstallments, cycle.Estimated,
                 projected, obligation, paid, remaining, state, fact?.Reconciliation ?? "NotVerified", fact?.ReconciliationReason, fact?.BankReportedPaid,
                 closed ? confirmed - composition : null, cycle.Absorbed, unprojected, ambiguous, flags, financed, source, bankObservedAt, localTotal, bankTotal is { } bank ? bank - (localTotal - cycle.Provision) : null,
-                cycle.Provision));
+                cycle.Provision) { AlreadySpent = new(fact?.AlreadySpent ?? 0m, cycle.PendingAlreadySpent, cycle.EstimatedAlreadySpent) });
         }
 
         var items = new List<CardObligationItem>();
@@ -210,7 +213,7 @@ public static class CardProjectionEngine
         if (facts.KnownImported.Any(k => k.DueDate is null)) reasons.Add(CardCoverageReasons.KnownWithoutDueDate);
         if (card.SyncStatus is "ConsentExpired" or "Attention") reasons.Add(CardCoverageReasons.SyncAttention);
         if (card.Origin == "Pluggy" && latestClosed is null) reasons.Add(CardCoverageReasons.NoBankHistory);
-        var result = occurrences.Select(o => new CardOccurrence(card.Id, o.Kind, o.Key, o.Description, o.Amount, o.Date, o.Cycle.Closing, o.Cycle.Due, o.Cycle.Competence, o.Number, o.Total, o.Quality, o.CategoryId)).ToList();
+        var result = occurrences.Select(o => new CardOccurrence(card.Id, o.Kind, o.Key, o.Description, o.Amount, o.Date, o.Cycle.Closing, o.Cycle.Due, o.Cycle.Competence, o.Number, o.Total, o.Quality, o.CategoryId, o.AlreadySpent)).ToList();
         if (card.LimitSource == "Saldo360" && externallyPaid > 0m)
             card = card with { AvailableLimit = card.AvailableLimit + externallyPaid };
         return new(card, schedule, invoices, chains, items, new(reasons.Count == 0, reasons), result, facts.Provisions is not null);

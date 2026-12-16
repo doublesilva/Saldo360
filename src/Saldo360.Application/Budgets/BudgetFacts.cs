@@ -54,8 +54,13 @@ public sealed record BudgetFact(
     /// <summary>Registro relacionado: para <see cref="BudgetFactOrigin.BankRefund"/>, a despesa original devolvida (navegação devolução ↔ despesa).</summary>
     Guid? RelatedRecordId = null,
     /// <summary>Parcela de financiamento de saldo de fatura: consome o orçamento da competência da sua fatura como qualquer compra parcelada (principal + juros embutidos informados pelo banco); o marcador só distingue o rótulo.</summary>
-    bool InvoiceFinancing = false)
+    bool InvoiceFinancing = false,
+    /// <summary>Pix pago com o cartão: parte da cobrança que já é despesa na conta. Fica FORA de <see cref="Amount"/>; a cobrança na fatura é <c>Amount + AlreadySpent</c>.</summary>
+    decimal AlreadySpent = 0m)
 {
+    /// <summary>A cobrança inteira já é despesa na conta: não consome orçamento (só aparece em Lançamentos, pelo valor cobrado na fatura).</summary>
+    public bool IsFullyAlreadySpent => AlreadySpent > 0m && Amount == 0m;
+
     public bool IsCard => CardId is not null;
 
     /// <summary>

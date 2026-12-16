@@ -126,6 +126,13 @@ internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialC
                                            && i.Status == CreditCardInstallmentStatus.Active && p.Status == CreditCardPurchaseStatus.Active && p.OperationKind == CreditCardOperationKind.InvoiceFinancing
                                         group i.Amount by i.InvoiceId!.Value into g
                                         select new { Id = g.Key, Amount = g.Sum() }).ToListAsync(ct)).ToDictionary(x => x.Id, x => x.Amount);
+        // Pix pago com o cartão cuja despesa já está na conta: segue na composição da fatura; o consumo do orçamento o desconta.
+        var pix = linkIds.Count == 0 ? null : await CardPixFundingReader.LoadAsync(db, workspaceId, ct);
+        var pixPurchaseIds = pix?.ByPurchase.Keys.ToList() ?? [];
+        var alreadySpentByInvoice = pixPurchaseIds.Count == 0 ? [] : (await db.FinancialCreditCardInstallments.AsNoTracking()
+            .Where(i => i.WorkspaceId == workspaceId && i.InvoiceId != null && invoiceIds.Contains(i.InvoiceId.Value) && i.Status == CreditCardInstallmentStatus.Active && pixPurchaseIds.Contains(i.PurchaseId)
+                && db.FinancialCreditCardPurchases.Any(p => p.Id == i.PurchaseId && p.Status == CreditCardPurchaseStatus.Active))
+            .Select(i => new { InvoiceId = i.InvoiceId!.Value, i.PurchaseId, i.Amount }).ToListAsync(ct)).GroupBy(i => i.InvoiceId).ToDictionary(g => g.Key, g => g.Sum(i => pix!.OfPurchase(i.PurchaseId, i.Amount)));
         var historical = (await db.FinancialCreditCardImportedInstallments.AsNoTracking()
             .Where(i => i.WorkspaceId == workspaceId && i.InvoiceId != null && invoiceIds.Contains(i.InvoiceId.Value) && i.IsHistorical && i.Status == FinancialCreditCardImportedInstallmentStatus.Active)
             .GroupBy(i => i.InvoiceId!.Value).Select(g => new { Id = g.Key, Amount = g.Sum(i => i.Amount) }).ToListAsync(ct)).ToDictionary(x => x.Id, x => x.Amount);
@@ -201,7 +208,7 @@ internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialC
                     i.InstitutionTotal is not null ? i.InstitutionSource ?? "Institution" : i.OfficialTotal is not null ? "OfficialStatement" : null,
                     composition, payments.GetValueOrDefault(i.Id), bill?.Reconciliation.ToString() ?? "NotVerified", bill?.ReconciliationReason,
                     bill is null || !billPaid.TryGetValue(bill.Id, out var reported)
-                        ? null : reported, financedByInvoice.GetValueOrDefault(i.Id), bill?.LastObservedAt);
+                        ? null : reported, financedByInvoice.GetValueOrDefault(i.Id), bill?.LastObservedAt, alreadySpentByInvoice.GetValueOrDefault(i.Id));
             }).ToList();
 
             var pending = new List<PendingPurchaseFact>();
@@ -217,22 +224,23 @@ internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialC
                 foreach (var t in transactions.Where(t => t.ConnectionId == link.ConnectionId && t.PluggyAccountId == link.PluggyAccountId))
                 {
                     postings.TryGetValue(t.Id, out var posting);
+                    var pixMatch = pix?.ByTransaction.GetValueOrDefault(t.Id);
                     var hasInstallments = t.TotalInstallments is > 1 && t.InstallmentNumber is >= 1 && t.InstallmentNumber <= t.TotalInstallments;
                     if (t.Status == PluggyTransactionStatus.Pending)
                     {
                         // Pendente que sumiu da origem, ou já tratado pelo usuário, não é obrigação conhecida.
                         if (t.MissingSyncCount > 0 || posting?.State is PluggyPostingState.Ignored or PluggyPostingState.Applied or PluggyPostingState.Covered) continue;
-                        var decision = PluggyFinancialMapper.Decide(ImportedFacts.From(t, link) with { Status = PluggyTransactionStatus.Posted }, today);
+                        var decision = PluggyFinancialMapper.Decide(ImportedFacts.From(t, link) with { Status = PluggyTransactionStatus.Posted }, today, pixMatch is null ? null : PluggyResolution.AsCardPurchase);
                         if (decision.Disposition != PluggyDisposition.CardPurchase || decision.Amount <= 0m) continue;
                         var text = string.IsNullOrWhiteSpace(t.Description) ? t.DescriptionRaw ?? decision.Description : t.Description;
-                        if (hasInstallments) observations.Add(new(t.Id.ToString("N"), text!, decision.Amount, t.InstallmentNumber!.Value, t.TotalInstallments!.Value, decision.Date, false, null, null, IsFinancing(t)));
-                        else pending.Add(new(t.Id.ToString("N"), text!, decision.Amount, decision.Date));
+                        if (hasInstallments) observations.Add(new(t.Id.ToString("N"), text!, decision.Amount, t.InstallmentNumber!.Value, t.TotalInstallments!.Value, decision.Date, false, null, null, IsFinancing(t), pixMatch?.Principal));
+                        else pending.Add(new(t.Id.ToString("N"), text!, decision.Amount, decision.Date, pixMatch?.AlreadySpent(decision.Amount) ?? 0m));
                     }
                     else if (hasInstallments && posting is { State: PluggyPostingState.Applied, Kind: PluggyPostingKind.CardPurchase, AppliedAmount: { } applied, AppliedDate: { } date })
                     {
                         var bill = t.BillId is null ? null : cardBills.FirstOrDefault(b => b.PluggyBillId == t.BillId);
                         var text = string.IsNullOrWhiteSpace(t.Description) ? t.DescriptionRaw ?? string.Empty : t.Description;
-                        observations.Add(new(t.Id.ToString("N"), text, applied, t.InstallmentNumber!.Value, t.TotalInstallments!.Value, date, true, bill?.ClosingDate, bill?.DueDate, IsFinancing(t)));
+                        observations.Add(new(t.Id.ToString("N"), text, applied, t.InstallmentNumber!.Value, t.TotalInstallments!.Value, date, true, bill?.ClosingDate, bill?.DueDate, IsFinancing(t), pixMatch?.Principal));
                     }
                 }
             }

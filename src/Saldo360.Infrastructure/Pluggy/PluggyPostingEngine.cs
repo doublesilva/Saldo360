@@ -326,6 +326,7 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
             // 1) Decisão por transação (pura). Transações sem posting ainda ganham um, exceto as fora do período de importação.
             var order = imported.Values.OrderBy(t => t.Date).ThenBy(t => t.Id).ToList();
             var creditEvidence = BuildCreditOperationEvidence(order);
+            var cardPix = CardPixFunding.Match(order.Select(t => (t, linkOf[t.Id].Kind)));
             foreach (var t in order)
             {
                 var link = linkOf[t.Id];
@@ -338,7 +339,10 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
                     // Em ordem cronológica: o mês reconhecido agora já é histórico tratado para o seguinte, na mesma passada.
                     if (resolution is not null) creditEvidence[t.Id] = evidence with { Treatment = PriorTreatment.LearnedExpense };
                 }
+                // Pix pago com o cartão comprovado pelas duas pontas na conta: é cobrança da fatura, sem pedir decisão (e sem gravar uma decisão que o usuário não tomou).
+                if (resolution is null && cardPix.ContainsKey(t.Id)) resolution = PluggyResolution.AsCardPurchase;
                 var movement = PluggyFinancialMapper.Decide(ImportedFacts.From(t, link), today, resolution);
+                if (existing?.Resolution is null && resolution == PluggyResolution.AsCardPurchase && movement.Disposition == PluggyDisposition.CardPurchase) movement = movement with { Reason = "CardPixFunded" };
                 if (movement.Disposition == PluggyDisposition.OutOfRange)
                 {
                     // Rastro antigo, sem efeito e sem decisão do usuário, de algo anterior ao início da importação: sai da fila e não é contabilizado.

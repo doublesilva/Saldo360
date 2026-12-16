@@ -59,7 +59,7 @@ internal sealed class FinancialBudgetExecutionRepository(Saldo360DbContext db, T
         var grouping = ToGrouping(target.Target);
         var parentOf = await BudgetFactReader.ParentsAsync(db, workspaceId, target.CategoryId is { } category ? [category] : [], cancellationToken);
         var month = await BudgetFactReader.ReadAsync(db, workspaceId, competence, competence.AddMonths(1), cancellationToken, Today);
-        var covered = month.Where(fact => BudgetTargetMatcher.Covers(grouping, target.CategoryId, parentOf, fact))
+        var covered = month.Where(fact => !fact.IsFullyAlreadySpent && BudgetTargetMatcher.Covers(grouping, target.CategoryId, parentOf, fact))
             .OrderBy(fact => fact.Date).ThenBy(fact => fact.Description, StringComparer.CurrentCultureIgnoreCase).ThenBy(fact => fact.RecordId).ToList();
         var hasCards = await HasCardsAsync(db, workspaceId, cancellationToken);
         var coverage = CoverageOf(grouping, covered, month, hasCards);
@@ -155,7 +155,7 @@ internal sealed class FinancialBudgetExecutionRepository(Saldo360DbContext db, T
                 entry.Targets.Select(item =>
                 {
                     var grouping = ToGrouping(item.Target);
-                    var covered = month.Where(fact => BudgetTargetMatcher.Covers(grouping, item.CategoryId, parentOf, fact)).ToList();
+                    var covered = month.Where(fact => !fact.IsFullyAlreadySpent && BudgetTargetMatcher.Covers(grouping, item.CategoryId, parentOf, fact)).ToList();
                     return new FinancialBudgetExecutionSourceTarget(item.Id, item.CategoryId, item.Amount!.Value,
                         covered.Where(fact => fact.State == BudgetFactState.Realized).Sum(fact => fact.Amount),
                         covered.Where(fact => fact.State == BudgetFactState.Pending).Sum(fact => fact.Amount),
