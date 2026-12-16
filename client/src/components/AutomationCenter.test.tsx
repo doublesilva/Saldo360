@@ -287,13 +287,42 @@ describe('Central de automação', () => {
     const category = screen.getByLabelText('Categoria do grupo')
     await within(category).findByRole('option', { name: 'Livros' })
     fireEvent.change(category, { target: { value: 'cat1' } })
-    const learn = screen.getByRole('checkbox', { name: 'Usar esta categoria em compras equivalentes no mesmo cartão' }) as HTMLInputElement
+    const learn = screen.getByRole('checkbox', { name: 'Usar esta categoria nos próximos movimentos iguais desta conta ou cartão' }) as HTMLInputElement
     expect(learn.checked).toBe(false)
     fireEvent.click(learn)
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar classificação em lote' }))
     expect(await screen.findByText('Categoria aplicada a 2 movimento(s).')).toBeTruthy()
     const saved = calls.find(call => call.url.endsWith('/classification-review/batch') && call.method === 'POST')
     expect(JSON.parse(saved!.body!)).toEqual({ postingIds: ['p1', 'p2'], categoryId: 'cat1', previewAmount: '11.00', learnMerchant: true })
+  })
+
+  it('preenche a categoria sugerida no grupo e no item, e só grava depois da confirmação', async () => {
+    const calls = mockApi({ review: review([reviewItem({ suggestedCategoryId: 'cat1' })], {
+      kind: 'category', wholeBudget: true,
+      groups: [{ accountLinkId: 'bank', accountLabel: 'Conta PF', description: 'Café Central', reason: null, isIncome: false, count: 2, amount: '11.00', postingIds: ['p1', 'p2'], canLearnMerchant: true, suggestedCategoryId: 'cat1' }],
+    }) })
+    render(<AutomationCenter workspaceId="w" entry={{ key: 1, tab: 'automations', review: { kind: 'category' } }} />)
+    const item = (await screen.findByText(/Categoria sugerida pelas suas escolhas/)).closest('li')!
+    await waitFor(() => expect((within(item).getByLabelText('Categoria') as HTMLSelectElement).value).toBe('cat1'))
+    fireEvent.click(screen.getByText('Grupos de movimentos semelhantes'))
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar este grupo' }))
+    expect((screen.getByLabelText('Categoria do grupo') as HTMLSelectElement).value).toBe('cat1')
+    expect(screen.getByText(/Sugerida pelas suas escolhas anteriores/)).toBeTruthy()
+    expect((screen.getByRole('checkbox', { name: /próximos movimentos iguais/ }) as HTMLInputElement).checked).toBe(false)
+    expect(calls.filter(call => call.method !== 'GET' && !call.url.endsWith('/auth/csrf'))).toHaveLength(0)
+    fireEvent.click(within(item).getByRole('button', { name: 'Salvar classificação' }))
+    await waitFor(() => expect(calls.some(call => call.method === 'PUT' && call.url.endsWith('/category') && call.body === JSON.stringify({ categoryId: 'cat1' }))).toBe(true))
+  })
+
+  it('a lista de categorias aprendidas separa o que foi ensinado do que veio das escolhas', async () => {
+    mockApi({ review: review([], { kind: 'category', wholeBudget: true, learnedMerchantRules: [
+      { postingId: 'r1', merchantName: 'Café Central', description: 'Café Central', accountLabel: 'Conta PF', categoryId: 'cat1', taught: true, matching: 1, total: 1 },
+      { postingId: 'r2', merchantName: 'Mercearia', description: 'Mercearia', accountLabel: 'Conta PF', categoryId: 'cat1', taught: false, matching: 9, total: 10 },
+    ] }) })
+    render(<AutomationCenter workspaceId="w" entry={{ key: 1, tab: 'automations', review: { kind: 'category' } }} />)
+    fireEvent.click(await screen.findByText('Categorias aprendidas'))
+    expect(text(screen.getByText('Café Central').closest('li')!)).toContain('Ensinada por você')
+    expect(text(screen.getByText('Mercearia').closest('li')!)).toContain('Aprendida das suas escolhas: 9 de 10 movimentos iguais')
   })
 
   it('desativa uma categoria aprendida após confirmação e preserva as categorias gravadas', async () => {

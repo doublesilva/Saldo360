@@ -284,7 +284,7 @@ public sealed record CategorizationRequest(bool? UseAi, bool? ConfirmExternal, b
 public sealed record ConfirmRequest(bool? Confirm);
 
 public sealed record ClassificationReviewItemResponse(ClassificationAction Action, Guid RecordId, Guid? CardId, DateOnly Date, string Description, string Amount, Guid? CategoryId, string? CategoryPath,
-    Saldo360.Domain.Categories.ExpenseNature ExpenseNature, string? CardName, string? AccountName, bool Imported, bool CanChangeCategory, bool CanChangeNature, string Scope);
+    Saldo360.Domain.Categories.ExpenseNature ExpenseNature, string? CardName, string? AccountName, bool Imported, bool CanChangeCategory, bool CanChangeNature, string Scope, Guid? SuggestedCategoryId);
 
 public sealed record ClassificationBatchRequest(IReadOnlyList<Guid>? PostingIds, Guid CategoryId, string? PreviewAmount, bool LearnMerchant = false);
 public sealed record EditLearnedCategoryRequest(Guid CategoryId);
@@ -294,7 +294,7 @@ public sealed record ClassificationReviewResponse(string Kind, DateOnly? From, D
 {
     public static ClassificationReviewResponse Of(ClassificationReviewPage page) => new(page.Kind, page.From, page.To, page.WholeBudget,
         page.Items.Select(i => new ClassificationReviewItemResponse(i.Action, i.RecordId, i.CardId, i.Date, i.Description, Saldo360.Domain.Common.Money.Format(i.Amount), i.CategoryId, i.CategoryPath, i.Nature,
-            i.CardName, i.AccountName, i.Imported, i.CanChangeCategory, i.CanChangeNature, i.Scope)).ToList(), page.Total, page.Page, page.PageSize, page.UnclassifiableCount, page.Groups, page.LearnedMerchantRules);
+            i.CardName, i.AccountName, i.Imported, i.CanChangeCategory, i.CanChangeNature, i.Scope, i.SuggestedCategoryId)).ToList(), page.Total, page.Page, page.PageSize, page.UnclassifiableCount, page.Groups, page.LearnedMerchantRules);
 }
 
 /// <summary>Preferências de automação do orçamento. Qualquer outro campo é recusado.</summary>

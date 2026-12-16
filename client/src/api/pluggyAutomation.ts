@@ -42,16 +42,16 @@ export type ReviewKind = 'nature' | 'category'
 export type ReviewAction = 'Transaction' | 'CardPurchase' | 'Planned' | 'None'
 export interface ReviewItem {
   action: ReviewAction; recordId: string; cardId: string | null; date: string; description: string; amount: string; categoryId: string | null; categoryPath: string | null
-  expenseNature: ExpenseNature; cardName: string | null; accountName: string | null; imported: boolean; canChangeCategory: boolean; canChangeNature: boolean; scope: string
+  expenseNature: ExpenseNature; cardName: string | null; accountName: string | null; imported: boolean; canChangeCategory: boolean; canChangeNature: boolean; scope: string; suggestedCategoryId?: string | null
 }
 export interface ClassificationReviewGroup {
   accountLinkId: string; accountLabel: string | null; description: string; reason: string | null; isIncome: boolean; count: number; amount: string;
-  postingIds?: string[] | null; canLearnMerchant?: boolean; samples?: { date: string; description: string; amount: string }[] | null
+  postingIds?: string[] | null; canLearnMerchant?: boolean; samples?: { date: string; description: string; amount: string }[] | null; suggestedCategoryId?: string | null
 }
 export interface ClassificationReview {
   kind: ReviewKind; from: string | null; to: string | null; wholeBudget: boolean; items: ReviewItem[]; total: number; page: number; pageSize: number; unclassifiableCount: number
   groups?: ClassificationReviewGroup[] | null
-  learnedMerchantRules?: { postingId: string; merchantName: string; description: string; accountLabel: string | null; categoryId: string }[] | null
+  learnedMerchantRules?: { postingId: string; merchantName: string; description: string; accountLabel: string | null; categoryId: string; taught?: boolean; matching?: number; total?: number }[] | null
 }
 
 const base = (workspaceId: string) => `/api/financial-workspaces/${encodeURIComponent(workspaceId)}/pluggy-integration`

@@ -536,6 +536,97 @@ public sealed class PluggyCategorizationIntegrationTests(PostgresFixture postgre
         Assert.Contains("19.00:Outros", after);
     }
 
+    /// <summary>Issue #13: sem nome do estabelecimento, uma decisão no grupo vale para as próximas compras iguais da conta; a escolha manual e os valores nunca mudam.</summary>
+    [Fact]
+    public async Task ADebitStoreIsTaughtByDescriptionAndCanBeDisabled()
+    {
+        var c = await ArrangeAsync("learn-description", link: false);
+        PluggyTransaction Buy(string id, int days, decimal amount, string description = "Compra débito LOJA AZUL") => Tx(id, BankA, days, -amount, "CARTAO", description, "Shopping");
+        Pluggy.TransactionsByAccount[BankA] = [Buy("a1", 9, 10m), Buy("a2", 8, 12m, "Compra débito LOJA AZUL 01/07"), Buy("own", 7, 11m), Tx("pix", BankA, 6, -40m, "PIX", "PIX ENVIADO MARIA", "Transfer - PIX")];
+        var market = await CreateCategoryAsync(c, "Mercado", "Expense");
+        var gifts = await CreateCategoryAsync(c, "Presentes", "Expense");
+        await LinkBankAsync(c);
+        await SyncAsync(c);
+        await RunAsync(c);
+        var url = $"{Integration(c.Workspace)}/classification-review";
+        async Task<JsonElement> ReviewAsync() => await JsonOf(await Send(c.Client, HttpMethod.Get, $"{url}?kind=category", c.Session));
+
+        var group = Assert.Single((await ReviewAsync()).GetProperty("groups").EnumerateArray());
+        Assert.Equal((3, true), (group.GetProperty("count").GetInt32(), group.GetProperty("canLearnMerchant").GetBoolean()));
+        var postingIds = group.GetProperty("postingIds").EnumerateArray().Select(id => id.GetGuid()).ToArray();
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(c, $"{url}/batch", new { postingIds, categoryId = market, previewAmount = "33.00", learnMerchant = true })).StatusCode);
+
+        // A exceção do usuário fica como está: ensinar não a sobrescreve.
+        Guid own;
+        await using (var db = Db())
+            own = (await (from p in db.PluggyPostings join i in db.PluggyImportedTransactions on p.ImportedTransactionId equals i.Id where p.WorkspaceId == c.Workspace && i.PluggyTransactionId == "own" select p.FinancialTransactionId).SingleAsync())!.Value;
+        var recategorized = await Send(c.Client, HttpMethod.Put, $"/api/financial-workspaces/{c.Workspace}/transactions/{own}/category", c.Session, new { categoryId = gifts });
+        Assert.True(recategorized.IsSuccessStatusCode, recategorized.StatusCode.ToString());
+
+        Pluggy.TransactionsByAccount[BankA].AddRange([Buy("next", 2, 13m), Buy("another-store", 2, 14m, "Compra débito LOJA VERDE"), Tx("pix2", BankA, 2, -41m, "PIX", "PIX ENVIADO LOJA AZUL", "Transfer - PIX")]);
+        await SyncAsync(c);
+        var synced = await CategoriesByImportedAsync(c.Workspace);
+        Assert.Equal(("Mercado", PluggyCategorySource.Rule), synced["next"]);
+        Assert.Equal(("Presentes", PluggyCategorySource.User), synced["own"]);
+        Assert.Null(synced["another-store"].Item1);
+        Assert.Null(synced["pix2"].Item1);
+        var money = await MoneySnapshotAsync(c.Workspace);
+
+        var rule = Assert.Single((await ReviewAsync()).GetProperty("learnedMerchantRules").EnumerateArray());
+        Assert.True(rule.GetProperty("taught").GetBoolean());
+        Assert.Equal(2, (await JsonOf(await PostAsync(c, $"{url}/learned/{rule.GetProperty("postingId").GetGuid()}/revoke"))).GetInt32());
+        Assert.Empty((await ReviewAsync()).GetProperty("learnedMerchantRules").EnumerateArray());
+        Assert.Equal(money, await MoneySnapshotAsync(c.Workspace));
+        Pluggy.TransactionsByAccount[BankA].Add(Buy("after-disable", 1, 15m));
+        await SyncAsync(c);
+        await RunAsync(c);
+        Assert.Null((await CategoriesByImportedAsync(c.Workspace))["after-disable"].Item1);
+    }
+
+    [Fact]
+    public async Task ThreeEqualChoicesCategorizeTheNextPurchaseAndTheHabitStaysOffOnceDisabled()
+    {
+        var c = await ArrangeAsync("learn-habit", link: false);
+        PluggyTransaction Buy(string id, int days, decimal amount) => Tx(id, BankA, days, -amount, "CARTAO", "Compra débito MERCEARIA DA ESQUINA", "Shopping");
+        Pluggy.TransactionsByAccount[BankA] = [Buy("h1", 9, 10m), Buy("h2", 8, 12m)];
+        var market = await CreateCategoryAsync(c, "Mercado", "Expense");
+        await LinkBankAsync(c);
+        await SyncAsync(c);
+        await RunAsync(c);
+        var url = $"{Integration(c.Workspace)}/classification-review";
+        async Task<JsonElement> ReviewAsync() => await JsonOf(await Send(c.Client, HttpMethod.Get, $"{url}?kind=category", c.Session));
+        var group = Assert.Single((await ReviewAsync()).GetProperty("groups").EnumerateArray());
+        var postingIds = group.GetProperty("postingIds").EnumerateArray().Select(id => id.GetGuid()).ToArray();
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(c, $"{url}/batch", new { postingIds, categoryId = market, previewAmount = "22.00" })).StatusCode);
+
+        // Duas escolhas só sugerem: o movimento novo continua na fila, com a categoria preenchida para confirmação.
+        Pluggy.TransactionsByAccount[BankA].Add(Buy("h3", 5, 13m));
+        await SyncAsync(c);
+        await RunAsync(c);
+        Assert.Null((await CategoriesByImportedAsync(c.Workspace))["h3"].Item1);
+        var item = Assert.Single((await ReviewAsync()).GetProperty("items").EnumerateArray());
+        Assert.Equal(market, item.GetProperty("suggestedCategoryId").GetGuid());
+        var confirmed = await Send(c.Client, HttpMethod.Put, $"/api/financial-workspaces/{c.Workspace}/transactions/{item.GetProperty("recordId").GetGuid()}/category", c.Session, new { categoryId = market });
+        Assert.True(confirmed.IsSuccessStatusCode, confirmed.StatusCode.ToString());
+
+        Pluggy.TransactionsByAccount[BankA].Add(Buy("h4", 3, 14m));
+        await SyncAsync(c);
+        Assert.Equal(("Mercado", PluggyCategorySource.Rule), (await CategoriesByImportedAsync(c.Workspace))["h4"]);
+        await using (var db = Db())
+            Assert.Equal("Você escolheu esta categoria em 3 de 3 movimentos iguais nesta conta", await db.PluggyPostings.Where(p => p.WorkspaceId == c.Workspace && p.CategoryMethodVersion == CategoryLearning.HabitMethod).Select(p => p.CategoryReason).SingleAsync());
+
+        var rule = Assert.Single((await ReviewAsync()).GetProperty("learnedMerchantRules").EnumerateArray());
+        Assert.Equal((false, 3, 3), (rule.GetProperty("taught").GetBoolean(), rule.GetProperty("matching").GetInt32(), rule.GetProperty("total").GetInt32()));
+        Assert.Equal(3, (await JsonOf(await PostAsync(c, $"{url}/learned/{rule.GetProperty("postingId").GetGuid()}/revoke"))).GetInt32());
+        Pluggy.TransactionsByAccount[BankA].Add(Buy("h5", 1, 15m));
+        await SyncAsync(c);
+        await RunAsync(c);
+        var after = await CategoriesByImportedAsync(c.Workspace);
+        Assert.Null(after["h5"].Item1);
+        Assert.Equal(("Mercado", PluggyCategorySource.Rule), after["h4"]); // o que já foi gravado permanece
+        Assert.Empty((await ReviewAsync()).GetProperty("learnedMerchantRules").EnumerateArray());
+    }
+
     [Fact]
     public async Task CardMccSurvivesImportAndCategorizesBeforeAi()
     {

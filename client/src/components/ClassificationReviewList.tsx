@@ -7,6 +7,7 @@ import { expenseNatureLabels, expenseNatures, type ExpenseNature } from '../api/
 import { toUserMessage } from '../api/apiErrors'
 import { endOfMonth, startOfMonth, todayInSaoPaulo } from '../dates'
 import { formatBrlDecimal, formatDate } from '../money'
+import { categoryPath } from '../categoryTree'
 import { CategoryOptions } from './CategoryOptions'
 import { locatePage } from './decisionQueue/queueModel'
 import { OperationalEmpty, OperationalError, OperationalLoading } from './OperationalFeedback'
@@ -80,8 +81,9 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
     if (!missing || missingNotified.current) return
     missingNotified.current = true; onChanged?.()
   }, [missing, onChanged])
+  const pathOf = (id: string) => { const found = categories?.find(category => category.id === id); return found && categoryPath(found) }
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1
-  const editOf = (item: ReviewItem): Edit => edits[rowKey(item)] ?? { nature: item.expenseNature, categoryId: item.categoryId ?? '' }
+  const editOf = (item: ReviewItem): Edit => edits[rowKey(item)] ?? { nature: item.expenseNature, categoryId: item.suggestedCategoryId ?? item.categoryId ?? '' }
   const setEdit = (item: ReviewItem, change: Partial<Edit>) => setEdits(current => ({ ...current, [rowKey(item)]: { ...editOf(item), ...change } }))
 
   const save = async (item: ReviewItem) => {
@@ -121,7 +123,7 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
   }
 
   const revokeRule = async (postingId: string, merchantName: string) => {
-    if (busy !== null || !window.confirm(`Parar de reaproveitar a categoria de ${merchantName} neste cartão?`)) return
+    if (busy !== null || !window.confirm(`Parar de reaproveitar a categoria de ${merchantName} nesta conta ou cartão?`)) return
     setBusy(postingId); setSaved(null); setErrors(current => ({ ...current, [postingId]: '' }))
     try {
       await revokeLearnedMerchant(workspaceId, postingId)
@@ -179,7 +181,7 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
           </details> : null}
           {group.postingIds?.length ? <button type="button" disabled={busy !== null} onClick={() => {
             setErrors(current => ({ ...current, batch: '' }))
-            setBatch({ group, categoryId: '', loadKey: key, learnMerchant: false })
+            setBatch({ group, categoryId: group.suggestedCategoryId ?? '', loadKey: key, learnMerchant: false })
           }}>Revisar este grupo</button> : null}
         </li>)}
       </ul>
@@ -189,8 +191,9 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
           <option value="">Escolha uma categoria</option>
           <CategoryOptions categories={categories ?? []} type={batch.group.isIncome ? 'Income' : 'Expense'} />
         </select></label>
-        {batch.group.canLearnMerchant && <label><input type="checkbox" checked={batch.learnMerchant} disabled={busy !== null}
-          onChange={event => setBatch({ ...batch, learnMerchant: event.target.checked })} /> Usar esta categoria em compras equivalentes no mesmo cartão</label>}
+        {batch.group.suggestedCategoryId && batch.categoryId === batch.group.suggestedCategoryId && <p className="meta">Sugerida pelas suas escolhas anteriores em movimentos iguais. Confirme ou troque.</p>}
+        {batch.group.canLearnMerchant && <label className="checkbox"><input type="checkbox" checked={batch.learnMerchant} disabled={busy !== null}
+          onChange={event => setBatch({ ...batch, learnMerchant: event.target.checked })} /> Usar esta categoria nos próximos movimentos iguais desta conta ou cartão</label>}
         <button type="button" disabled={busy !== null || !batch.categoryId} onClick={() => void saveBatch()}>Confirmar classificação em lote</button>
         <button type="button" disabled={busy !== null} onClick={() => setBatch(null)}>Cancelar</button>
         {errors.batch && <p role="alert" className="field-error">{errors.batch}</p>}
@@ -201,8 +204,11 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
       <summary>Categorias aprendidas</summary>
       <ul className="classification-review">{data.learnedMerchantRules.map(rule => <li key={rule.postingId} className="classification-review__item">
         <strong>{rule.merchantName}</strong>
-        <div className="meta">{rule.accountLabel ?? 'Cartão integrado'} · {categories?.find(category => category.id === rule.categoryId)?.name ?? 'Categoria indisponível'}</div>
+        <div className="meta">{rule.accountLabel ?? 'Conta integrada'} · {pathOf(rule.categoryId) ?? 'Categoria indisponível'}</div>
         {rule.description !== rule.merchantName && <div className="meta">{rule.description}</div>}
+        {rule.taught === false
+          ? <div className="meta">Aprendida das suas escolhas: {rule.matching} de {rule.total} movimentos iguais</div>
+          : rule.taught && <div className="meta">Ensinada por você</div>}
         {ruleEdit?.postingId === rule.postingId && ruleEdit.loadKey === key ? <div className="classification-review__edit">
           <label>Nova categoria da regra<select value={ruleEdit.categoryId} disabled={busy !== null}
             onChange={event => setRuleEdit({ ...ruleEdit, categoryId: event.target.value })}>
@@ -239,6 +245,7 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
                 {item.canChangeCategory && categories && <label htmlFor={`${id}-category`}>Categoria<select id={`${id}-category`} value={edit.categoryId} onChange={event => setEdit(item, { categoryId: event.target.value })}>
                   <option value="">{item.categoryId ? 'Manter a atual' : 'Escolha uma categoria'}</option>
                   <CategoryOptions categories={categories} type="Expense" keepId={item.categoryId} /></select></label>}
+                {item.suggestedCategoryId && edit.categoryId === item.suggestedCategoryId && <p className="meta">Categoria sugerida pelas suas escolhas anteriores em movimentos iguais. Salve para confirmar ou troque.</p>}
                 <button type="button" disabled={busy !== null} onClick={() => void save(item)}>{busy === rowKey(item) ? 'Salvando…' : 'Salvar classificação'}</button>
               </div>}
             {errors[rowKey(item)] && <p role="alert" className="field-error">{errors[rowKey(item)]}</p>}

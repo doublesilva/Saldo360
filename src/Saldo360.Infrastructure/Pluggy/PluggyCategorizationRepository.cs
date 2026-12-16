@@ -50,7 +50,7 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
             if (r.Kind == PluggyPostingKind.CardPurchase)
             {
                 if (r.CreditCardPurchaseId is not { } pid || !purchaseCategories.TryGetValue(pid, out var pc)
-                    || (locked.Contains(pid) && r.CategoryMethodVersion != PluggyPosting.MerchantLearningMethod)) continue;
+                    || (locked.Contains(pid) && r.CategoryMethodVersion is not (PluggyPosting.MerchantLearningMethod or PluggyPosting.LearningDisabledMethod))) continue;
                 // A escolha manual continua ensinando a categoria mesmo depois do fechamento oficial.
                 current = pc.CategoryId; recordId = pid; cardId = pc.CreditCardId; nature = pc.Nature;
             }
@@ -87,7 +87,7 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
             var evidenceIds = decisions.SelectMany(d => d.MerchantEvidenceIds ?? []).Distinct().ToList();
             var evidence = evidenceIds.Count == 0 ? new Dictionary<Guid, Guid?>()
                 : await db.PluggyPostings.AsNoTracking().Where(p => p.WorkspaceId == workspaceId && evidenceIds.Contains(p.Id)
-                    && p.State == PluggyPostingState.Applied && p.CategorySource == PluggyCategorySource.User && p.CategoryMethodVersion == PluggyPosting.MerchantLearningMethod)
+                    && p.State == PluggyPostingState.Applied && p.CategorySource == PluggyCategorySource.User && p.CategoryMethodVersion != PluggyPosting.LearningDisabledMethod)
                     .ToDictionaryAsync(p => p.Id, p => p.LearnedMerchantCategoryId ?? p.CategoryId, ct);
 
             int applied = 0, recorded = 0, skipped = 0;
@@ -150,14 +150,13 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
         {
             if (categoryId is { } selected && !(await ListCategoriesAsync(workspaceId, ct))
                 .Any(c => c.Id == selected && c.IsAvailable && c.Type == CategoryType.Expense)) return 0;
-            var sources = (await ListCandidatesAsync(workspaceId, ct)).Where(c => c.Source == PluggyCategorySource.User
-                && c.MethodVersion == PluggyPosting.MerchantLearningMethod && c.MerchantLearningKey is not null).ToList();
-            var key = sources.FirstOrDefault(c => c.PostingId == postingId)?.MerchantLearningKey;
-            if (key is null) return 0;
-            var ids = sources.Where(c => c.MerchantLearningKey == key).Select(c => c.PostingId).ToList();
+            var rules = CategoryLearning.Rules(await ListCandidatesAsync(workspaceId, ct));
+            if (rules.FirstOrDefault(r => r.EvidenceIds.Contains(postingId)) is not { } rule) return 0;
+            var ids = rules.Where(r => r.Key == rule.Key).SelectMany(r => r.EvidenceIds).ToList();
+            // Desativar precisa ficar registrado: sem a marca, as mesmas escolhas voltariam a formar o hábito. Editar um hábito o transforma em ensinamento explícito.
             return await db.PluggyPostings.Where(p => p.WorkspaceId == workspaceId && ids.Contains(p.Id)
-                && p.CategorySource == PluggyCategorySource.User && p.CategoryMethodVersion == PluggyPosting.MerchantLearningMethod)
-                .ExecuteUpdateAsync(update => update.SetProperty(p => p.CategoryMethodVersion, categoryId == null ? null : PluggyPosting.MerchantLearningMethod)
+                && p.CategorySource == PluggyCategorySource.User && (p.CategoryMethodVersion == null || p.CategoryMethodVersion == PluggyPosting.MerchantLearningMethod))
+                .ExecuteUpdateAsync(update => update.SetProperty(p => p.CategoryMethodVersion, categoryId == null ? PluggyPosting.LearningDisabledMethod : PluggyPosting.MerchantLearningMethod)
                     .SetProperty(p => p.LearnedMerchantCategoryId, categoryId), ct);
         }, ct);
 

@@ -121,10 +121,10 @@ public static class FinancialExternalCategoryCatalog
         return name is null ? null : FinancialCategoryMatching.Find(categories, name, type)?.Id;
     }
 
-    private static bool IsMarketplace(string text) => MarketplaceMarkers.Any(marker => text.Contains(marker, StringComparison.Ordinal));
+    internal static bool IsMarketplace(string text) => MarketplaceMarkers.Any(marker => text.Contains(marker, StringComparison.Ordinal));
 
     /// <summary>O Pix pago com o cartão chega com a operação "OUTROS": só a descrição o identifica.</summary>
-    private static bool IsTransfer(string? operationCode, string text) =>
+    internal static bool IsTransfer(string? operationCode, string text) =>
         operationCode is "PIX" or "TED" or "DOC" || operationCode?.StartsWith("TRANSFERENCIA", StringComparison.Ordinal) == true || text.StartsWith("pix ", StringComparison.Ordinal);
 
     public static Guid? ResolveCardMcc(string? code, string? externalCategory, IReadOnlyCollection<Pluggy.MappableCategory> categories) =>

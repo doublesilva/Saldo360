@@ -22,14 +22,15 @@
 .automation-history__pager { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: space-between; margin-top: .8rem; }
 .classification-review__main { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
 .classification-review__main strong { overflow-wrap: anywhere; min-width: 0; }
+.classification-review__item > button { margin: .5rem .5rem 0 0; }
 .classification-review__edit { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; margin-top: .5rem; }
-.classification-review__edit label { display: grid; gap: .2rem; min-width: 0; }
+.classification-review__edit label:not(.checkbox) { display: grid; gap: .2rem; min-width: 0; }
 .classification-review__edit select { max-width: 100%; }
 .automation .card-overview__facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
 .automation .meta, .automation dd, .automation .notice { overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .automation-card__controls > *, .classification-review__edit > *, .automation-history__filters > * { flex: 1 1 100%; }
-  .automation-card__controls button, .classification-review__edit button { min-height: 2.75rem; }
+  .automation-card__controls button, .classification-review__item button, .classification-review__edit button { min-height: 2.75rem; }
 }
 .automation-card__controls .automation-card__check { min-height: 2.75rem; }
 .automation form[aria-label="Cadastrar Item da Pluggy"] { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; margin-top: 1rem; }

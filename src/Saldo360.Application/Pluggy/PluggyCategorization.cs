@@ -41,14 +41,6 @@ public sealed class PluggyCategorizationCandidate
 
     public bool IsCardPurchase => Kind == PluggyPostingKind.CardPurchase;
 
-    public (Guid AccountLinkId, string Name, string Category, string Description)? MerchantLearningKey =>
-        IsCardPurchase && !IsIncome && AccountLinkId != Guid.Empty
-        && PluggyFinancialMapper.Normalize(MerchantName) is { Length: >= 4 } name
-        && PluggyFinancialMapper.Normalize(MerchantCategory) is { Length: > 0 } category
-        && !category.Contains("marketplace", StringComparison.Ordinal)
-        && PluggyFinancialMapper.Normalize(Description) is { Length: >= 4 } description
-            ? (AccountLinkId, name, category, description) : null;
-
     /// <summary>
     /// Identidade da compra parcelada importada: cartão + descrição sem o sufixo de parcela + total de parcelas + valor. Não exige a parcela 1: uma compra anterior ao Saldo360 é identificada
     /// por qualquer parcela observada. Compras paralelas com descrição igual mas valor ou total diferentes são séries distintas.
@@ -125,22 +117,12 @@ public sealed class PluggyCategorizationService(IPluggyCategorizationRepository 
     public async Task<int> ApplyLearnedMerchantsAsync(Guid workspaceId, Guid userId, DateTimeOffset now, CancellationToken ct)
     {
         var candidates = await repository.ListCandidatesAsync(workspaceId, ct);
-        var donors = candidates.Where(c => c.Source == PluggyCategorySource.User && c.MethodVersion == PluggyPosting.MerchantLearningMethod
-                && c.PostingCategoryId is not null && c.CurrentCategoryId == c.PostingCategoryId && c.MerchantLearningKey is not null)
-            .GroupBy(c => c.MerchantLearningKey!.Value)
-            .Select(g => (g.Key, Categories: g.Select(c => c.EffectiveLearnedCategoryId!.Value).Distinct().ToList(), Ids: g.Select(c => c.PostingId).ToList()))
-            .Where(g => g.Categories.Count == 1)
-            .ToDictionary(g => g.Key, g => (Category: g.Categories[0], g.Ids));
-        if (donors.Count == 0) return 0;
-        var decisions = candidates.Where(c => !c.IsManual && !c.HasAutomaticCategory && c.MerchantLearningKey is not null
-                && FinancialClassificationRules.Evaluate(ToInput(c)) is null)
-            .Where(c => donors.ContainsKey(c.MerchantLearningKey!.Value))
-            .Select(c =>
-            {
-                var evidence = donors[c.MerchantLearningKey!.Value];
-                return new PluggyCategoryDecision(c.PostingId, evidence.Category, null, null, PluggyCategorySource.Rule,
-                    "rule:learned-merchant:v1", "Categoria ensinada nesta conta para o mesmo estabelecimento", false, c.CurrentCategoryId, evidence.Ids);
-            }).ToList();
+        var rules = CategoryLearning.Rules(candidates).Where(r => r.Active).ToDictionary(r => r.Key);
+        if (rules.Count == 0) return 0;
+        var decisions = new List<PluggyCategoryDecision>();
+        foreach (var c in candidates.Where(c => !c.IsManual && !c.HasAutomaticCategory && FinancialClassificationRules.Evaluate(ToInput(c)) is null))
+            if (CategoryLearning.KeyOf(c) is { } key && rules.TryGetValue(key, out var rule))
+                decisions.Add(new(c.PostingId, rule.CategoryId, null, null, PluggyCategorySource.Rule, rule.Method, rule.Reason, false, c.CurrentCategoryId, rule.EvidenceIds));
         return decisions.Count == 0 ? 0 : (await repository.ApplyAsync(workspaceId, userId, decisions, now, ct)).Applied;
     }
 
@@ -255,7 +237,7 @@ public sealed class PluggyCategorizationService(IPluggyCategorizationRepository 
     private IReadOnlyList<FinancialClassificationOutcome> Classify(IReadOnlyList<PluggyCategorizationCandidate> targets, IReadOnlyCollection<MappableCategory> categories) =>
         classifier.ClassifyLocal(targets.Select(ToInput).ToList(), categories);
 
-    private static FinancialClassificationInput ToInput(PluggyCategorizationCandidate c) =>
+    internal static FinancialClassificationInput ToInput(PluggyCategorizationCandidate c) =>
         new(c.PostingId.ToString("N"), c.Description, c.Amount, c.Date, c.IsIncome ? FinancialMovementKind.Income : FinancialMovementKind.Expense, c.ExternalCategory, c.OperationType, "Pluggy",
             IsCardPurchase: c.IsCardPurchase, MerchantCategoryCode: c.MerchantCategoryCode);
 

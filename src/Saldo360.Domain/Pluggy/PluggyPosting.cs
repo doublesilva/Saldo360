@@ -238,6 +238,8 @@ public sealed class PluggyPosting : Entity
     }
 
     public const string MerchantLearningMethod = "manual:learn-merchant:v1";
+    /// <summary>O usuário desativou o aprendizado: a escolha continua valendo para este lançamento, mas não ensina os próximos.</summary>
+    public const string LearningDisabledMethod = "manual:no-learning:v1";
 
     public void SetCategory(Guid? categoryId, PluggyCategorySource source, DateTimeOffset now, bool learnMerchant = false)
     {
