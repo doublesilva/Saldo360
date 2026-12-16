@@ -1112,7 +1112,8 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
     const transfers = { state: 'Complete' as const, received: '0.00', sent: '0.00', net: '0.00', count: 1, items: [], receivedFromPj: '15000.00' }
     mockApi({ overview: withSummary({ transfers, monthlyResult: { ...monthlyResult, budget: { ...monthlyResult.budget, income: '16960.49' } } }) }); renderPage()
     await loaded()
-    expect(text(within(movement()).getByRole('article', { name: 'Receitas recebidas' }))).toBe('Receitas recebidasR$ 16.960,49Repasses da PJR$ 15.000,00Receitas própriasR$ 1.960,49')
+    expect(text(within(movement()).getByRole('article', { name: 'Receitas recebidas' }))).toBe('Receitas recebidasR$ 16.960,49')
+    expect(text(within(movement()).getByRole('group', { name: 'Composição das receitas' }))).toBe('Repasses da PJR$ 15.000,00Receitas própriasR$ 1.960,49')
   })
 
   it('mostra as entradas que não são receita (resgate, crédito para Pix) à parte, sem somá-las às receitas', async () => {
@@ -1121,6 +1122,25 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
     await loaded()
     expect(text(within(movement()).getByRole('article', { name: 'Receitas recebidas' }))).toBe('Receitas recebidasR$ 450,00')
     expect(text(within(movement()).getByRole('article', { name: 'Entradas que não são receita' }))).toContain('R$ 1.236,10')
+  })
+
+  it('a barra única divide receitas e consumo pelos valores exatos do servidor, sem as entradas que não são receita', async () => {
+    const transfers = { state: 'Complete' as const, received: '0.00', sent: '0.00', net: '0.00', count: 1, items: [], nonRevenue: '1236.10' }
+    mockApi({ overview: withSummary({ transfers }) }); renderPage()
+    await loaded()
+    const bar = movement().querySelector('.ov-movement__bar')!
+    expect([...bar.children].map(part => (part as HTMLElement).style.flexGrow)).toEqual(['450', '1200'])
+    expect(bar.getAttribute('aria-hidden')).toBe('true') // os dois valores estão escritos ao lado
+  })
+
+  it('sem um dos valores, com consumo negativo ou com os dois zerados não há barra, e os valores continuam ditos', async () => {
+    for (const [income, consumption, expected] of [[null, '1200.00', 'Indisponível'], ['450.00', '-10.00', '-R$ 10,00'], ['0.00', '0.00', 'R$ 0,00']] as const) {
+      cleanup()
+      mockApi({ overview: withSummary({ monthlyResult: { ...monthlyResult, budget: { ...monthlyResult.budget, income, consumption } } }) }); renderPage()
+      await loaded()
+      expect(text(movement())).toContain(expected)
+      expect(movement().querySelector('.ov-movement__bar')).toBeNull()
+    }
   })
 
   it('sem entradas que não são receita, a linha delas não aparece', async () => {

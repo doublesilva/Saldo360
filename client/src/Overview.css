@@ -506,12 +506,20 @@
 .ov-outlook__peak-value { font-size: 1.0625rem; font-weight: 600; }
 
 /* Nível 3: movimentação e orçamento PF. */
+.ov-movement { align-content: start; }
+.ov-movement__totals { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 1rem; }
+.ov-movement__total { display: grid; gap: .15rem; }
+.ov-movement__total strong { font-size: 1.125rem; font-weight: 650; }
+@container ov (min-width: 20rem) { .ov-movement__total:last-child { justify-items: end; } }
+.ov-movement__label { display: flex; align-items: center; gap: .4rem; color: var(--ov-muted); font-size: .8125rem; }
+.ov-movement__label i { flex: none; width: .6rem; height: .6rem; border-radius: 50%; }
+.ov-movement__bar { display: flex; gap: 2px; height: .9rem; overflow: hidden; border-radius: var(--radius-pill); }
+.ov-movement__bar > span { flex: 0 1 0; min-width: 0; }
+.ov-movement__in { background: var(--ov-positive); }
+.ov-movement__out { background: var(--ov-primary); }
 .ov-movement__row { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; padding: .2rem 0; color: var(--ov-muted); font-size: .875rem; }
 .ov-movement__row strong { font-weight: 550; }
-.ov-movement__row:not(.ov-movement__row--main) { padding-inline-start: 1rem; }
-.ov-movement__row--main { color: var(--ov-fg); font-size: .9375rem; }
-.ov-movement__row--main strong { font-size: 1.0625rem; font-weight: 650; }
-.ov-movement__out { padding-top: .7rem; border-top: 1px solid var(--ov-border); }
+.ov-movement__other { padding-top: .5rem; border-top: 1px solid var(--ov-border); }
 .ov-budget-summary__value { font-size: 1.5rem; font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .ov-budget-summary__diff { font-size: .9375rem; font-weight: 600; }
 /* A barra vale o maior entre meta e projetado; passar da meta é atenção (âmbar) e o corte claro marca onde ela termina. */
