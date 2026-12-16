@@ -38,7 +38,7 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
         var txCategories = await db.FinancialTransactions.AsNoTracking().Where(t => t.WorkspaceId == workspaceId && txIds.Contains(t.Id) && !t.IsCancelled)
             .Select(t => new { t.Id, t.CategoryId, t.Nature }).ToDictionaryAsync(t => t.Id, t => (t.CategoryId, t.Nature), ct);
         var purchaseCategories = await db.FinancialCreditCardPurchases.AsNoTracking().Where(p => p.WorkspaceId == workspaceId && purchaseIds.Contains(p.Id) && p.Status == CreditCardPurchaseStatus.Active)
-            .Select(p => new { p.Id, p.CategoryId, p.Nature, p.CreditCardId }).ToDictionaryAsync(p => p.Id, p => (p.CategoryId, p.Nature, p.CreditCardId), ct);
+            .Select(p => new { p.Id, p.CategoryId, p.Nature, p.CreditCardId, p.OperationKind }).ToDictionaryAsync(p => p.Id, p => (p.CategoryId, p.Nature, p.CreditCardId, p.OperationKind), ct);
         var fallbackIds = (await db.FinancialCategories.AsNoTracking().Where(c => c.WorkspaceId == workspaceId && c.Type == CategoryType.Expense).Select(c => new { c.Id, c.Name }).ToListAsync(ct))
             .Where(c => FinancialCategoryMatching.Key(c.Name) == FallbackKey).Select(c => c.Id).ToHashSet();
 
@@ -46,13 +46,13 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
         var list = new List<PluggyCategorizationCandidate>(rows.Count);
         foreach (var r in rows)
         {
-            Guid? current; Guid? recordId; Guid? cardId = null; var nature = Saldo360.Domain.Categories.ExpenseNature.Undefined;
+            Guid? current; Guid? recordId; Guid? cardId = null; var nature = Saldo360.Domain.Categories.ExpenseNature.Undefined; var financing = false;
             if (r.Kind == PluggyPostingKind.CardPurchase)
             {
                 if (r.CreditCardPurchaseId is not { } pid || !purchaseCategories.TryGetValue(pid, out var pc)
                     || (locked.Contains(pid) && r.CategoryMethodVersion is not (PluggyPosting.MerchantLearningMethod or PluggyPosting.LearningDisabledMethod))) continue;
                 // A escolha manual continua ensinando a categoria mesmo depois do fechamento oficial.
-                current = pc.CategoryId; recordId = pid; cardId = pc.CreditCardId; nature = pc.Nature;
+                current = pc.CategoryId; recordId = pid; cardId = pc.CreditCardId; nature = pc.Nature; financing = pc.OperationKind == CreditCardOperationKind.InvoiceFinancing;
             }
             else
             {
@@ -65,7 +65,7 @@ internal sealed class PluggyCategorizationRepository(Saldo360DbContext db) : IPl
                 MerchantName = r.MerchantName, MerchantCategory = r.MerchantCategory, MerchantCategoryCode = r.MerchantCategoryCode,
                 LearnedMerchantCategoryId = r.LearnedMerchantCategoryId,
                 Amount = r.AppliedAmount ?? 0m, Date = r.AppliedDate ?? default, ExternalCategory = r.Category, OperationType = r.OperationType,
-                CurrentCategoryId = current, RecordId = recordId, CardId = cardId, Nature = nature, CurrentIsFallback = current is { } c && fallbackIds.Contains(c), PostingCategoryId = r.CategoryId, Source = r.CategorySource,
+                CurrentCategoryId = current, RecordId = recordId, CardId = cardId, Nature = nature, IsInvoiceFinancing = financing, CurrentIsFallback = current is { } c && fallbackIds.Contains(c), PostingCategoryId = r.CategoryId, Source = r.CategorySource,
                 TotalInstallments = r.TotalInstallments, NeedsReview = r.CategoryNeedsReview, ClassifiedAt = r.CategoryClassifiedAt, MethodVersion = r.CategoryMethodVersion, Reason = r.CategoryReason,
             });
         }

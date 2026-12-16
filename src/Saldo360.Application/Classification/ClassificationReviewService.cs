@@ -20,12 +20,15 @@ public sealed record ClassificationReviewItem(ClassificationAction Action, Guid 
     ExpenseNature Nature, string? CardName, string? AccountName, bool Imported, bool CanChangeCategory, bool CanChangeNature, string Scope, Guid? SuggestedCategoryId = null);
 
 public sealed record ClassificationReviewSample(DateOnly Date, string Description, string Amount);
+/// <summary>Movimento de um grupo em que o usuário escolhe o que entra no lote. <c>BankHint</c>: categoria que o banco informou e o orçamento não tem.</summary>
+public sealed record ClassificationReviewGroupItem(Guid PostingId, DateOnly Date, string Description, string Amount, string? BankHint);
 /// <summary>Categoria aprendida. <c>Taught</c>: ensinada pelo usuário; senão, veio de <c>Matching</c> escolhas iguais em <c>Total</c>.</summary>
 public sealed record LearnedMerchantRule(Guid PostingId, string MerchantName, string Description, string? AccountLabel, Guid CategoryId, bool Taught, int Matching, int Total);
 
+/// <summary>Grupo da fila. <c>Items</c> só vem no grupo por loja de marketplace, que vende de tudo: ali o lote pode levar parte dos movimentos e nunca ensina a categoria.</summary>
 public sealed record ClassificationReviewGroup(Guid AccountLinkId, string? AccountLabel, string Description, string? Reason, bool IsIncome, int Count, string Amount,
     IReadOnlyList<Guid>? PostingIds = null, bool CanLearnMerchant = false, IReadOnlyList<ClassificationReviewSample>? Samples = null,
-    Guid? SuggestedCategoryId = null);
+    Guid? SuggestedCategoryId = null, IReadOnlyList<ClassificationReviewGroupItem>? Items = null);
 
 public sealed record ClassificationReviewPage(string Kind, DateOnly? From, DateOnly? To, bool WholeBudget, IReadOnlyList<ClassificationReviewItem> Items, int Total, int Page, int PageSize, int UnclassifiableCount,
     IReadOnlyList<ClassificationReviewGroup>? Groups = null, IReadOnlyList<LearnedMerchantRule>? LearnedMerchantRules = null);
@@ -47,6 +50,7 @@ public sealed class ClassificationReviewService(IFinancialWorkspaceRepository wo
     public const string CategoryKind = "category";
     public const int MaxPageSize = 100;
     public const int MaxBatchSize = 100;
+    public const int MaxGroups = 40;
 
     public async Task<ClassificationReviewResult> ListAsync(Guid workspaceId, Guid userId, string? kind, DateOnly? from, DateOnly? to, int page, int pageSize, DateOnly today, CancellationToken ct)
     {
@@ -133,14 +137,15 @@ public sealed class ClassificationReviewService(IFinancialWorkspaceRepository wo
     {
         if (await workspaces.GetOwnerRoleAsync(workspaceId, userId, ct) is null)
             return PluggyResult<PluggyCategorizationApplied>.NotFound();
-        if (postingIds is not { Count: >= 2 and <= MaxBatchSize } || postingIds.Distinct().Count() != postingIds.Count || categoryId == Guid.Empty
+        if (postingIds is not { Count: >= 1 and <= MaxBatchSize } || postingIds.Distinct().Count() != postingIds.Count || categoryId == Guid.Empty
             || !decimal.TryParse(previewAmount, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var expectedAmount))
             return PluggyResult<PluggyCategorizationApplied>.Invalid("Revise os dados exibidos antes de confirmar o lote.");
 
         var pending = (await categorization.ListCandidatesAsync(workspaceId, ct)).Where(IsPendingCategory).ToList();
         var requested = postingIds.ToHashSet();
-        var group = GroupCategoryReview(pending).SingleOrDefault(g => g.PostingIds is { } ids && requested.SetEquals(ids));
-        if (group is null || decimal.Parse(group.Amount, CultureInfo.InvariantCulture) != expectedAmount)
+        // Só o grupo por loja aceita parte dos movimentos; nos demais o lote é exatamente o grupo exibido.
+        var group = GroupCategoryReview(pending).SingleOrDefault(g => g.PostingIds is { } ids && (g.Items is null ? requested.SetEquals(ids) : requested.IsSubsetOf(ids)));
+        if (group is null || pending.Where(c => requested.Contains(c.PostingId)).Sum(c => c.Amount) != expectedAmount)
             return new(PluggyAccess.Conflict, Message: "O grupo mudou desde a prévia. Atualize a lista e revise novamente.");
         if (learnMerchant && !group.CanLearnMerchant)
             return PluggyResult<PluggyCategorizationApplied>.Invalid("O grupo precisa ser de uma única loja ou conta para aprender a categoria.");
@@ -156,26 +161,40 @@ public sealed class ClassificationReviewService(IFinancialWorkspaceRepository wo
         return PluggyResult<PluggyCategorizationApplied>.Ok(await categorization.ApplyAsync(workspaceId, userId, decisions, now, ct));
     }
 
-    /// <summary>Grupos equivalentes da fila. Os que podem ensinar vêm primeiro: uma decisão neles vale também para os próximos movimentos.</summary>
+    /// <summary>
+    /// Grupos equivalentes da fila. Os que podem ensinar vêm primeiro: uma decisão neles vale também para os próximos movimentos. Depois, as compras de marketplace reunidas por loja,
+    /// qualquer que seja a descrição ou a indicação do banco.
+    /// </summary>
     public static IReadOnlyList<ClassificationReviewGroup> GroupCategoryReview(IEnumerable<PluggyCategorizationCandidate> pending, IReadOnlyDictionary<CategoryLearningKey, Guid>? suggestions = null) =>
         pending.Where(item => item.AccountLinkId != Guid.Empty).Select(item => (Item: item, Key: CategoryLearning.KeyOf(item)))
-            .GroupBy(x => (x.Item.AccountLinkId, x.Item.Kind, x.Item.IsIncome, x.Item.Reason,
-                Description: x.Key?.Description ?? PluggyFinancialMapper.Normalize(x.Item.Description), Operation: PluggyOperationCodes.Normalize(x.Item.OperationType), x.Item.MerchantCategoryCode))
+            .GroupBy(x => StoreOf(x.Item, x.Key) is { } store
+                ? (x.Item.AccountLinkId, x.Item.Kind, x.Item.IsIncome, Reason: null, Description: store, Operation: string.Empty, MerchantCategoryCode: null, Store: true)
+                : (x.Item.AccountLinkId, x.Item.Kind, x.Item.IsIncome, x.Item.Reason,
+                    Description: x.Key?.Description ?? PluggyFinancialMapper.Normalize(x.Item.Description), Operation: PluggyOperationCodes.Normalize(x.Item.OperationType), x.Item.MerchantCategoryCode, Store: false))
             .Where(group => group.Key.Description.Length > 0 && group.Count() > 1)
-            .OrderByDescending(group => SharedKey(group) is not null).ThenByDescending(group => group.Count()).ThenBy(group => group.Key.Description, StringComparer.Ordinal).ThenBy(group => group.Key.AccountLinkId)
-            .Take(20)
+            .OrderByDescending(group => SharedKey(group) is not null).ThenByDescending(group => group.Key.Store).ThenByDescending(group => group.Count()).ThenBy(group => group.Key.Description, StringComparer.Ordinal).ThenBy(group => group.Key.AccountLinkId)
+            .Take(MaxGroups)
             .Select(group =>
             {
                 var items = group.Select(x => x.Item).ToList();
                 var key = SharedKey(group);
-                return new ClassificationReviewGroup(group.Key.AccountLinkId, items[0].AccountLabel, items[0].Description, group.Key.Reason,
+                return new ClassificationReviewGroup(group.Key.AccountLinkId, items[0].AccountLabel, group.Key.Store ? group.Key.Description : items[0].Description, group.Key.Reason,
                     group.Key.IsIncome, items.Count, Money.Format(items.Sum(item => item.Amount)),
                     items.Count <= MaxBatchSize ? items.Select(item => item.PostingId).Order().ToList() : null, key is not null,
                     items.OrderByDescending(item => item.Date).ThenBy(item => item.PostingId).Take(3)
                         .Select(item => new ClassificationReviewSample(item.Date, item.Description, Money.Format(item.Amount))).ToList(),
-                    key is not null && suggestions is not null && suggestions.TryGetValue(key.Value, out var suggested) ? suggested : null);
+                    key is not null && suggestions is not null && suggestions.TryGetValue(key.Value, out var suggested) ? suggested : null,
+                    !group.Key.Store ? null : items.OrderByDescending(item => item.Date).ThenBy(item => item.PostingId)
+                        .Select(item => new ClassificationReviewGroupItem(item.PostingId, item.Date, item.Description, Money.Format(item.Amount), BankHintOf(item))).ToList());
             })
             .ToList();
+
+    /// <summary>Loja de marketplace da despesa. Quando o banco informa estabelecimento e ramo, vale a identidade dele, que pode ensinar.</summary>
+    private static string? StoreOf(PluggyCategorizationCandidate item, CategoryLearningKey? key) =>
+        item.IsIncome || key is not null ? null : FinancialExternalCategoryCatalog.MarketplaceStore(PluggyFinancialMapper.Normalize(item.Description));
+
+    private static string? BankHintOf(PluggyCategorizationCandidate item) =>
+        item.Reason is { } reason && reason.StartsWith(PluggyCategorizationService.UnmatchedSourcePrefix, StringComparison.Ordinal) ? reason[PluggyCategorizationService.UnmatchedSourcePrefix.Length..] : null;
 
     /// <summary>A identidade comum a todo o grupo, ou nula quando ele não pode ensinar uma categoria.</summary>
     private static CategoryLearningKey? SharedKey(IEnumerable<(PluggyCategorizationCandidate Item, CategoryLearningKey? Key)> group) =>

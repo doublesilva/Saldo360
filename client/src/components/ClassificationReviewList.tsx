@@ -6,7 +6,7 @@ import { changePurchaseNature } from '../api/creditCards'
 import { expenseNatureLabels, expenseNatures, type ExpenseNature } from '../api/expenseNature'
 import { toUserMessage } from '../api/apiErrors'
 import { endOfMonth, startOfMonth, todayInSaoPaulo } from '../dates'
-import { formatBrlDecimal, formatDate } from '../money'
+import { formatBrlDecimal, formatDate, sumMoneyDecimals } from '../money'
 import { categoryPath } from '../categoryTree'
 import { CategoryOptions } from './CategoryOptions'
 import { locatePage } from './decisionQueue/queueModel'
@@ -50,7 +50,7 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saved, setSaved] = useState<string | null>(null)
   const [ruleEdit, setRuleEdit] = useState<{ postingId: string; categoryId: string; loadKey: string } | null>(null)
-  const [batch, setBatch] = useState<{ group: ClassificationReviewGroup; categoryId: string; loadKey: string; learnMerchant: boolean } | null>(null)
+  const [batch, setBatch] = useState<{ group: ClassificationReviewGroup; categoryId: string; loadKey: string; learnMerchant: boolean; excluded: string[] } | null>(null)
   const invalidPeriod = kind === 'nature' && from > to
   const key = `${workspaceId}|${refreshKey}|${kind}|${from}|${to}|${page}|${reload}`
   const [loaded, setLoaded] = useState<Load>({ key, state: 'loading' })
@@ -81,6 +81,9 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
     if (!missing || missingNotified.current) return
     missingNotified.current = true; onChanged?.()
   }, [missing, onChanged])
+  const batchItems = batch?.group.items ?? null
+  const batchIds = (batch?.group.postingIds ?? []).filter(id => !batch?.excluded.includes(id))
+  const batchAmount = batchItems ? sumMoneyDecimals(batchItems.filter(item => batchIds.includes(item.postingId)).map(item => item.amount)) : batch?.group.amount ?? '0.00'
   const pathOf = (id: string) => { const found = categories?.find(category => category.id === id); return found && categoryPath(found) }
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1
   const editOf = (item: ReviewItem): Edit => edits[rowKey(item)] ?? { nature: item.expenseNature, categoryId: item.suggestedCategoryId ?? item.categoryId ?? '' }
@@ -110,10 +113,10 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
   }
 
   const saveBatch = async () => {
-    if (!batch?.group.postingIds || batch.loadKey !== key || !batch.categoryId || busy !== null) return
+    if (!batch || batchIds.length === 0 || batch.loadKey !== key || !batch.categoryId || busy !== null) return
     setBusy('batch'); setSaved(null); setErrors(current => ({ ...current, batch: '' }))
     try {
-      const result = await applyClassificationBatch(workspaceId, batch.group.postingIds, batch.categoryId, batch.group.amount, batch.learnMerchant)
+      const result = await applyClassificationBatch(workspaceId, batchIds, batch.categoryId, batchAmount, batch.learnMerchant)
       setSaved(`Categoria aplicada a ${result.applied} movimento(s). ${result.skippedChanged ? `${result.skippedChanged} movimento(s) mudaram e foram preservados.` : ''}`.trim())
       setBatch(null)
       setReload(value => value + 1); onChanged?.()
@@ -172,8 +175,8 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
       <ul className="classification-review">
         {data.groups.map((group, index) => <li className="classification-review__item" key={`${group.accountLinkId}-${index}`}>
           <div className="classification-review__main"><strong>{group.description}</strong><span>{group.count} {group.isIncome ? 'entradas' : 'saídas'} · {formatBrlDecimal(group.amount)}</span></div>
-          <div className="meta">{group.accountLabel ?? 'Conta integrada'} · Sem categoria segura{group.reason && group.reason !== 'Sem categoria segura' && <> · {group.reason}</>}</div>
-          {group.samples?.length ? <details>
+          <div className="meta">{group.accountLabel ?? 'Conta integrada'} · Sem categoria segura{group.reason && group.reason !== 'Sem categoria segura' && <> · {group.reason}</>}{group.items && <> · Compras da mesma loja: confira cada uma antes de classificar</>}</div>
+          {group.samples?.length && !group.items ? <details>
             <summary>Ver amostras do grupo</summary>
             <ul>{group.samples.map((sample, sampleIndex) => <li key={sampleIndex}>
               {formatDate(sample.date)} · {sample.description} · {formatBrlDecimal(sample.amount)}
@@ -181,12 +184,19 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
           </details> : null}
           {group.postingIds?.length ? <button type="button" disabled={busy !== null} onClick={() => {
             setErrors(current => ({ ...current, batch: '' }))
-            setBatch({ group, categoryId: group.suggestedCategoryId ?? '', loadKey: key, learnMerchant: false })
+            setBatch({ group, categoryId: group.suggestedCategoryId ?? '', loadKey: key, learnMerchant: false, excluded: [] })
           }}>Revisar este grupo</button> : null}
         </li>)}
       </ul>
       {batch?.loadKey === key && <div className="classification-review__edit" aria-label="Prévia da classificação em lote">
-        <p>{batch.group.description} · {batch.group.count} movimentos · {formatBrlDecimal(batch.group.amount)}</p>
+        <p role="status">{batch.group.description} · {batchItems ? `${batchIds.length} de ${batch.group.count}` : batch.group.count} movimentos · {formatBrlDecimal(batchAmount)}</p>
+        {batchItems && <fieldset className="classification-review__picks" disabled={busy !== null}>
+          <legend>Movimentos que recebem a categoria</legend>
+          <button type="button" onClick={() => setBatch({ ...batch, excluded: batchIds.length > 0 ? batch.group.postingIds ?? [] : [] })}>{batchIds.length > 0 ? 'Desmarcar todos' : 'Marcar todos'}</button>
+          <ul>{batchItems.map(item => <li key={item.postingId}><label className="checkbox"><input type="checkbox" checked={batchIds.includes(item.postingId)}
+            onChange={event => setBatch({ ...batch, excluded: event.target.checked ? batch.excluded.filter(id => id !== item.postingId) : [...batch.excluded, item.postingId] })} />
+            <span>{formatDate(item.date)} · {item.description} · {formatBrlDecimal(item.amount)}{item.bankHint && <span className="meta"> · o banco indica: {item.bankHint}</span>}</span></label></li>)}</ul>
+        </fieldset>}
         <label>Categoria do grupo<select value={batch.categoryId} onChange={event => setBatch({ ...batch, categoryId: event.target.value })} disabled={busy !== null || !categories}>
           <option value="">Escolha uma categoria</option>
           <CategoryOptions categories={categories ?? []} type={batch.group.isIncome ? 'Income' : 'Expense'} />
@@ -194,7 +204,7 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
         {batch.group.suggestedCategoryId && batch.categoryId === batch.group.suggestedCategoryId && <p className="meta">Sugerida pelas suas escolhas anteriores em movimentos iguais. Confirme ou troque.</p>}
         {batch.group.canLearnMerchant && <label className="checkbox"><input type="checkbox" checked={batch.learnMerchant} disabled={busy !== null}
           onChange={event => setBatch({ ...batch, learnMerchant: event.target.checked })} /> Usar esta categoria nos próximos movimentos iguais desta conta ou cartão</label>}
-        <button type="button" disabled={busy !== null || !batch.categoryId} onClick={() => void saveBatch()}>Confirmar classificação em lote</button>
+        <button type="button" disabled={busy !== null || !batch.categoryId || batchIds.length === 0} onClick={() => void saveBatch()}>Confirmar classificação em lote</button>
         <button type="button" disabled={busy !== null} onClick={() => setBatch(null)}>Cancelar</button>
         {errors.batch && <p role="alert" className="field-error">{errors.batch}</p>}
       </div>}

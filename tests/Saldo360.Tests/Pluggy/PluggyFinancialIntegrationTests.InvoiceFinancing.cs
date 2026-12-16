@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Saldo360.Application.Pluggy;
 using Saldo360.Domain.CreditCards;
+using Saldo360.Domain.Pluggy;
 
 namespace Saldo360.Tests.Pluggy;
 
@@ -83,6 +84,24 @@ public sealed partial class PluggyFinancialIntegrationTests
         await SyncAsync(c);
         await using var again = Db();
         Assert.Equal((purchases.Count, 1), (await again.FinancialCreditCardPurchases.CountAsync(), await again.FinancialCreditCardPurchases.CountAsync(p => p.OperationKind == CreditCardOperationKind.InvoiceFinancing)));
+
+        // Categoria: sem "Financiamento" no orçamento a parcela espera revisão; com ela, sai da fila sem mudar valor, obrigação ou consumo.
+        await CategorizeAsync(c);
+        Assert.Equal((null, PluggyCategorySource.None, true), await FinancingCategoryOfAsync("f1"));
+        var financing = await CreateCategoryAsync(c, "Financiamento", "Expense");
+        await CategorizeAsync(c);
+        Assert.Equal((financing, PluggyCategorySource.Rule, false), await FinancingCategoryOfAsync("f1"));
+        Assert.Equal((financing, 600m), await again.FinancialCreditCardPurchases.Where(p => p.Id == financed.Id).Select(p => new ValueTuple<Guid, decimal>(p.CategoryId, p.TotalAmount)).SingleAsync());
+        Assert.Equal("830.00", Money(InvoiceOf(await OverviewAsync(c, current), current), "obligation"));
+        Assert.Equal("830.00", Money((await PfBudgetAsync(c, current)).GetProperty("cards"), "realized"));
+    }
+
+    private async Task CategorizeAsync(Ctx c) => Assert.Equal(System.Net.HttpStatusCode.OK, (await PostAsync(c, $"{Integration(c.Workspace)}/categorization/run", new { })).StatusCode);
+
+    private async Task<(Guid?, PluggyCategorySource, bool)> FinancingCategoryOfAsync(string pluggyId)
+    {
+        var posting = await PostingOfAsync(pluggyId);
+        return (posting.CategoryId, posting.CategorySource, posting.CategoryNeedsReview);
     }
 
     [Theory]
@@ -96,6 +115,11 @@ public sealed partial class PluggyFinancialIntegrationTests
         await using var db = Db();
         Assert.DoesNotContain(await db.FinancialCreditCardPurchases.AsNoTracking().ToListAsync(), p => p.OperationKind == CreditCardOperationKind.InvoiceFinancing);   // uma parcela só: sem cronograma comprovado
         Assert.Equal("830.00", Money(budgetCards(await PfBudgetAsync(c, current)), "realized"));   // 150 + 80 + 600 continuam consumo: nada foi reclassificado em silêncio
+
+        // Sem cronograma comprovado, nem a categoria "Financiamento" é presumida: a decisão é do usuário.
+        await CreateCategoryAsync(c, "Financiamento", "Expense");
+        await CategorizeAsync(c);
+        Assert.Equal((null, PluggyCategorySource.None, true), await FinancingCategoryOfAsync("f1"));
 
         static JsonElement budgetCards(JsonElement budget) => budget.GetProperty("cards");
     }

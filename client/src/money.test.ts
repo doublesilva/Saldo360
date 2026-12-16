@@ -7,6 +7,7 @@ import {
   isZeroDecimal,
   parseAmount,
   subtractMoneyDecimal,
+  sumMoneyDecimals,
 } from './money'
 
 describe('parseAmount', () => {
@@ -88,6 +89,8 @@ describe('formatação', () => {
     expect(subtractMoneyDecimal('187.43', '180.00')).toBe('7.43')
     expect(subtractMoneyDecimal('180.00', '187.43')).toBe('-7.43')
     expect(subtractMoneyDecimal('9999999999999.99', '0.01')).toBe('9999999999999.98')
+    expect(sumMoneyDecimals(['0.10', '0.20', '9999999999999.69'])).toBe('9999999999999.99')
+    expect(sumMoneyDecimals([])).toBe('0.00')
   })
 
   it('formata a data sem fuso', () => {

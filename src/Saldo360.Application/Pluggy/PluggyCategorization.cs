@@ -27,6 +27,8 @@ public sealed class PluggyCategorizationCandidate
     public Guid? CardId { get; init; }
     /// <summary>Total de parcelas informado pelo banco (compra parcelada); base da identidade da série.</summary>
     public int? TotalInstallments { get; init; }
+    /// <summary>Compra marcada pelo motor como parcela de financiamento de fatura, com a evidência da própria série.</summary>
+    public bool IsInvoiceFinancing { get; init; }
     public Domain.Categories.ExpenseNature Nature { get; init; }
     /// <summary>A categoria atual é o marcador "Outros" que a compra de cartão recebe por não poder ficar sem categoria.</summary>
     public bool CurrentIsFallback { get; init; }
@@ -111,6 +113,9 @@ public interface IPluggyCategorizationService
 /// </summary>
 public sealed class PluggyCategorizationService(IPluggyCategorizationRepository repository, IFinancialClassificationService classifier, IFinancialClassificationModel model) : IPluggyCategorizationService
 {
+    /// <summary>Início do motivo gravado quando o banco informou uma categoria que o orçamento não tem; o que vem depois é a indicação do banco.</summary>
+    internal const string UnmatchedSourcePrefix = "Categoria de origem sem correspondente local ativa: ";
+
     public async Task<PluggyCategorizationOverview> GetOverviewAsync(Guid workspaceId, CancellationToken ct) =>
         new(await repository.CountAsync(workspaceId, ct), new(model.IsAvailable, model.IsAvailable ? model.ModelName : null, model.IsAvailable ? null : "AiNotConfigured"));
 
@@ -145,7 +150,7 @@ public sealed class PluggyCategorizationService(IPluggyCategorizationRepository 
         // Categorizar nunca altera o catálogo: a categoria que a origem aponta e que o orçamento não tem (ou tem inativa) fica só como informação de
         // origem no movimento importado, e o movimento segue sem categoria local, para revisão. O usuário cria a categoria ou usa "Adicionar categorias padrão".
         local = local.Select(o => o.CategoryId is null && o.ProposedName is not null
-            ? o with { ProposedName = null, ProposedType = null, NeedsReview = true, Reason = $"Categoria de origem sem correspondente local ativa: {o.ProposedName}" }
+            ? o with { ProposedName = null, ProposedType = null, NeedsReview = true, Reason = UnmatchedSourcePrefix + o.ProposedName }
             : o).ToList();
 
         var byKey = targets.ToDictionary(t => t.PostingId.ToString("N"));
@@ -239,7 +244,7 @@ public sealed class PluggyCategorizationService(IPluggyCategorizationRepository 
 
     internal static FinancialClassificationInput ToInput(PluggyCategorizationCandidate c) =>
         new(c.PostingId.ToString("N"), c.Description, c.Amount, c.Date, c.IsIncome ? FinancialMovementKind.Income : FinancialMovementKind.Expense, c.ExternalCategory, c.OperationType, "Pluggy",
-            IsCardPurchase: c.IsCardPurchase, MerchantCategoryCode: c.MerchantCategoryCode);
+            IsCardPurchase: c.IsCardPurchase, MerchantCategoryCode: c.MerchantCategoryCode, IsInvoiceFinancing: c.IsInvoiceFinancing);
 
     /// <summary>Evita reescrever (e mudar a data de avaliação) quando o resultado é igual ao que já está gravado.</summary>
     private static bool Unchanged(PluggyCategorizationCandidate c, FinancialClassificationOutcome outcome, PluggyCategorySource source, bool needsReview) =>

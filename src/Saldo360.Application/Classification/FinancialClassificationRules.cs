@@ -98,7 +98,20 @@ public static class FinancialExternalCategoryCatalog
         return catalogKey is null ? null : ResolveExisting(catalogKey, type, categories);
     }
 
-    private static readonly string[] MarketplaceMarkers = ["mercadolivre", "mercado livre", "mercadol", "amazon", "shopee", "magalu", "shein", "aliexpress", "temu", "marketplace"];
+    public const string InvoiceFinancingMethod = "rule:invoice-financing:v1";
+    public const string InvoiceFinancingReason = "Parcela de financiamento de fatura, comprovada pela própria série";
+
+    /// <summary>
+    /// Parcela de um financiamento de fatura já comprovado pela série: vai para a categoria "Financiamento" do orçamento. Sem ela, devolve null e a parcela segue para revisão.
+    /// </summary>
+    public static Guid? ResolveInvoiceFinancing(CategoryType type, IReadOnlyCollection<Pluggy.MappableCategory> categories) =>
+        type == CategoryType.Expense ? FinancialCategoryMatching.Find(categories, "Financiamento", type)?.Id : null;
+
+    private static readonly (string Marker, string Store)[] MarketplaceStores =
+    [
+        ("mercadolivre", "Mercado Livre"), ("mercado livre", "Mercado Livre"), ("mercadol", "Mercado Livre"), ("amazon", "Amazon"), ("shopee", "Shopee"), ("magalu", "Magalu"),
+        ("shein", "Shein"), ("aliexpress", "AliExpress"), ("temu", "Temu"),
+    ];
 
     /// <summary>
     /// Categorias da origem que sozinhas não bastam, porque o banco as usa também para outra coisa; só valem com uma segunda evidência. Telefonia exige débito de
@@ -121,7 +134,11 @@ public static class FinancialExternalCategoryCatalog
         return name is null ? null : FinancialCategoryMatching.Find(categories, name, type)?.Id;
     }
 
-    internal static bool IsMarketplace(string text) => MarketplaceMarkers.Any(marker => text.Contains(marker, StringComparison.Ordinal));
+    internal static bool IsMarketplace(string text) => MarketplaceStore(text) is not null || text.Contains("marketplace", StringComparison.Ordinal);
+
+    /// <summary>Loja do marketplace pela descrição normalizada. Serve para reunir as compras na revisão, nunca para decidir a categoria.</summary>
+    internal static string? MarketplaceStore(string text) =>
+        MarketplaceStores.Where(store => text.Contains(store.Marker, StringComparison.Ordinal)).Select(store => store.Store).FirstOrDefault();
 
     /// <summary>O Pix pago com o cartão chega com a operação "OUTROS": só a descrição o identifica.</summary>
     internal static bool IsTransfer(string? operationCode, string text) =>

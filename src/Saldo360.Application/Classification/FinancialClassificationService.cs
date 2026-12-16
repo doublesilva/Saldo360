@@ -44,6 +44,12 @@ public sealed class FinancialClassificationService(IFinancialClassificationModel
                     FinancialExternalCategoryCatalog.NonRevenueReason, FinancialExternalCategoryCatalog.NonRevenueMethod));
                 continue;
             }
+            if (input.IsInvoiceFinancing && FinancialExternalCategoryCatalog.ResolveInvoiceFinancing(type, categories) is { } financing)
+            {
+                result.Add(new(input.Key, financing, FinancialClassificationSource.Rule, null, null, false,
+                    FinancialExternalCategoryCatalog.InvoiceFinancingReason, FinancialExternalCategoryCatalog.InvoiceFinancingMethod));
+                continue;
+            }
             if (FinancialClassificationRules.Evaluate(input) is { } rule)
             {
                 result.Add(new(input.Key, null, FinancialClassificationSource.Rule, null, null, rule.NeedsReview, rule.Reason, FinancialClassificationVersions.Rules));

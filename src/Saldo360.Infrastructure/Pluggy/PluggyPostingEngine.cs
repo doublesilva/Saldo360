@@ -695,7 +695,10 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
                 {
                     proposed = new(posting.State.ToString(), posting.Kind.ToString(), posting.Reason, EffectOf(posting.State, posting.Kind, posting.AppliedType, t.Type));
                     var applied = posting.State is PluggyPostingState.Applied or PluggyPostingState.Covered;
-                    var decide = posting.LinkReviewReason is not null || posting.State == PluggyPostingState.NeedsReview || (applied && movement?.Disposition == PluggyDisposition.Review);
+                    // Crédito do cartão já comprovado pelo débito do banco: não há o que decidir, mesmo que a descrição sozinha não o identifique como pagamento.
+                    var proven = posting is { State: PluggyPostingState.Covered, CounterpartPostingId: not null };
+                    var decide = posting.LinkReviewReason is not null || posting.State == PluggyPostingState.NeedsReview
+                        || (applied && !proven && movement?.Disposition == PluggyDisposition.Review);
                     if (decide)
                     {
                         outcome = "NeedsDecision";

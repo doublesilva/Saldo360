@@ -133,6 +133,54 @@ public sealed class PluggyCategorizationIntegrationTests(PostgresFixture postgre
         Assert.All(await CategoriesByImportedAsync(c.Workspace), item => Assert.Equal(("Cafeteria", PluggyCategorySource.User), item.Value));
     }
 
+    [Fact]
+    public async Task AMarketplaceBatchTakesOnlyTheChosenPurchasesAndNeverTeachesTheStore()
+    {
+        var c = await ArrangeAsync("categorization-marketplace", link: false);
+        PluggyTransaction Buy(string id, int days, decimal amount, string description) => Tx(id, BankA, days, -amount, "CARTAO", description, "Shopping");
+        Pluggy.TransactionsByAccount[BankA] =
+        [
+            Buy("m1", 5, 10.10m, "Compra débito AMAZON BR A"), Buy("m2", 4, 20.20m, "Compra débito AMAZON BR B"), Buy("m3", 3, 30m, "Compra débito AMAZON MARKETPLACE"),
+            Buy("z1", 5, 1m, "Compra débito LOJA ZETA"), Buy("z2", 4, 2m, "Compra débito LOJA ZETA"),
+        ];
+        var books = await CreateCategoryAsync(c, "Livros", "Expense");
+        await LinkBankAsync(c);
+        await SyncAsync(c);
+        await RunAsync(c);
+        var before = await MoneySnapshotAsync(c.Workspace);
+        var url = $"{Integration(c.Workspace)}/classification-review";
+        async Task<List<JsonElement>> GroupsAsync() => (await JsonOf(await Send(c.Client, HttpMethod.Get, $"{url}?kind=category", c.Session))).GetProperty("groups").EnumerateArray().Select(g => g.Clone()).ToList();
+        Task<HttpResponseMessage> BatchAsync(Guid[] postingIds, string previewAmount, bool learnMerchant = false) => PostAsync(c, $"{url}/batch", new { postingIds, categoryId = books, previewAmount, learnMerchant });
+        static Guid[] Ids(JsonElement group) => group.GetProperty("postingIds").EnumerateArray().Select(id => id.GetGuid()).ToArray();
+
+        var groups = await GroupsAsync();
+        var amazon = groups.Single(g => g.GetProperty("description").GetString() == "Amazon");
+        var store = groups.Single(g => g.GetProperty("description").GetString()!.EndsWith("LOJA ZETA", StringComparison.Ordinal));
+        Assert.Equal(("60.30", 3, false), (amazon.GetProperty("amount").GetString(), amazon.GetProperty("count").GetInt32(), amazon.GetProperty("canLearnMerchant").GetBoolean()));
+        var items = amazon.GetProperty("items").EnumerateArray().ToDictionary(i => i.GetProperty("description").GetString()!, i => i.GetProperty("postingId").GetGuid());
+        Guid[] chosen = [items["Compra débito AMAZON BR A"], items["Compra débito AMAZON BR B"]];
+
+        // O total confirmado é o dos movimentos escolhidos; grupo comum continua exigindo o grupo inteiro; marketplace não ensina; e um lote nunca mistura grupos.
+        Assert.Equal(HttpStatusCode.Conflict, (await BatchAsync(chosen, "60.30")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await BatchAsync([Ids(store)[0]], "1.00")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await BatchAsync([chosen[0], Ids(store)[0]], "11.10")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await BatchAsync([], "0.00")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await BatchAsync(chosen, "30.30", learnMerchant: true)).StatusCode);
+        var applied = await BatchAsync(chosen, "30.30");
+        Assert.Equal(HttpStatusCode.OK, applied.StatusCode);
+        Assert.Equal(2, (await JsonOf(applied)).GetProperty("applied").GetInt32());
+        Assert.Equal(before, await MoneySnapshotAsync(c.Workspace)); // só a categoria muda
+
+        Pluggy.TransactionsByAccount[BankA].Add(Buy("m4", 1, 40m, "Compra débito AMAZON BR A"));
+        await SyncAsync(c);
+        await RunAsync(c);
+        var after = await CategoriesByImportedAsync(c.Workspace);
+        Assert.Equal((("Livros", PluggyCategorySource.User), ("Livros", PluggyCategorySource.User)), (after["m1"], after["m2"]));
+        Assert.Null(after["m3"].Item1);
+        Assert.Null(after["m4"].Item1);
+        Assert.Equal((2, "70.00"), (await GroupsAsync()).Where(g => g.GetProperty("description").GetString() == "Amazon").Select(g => (g.GetProperty("count").GetInt32(), g.GetProperty("amount").GetString()!)).Single());
+    }
+
     private async Task<Ctx> ArrangeAsync(string user, bool link = true, bool seedCatalog = false)
     {
         var session = await SignInAsync(user);

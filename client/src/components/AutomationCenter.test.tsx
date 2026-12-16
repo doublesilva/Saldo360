@@ -296,6 +296,39 @@ describe('Central de automação', () => {
     expect(JSON.parse(saved!.body!)).toEqual({ postingIds: ['p1', 'p2'], categoryId: 'cat1', previewAmount: '11.00', learnMerchant: true })
   })
 
+  it('no grupo por loja, o usuário tira movimentos do lote e só os marcados são gravados, com o total recalculado', async () => {
+    const calls = mockApi({ review: review([reviewItem()], {
+      kind: 'category', wholeBudget: true,
+      groups: [{ accountLinkId: 'card', accountLabel: 'Cartão PF', description: 'Amazon', reason: null, isIncome: false, count: 3, amount: '60.30', postingIds: ['p1', 'p2', 'p3'], canLearnMerchant: false,
+        items: [
+          { postingId: 'p1', date: '2026-10-03', description: 'AMAZON BR A', amount: '10.10', bankHint: 'Livros e papelaria' },
+          { postingId: 'p2', date: '2026-10-02', description: 'AMAZON BR B', amount: '20.20', bankHint: null },
+          { postingId: 'p3', date: '2026-10-01', description: 'AMAZON BR C', amount: '30.00', bankHint: null },
+        ] }],
+    }) })
+    render(<AutomationCenter workspaceId="w" entry={{ key: 1, tab: 'automations', review: { kind: 'category' } }} />)
+    fireEvent.click(await screen.findByText('Grupos de movimentos semelhantes'))
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar este grupo' }))
+    const batch = screen.getByLabelText('Prévia da classificação em lote')
+    expect(text(batch)).toMatch(/3 de 3 movimentos · R\$\s60,30/)
+    expect(text(batch)).toContain('o banco indica: Livros e papelaria')
+    expect(within(batch).queryByRole('checkbox', { name: /próximos movimentos iguais/ })).toBeNull()
+    const category = within(batch).getByLabelText('Categoria do grupo')
+    await within(category).findByRole('option', { name: 'Livros' })
+    fireEvent.change(category, { target: { value: 'cat1' } })
+    const confirm = within(batch).getByRole('button', { name: 'Confirmar classificação em lote' }) as HTMLButtonElement
+
+    fireEvent.click(within(batch).getByRole('button', { name: 'Desmarcar todos' }))
+    expect(confirm.disabled).toBe(true)
+    fireEvent.click(within(batch).getByRole('button', { name: 'Marcar todos' }))
+    fireEvent.click(within(batch).getByRole('checkbox', { name: /AMAZON BR C/ }))
+    expect(text(batch)).toMatch(/2 de 3 movimentos · R\$\s30,30/)
+    fireEvent.click(confirm)
+
+    await waitFor(() => expect(calls.some(call => call.url.endsWith('/classification-review/batch'))).toBe(true))
+    expect(JSON.parse(calls.find(call => call.url.endsWith('/classification-review/batch'))!.body!)).toEqual({ postingIds: ['p1', 'p2'], categoryId: 'cat1', previewAmount: '30.30' })
+  })
+
   it('preenche a categoria sugerida no grupo e no item, e só grava depois da confirmação', async () => {
     const calls = mockApi({ review: review([reviewItem({ suggestedCategoryId: 'cat1' })], {
       kind: 'category', wholeBudget: true,

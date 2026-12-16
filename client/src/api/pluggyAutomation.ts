@@ -47,6 +47,8 @@ export interface ReviewItem {
 export interface ClassificationReviewGroup {
   accountLinkId: string; accountLabel: string | null; description: string; reason: string | null; isIncome: boolean; count: number; amount: string;
   postingIds?: string[] | null; canLearnMerchant?: boolean; samples?: { date: string; description: string; amount: string }[] | null; suggestedCategoryId?: string | null
+  /** Só no grupo por loja de marketplace: o usuário escolhe quais movimentos entram no lote. */
+  items?: { postingId: string; date: string; description: string; amount: string; bankHint: string | null }[] | null
 }
 export interface ClassificationReview {
   kind: ReviewKind; from: string | null; to: string | null; wholeBudget: boolean; items: ReviewItem[]; total: number; page: number; pageSize: number; unclassifiableCount: number

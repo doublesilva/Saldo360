@@ -1493,6 +1493,9 @@ public sealed partial class PluggyFinancialIntegrationTests(PostgresFixture post
         Assert.Empty(Reasons(await ReviewAsync(c)));
         var credit = await PostingOfAsync("late");
         Assert.Equal((PluggyPostingState.Covered, PluggyPostingKind.CardBillPayment, (Guid?)(await PostingOfAsync("pay")).Id), (credit.State, credit.Kind, credit.CounterpartPostingId));
+        // Já comprovado pelo débito do banco: a prévia do reprocessamento não volta a pedir decisão.
+        var preview = await JsonOf(await PostAsync(c, $"{Integration(c.Workspace)}/recovery/preview", new { }));
+        Assert.Equal((0, 0), (preview.GetProperty("needsDecision").GetInt32(), preview.GetProperty("willChange").GetInt32()));
         await AssertOnePaymentAsync(c, 230m);
         Assert.Equal(("Closed", "Paid", "Reconciled"), States((await BillsOfAsync(c, cardLink))[0]));
     }
