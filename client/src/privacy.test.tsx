@@ -64,6 +64,8 @@ describe('Ocultar valores', () => {
     window.history.replaceState(null, '', '/transferencias')
     render(<PersonalFinance />)
     await waitFor(() => expect(document.body.textContent).toMatch(/R\$\s1\.234,56/))
+    // As transferências planejadas só são consultadas depois que as contas carregam: sem esperar a abertura terminar, a contagem depende da velocidade da máquina.
+    await waitFor(() => { for (const path of ['/pluggy-poc/status', '/planned-transfers']) expect(calls.some(url => url.includes(path))).toBe(true) })
     const before = calls.length
     const toggle = within(screen.getByRole('banner')).getByRole('button', { name: 'Ocultar valores' })
     expect(toggle.getAttribute('aria-pressed')).toBe('false')
