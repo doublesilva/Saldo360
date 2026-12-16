@@ -15,7 +15,8 @@ internal static class PendingBankReader
 {
     /// <param name="through">Última data lida; nulo = todos os agendamentos. Quem decide QUANDO uma obrigação sai precisa de todos: cortar no fim do período consultado faz o
     /// saldo de um mesmo dia mudar com a data final (a obrigação agendada para depois dela volta a parecer vencida).</param>
-    public static async Task<List<PendingBankDebit>> LoadDebitsAsync(Saldo360DbContext db, Guid workspaceId, IReadOnlyCollection<Guid>? accountIds, DateOnly? through, CancellationToken ct)
+    /// <remarks>Fica fora o débito vencido de uma fatura de cartão que outro movimento já pagou (<see cref="CardBillScheduleMatcher.AlreadyPaid"/>).</remarks>
+    public static async Task<List<PendingBankDebit>> LoadDebitsAsync(Saldo360DbContext db, Guid workspaceId, IReadOnlyCollection<Guid>? accountIds, DateOnly? through, DateOnly today, CancellationToken ct)
     {
         DateTimeOffset? endUtc = through is { } last ? new DateTimeOffset(last.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) : null;
         var rows = await (from t in db.PluggyImportedTransactions.AsNoTracking()
@@ -27,10 +28,26 @@ internal static class PendingBankReader
                              && !db.PluggyPostings.Any(p => p.WorkspaceId == workspaceId && p.ImportedTransactionId == t.Id
                                  && p.State == PluggyPostingState.Ignored && (p.Reason == "UserCancelled" || p.Reason == "UserIgnored" || p.Reason == "UserDiscardedSchedule"))
                           select new { t.Id, t.Type, t.Amount, t.Date, t.Description, t.DescriptionRaw, AccountId = l.FinancialAccountId!.Value, l.ImportFrom }).ToListAsync(ct);
-        return rows.Where(r => string.Equals(r.Type, "DEBIT", StringComparison.OrdinalIgnoreCase))
+        var debits = rows.Where(r => string.Equals(r.Type, "DEBIT", StringComparison.OrdinalIgnoreCase))
             .Select(r => new { r.Id, r.Amount, Description = $"{r.Description} {r.DescriptionRaw}".Trim(), BankDescription = r.Description ?? r.DescriptionRaw, r.AccountId, r.ImportFrom, Date = Saldo360.Application.Pluggy.PluggyFinancialMapper.BusinessDate(r.Date!.Value) })
             .Where(r => r.ImportFrom is not { } from || r.Date >= from)
             .Select(r => new PendingBankDebit(r.Id, r.AccountId, Math.Abs(r.Amount!.Value), r.Date, r.Description, r.BankDescription)).ToList();
+        var alreadyPaid = await AlreadyPaidAsync(db, workspaceId, debits, today, ct);
+        return alreadyPaid.Count == 0 ? debits : debits.Where(d => !alreadyPaid.Contains(d.Id)).ToList();
+    }
+
+    private static async Task<IReadOnlySet<Guid>> AlreadyPaidAsync(Saldo360DbContext db, Guid workspaceId, IReadOnlyList<PendingBankDebit> debits, DateOnly today, CancellationToken ct)
+    {
+        var stale = CardBillScheduleMatcher.Stale(debits, today);
+        if (stale.Count == 0) return new HashSet<Guid>();
+        DateOnly firstDue = stale.Min(d => d.Date).AddDays(-CardBillScheduleMatcher.DaysFromDue), lastDue = stale.Max(d => d.Date).AddDays(CardBillScheduleMatcher.DaysFromDue);
+        var paid = await (from invoice in db.FinancialCreditCardInvoices.AsNoTracking()
+                          where invoice.WorkspaceId == workspaceId && invoice.DueDate >= firstDue && invoice.DueDate <= lastDue && invoice.InstitutionTotal > 0m
+                              && db.FinancialCreditCardInvoicePayments.Where(p => p.WorkspaceId == workspaceId && p.InvoiceId == invoice.Id && p.CancelledAt == null).Sum(p => p.Amount) >= invoice.InstitutionTotal
+                          select new PaidCardBill(invoice.CreditCardId, invoice.DueDate, invoice.InstitutionTotal!.Value)).ToListAsync(ct);
+        if (paid.Count == 0) return new HashSet<Guid>();
+        var history = await LoadBillPaymentHistoryAsync(db, workspaceId, paid.Select(p => p.CardId).Distinct().ToList(), stale.Select(d => d.AccountId).Distinct().ToList(), ct);
+        return CardBillScheduleMatcher.AlreadyPaid(stale, paid, history, today);
     }
 
     /// <summary>
@@ -60,7 +77,7 @@ internal static class PendingBankReader
         Saldo360DbContext db, Guid workspaceId, Guid? accountId, DateOnly through, DateOnly today, CancellationToken ct)
     {
         IReadOnlyCollection<Guid>? accounts = accountId is { } single ? [single] : null;
-        var debits = await LoadDebitsAsync(db, workspaceId, accounts, null, ct);
+        var debits = await LoadDebitsAsync(db, workspaceId, accounts, null, today, ct);
         if (debits.Count == 0) return new Dictionary<Guid, PendingBankDebit>();
         var obligations = await LoadCoverageObligationsAsync(db, workspaceId, accounts, debits, through, today, ct);
         return PendingBankCoverage.ScheduledOverdue(PendingBankCoverage.Classify(debits, obligations, []), obligations, today);
@@ -79,15 +96,20 @@ internal static class PendingBankReader
         if (debits.Count == 0 || invoices.Count == 0) return new Dictionary<int, CardBillSchedule>();
         var cardIds = invoices.Select(i => i.CardId).Distinct().ToList();
         var accountIds = invoices.Select(i => i.PayerAccountId).Distinct().ToList();
-        var history = (await (from posting in db.PluggyPostings.AsNoTracking()
+        var history = await LoadBillPaymentHistoryAsync(db, workspaceId, cardIds, accountIds, cancellationToken);
+        return CardBillScheduleMatcher.Match(debits, invoices, history).ToDictionary(s => s.Invoice.Index);
+    }
+
+    /// <summary>Como o banco descreveu os pagamentos de fatura já reconhecidos, por cartão e conta pagadora.</summary>
+    private static async Task<List<CardBillPaymentHistory>> LoadBillPaymentHistoryAsync(
+        Saldo360DbContext db, Guid workspaceId, IReadOnlyCollection<Guid> cardIds, IReadOnlyCollection<Guid> accountIds, CancellationToken ct) =>
+        (await (from posting in db.PluggyPostings.AsNoTracking()
                               join payment in db.FinancialCreditCardInvoicePayments.AsNoTracking() on posting.CreditCardInvoicePaymentId equals payment.Id
                               join invoice in db.FinancialCreditCardInvoices.AsNoTracking() on payment.InvoiceId equals invoice.Id
                               join imported in db.PluggyImportedTransactions.AsNoTracking() on posting.ImportedTransactionId equals imported.Id
                               where posting.WorkspaceId == workspaceId && payment.WorkspaceId == workspaceId && invoice.WorkspaceId == workspaceId && imported.WorkspaceId == workspaceId
                                   && payment.CancelledAt == null && cardIds.Contains(invoice.CreditCardId) && accountIds.Contains(payment.FinancialAccountId)
                               select new { invoice.CreditCardId, payment.FinancialAccountId, Description = imported.Description ?? imported.DescriptionRaw })
-                          .Distinct().ToListAsync(cancellationToken))
+                          .Distinct().ToListAsync(ct))
             .Where(h => !string.IsNullOrWhiteSpace(h.Description)).Select(h => new CardBillPaymentHistory(h.CreditCardId, h.FinancialAccountId, h.Description!)).ToList();
-        return CardBillScheduleMatcher.Match(debits, invoices, history).ToDictionary(s => s.Invoice.Index);
-    }
 }

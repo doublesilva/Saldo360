@@ -73,7 +73,7 @@ internal static class PendingBankConfirmationProcessor
         var accountIds = eligible.Select(o => o.AccountId).Distinct().ToList();
         var rows = await LoadBankRowsAsync(db, workspaceId, accountIds, through, ct);
         var rowById = rows.ToDictionary(r => r.Id);
-        var pending = (await PendingBankReader.LoadDebitsAsync(db, workspaceId, accountIds, through, ct)).Where(d => d.Amount > 0m).ToList();
+        var pending = (await PendingBankReader.LoadDebitsAsync(db, workspaceId, accountIds, through, today, ct)).Where(d => d.Amount > 0m).ToList();
         var linkedIds = (await db.FinancialPlannedTransactions.AsNoTracking().Where(p => p.WorkspaceId == workspaceId && p.AmountSourceTransactionId != null && !p.IsCancelled)
             .Select(p => p.AmountSourceTransactionId!.Value).ToListAsync(ct)).ToHashSet();
 

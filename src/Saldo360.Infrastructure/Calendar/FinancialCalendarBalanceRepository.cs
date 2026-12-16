@@ -295,7 +295,7 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
         var cardItems = await Saldo360.Infrastructure.CreditCards.CardProjectionRepository.ReadItemsAsync(db, workspaceId, today, cancellationToken);
         // PendingBank (PROJ-03): débito bancário pendente da Pluggy. Lido antes dos cartões porque um agendamento de pagamento de fatura substitui a estimativa dela.
         // Todos os agendamentos, inclusive depois do período: dizem QUANDO cada compromisso sai. No saldo só entram os do período (o resultado de um dia não depende da data final).
-        var pendingDebits = await PendingBankReader.LoadDebitsAsync(db, workspaceId, selectedAccountIds, null, cancellationToken);
+        var pendingDebits = await PendingBankReader.LoadDebitsAsync(db, workspaceId, selectedAccountIds, null, today, cancellationToken);
         var scheduledBills = await PendingBankReader.ScheduledCardBillsAsync(db, workspaceId, cardItems, pendingDebits, cancellationToken);
         if (scheduledBills.Count > 0)
         {

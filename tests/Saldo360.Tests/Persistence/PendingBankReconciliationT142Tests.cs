@@ -397,7 +397,7 @@ public sealed class PendingBankReconciliationT142Tests(PostgresFixture postgres)
         posting.Ignore("UserCancelled", null, Now);
         await db.SaveChangesAsync();
 
-        var pending = await PendingBankReader.LoadDebitsAsync(db, _ws.Id, [_account.Id], date, default);
+        var pending = await PendingBankReader.LoadDebitsAsync(db, _ws.Id, [_account.Id], date, Today, default);
 
         Assert.Equal(other, Assert.Single(pending).Id);
     }
@@ -422,7 +422,7 @@ public sealed class PendingBankReconciliationT142Tests(PostgresFixture postgres)
             _run.Id, Now.AddHours(1));
         await verify.SaveChangesAsync();
 
-        Assert.Empty(await PendingBankReader.LoadDebitsAsync(verify, _ws.Id, [_account.Id], date, default));
+        Assert.Empty(await PendingBankReader.LoadDebitsAsync(verify, _ws.Id, [_account.Id], date, Today, default));
         Assert.Equal("UserDiscardedSchedule", (await verify.PluggyPostings.SingleAsync(p => p.ImportedTransactionId == discarded)).Reason);
         Assert.Equal(PluggyTransactionStatus.Posted, (await verify.PluggyImportedTransactions.SingleAsync(t => t.Id == realized)).Status);
     }

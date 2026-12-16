@@ -151,7 +151,7 @@ Detalhes em [FINUX-28-33-design-system.md](FINUX-28-33-design-system.md).
 ### P0 — Agendamentos bancários obsoletos (PROJ-03)
 
 - Conciliar pendentes ausentes por identificador na Pluggy, preservar o histórico de importação e permitir descarte explícito na Visão Geral. Reaplicar a verificação aos registros existentes na próxima sincronização da conta.
-- Homologar dezembro/2026 na Itaú PF e conferir o Pix agendado de 14/12. Os valores esperados e o procedimento estão em [PROJ-03](PROJ-03-pendentes-bancarios-obsoletos.md).
+- O Pix agendado de 14/12 na Itaú PF foi conferido em produção em 16/12/2026: descartado pelo usuário, deixou de ser listado pela Pluggy e está fora das projeções. O débito pendente de uma fatura que outra conta já pagou também deixa de contar no saldo projetado; falta conferir esse caso em produção. Ver [PROJ-03](PROJ-03-pendentes-bancarios-obsoletos.md).
 
 ### Correções do fechamento e dos indicadores de caixa
 
@@ -170,7 +170,7 @@ Auditoria de 10/12/2026 (leitura em produção). A diferença entre os dois valo
 
 ### P0 — Baixa automática de débitos recorrentes
 
-- Validar em produção autorizada a baixa da Vivo de 17/11/2026 (R$ 361,00 efetivados para R$ 380,00 previstos) pelo reprocessamento Pluggy. Conferir agenda, projeções seguintes e outros vencidos já pagos. Para outros fornecedores, conferir os identificadores bancários antes de ampliar a cobertura. Ver [PROJ-05](PROJ-05-confirmacao-automatica-pluggy.md#baixa-do-débito-automático-efetivado).
+- Conferido em produção em 16/12/2026: a Vivo de outubro e a de novembro (R$ 361,00, efetivada em 18/11) foram baixadas sozinhas pelos débitos certos, assim como CEEE (outubro e novembro), DMAE, ASTTI e Crediário Solar (outubro a dezembro). Para outros fornecedores, conferir os identificadores bancários antes de ampliar a cobertura. Ver [PROJ-05](PROJ-05-confirmacao-automatica-pluggy.md#baixa-do-débito-automático-efetivado).
 
 ### Entrega FINUX-11 a FINUX-20
 

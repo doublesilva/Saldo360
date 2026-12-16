@@ -25,6 +25,20 @@ public sealed class CardBillScheduleMatcherTests
     }
 
     [Theory]
+    [InlineData("stale", true)]
+    [InlineData("still-processing", false)]
+    [InlineData("other-amount", false)]
+    [InlineData("no-history", false)]
+    public void AStaleDebitOfABillAlreadyPaidByAnotherMovementIsRecognized(string scenario, bool expected)
+    {
+        var debit = Debit(NuBoleto, scenario == "other-amount" ? 100m : 1421.57m, daysFromDue: 1);
+        var today = debit.Date.AddDays(scenario == "still-processing" ? CardBillScheduleMatcher.DaysFromDue : CardBillScheduleMatcher.DaysFromDue + 1);
+        var history = scenario == "no-history" ? [] : new List<CardBillPaymentHistory> { new(Nubank, Pf, NuBoleto) };
+
+        Assert.Equal(expected, CardBillScheduleMatcher.AlreadyPaid([debit], [new PaidCardBill(Nubank, Due, 1421.57m)], history, today).Contains(debit.Id));
+    }
+
+    [Theory]
     [InlineData("no-history")]
     [InlineData("other-account")]
     [InlineData("too-far")]
