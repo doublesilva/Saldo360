@@ -159,7 +159,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
           <p className="ov-meta">{scopeText || 'Carregando conta…'}</p>
         </>}
         {notice && <p className="ov-meta" role="status">{notice}</p>}
-        <OverviewQualityBadge quality={data?.quality} plan={planData} open={qualityOpen} onOpenChange={setQualityOpen} workspaceId={workspaceId} onSynced={reloadAll} onOpenAutomation={openAutomation}
+        <OverviewQualityBadge quality={data?.quality} plan={planData} source={data?.decision?.context.source} open={qualityOpen} onOpenChange={setQualityOpen} workspaceId={workspaceId} onSynced={reloadAll} onOpenAutomation={openAutomation}
           origin={data && <>
             {!data.quality && <CoverageLine partial={data.monthlyResult?.state === 'Partial' || planData?.coverage.complete === false} reasons={[...(data.monthlyResult?.reasons ?? []), ...(planData?.coverage.reasons ?? [])]} />}
             {planData && planData.situation.unavailableAccounts > 0 && <p className="ov-meta">{planData.situation.unavailableAccounts === 1 ? 'Uma conta ficou' : `${planData.situation.unavailableAccounts} contas ficaram`} fora do saldo projetado.</p>}

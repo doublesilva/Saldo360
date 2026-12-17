@@ -1,17 +1,19 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import type { DashboardOverview } from '../../api/overview'
+import type { BankSource, DashboardOverview } from '../../api/overview'
 import type { PlanActualDashboard } from '../../api/planActual'
 import { OverviewSyncHealth, OverviewSyncLine } from './OverviewSync'
 import { syncHealthSummaryLabel } from '../../api/syncHealth'
-import { dateTime } from './overviewText'
-import { qualityPoints } from './qualityPoints'
+import { qualityPoints, syncedLabel } from './qualityPoints'
 
 /**
  * Selo único de qualidade dos dados (F10/V3), no cabeçalho: quando o banco foi sincronizado e quantos pontos estão parciais. Abre os motivos, a saúde da
  * sincronização e o botão de sincronizar. O dado parcial continua visível (contagem sempre presente) sem repetir "cobertura parcial" no corpo da tela.
  */
-export function OverviewQualityBadge({ quality, plan, open, onOpenChange, workspaceId, onSynced, onOpenAutomation, origin }: {
+
+export function OverviewQualityBadge({ quality, plan, source, open, onOpenChange, workspaceId, onSynced, onOpenAutomation, origin }: {
   quality: DashboardOverview['quality'] | undefined; plan: PlanActualDashboard | null; open: boolean; onOpenChange: (open: boolean) => void
+  /** Origem bancária das contas do recorte exibido (da mesma resposta dos indicadores). */
+  source?: BankSource | null
   workspaceId: string; onSynced: () => void; onOpenAutomation: (connectionIds: string[]) => void
   /** Origem e horário dos valores do resumo: centralizados aqui, em vez de repetidos no corpo da tela. */
   origin?: ReactNode
@@ -30,7 +32,7 @@ export function OverviewQualityBadge({ quality, plan, open, onOpenChange, worksp
   const health = sync?.health
   // Sincronização fora do normal vem primeiro no selo: é a causa mais comum de dado desatualizado.
   const synced = health && health.state !== 'UpToDate' ? `Sincronização bancária: ${syncHealthSummaryLabel(health)}`
-    : sync?.latestSuccessAt ? `Banco sincronizado ${dateTime(sync.latestSuccessAt)}` : sync ? 'Sem sincronização com o banco' : 'Sem integração bancária'
+    : syncedLabel(source, sync?.latestSuccessAt, sync !== null)
   const attention = points.length > 0 || Boolean(health && health.state !== 'UpToDate')
   // Sem a avaliação do servidor não se afirma que os dados estão completos.
   const label = !quality ? synced : `${synced} · ${points.length === 0 ? 'dados completos' : `${points.length} ${points.length === 1 ? 'ponto parcial' : 'pontos parciais'}`}`

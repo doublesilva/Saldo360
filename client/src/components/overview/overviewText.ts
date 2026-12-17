@@ -38,9 +38,14 @@ export const periodRange = (competence: string, through?: string | null) => {
 /** Nome do mês da competência (ou a `offset` meses dela), em minúsculas. */
 export const monthName = (competence: string, offset = 0) => formatMonthYear(addCalendarMonths(`${competence}-01`, offset)).split(' ')[0].toLowerCase()
 
-export const dateTime = (iso: string | null) => iso
-  ? `${formatDate(iso.slice(0, 10))} às ${new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })}`
-  : null
+/** "DD/MM/AAAA às HH:mm" no fuso do negócio: a data também é a de Brasília, não a do instante em UTC (21h às 23h59 não viram o dia seguinte). */
+export const dateTime = (iso: string | null): string | null => {
+  if (!iso) return null
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return null
+  const p = brParts(date, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  return `${p.day}/${p.month}/${p.year} às ${p.hour}:${p.minute}`
+}
 
 const brParts = (date: Date, options: Intl.DateTimeFormatOptions) => Object.fromEntries(new Intl.DateTimeFormat('pt-BR', { ...options, timeZone: 'America/Sao_Paulo' }).formatToParts(date).map(part => [part.type, part.value]))
 /** "DD/MM às HH:mm" no fuso do negócio, ou null se o instante não for válido. */

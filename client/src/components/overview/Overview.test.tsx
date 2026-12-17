@@ -86,7 +86,7 @@ const card = (name: string) => screen.getByRole('region', { name })
 /** Abre o sino e devolve o painel com a lista completa de avisos (a página mostra só os dois primeiros). */
 const openBell = async (from: HTMLElement) => { fireEvent.click(await within(from).findByRole('button', { name: /Ver todas as \d+ ações no sino/ })); return screen.getByRole('dialog', { name: 'Todos os avisos' }) }
 const findCard = (name: string) => screen.findByRole('region', { name })
-const openQuality = async () => { fireEvent.click(await screen.findByRole('button', { name: /^Banco sincronizado|^Sem integração|^Sincronização bancária|^Sem sincronização/ })); return screen.getByRole('dialog', { name: 'Qualidade dos dados' }) }
+const openQuality = async () => { fireEvent.click(await screen.findByRole('button', { name: /^Banco sincronizado|^Sem integração|^Sincronização (bancária|mais antiga)|^Sem sincronização|^\d+ de \d+ contas sincronizadas/ })); return screen.getByRole('dialog', { name: 'Qualidade dos dados' }) }
 const budgetTop = () => card('Orçamento PF')
 const movement = () => card('Resultado orçamentário')
 const plan = (changes: Partial<PlanActualDashboard>): PlanActualDashboard => ({ ...planActual, ...changes })
@@ -1305,6 +1305,7 @@ describe('Visão Geral — origem e atualização dos valores', () => {
     mockApi({ overview: withSource(src(3, 2, 2, '2026-10-14T17:05:00Z'), src(1, 1, 1, '2026-10-14T16:30:00Z')) }); renderPage()
     await loaded()
     expect(text(await openQuality())).toContain('Contas integradas · Sincronização bancária mais antiga em 14/10 às 14:05')
+    expect(screen.getByRole('button', { name: /^Sincronização mais antiga 14\/10\/2026 às 14:05/ })).toBeTruthy() // o selo e a linha dizem o mesmo horário
     expect(text(card('Orçamento mensal'))).toContain('Sincronização bancária em 14/10 às 13:30')
     expect(text(card('Orçamento mensal'))).not.toContain('Contas integradas ·')
     expect(text(card('Orçamento mensal'))).toContain('o disponível e os percentuais consideram o projetado')
@@ -1377,6 +1378,14 @@ describe('Visão Geral — saúde da automação bancária', () => {
   const healthLine = () => document.querySelector<HTMLElement>('.ov-health')
   /** A saúde da sincronização fica no selo de qualidade do cabeçalho (V3): abre o painel do selo. */
   const openQuality = async () => { fireEvent.click(await screen.findByRole('button', { name: /^(Sincronização bancária|Banco sincronizado|Sem )/ })); return screen.getByRole('dialog', { name: 'Qualidade dos dados' }) }
+
+  it('FINUX-36: o selo mostra o horário das contas do recorte, não o da conexão sincronizada por último', async () => {
+    const base = decision()
+    mockApi({ plan: withSync([connection('c1', 'Banco A', 'UpToDate', null)], { state: 'UpToDate', connections: 1, inState: 1, upToDate: 1, affectedConnectionIds: [] }),
+      overview: withDecision({ context: { ...base.context, source: { accounts: 1, integrated: 1, synced: 1, oldestSyncAt: '2026-10-14T13:33:00Z' } } }) }); renderPage()
+    expect(await screen.findByRole('button', { name: /^Banco sincronizado 14\/10\/2026 às 10:33/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /14:05/ })).toBeNull() // horário da conexão (17:05 UTC) não é o dos dados exibidos
+  })
 
   it('em dia: estado em texto, sem ação e sem aviso de impacto', async () => {
     mockApi({ plan: withSync([connection('c1', 'Banco A', 'UpToDate', null)], { state: 'UpToDate', connections: 1, inState: 1, upToDate: 1, affectedConnectionIds: [] }) }); renderPage()
