@@ -99,4 +99,33 @@ internal sealed class PlanActualRepository(Saldo360DbContext db) : IPlanActualRe
             await db.FinancialPlanLines.AsNoTracking().Where(l => l.WorkspaceId == workspaceId).MaxAsync(l => (DateTimeOffset?)l.UpdatedAt, ct));
     }
 
+    /// <summary>
+    /// Os mesmos lançamentos e a mesma regra do realizado da Agenda (<see cref="Saldo360.Infrastructure.Transactions.FinancialTransactionKpi"/> sobre os lançamentos efetivos do
+    /// período), um por linha. O pagamento de fatura histórica (FAT-01) é lido como no saldo: a parte paga a uma fatura anterior ao corte de importação conta como despesa da conta.
+    /// </summary>
+    public async Task<IReadOnlyList<RealizedMovementFact>> LoadRealizedMovementsAsync(Guid workspaceId, DateOnly from, DateOnly through, IReadOnlyList<Guid>? scopeAccountIds, CancellationToken ct)
+    {
+        var scope = scopeAccountIds?.ToList();
+        var transactions = db.FinancialTransactions.AsNoTracking()
+            .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && t.TransactionDate >= from && t.TransactionDate <= through && (scope == null || scope.Contains(t.AccountId)));
+        var rows = await Saldo360.Infrastructure.Transactions.FinancialTransactionKpi.Project(transactions, db.FinancialCategories.AsNoTracking()).ToListAsync(ct);
+        var details = await transactions.Select(t => new { t.Id, t.Description, t.AccountId, t.CategoryId }).ToDictionaryAsync(t => t.Id, ct);
+        var accounts = await db.FinancialAccounts.AsNoTracking().Where(a => a.WorkspaceId == workspaceId).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
+        var categories = await db.FinancialCategories.AsNoTracking().Where(c => transactions.Any(t => t.CategoryId == c.Id)).ToDictionaryAsync(c => c.Id, c => c.Name, ct);
+        var historical = await (
+                from payment in Saldo360.Infrastructure.CreditCards.CardHistoricalInvoices.Payments(db, workspaceId).AsNoTracking()
+                join t in transactions on payment.TransactionId equals t.Id
+                where t.Origin == Saldo360.Domain.Transactions.FinancialTransactionOrigin.CreditCardInvoicePayment
+                group payment.Amount by payment.TransactionId into g
+                select new { TransactionId = g.Key, Amount = g.Sum() })
+            .ToDictionaryAsync(x => x.TransactionId, x => x.Amount, ct);
+        return rows.Select(row =>
+        {
+            var detail = details[row.TransactionId];
+            return new RealizedMovementFact(row.TransactionId, row.Date, detail.Description, accounts.GetValueOrDefault(detail.AccountId),
+                detail.CategoryId is { } category ? categories.GetValueOrDefault(category) : null, row.Revenue, row.NetExpense, row.Refund, row.CardPayment,
+                historical.GetValueOrDefault(row.TransactionId));
+        }).ToList();
+    }
+
 }

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Overview, type OverviewNavigation, type OverviewSection, type OverviewSelection } from './Overview'
-import type { BankSource, BudgetCardItem, BudgetCards, BudgetCategories, BudgetOutside, BudgetOutsideItem, BudgetCategoryLine, BudgetControl, DashboardOverview, ExpenseCategoryShare, ExpenseDistribution, FinancialDecision } from '../../api/overview'
+import type { BankSource, CompositionItems, BudgetCardItem, BudgetCards, BudgetCategories, BudgetOutside, BudgetOutsideItem, BudgetCategoryLine, BudgetControl, DashboardOverview, ExpenseCategoryShare, ExpenseDistribution, FinancialDecision } from '../../api/overview'
 import type { PlanActualDashboard, PlanSync } from '../../api/planActual'
 import type { SyncHealthState } from '../../api/syncHealth'
 import type { SixMonthPlan } from '../../api/monthlyPlan'
@@ -14,7 +14,7 @@ import { overview as baseOverview, monthlyResult } from './overviewFixtures'
 import { decision } from './decisionFixtures'
 import { budgetControl, group } from './budgetControlFixtures'
 
-type Overrides = { projection?: unknown; balances?: unknown; classify?: Response; plan?: PlanActualDashboard | Response; overview?: DashboardOverview | Response; evolution?: SixMonthPlan | Response; all?: ExpenseDistribution | Response; budgetCards?: BudgetCards | Response; budgetOutside?: BudgetOutside | Response; budgetCategories?: BudgetCategories | Response; review?: unknown | Response; classification?: unknown | Response }
+type Overrides = { projection?: unknown; balances?: unknown; classify?: Response; plan?: PlanActualDashboard | Response; overview?: DashboardOverview | Response; evolution?: SixMonthPlan | Response; all?: ExpenseDistribution | Response; budgetCards?: BudgetCards | Response; budgetOutside?: BudgetOutside | Response; budgetCategories?: BudgetCategories | Response; review?: unknown | Response; classification?: unknown | Response; compositionItems?: CompositionItems | Response }
 const emptyReview = { items: [], total: 0, page: 1, pageSize: 25, counts: {} }
 const emptyClassification = { kind: 'category', from: null, to: null, wholeBudget: true, items: [], total: 0, page: 1, pageSize: 25, unclassifiableCount: 0 }
 let calls: string[] = []
@@ -40,6 +40,9 @@ const budgetCategories = (over: Partial<BudgetCategories> = {}): BudgetCategorie
   categories: [line('Moradia', '3500.00', { realized: '3000.00', committed: '500.00', children: [{ categoryId: 'r', name: 'Aluguel', projected: '3000.00' }, { categoryId: 'm', name: 'Moradia', projected: '500.00' }] }), line('Alimentação', '2200.00'), line('Transporte', '800.00')],
   allCategories: [line('Moradia', '3500.00'), line('Alimentação', '2200.00'), line('Transporte', '800.00'), line('Lazer', '100.00')], categoryCount: 4,
   unallocatedRealized: '0.00', unallocatedCommitted: '0.00', unallocatedEstimated: '1000.00', reasons: [], ...over })
+const compositionItems = (over: Partial<CompositionItems> = {}): CompositionItems => ({ state: 'Complete', competence: '2026-10', code: 'BankExpenses', total: '300.00', official: '300.00', reasons: [],
+  items: [{ key: 'Transaction:1', date: '2026-10-05', description: 'Aluguel', category: 'Moradia', account: 'Conta', amount: '350.00', kind: 'Expense' },
+    { key: 'Transaction:2', date: '2026-10-09', description: 'Devolução do aluguel', category: null, account: 'Conta', amount: '-50.00', kind: 'Refund' }], ...over })
 const withSummary = (over: Partial<DashboardOverview> = {}): DashboardOverview => ({ ...baseOverview, decision: decision(), budgetControl: budgetControl(), pfBudgetControl: budgetControl({ scopeKind: 'pf' }), expenseDistribution: distribution(), monthlyResult, ...over })
 const overview = withSummary()
 const answer = (value: unknown) => value instanceof Response ? value.clone() : new Response(JSON.stringify(value), { status: 200, headers: { 'Content-Type': 'application/json' } })
@@ -56,6 +59,7 @@ function mockApi(overrides: Overrides = {}) {
     if (url.includes('/financial-dashboard/budget-categories')) return answer(overrides.budgetCategories ?? budgetCategories())
     if (url.includes('/financial-dashboard/budget-cards')) return answer(overrides.budgetCards ?? budgetCards())
     if (url.includes('/financial-dashboard/budget-outside')) return answer(overrides.budgetOutside ?? budgetOutside())
+    if (url.includes('/financial-dashboard/composition-items')) return answer(overrides.compositionItems ?? compositionItems())
     if (url.includes('/financial-dashboard/expense-distribution')) return answer(overrides.all ?? distribution())
     if (url.includes('/monthly-plan/six-months')) return answer(overrides.evolution ?? sixMonths)
     if (url.includes('/financial-calendar/monthly-projection')) return overrides.projection ? answer(overrides.projection) : new Response('{}', { status: 404 })
@@ -395,6 +399,35 @@ describe('Visão Geral — composição do fluxo de caixa', () => {
     expect(navigations.at(-1)).toEqual({ section: 'transactions', context: { transactions: { from: '2026-10-01', to: '2026-10-31', accountId: 'pf' } } })
     fireEvent.click(within(composition).getAllByRole('button', { name: 'Ver na Agenda ›' })[0]); expect(navigations.at(-1)).toEqual({ section: 'calendar', context: { month: '2026-10', calendarAccount: 'pf' } })
     fireEvent.click(within(composition).getByRole('button', { name: 'Ver em Cartões ›' })); expect(navigations.at(-1)).toEqual({ section: 'cards', context: undefined })
+  })
+
+  it('uma parte realizada abre os itens que a formam, com a soma conferida; as previstas não têm itens e a lista só é buscada ao abrir', async () => {
+    mockApi(); renderPage()
+    await loaded()
+    const composition = card('Composição do fluxo de caixa')
+    expect(within(composition).getAllByRole('button', { name: /^Ver os itens de/ }).map(b => b.getAttribute('aria-label')))
+      .toEqual(['Ver os itens de receitas recebidas', 'Ver os itens de despesas pagas pela conta', 'Ver os itens de faturas de cartão pagas'])
+    expect(calls.some(url => url.includes('composition-items'))).toBe(false)
+    const toggle = within(composition).getByRole('button', { name: 'Ver os itens de despesas pagas pela conta' })
+    fireEvent.click(toggle)
+    const panel = await waitFor(() => { const found = document.getElementById(toggle.getAttribute('aria-controls')!); expect(found).not.toBeNull(); return found! })
+    await waitFor(() => expect(text(panel)).toContain('Devolução do aluguel'))
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(calls.find(url => url.includes('composition-items'))).toContain('code=BankExpenses')
+    expect(calls.find(url => url.includes('composition-items'))).toContain('scope=primary')
+    expect(text(panel)).toContain('Despesa · 05/10 · Moradia'); expect(text(panel)).toContain('Devolução · 09/10')
+    expect(text(panel)).toContain('2 itens · soma'); expect(text(panel)).toContain('A soma confere com o valor da composição')
+    fireEvent.click(within(composition).getByRole('button', { name: 'Ocultar os itens de despesas pagas pela conta' }))
+    expect(document.getElementById('ov-composition-items-BankExpenses')).toBeNull()
+  })
+
+  it('uma diferença entre os itens e a parte aparece escrita, nunca escondida', async () => {
+    mockApi({ compositionItems: compositionItems({ state: 'Partial', official: '320.00', reasons: ['UnexplainedDifference'] }) }); renderPage()
+    await loaded()
+    fireEvent.click(within(card('Composição do fluxo de caixa')).getByRole('button', { name: 'Ver os itens de despesas pagas pela conta' }))
+    const panel = await waitFor(() => { const found = document.getElementById('ov-composition-items-BankExpenses'); expect(found).not.toBeNull(); return found! })
+    await waitFor(() => expect(text(panel)).toContain('a diferença ainda não tem detalhamento'))
+    expect(text(panel)).not.toContain('A soma confere')
   })
 
   it('no consolidado avisa que as transferências internas são neutras; numa conta mostra as transferências à parte', async () => {

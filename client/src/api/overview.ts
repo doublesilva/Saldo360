@@ -233,6 +233,25 @@ export function getBudgetSummary(workspaceId: string, competence: string, signal
   })
 }
 
+/** FINUX-17: itens de uma parte realizada da composição do fluxo de caixa; `total` é a soma dos itens e `official` o valor da parte na Visão Geral. */
+export type CompositionItemKind = 'Revenue' | 'PjRepasse' | 'Expense' | 'Refund' | 'HistoricalInvoicePayment' | 'CardInvoicePayment' | 'Transfer'
+export interface CompositionItem { key: string; date: string; description: string; category: string | null; account: string | null; amount: string; kind: CompositionItemKind | string }
+export interface CompositionItems {
+  state: 'Complete' | 'Partial'; competence: string; code: string; total: string; official: string | null; items: CompositionItem[]
+  reasons: ('UnexplainedDifference' | 'OfficialTotalUnavailable' | string)[]
+}
+export const detailedCompositionCodes = ['IncomeRealized', 'BankExpenses', 'CardInvoicePayments', 'TransfersReceived', 'TransfersSent'] as const
+
+export function getCompositionItems(workspaceId: string, competence: string, scope: PlanActualScopeChoice, code: string, signal?: AbortSignal): Promise<CompositionItems> {
+  const query = new URLSearchParams({ competence, scope: scope.kind, code })
+  if (scope.kind === 'account' && scope.accountId) query.set('accountId', scope.accountId)
+  return requestJson<CompositionItems>(`/api/financial-workspaces/${encodeURIComponent(workspaceId)}/financial-dashboard/composition-items?${query}`,
+    { signal, headers: { Accept: 'application/json' } }, { fallback: 'Falha ao carregar os itens.' }).then(data => {
+    if (!data || !Array.isArray(data.items) || typeof data.total !== 'string') throw new Error('Resposta inesperada dos itens da composição.')
+    return data
+  })
+}
+
 export function getDashboardOverview(workspaceId: string, competence: string, scope: PlanActualScopeChoice, signal?: AbortSignal): Promise<DashboardOverview> {
   const query = new URLSearchParams({ competence, scope: scope.kind })
   if (scope.kind === 'account' && scope.accountId) query.set('accountId', scope.accountId)

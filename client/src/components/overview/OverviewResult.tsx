@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react'
-import type { FinancialDecision, MonthlyAmounts, MonthlyComponent, MonthlyResult } from '../../api/overview'
-import type { PlanActualDashboard } from '../../api/planActual'
+import { useState, type ReactNode } from 'react'
+import { detailedCompositionCodes, type FinancialDecision, type MonthlyAmounts, type MonthlyComponent, type MonthlyResult } from '../../api/overview'
+import type { PlanActualDashboard, PlanActualScopeChoice } from '../../api/planActual'
 import { formatDate } from '../../money'
 import { OperationalError } from '../OperationalFeedback'
 import type { Go } from './Overview'
+import { OverviewCompositionItems } from './OverviewCompositionItems'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
 import { FinancialAmount } from '../FinancialAmount'
 import { bridgeReasonText, componentText, explain, isNegative, isPositiveAmount, money, periodLabels, resultReasonText, resultStatusText } from './overviewText'
@@ -160,10 +161,13 @@ const lastDay = (competence: string) => {
 }
 
 /** B — Composição: cada total se abre nas partes que o formam, com a origem e o caminho para conferir. As partes não repetem o que já está em outro total. */
-export function OverviewComposition({ competence, result, scopeAccountId, consolidated, block, onNavigate }: { competence: string; result: MonthlyResult | null; scopeAccountId: string | null; consolidated: boolean; block: ResultBlock; onNavigate: Go }) {
-  const open = (target: MonthlyComponent['target']) => () => target === 'Calendar' ? onNavigate('calendar', { month: competence, ...(scopeAccountId ? { calendarAccount: scopeAccountId } : {}) })
+export function OverviewComposition({ workspaceId, scope, competence, result, scopeAccountId, consolidated, block, onNavigate }: { workspaceId: string; scope: PlanActualScopeChoice; competence: string; result: MonthlyResult | null; scopeAccountId: string | null; consolidated: boolean; block: ResultBlock; onNavigate: Go }) {
+  const go = (target: MonthlyComponent['target']) => () => target === 'Calendar' ? onNavigate('calendar', { month: competence, ...(scopeAccountId ? { calendarAccount: scopeAccountId } : {}) })
     : target === 'Cards' ? onNavigate('cards') : onNavigate('transactions', { transactions: { from: `${competence}-01`, to: lastDay(competence), accountId: scopeAccountId } })
   const targetLabel = { Calendar: 'Ver na Agenda', Cards: 'Ver em Cartões', Entries: 'Ver nos Lançamentos' } as const
+  // FINUX-17: uma parte realizada abre os itens que a formam (no máximo uma aberta por vez); as previstas seguem levando à Agenda ou a Cartões.
+  const [open, setOpen] = useState<string | null>(null)
+  const detailed = (part: MonthlyComponent) => part.status === 'Realized' && (detailedCompositionCodes as readonly string[]).includes(part.code) && Number(part.amount) !== 0
   return <section className="ov-card ov-composition" aria-labelledby="ov-composition-title" aria-busy={block.loading || undefined}>
     <header className="ov-card__head"><div><h3 id="ov-composition-title">Composição do fluxo de caixa</h3><p className="ov-meta">De onde vêm as entradas e para onde vão as saídas. Cada parte aparece uma única vez.</p></div></header>
     {block.error ? <OperationalError error={block.error} onRetry={block.retry} retryLabel="Recarregar a composição" />
@@ -178,11 +182,21 @@ export function OverviewComposition({ competence, result, scopeAccountId, consol
               const title = side === 'Inflow' ? 'Entradas' : 'Saídas'
               return <details key={side} className="ov-details ov-composition__side">
                 <summary><span>{title} · {past ? 'realizadas' : 'previstas no mês'}</span><strong className="ov-mono">{money(total)}</strong></summary>
-                <ul className="ov-parts">{parts.map(part => <li key={part.code}>
-                  <div><span>{componentText[part.code] ?? part.code}</span><small className="ov-muted">{part.status === 'Realized' ? 'Realizado' : 'Previsto'}</small></div>
-                  <span className="ov-mono">{money(part.amount)}</span>
-                  <button type="button" className="ov-link" onClick={open(part.target)}>{targetLabel[part.target]} ›</button>
-                </li>)}</ul>
+                <ul className="ov-parts">{parts.map(part => {
+                  const label = componentText[part.code] ?? part.code
+                  const panelId = `ov-composition-items-${part.code}`
+                  const expanded = open === part.code
+                  return <li key={part.code}>
+                    <div><span>{label}</span><small className="ov-muted">{part.status === 'Realized' ? 'Realizado' : 'Previsto'}</small></div>
+                    <span className="ov-mono">{money(part.amount)}</span>
+                    <span className="ov-parts__actions">
+                      {detailed(part) && <button type="button" className="ov-link" aria-expanded={expanded} aria-controls={panelId} aria-label={`${expanded ? 'Ocultar' : 'Ver'} os itens de ${label.toLowerCase()}`}
+                        onClick={() => setOpen(expanded ? null : part.code)}>{expanded ? 'Ocultar itens' : 'Ver itens'}</button>}
+                      <button type="button" className="ov-link" onClick={go(part.target)}>{targetLabel[part.target]} ›</button>
+                    </span>
+                    {expanded && <OverviewCompositionItems id={panelId} workspaceId={workspaceId} competence={competence} scope={scope} code={part.code} label={label} consolidated={consolidated} />}
+                  </li>
+                })}</ul>
                 {parts.length === 0 && <p className="ov-note">Nenhuma parte neste mês.</p>}
               </details>
             })}

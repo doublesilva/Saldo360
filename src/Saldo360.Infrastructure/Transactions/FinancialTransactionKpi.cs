@@ -19,6 +19,7 @@ internal static class FinancialTransactionKpi
 {
     internal sealed class Row
     {
+        public Guid TransactionId { get; init; }
         public Guid AccountId { get; init; }
         public DateOnly Date { get; init; }
         public decimal Revenue { get; init; }
@@ -43,6 +44,7 @@ internal static class FinancialTransactionKpi
             && ((category != null && category.ExcludedFromRevenue) || (parent != null && parent.ExcludedFromRevenue))
         select new Row
         {
+            TransactionId = t.Id,
             AccountId = t.AccountId,
             Date = t.TransactionDate,
             Revenue = t.Type == CategoryType.Income && t.Origin != FinancialTransactionOrigin.PluggyRefund && !nonRevenue ? t.Amount : 0m,

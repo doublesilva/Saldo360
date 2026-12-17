@@ -256,4 +256,64 @@ public sealed class CashConceptsAlignmentTests(PostgresFixture postgres) : Postg
         Assert.Equal([1, 0, 0], [pf.GetProperty("accounts").GetInt32(), pf.GetProperty("integrated").GetInt32(), pf.GetProperty("synced").GetInt32()]);
         Assert.Equal(JsonValueKind.Null, pf.GetProperty("oldestSyncAt").ValueKind);
     }
+
+    private async Task<JsonElement> PartAsync(string code, string scope, Guid? account = null) =>
+        await GetAsync($"financial-dashboard/composition-items?competence={Month}&scope={scope}&code={code}" + (account is null ? "" : $"&accountId={account}"));
+
+    private static string? ComponentOf(JsonElement overview, string code) =>
+        overview.GetProperty("monthlyResult").GetProperty("components").EnumerateArray().Where(c => S(c, "code") == code).Select(c => S(c, "amount")).SingleOrDefault();
+
+    private static IEnumerable<(string Description, string Amount, string Kind)> ItemsOf(JsonElement part) =>
+        part.GetProperty("items").EnumerateArray().Select(i => (S(i, "description"), S(i, "amount"), S(i, "kind")));
+
+    [Fact]
+    public async Task EachRealizedPartOfTheCashCompositionListsItsItemsAndTheirSumIsThePartShownOnTheOverview()
+    {
+        await ArrangeAsync("composicao-itens");
+        var overview = await OverviewAsync("account", _pf);
+
+        var income = await PartAsync("IncomeRealized", "account", _pf);
+        Assert.Equal([("Salário", "3000.00", "Revenue")], ItemsOf(income)); // a devolução não é receita
+        var bank = await PartAsync("BankExpenses", "account", _pf);
+        Assert.Equal([("Aluguel", "1000.00", "Expense"), ("Devolução do aluguel", "-100.00", "Refund")], ItemsOf(bank).OrderBy(i => i.Kind));
+        var invoices = await PartAsync("CardInvoicePayments", "account", _pf);
+        Assert.Equal([("Pagamento da fatura", "300.00", "CardInvoicePayment")], ItemsOf(invoices)); // a compra no cartão não é saída de caixa
+        var sent = await PartAsync("TransfersSent", "account", _pf);
+        Assert.Equal([("Entre contas", "50.00", "Transfer")], ItemsOf(sent));
+        Assert.Equal("Conta PJ", S(sent.GetProperty("items")[0], "account"));
+
+        // A soma dos itens é o valor da parte na Visão Geral, conferido pelo servidor.
+        foreach (var (part, code) in new[] { (income, "IncomeRealized"), (bank, "BankExpenses"), (invoices, "CardInvoicePayments"), (sent, "TransfersSent") })
+        {
+            Assert.Equal(("Complete", ComponentOf(overview, code)), (S(part, "state"), S(part, "total")));
+            Assert.Equal(S(part, "total"), S(part, "official"));
+            Assert.Empty(part.GetProperty("reasons").EnumerateArray());
+        }
+        Assert.Equal(["900.00", "300.00"], [S(bank, "total"), S(invoices, "total")]);
+        var received = await PartAsync("TransfersReceived", "account", _pf);
+        Assert.Equal(("Complete", "0.00", 0), (S(received, "state"), S(received, "total"), received.GetProperty("items").GetArrayLength()));
+    }
+
+    [Fact]
+    public async Task TheRepasseIsAnIncomeItemOfThePfAccountAndTheConsolidatedListsNoInternalTransfer()
+    {
+        await ArrangeAsync("composicao-repasse");
+        await PostAsync("transfers", new { sourceAccountId = _pj, destinationAccountId = _pf, amount = 200m, transferDate = Today, description = "Repasse" });
+
+        // Conta PF sozinha: o repasse da PJ é receita da PF (não transferência recebida), como no Plano × Realizado.
+        var pfIncome = await PartAsync("IncomeRealized", "account", _pf);
+        Assert.Equal([("Repasse", "200.00", "PjRepasse"), ("Salário", "3000.00", "Revenue")], ItemsOf(pfIncome).OrderBy(i => i.Description));
+        Assert.Equal(("Complete", "3200.00"), (S(pfIncome, "state"), S(pfIncome, "official")));
+        Assert.Equal(0, (await PartAsync("TransfersReceived", "account", _pf)).GetProperty("items").GetArrayLength());
+
+        // Consolidado: as transferências entre contas do orçamento são internas e o repasse não é receita.
+        var all = await PartAsync("IncomeRealized", "all");
+        Assert.Equal([("Salário", "3000.00", "Revenue")], ItemsOf(all));
+        Assert.Equal(S(all, "total"), S(all, "official"));
+        Assert.Equal(0, (await PartAsync("TransfersSent", "all")).GetProperty("items").GetArrayLength());
+
+        // Só as partes realizadas têm detalhamento por enquanto.
+        var invalid = await SendAsync(HttpMethod.Get, $"{Root}/financial-dashboard/composition-items?competence={Month}&scope=all&code=PendingPlanned", _session);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+    }
 }

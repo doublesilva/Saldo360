@@ -213,7 +213,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
       <OverviewReconciliation reconciliation={data?.cashFlow?.reconciliation} />
       <div className="ov-top">
         <div className="ov-top__result"><OverviewResult competence={competence} result={data?.monthlyResult ?? null} decision={data?.decision ?? null} plan={planData} block={overviewBlock} /></div>
-        <div className="ov-top__composition"><OverviewComposition competence={competence} result={data?.monthlyResult ?? null} scopeAccountId={data?.scopeAccountId ?? null}
+        <div className="ov-top__composition"><OverviewComposition workspaceId={workspaceId} scope={scope} competence={competence} result={data?.monthlyResult ?? null} scopeAccountId={data?.scopeAccountId ?? null}
           consolidated={(data?.scopeKind ?? scope.kind) === 'all'} block={overviewBlock} onNavigate={onNavigate} /></div>
         <div className="ov-top__balance"><OverviewBalanceCard plan={planBlock} decision={data?.decision ?? null} limit={data?.monthlyResult?.overdraft ?? null} overview={overviewBlock} onNavigate={onNavigate} /></div>
       </div>

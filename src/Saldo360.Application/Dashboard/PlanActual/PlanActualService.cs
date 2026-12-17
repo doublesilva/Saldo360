@@ -17,6 +17,12 @@ public sealed record PlannedFacts(decimal Income, int IncomeCount, decimal Expen
 /// <summary>Movimentações fora do saldo por conta (do mês) e as dos cartões por conta pagadora: o total e, dentro dele, as que o usuário ignorou.</summary>
 public sealed record ReviewFacts(IReadOnlyDictionary<Guid, int> InMonth, IReadOnlyDictionary<Guid, int> CardByPayer,
     IReadOnlyDictionary<Guid, int> IgnoredInMonth, IReadOnlyDictionary<Guid, int> IgnoredCardByPayer);
+/// <summary>
+/// Um lançamento efetivo pela regra única dos indicadores: <c>Revenue</c> (receita), <c>NetExpense</c> (despesa; devolução bancária negativa), <c>Refund</c>,
+/// <c>CardPayment</c> (pagamento de fatura) e, dentro dele, <c>HistoricalInvoicePayment</c> (fatura anterior ao corte de importação, que conta como despesa da conta).
+/// </summary>
+public sealed record RealizedMovementFact(Guid TransactionId, DateOnly Date, string Description, string? Account, string? Category, decimal Revenue, decimal NetExpense,
+    decimal Refund, decimal CardPayment, decimal HistoricalInvoicePayment);
 /// <summary>Conexão Pluggy que alimenta uma conta bancária ou os cartões pagos por uma conta.</summary>
 public sealed record ConnectionLink(Guid ConnectionId, Guid? AccountId, Guid? CardPayerAccountId);
 
@@ -37,6 +43,11 @@ public interface IPlanActualRepository
     /// <summary>Somente a base de planejado/projetado de uma competência (sem revisões nem conexões): usada pela visão de seis meses. Mesmas regras do <see cref="LoadAsync"/>.</summary>
     Task<PlanBasisFacts> LoadBasisAsync(Guid workspaceId, DateOnly month, IReadOnlyList<Guid>? scopeAccountIds, CancellationToken cancellationToken);
     Task<DataFingerprint> FingerprintAsync(Guid workspaceId, CancellationToken cancellationToken);
+    /// <summary>
+    /// Lançamentos efetivos do período, um por linha, com a mesma regra dos indicadores (receita, despesa líquida de devoluções, pagamento de fatura). Detalha as partes
+    /// realizadas da composição do fluxo de caixa. <paramref name="scopeAccountIds"/> nulo = todas as contas do orçamento. Somente leitura.
+    /// </summary>
+    Task<IReadOnlyList<RealizedMovementFact>> LoadRealizedMovementsAsync(Guid workspaceId, DateOnly from, DateOnly through, IReadOnlyList<Guid>? scopeAccountIds, CancellationToken cancellationToken);
 }
 
 /// <summary>
