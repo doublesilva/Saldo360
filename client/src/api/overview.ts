@@ -137,6 +137,8 @@ export interface DecisionVerdict {
   minimumBalance: string | null; minimumDate: string | null; criticalDate: string | null; criticalDateKind: 'FirstBeyondLimit' | 'FirstNegative' | null; deficit: string | null
   withoutInferredState: CoverageState | null; withoutInferredAccountName: string | null; withoutInferredCriticalDate: string | null; withoutInferredDeficit: string | null
   overdraftExitDate: string | null
+  /** A conta citada tem limite de cheque especial: sem ele, saldo negativo já é insuficiência e as frases não falam em limite. */
+  hasOverdraftLimit: boolean; withoutInferredHasOverdraftLimit: boolean
 }
 export interface FinancialDecision {
   state: 'Complete' | 'Partial'; context: DecisionContext; commitments: DecisionCommitments; coverage: DecisionCoverage; safeMargin: DecisionSafeMargin; recovery: DecisionRecovery

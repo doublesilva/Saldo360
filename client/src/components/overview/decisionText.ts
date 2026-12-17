@@ -13,8 +13,11 @@ export interface VerdictText { label: string; title: string; impact: string; /**
 export function verdictText(v: DecisionVerdict, consolidated: boolean): VerdictText {
   const minimum = v.minimumBalance !== null && v.minimumDate ? `Menor saldo previsto de ${money(v.minimumBalance)} em ${formatDate(v.minimumDate)}.` : ''
   const account = consolidated && v.accountName ? ` Conta mais apertada: ${v.accountName}.` : ''
+  const withoutFrom = v.withoutInferredCriticalDate ? ` a partir de ${formatDate(v.withoutInferredCriticalDate)}` : ''
+  const withoutLacking = v.withoutInferredDeficit ? ` (faltariam ${money(v.withoutInferredDeficit)})` : ''
   const without = v.withoutInferredState === 'Insufficient'
-    ? `Sem a receita estimada, o limite do cheque especial não cobre${v.withoutInferredCriticalDate ? ` a partir de ${formatDate(v.withoutInferredCriticalDate)}` : ''}${v.withoutInferredDeficit ? ` (faltariam ${money(v.withoutInferredDeficit)})` : ''}.`
+    ? v.withoutInferredHasOverdraftLimit ? `Sem a receita estimada, o limite do cheque especial não cobre${withoutFrom}${withoutLacking}.`
+      : `Sem a receita estimada, a conta ficaria negativa${withoutFrom}${withoutLacking} e não tem cheque especial.`
     : v.withoutInferredState === 'CoveredWithCredit'
       ? `Sem a receita estimada, o saldo ficaria negativo${v.withoutInferredCriticalDate ? ` a partir de ${formatDate(v.withoutInferredCriticalDate)}` : ''} e dependeria do cheque especial.` : ''
   const withoutAccount = consolidated && v.withoutInferredAccountName ? ` Conta: ${v.withoutInferredAccountName}.` : ''
@@ -31,7 +34,9 @@ export function verdictText(v: DecisionVerdict, consolidated: boolean): VerdictT
       : { label: 'Depende de crédito', title: 'Os pagamentos dependem do cheque especial.', impact: join('É crédito do banco, não saldo seu.', minimum, account, exit) }
     case 'Insufficient': return {
       label: 'Insuficiência projetada', title: v.criticalDate ? `Há risco de insuficiência em ${formatDate(v.criticalDate)}.` : 'Há risco de insuficiência.',
-      impact: join(v.deficit !== null ? `Déficit estimado de ${money(v.deficit)}: o saldo passa do limite do cheque especial.` : 'O valor do déficit ainda não pode ser calculado.', account),
+      impact: join(v.deficit === null ? 'O valor do déficit ainda não pode ser calculado.'
+        : v.hasOverdraftLimit ? `Déficit estimado de ${money(v.deficit)}: o saldo passa do limite do cheque especial.`
+          : `Déficit estimado de ${money(v.deficit)}: o saldo fica negativo e a conta não tem cheque especial.`, account),
     }
     default: return { label: 'Dados insuficientes', title: 'Não é possível confirmar a cobertura com os dados disponíveis.', impact: unavailableReason(v.cause) ?? '' }
   }

@@ -100,6 +100,7 @@ public sealed class FinancialDecisionOverviewTests(PostgresFixture postgres) : P
             Assert.Equal(("Insufficient", "BeyondLimit", "Itaú PF"), (Text(decision, "verdict", "state"), Text(decision, "verdict", "cause"), Text(decision, "verdict", "accountName")));
             Assert.Equal((Today.ToString("yyyy-MM-dd"), "FirstBeyondLimit", "400.00"),
                 (Text(decision, "verdict", "criticalDate"), Text(decision, "verdict", "criticalDateKind"), Text(decision, "verdict", "deficit")));
+            Assert.False(decision.GetProperty("verdict").GetProperty("hasOverdraftLimit").GetBoolean()); // limite zero: o déficit não é "passar do limite"
         }
         Assert.Equal("Unavailable", Text(all, "safeMargin", "state"));
         Assert.Contains("ConsolidatedScope", all.GetProperty("safeMargin").GetProperty("reasons").EnumerateArray().Select(r => r.GetString()));

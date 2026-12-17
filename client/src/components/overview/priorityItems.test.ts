@@ -64,6 +64,14 @@ describe('Onde preciso agir — escolha e ordem dos itens', () => {
     const covered = buildPriorityItems({ ...input, decision: { ...base, verdict: verdict({ cause: 'DependsOnInferredIncome', withoutInferredState: 'CoveredWithCredit', withoutInferredCriticalDate: '2026-11-25' }) } })
       .find(i => i.key === 'coverage')!
     expect(covered.rank).toBe(2); expect(plain(covered.impact)).toBe('Sem a receita estimada, o saldo ficaria negativo a partir de 25/11/2026 e dependeria do cheque especial.')
+    // Conta sem cheque especial (no consolidado, a PJ): a frase não fala em limite que não existe.
+    const noLimit = buildPriorityItems({ ...input, decision: { ...base, context: { ...base.context, scopeKind: 'all' }, verdict: { ...depends, withoutInferredAccountName: 'Nubank PJ',
+      withoutInferredCriticalDate: '2027-01-10', withoutInferredDeficit: '3778.01', withoutInferredHasOverdraftLimit: false } } }).find(i => i.key === 'coverage')!
+    expect(plain(noLimit.impact)).toBe('Sem a receita estimada, a conta ficaria negativa a partir de 10/01/2027 (faltariam R$ 3.778,01) e não tem cheque especial. Conta: Nubank PJ. '
+      + 'Menor saldo previsto de -R$ 11.632,39 em 06/01/2027. Conta mais apertada: Itaú PF.')
+    const negative = buildPriorityItems({ ...input, decision: { ...base, verdict: verdict({ state: 'Insufficient', cause: 'BeyondLimit', deficit: '120.00', criticalDate: '2026-11-20',
+      criticalDateKind: 'FirstBeyondLimit', hasOverdraftLimit: false }) } }).find(i => i.key === 'coverage')!
+    expect(plain(negative.impact)).toBe('Déficit estimado de R$ 120,00: o saldo fica negativo e a conta não tem cheque especial.')
     // Coberto com saldo próprio: nenhum aviso.
     expect(buildPriorityItems(input).some(i => i.key === 'coverage')).toBe(false)
   })

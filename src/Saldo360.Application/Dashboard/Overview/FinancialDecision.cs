@@ -84,10 +84,12 @@ public sealed record DecisionRecoveryDto(string State, string? Reason, string? O
 /// estimadas o quadro piora) ou, indisponível, o motivo da cobertura. <c>CriticalDate</c>/<c>CriticalDateKind</c>: FirstBeyondLimit (insuficiência) ou FirstNegative (depende de crédito).
 /// <c>AccountName</c>: a conta da conclusão (no consolidado, a pior). <c>WithoutInferred*</c>: o caminho sem receitas estimadas quando ele é pior (estado, conta, data crítica, déficit).
 /// <c>Quality</c>: Confirmed, Preliminary (há <c>QualityReasons</c> ou depende de estimativa) ou Unavailable.
+/// <c>HasOverdraftLimit</c>/<c>WithoutInferredHasOverdraftLimit</c>: a conta citada tem limite de cheque especial informado (sem ele, qualquer saldo negativo já é insuficiência).
 /// </summary>
 public sealed record DecisionVerdictDto(string State, string Cause, string Quality, IReadOnlyList<string> QualityReasons, Guid? AccountId, string? AccountName,
     string? MinimumBalance, DateOnly? MinimumDate, DateOnly? CriticalDate, string? CriticalDateKind, string? Deficit,
-    string? WithoutInferredState, string? WithoutInferredAccountName, DateOnly? WithoutInferredCriticalDate, string? WithoutInferredDeficit, DateOnly? OverdraftExitDate);
+    string? WithoutInferredState, string? WithoutInferredAccountName, DateOnly? WithoutInferredCriticalDate, string? WithoutInferredDeficit, DateOnly? OverdraftExitDate,
+    bool HasOverdraftLimit = false, bool WithoutInferredHasOverdraftLimit = false);
 
 public sealed record FinancialDecisionDto(string State, DecisionContextDto Context, DecisionCommitmentsDto Commitments, DecisionCoverageDto Coverage, DecisionSafeMarginDto SafeMargin,
     DecisionRecoveryDto Recovery, bool SnapshotConsistent, IReadOnlyList<string> Notes, DecisionVerdictDto? Verdict = null);
@@ -220,8 +222,11 @@ public static class FinancialDecisionCalculator
         var quality = reasons.Count == 0 && dependent is null && coverage.Reliability == "Complete" ? "Confirmed" : "Preliminary";
         return new(worst.State, cause, quality, reasons, worst.AccountId, worst.Name, worst.MinimumBalance, worst.MinimumDate, critical, kind,
             worst.State == Insufficient ? worst.Deficit : null, dependent?.GuaranteedState, dependent?.Name, withoutCritical,
-            dependent?.GuaranteedState == Insufficient ? dependent.GuaranteedDeficit : null, recovery.ProjectedExitDate);
+            dependent?.GuaranteedState == Insufficient ? dependent.GuaranteedDeficit : null, recovery.ProjectedExitDate, HasLimit(worst), dependent is not null && HasLimit(dependent));
     }
+
+    // Mesma regra da avaliação: limite ausente ou zero não é crédito disponível.
+    private static bool HasLimit(DecisionAccountCoverageDto account) => account.Limit is { } limit && decimal.Parse(limit, CultureInfo.InvariantCulture) > 0m;
 
     public static DecisionCoverageDto Coverage(IReadOnlyList<DecisionAccountInput> inputs, IReadOnlyList<DecisionAccountCoverageDto> accounts, DateOnly today, DateOnly first, DateOnly last, decimal obligationsConsidered)
     {

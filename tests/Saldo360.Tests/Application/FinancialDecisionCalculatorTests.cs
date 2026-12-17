@@ -373,12 +373,21 @@ public sealed class FinancialDecisionCalculatorTests
         var short_ = Account(Snapshot(100m, pending: [Row(D(26), expense: 2000m)]), limit: 1000m, name: "Apertada");
         var verdict = Verdict(comfortable, short_);
         Assert.Equal(("Insufficient", "BeyondLimit", "Apertada", D(26), "900.00"), (verdict.State, verdict.Cause, verdict.AccountName, verdict.CriticalDate, verdict.Deficit));
+        Assert.True(verdict.HasOverdraftLimit);
 
         // Covered nas duas, mas uma só fica no positivo com a receita estimada: a dependência aparece com a conta dela, mesmo não sendo a "pior" pelo estado esperado.
         var dependent = Account(Snapshot(100m, pending: [Row(D(25), expense: 600m)], inferred: [Row(D(24), income: 1000m)]), limit: 1000m, name: "Depende");
         var both = Verdict(comfortable, dependent);
         Assert.Equal(("Covered", "DependsOnInferredIncome", "CoveredWithCredit", "Depende", D(25)),
             (both.State, both.Cause, both.WithoutInferredState, both.WithoutInferredAccountName, both.WithoutInferredCriticalDate));
+        Assert.True(both.WithoutInferredHasOverdraftLimit); Assert.False(both.HasOverdraftLimit); // a folgada não tem limite informado
+
+        // Conta PJ sem cheque especial: sem a receita estimada qualquer saldo negativo já é insuficiência, e o veredito diz que ela não tem limite.
+        var pj = Account(Snapshot(100m, pending: [Row(D(25), expense: 600m)], inferred: [Row(D(24), income: 1000m)]), name: "PJ", scope: "PJ");
+        var withPj = Verdict(Account(Snapshot(100m, pending: [Row(D(25), expense: 300m)]), limit: 1000m, name: "PF"), pj);
+        Assert.Equal(("CoveredWithCredit", "PF", true), (withPj.State, withPj.AccountName, withPj.HasOverdraftLimit));
+        Assert.Equal(("Insufficient", "PJ", D(25), "500.00", false),
+            (withPj.WithoutInferredState, withPj.WithoutInferredAccountName, withPj.WithoutInferredCriticalDate, withPj.WithoutInferredDeficit, withPj.WithoutInferredHasOverdraftLimit));
     }
 
     [Fact]

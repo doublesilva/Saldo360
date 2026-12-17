@@ -11,7 +11,7 @@ export const accountCoverage = (over: Partial<DecisionAccountCoverage> = {}): De
 export const verdict = (over: Partial<DecisionVerdict> = {}): DecisionVerdict => ({
   state: 'Covered', cause: 'OwnFunds', quality: 'Confirmed', qualityReasons: [], accountId: 'a1', accountName: 'Itaú PF', minimumBalance: '400.00', minimumDate: '2026-11-20',
   criticalDate: null, criticalDateKind: null, deficit: null, withoutInferredState: null, withoutInferredAccountName: null, withoutInferredCriticalDate: null, withoutInferredDeficit: null,
-  overdraftExitDate: null, ...over,
+  overdraftExitDate: null, hasOverdraftLimit: true, withoutInferredHasOverdraftLimit: true, ...over,
 })
 
 export function decision(over: Partial<FinancialDecision> = {}): FinancialDecision {
