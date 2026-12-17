@@ -209,17 +209,87 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     await waitFor(() => expect(within(actions).getAllByRole('listitem')).toHaveLength(2))
     expect(within(await openBell(actions)).getAllByRole('listitem').length).toBeGreaterThan(2)
     expect(screen.getByText('Consultar fluxo de caixa PF e PJ').closest('details')?.open).toBe(false)
-    // Visão móvel (V4): indicadores, avisos, próximos compromissos e últimos lançamentos primeiro; orçamento, evolução e contas recolhidos em seguida.
+    // FINUX-35: no celular, "Hoje" e as próximas ações abrem a página; o resto da análise fica recolhido em "Análise do mês", na ordem de antes.
     fireEvent.keyDown(window, { key: 'Escape' })
     const headings = screen.getAllByRole('heading', { level: 3 }).map(title)
-    const firsts = ['Resumo do mês', 'Próximas ações', 'Próximos compromissos', 'Últimos lançamentos', 'Orçamento mensal'].map(name => headings.indexOf(name))
+    expect(headings.slice(0, 2)).toEqual(['Hoje', 'Próximas ações'])
+    const analysis = screen.getByText('Análise do mês').closest('details')!
+    expect(analysis.open).toBe(false)
+    const inside = within(analysis).getAllByRole('heading', { level: 3 }).map(title)
+    const firsts = ['Resumo do mês', 'Próximos compromissos', 'Últimos lançamentos', 'Orçamento mensal'].map(name => inside.indexOf(name))
     expect(firsts.every((index, position) => index >= 0 && (position === 0 || index > firsts[position - 1]))).toBe(true)
-    for (const [summary, inside] of [['Orçamento e evolução', 'Orçamento mensal'], ['Contas e metas', 'Contas']]) {
-      const disclosure = screen.getByText(summary).closest('details')!
+    for (const [summary, nested] of [['Orçamento e evolução', 'Orçamento mensal'], ['Contas e metas', 'Contas']]) {
+      const disclosure = within(analysis).getByText(summary).closest('details')!
       expect(disclosure.open).toBe(false)
-      expect(within(disclosure).getAllByRole('heading').map(title)).toContain(inside)
+      expect(within(disclosure).getAllByRole('heading').map(title)).toContain(nested)
     }
     expect(screen.queryByRole('complementary', { name: 'Contas, compromissos e metas' })).toBeNull()
+  })
+
+  describe('FINUX-35: bloco "Hoje" no celular', () => {
+    const mobile = () => vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    const today = () => card('Hoje')
+
+    it('diz o veredito, o menor saldo, o caminho do cheque especial e por que a disponibilidade não tem valor; a ação de cobertura não se repete', async () => {
+      mobile(); const base = decision()
+      mockApi({ overview: withDecision({
+        verdict: verdict({ state: 'CoveredWithCredit', cause: 'UsesOverdraft', quality: 'Preliminary', qualityReasons: ['BalanceDivergentFromBank'], minimumBalance: '-10809.28', minimumDate: '2026-11-24',
+          criticalDate: '2026-11-17', criticalDateKind: 'FirstNegative' }),
+        coverage: { ...base.coverage, state: 'CoveredWithCredit', minimumBalance: '-10809.28', caveats: ['BalanceDivergentFromBank'] },
+        recovery: { ...base.recovery, expectedClosingUsed: '10809.28', projectedExitDate: '2027-06-01' },
+        safeMargin: { ...base.safeMargin, state: 'Preliminary', reasons: ['BalanceDivergentFromBank'], ownFundsAmount: null },
+      }) }); renderPage()
+      await waitFor(() => expect(text(today())).toContain('Depende de crédito'))
+      expect(text(today())).toContain('Preliminar')
+      expect(text(today())).toContain('Os pagamentos dependem do cheque especial.')
+      expect(text(today())).toContain('Menor saldo previsto-R$ 10.809,28 em 24/11/2026')
+      expect(text(today())).toContain('Cheque especialR$ 1.000,00 hoje → R$ 10.809,28 no fechamento · saída prevista em 01/06/2027')
+      expect(text(today())).toContain('Disponível para gastar à vistaIndisponível · O saldo calculado diverge do saldo informado pelo banco.')
+      // O veredito está no "Hoje": as ações não o repetem, mas o sino continua com ele.
+      const actions = card('Próximas ações')
+      await waitFor(() => expect(within(actions).getAllByRole('listitem').length).toBeGreaterThan(0))
+      expect(text(actions)).not.toContain('Os pagamentos dependem do cheque especial')
+      fireEvent.click(screen.getByRole('button', { name: /^Avisos/ }))
+      expect(text(screen.getByRole('dialog', { name: 'Todos os avisos' }))).toContain('Os pagamentos dependem do cheque especial')
+      fireEvent.keyDown(window, { key: 'Escape' })
+      fireEvent.click(within(today()).getByRole('button', { name: 'Simular ›' }))
+      expect(navigations.at(-1)).toEqual({ section: 'planning', context: { planningTab: 'scenarios', competence: '2026-10' } })
+      fireEvent.click(within(today()).getByRole('button', { name: 'Agenda ›' }))
+      expect(navigations.at(-1)?.section).toBe('calendar')
+    })
+
+    it('sem cheque especial mostra o saldo de hoje e do fechamento; no consolidado cita a conta mais apertada e o motivo da disponibilidade', async () => {
+      mobile(); const base = decision()
+      const all = withDecision({
+        context: { ...base.context, scopeKind: 'all', accountId: null, bankBalance: '2500.00', overdraftUsed: '0.00' },
+        recovery: { ...base.recovery, expectedClosingUsed: '0.00' },
+        coverage: { ...base.coverage, projectedClosing: '900.00' },
+        safeMargin: { ...base.safeMargin, state: 'Unavailable', amount: null, reasons: ['ConsolidatedScope'], ownFundsAmount: null },
+      })
+      mockApi({ overview: { ...all, scopeKind: 'all', scopeAccountId: null } }); renderPage()
+      await waitFor(() => expect(text(today())).toContain('Compromissos cobertos'))
+      expect(text(today())).toContain('SaldoR$ 2.500,00 hoje → R$ 900,00 no fechamento'); expect(text(today())).not.toContain('Cheque especial')
+      expect(text(today())).toContain('R$ 400,00 em 20/11/2026 · Itaú PF')
+      expect(text(today())).toContain('Indisponível · Calculada por conta: escolha uma conta para ver.')
+    })
+
+    it('com fundos próprios conferidos mostra o valor; sem decisão do servidor não conclui nada', async () => {
+      mobile(); const base = decision()
+      mockApi({ overview: withDecision({ safeMargin: { ...base.safeMargin, ownFundsAmount: '350.00' } }) }); renderPage()
+      await waitFor(() => expect(text(today())).toContain('Disponível para gastar à vistaR$ 350,00'))
+      cleanup(); mobile()
+      mockApi({ overview: withSummary({ decision: null }) }); renderPage()
+      await waitFor(() => expect(text(today())).toContain('Dados insuficientes'))
+      expect(text(today())).not.toMatch(/R\$/)
+    })
+
+    it('no desktop o bloco "Hoje" não existe e o resumo continua no topo', async () => {
+      mockApi(); renderPage()
+      await loaded()
+      expect(screen.queryByRole('region', { name: 'Hoje' })).toBeNull()
+      expect(screen.queryByText('Análise do mês')).toBeNull()
+      expect(screen.getAllByRole('heading', { level: 3 }).map(title)[0]).toBe('Resumo do mês')
+    })
   })
 
   it('no celular o cabeçalho reúne mês e conta, avisos e novo lançamento, e abre os campos sob demanda', async () => {

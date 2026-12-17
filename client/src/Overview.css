@@ -520,6 +520,17 @@
 .ov-legend .ov-legend__projected { border-top-style: dashed; }
 .ov-legend .ov-legend__below { width: .8rem; height: .8rem; border: 0; border-radius: 2px; background: color-mix(in srgb, var(--ov-danger) 25%, transparent); }
 .ov-outlook { align-content: start; }
+/* FINUX-35: bloco "Hoje" do celular — veredito primeiro, três fatos curtos e atalhos, numa altura de tela. */
+.ov-today { gap: .75rem; }
+.ov-today__verdict { display: grid; gap: .25rem; }
+.ov-today__label { margin: 0; font-size: 1.25rem; font-weight: 650; line-height: 1.25; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.ov-today__title { margin: 0; }
+.ov-today__facts { display: grid; gap: .5rem; margin: 0; }
+.ov-today__facts > div { display: grid; gap: .05rem; }
+.ov-today__facts dt { color: var(--ov-muted); font-size: .8125rem; }
+.ov-today__facts dd { margin: 0; overflow-wrap: anywhere; }
+.ov-today__shortcuts { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+.ov-analysis > summary { font-weight: 600; }
 .ov-outlook__main, .ov-outlook__peak { display: grid; gap: .2rem; }
 .ov-outlook__month { font-size: 1.5rem; font-weight: 650; line-height: 1.2; }
 .ov-outlook__peak { padding-top: .9rem; border-top: 1px solid var(--ov-border); }

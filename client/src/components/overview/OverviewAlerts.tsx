@@ -27,9 +27,12 @@ export function AlertList({ id, items, onNavigate, onReload }: { id?: string; it
   </li>)}</ul>
 }
 
-/** `coveredKey`: aviso já respondido por outro bloco da página (a recuperação do cheque especial); continua no sino, mas não repete aqui. */
-export function OverviewAlerts({ items, coveredKey = null, state, onNavigate, onReload, onOpenAll }: { items: PriorityItem[]; coveredKey?: string | null; state: AlertsState; onNavigate: Go; onReload: () => void; onOpenAll: () => void }) {
-  const shown = visibleItems(items.filter(item => item.key !== coveredKey), false)
+/**
+ * `covered`: avisos já respondidos por outro bloco da página (a recuperação do cheque especial; no celular, também a situação do bloco "Hoje"); continuam no sino,
+ * mas não se repetem aqui.
+ */
+export function OverviewAlerts({ items, covered = [], state, onNavigate, onReload, onOpenAll }: { items: PriorityItem[]; covered?: readonly string[]; state: AlertsState; onNavigate: Go; onReload: () => void; onOpenAll: () => void }) {
+  const shown = visibleItems(items.filter(item => !covered.includes(item.key)), false)
   const run = runner(onNavigate, onReload)
   const hidden = items.length - shown.length
   return <section className="ov-card ov-alerts" aria-labelledby="ov-alerts-title" aria-busy={state.loading || undefined}>
@@ -42,7 +45,7 @@ export function OverviewAlerts({ items, coveredKey = null, state, onNavigate, on
       ? <div className="ov-alerts__loading"><LoadingNote>Verificando pontos de atenção</LoadingNote><Skeleton width="min(22rem, 90%)" height="1rem" /><Skeleton width="min(14rem, 60%)" height=".8rem" /></div>
       : <p className="ov-meta" role="status">Carregando mais sinais…</p>)}
     {state.failed && !state.loading && <p className="ov-meta ov-alerts__failed" role="alert">Não foi possível carregar todos os sinais, então esta lista pode estar incompleta. <button type="button" className="ov-link" onClick={onReload}>Tentar novamente</button></p>}
-    {!state.loading && !state.failed && shown.length === 0 && <p className="ov-empty ov-alerts__empty">{items.length === 0 ? 'Nenhuma ação prioritária identificada com os dados atuais.' : 'Nenhuma outra ação além da recuperação do cheque especial.'}</p>}
+    {!state.loading && !state.failed && shown.length === 0 && <p className="ov-empty ov-alerts__empty">{items.length === 0 ? 'Nenhuma ação prioritária identificada com os dados atuais.' : covered.includes('coverage') ? 'Nenhuma outra ação além da situação mostrada acima.' : 'Nenhuma outra ação além da recuperação do cheque especial.'}</p>}
     {hidden > 0 && <button type="button" className="ov-link ov-alerts__more" aria-haspopup="dialog" onClick={onOpenAll}>{items.length === 1 ? 'Ver o aviso no sino' : `Ver todas as ${items.length} ações no sino`}</button>}
   </section>
 }
