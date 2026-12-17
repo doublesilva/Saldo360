@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { getPlanActual, type PlanActualDashboard, type PlanActualScopeChoice } from '../../api/planActual'
 import { getDashboardOverview } from '../../api/overview'
 import type { BudgetGroup } from '../budget/budgetText'
@@ -140,10 +140,10 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
     </select>
   </>
   const bell = <OverviewBell items={items} state={alertsState} open={bellOpen} onOpenChange={setBellOpen} onNavigate={onNavigate} onReload={reloadAll} />
-  const actions = <OverviewAlerts items={items} covered={coveredKey ? [coveredKey] : []} state={alertsState} onNavigate={onNavigate} onReload={reloadAll} onOpenAll={() => setBellOpen(true)} />
-  const todayActions = <OverviewAlerts items={items} covered={todayCovered} state={alertsState} onNavigate={onNavigate} onReload={reloadAll} onOpenAll={() => setBellOpen(true)} />
-  const trend = <OverviewBalanceTrend workspaceId={workspaceId} competence={competence} accountId={data?.scopeAccountId ?? null} refreshKey={projectionKey} decision={data?.decision ?? null} block={overviewBlock} wide={outlook.state === 'none'} />
-  const outlookCard = <OverviewOverdraftOutlook load={outlook} onOpen={() => data?.scopeAccountId && onNavigate('planning', { planningTab: 'six', competence, recoveryScope: { kind: 'account', accountId: data.scopeAccountId } })} />
+  const actions = <OverviewAlerts items={items} covered={compact ? todayCovered : coveredKey ? [coveredKey] : []} state={alertsState} onNavigate={onNavigate} onReload={reloadAll} onOpenAll={() => setBellOpen(true)} />
+  const setupGuide = <OverviewSetupGuide workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey} plan={sixMonths} onNavigate={onNavigate} />
+  // FINUX-35: no celular a análise do mês fica recolhida abaixo do bloco "Hoje"; no desktop o mesmo conteúdo fica aberto. Os blocos são montados uma vez e só mudam de lugar.
+  const analysis = (content: ReactNode) => compact ? <details className="ov-details ov-more ov-analysis"><summary>Análise do mês</summary>{content}</details> : content
   const newEntry = () => onNavigate('transactions', { newTransaction: true })
 
   return <div className="ov" aria-live="polite">
@@ -179,37 +179,26 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
       </div>}
     </header>
 
-    {compact ? <>
-      {/* FINUX-35: no celular, a decisão cabe numa tela (veredito, menor saldo, cheque especial, disponibilidade e duas ações); o resto da análise fica recolhido. */}
-      <OverviewToday data={data} loading={overviewBlock.loading} outlook={outlook} competence={competence} onNavigate={onNavigate} />
-      {todayActions}
-      <OverviewSetupGuide workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey} plan={sixMonths} onNavigate={onNavigate} />
-      <details className="ov-details ov-more ov-analysis"><summary>Análise do mês</summary>
-        <div className="ov-dashboard-lead">
-          <OverviewSummary competence={competence} kind={kind} result={data?.monthlyResult ?? null} decision={data?.decision ?? null} plan={planData} planLoading={planBlock.loading} block={overviewBlock} />
-          {trend}
-          {outlookCard}
-          <OverviewMovement data={data} loading={overviewBlock.loading} competence={competence} kind={kind} />
-          <OverviewBudgetSummary control={data?.pfBudgetControl ?? null} loading={overviewBlock.loading} onOpen={() => onNavigate('budgets', { competence })} />
-        </div>
-        <div className="ov-grid ov-grid--compact">
-          {upcoming}
-          {recent}
-          <details className="ov-details ov-more"><summary>Orçamento e evolução</summary><div className="ov-grid">{budget}{evolution}</div></details>
-          <details className="ov-details ov-more"><summary>Contas{hasGoals ? ' e metas' : ''}</summary><div className="ov-grid">{accounts}{goals}</div></details>
-        </div>
-      </details>
-    </> : <>
+    {/* FINUX-35: no celular, a decisão cabe numa tela (veredito, menor saldo, cheque especial, disponibilidade e duas ações). */}
+    {compact && <OverviewToday data={data} loading={overviewBlock.loading} outlook={outlook} competence={competence} onNavigate={onNavigate} />}
+    {compact && actions}
+    {compact && setupGuide}
+    {analysis(<>
       <div className="ov-dashboard-lead">
         <OverviewSummary competence={competence} kind={kind} result={data?.monthlyResult ?? null} decision={data?.decision ?? null} plan={planData} planLoading={planBlock.loading} block={overviewBlock} />
-        {trend}
-        {outlookCard}
+        <OverviewBalanceTrend workspaceId={workspaceId} competence={competence} accountId={data?.scopeAccountId ?? null} refreshKey={projectionKey} decision={data?.decision ?? null} block={overviewBlock} wide={outlook.state === 'none'} />
+        <OverviewOverdraftOutlook load={outlook} onOpen={() => data?.scopeAccountId && onNavigate('planning', { planningTab: 'six', competence, recoveryScope: { kind: 'account', accountId: data.scopeAccountId } })} />
         <OverviewMovement data={data} loading={overviewBlock.loading} competence={competence} kind={kind} />
         <OverviewBudgetSummary control={data?.pfBudgetControl ?? null} loading={overviewBlock.loading} onOpen={() => onNavigate('budgets', { competence })} />
-        {actions}
+        {!compact && actions}
       </div>
-      <OverviewSetupGuide workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey} plan={sixMonths} onNavigate={onNavigate} />
-      <div className="ov-grid">
+      {!compact && setupGuide}
+      {compact ? <div className="ov-grid ov-grid--compact">
+        {upcoming}
+        {recent}
+        <details className="ov-details ov-more"><summary>Orçamento e evolução</summary><div className="ov-grid">{budget}{evolution}</div></details>
+        <details className="ov-details ov-more"><summary>Contas{hasGoals ? ' e metas' : ''}</summary><div className="ov-grid">{accounts}{goals}</div></details>
+      </div> : <div className="ov-grid">
         <div className="ov-grid__main">
           {budget}
           {evolution}
@@ -220,8 +209,8 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
           {upcoming}
           {goals}
         </aside>
-      </div>
-    </>}
+      </div>}
+    </>)}
 
     {/* Nível "Investigar" (diretriz, princípio 4): conferências detalhadas ficam no fim, recolhidas; o selo do cabeçalho resume a qualidade dos dados. */}
     <section className="ov-investigate" aria-labelledby="ov-investigate-title">

@@ -75,12 +75,15 @@ describe('Composição Folio', () => {
       expect(order.every(index => index >= 0)).toBe(true)
       expect([...order].sort((a, b) => a - b)).toEqual(order)
     }
+    // FINUX-35: no celular o bloco "Hoje" e as ações vêm antes da análise do mês, que fica recolhida.
+    inOrder(view, ['<OverviewQualityBadge', '<OverviewToday', '{compact && actions}', '{analysis(', 'ov-dashboard-lead', '<OverviewSummary']);
+    expect(page).toMatch(/compact \? <details className="ov-details ov-more ov-analysis"><summary>Análise do mês<\/summary>/)
     inOrder(view, ['<OverviewQualityBadge', '<OverviewSummary', '<OverviewBalanceTrend', '<OverviewOverdraftOutlook', '<OverviewMovement', '<OverviewBudgetSummary', '{!compact && actions}', 'ov-grid--compact', 'ov-investigate', '<OverviewMonthlyCash', '<OverviewResult', '<OverviewComposition', '<OverviewBalanceCard'])
     // Celular: compromissos e lançamentos antes do orçamento recolhido; desktop: coluna principal e lateral.
     inOrder(view.slice(view.indexOf('ov-grid--compact')), ['{upcoming}', '{recent}', '{budget}', '{evolution}', '{accounts}', '{goals}'])
     inOrder(view.slice(view.indexOf('ov-grid__main')), ['{budget}', '{evolution}', '{recent}', '{accounts}', '{upcoming}', '{goals}', 'ov-investigate'])
     // Os blocos da grade são montados uma vez e só mudam de lugar entre desktop e celular (V4).
-    for (const block of ['<OverviewBudgetProgress', '<OverviewEvolutionSection', '<OverviewRecent', '<OverviewAccounts', '<OverviewUpcoming', '<OverviewGoals', '<OverviewAlerts']) expect(page.split(block)).toHaveLength(2)
+    for (const block of ['<OverviewBudgetProgress', '<OverviewEvolutionSection', '<OverviewRecent', '<OverviewAccounts', '<OverviewUpcoming', '<OverviewGoals', '<OverviewAlerts', '<OverviewSummary', '<OverviewMovement', '<OverviewBudgetSummary', '<OverviewSetupGuide', '<OverviewToday']) expect(page.split(block)).toHaveLength(2)
     expect(page).not.toContain('OverviewDataQuality')
     for (const legacy of ['Disclosure', 'OverviewDecision', 'OverviewBudgetControl', 'OverviewCashFlow', 'OverviewRecovery', 'OverviewProjectedRecovery', 'OverviewActions', 'OverviewIndicators', 'OverviewAside']) {
       expect(page).not.toContain(legacy)

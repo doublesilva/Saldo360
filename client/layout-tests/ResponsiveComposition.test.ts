@@ -12,8 +12,9 @@ const priority = src('components/overview/priorityItems.ts')
 const shell = src('components/AppShell.tsx')
 
 describe('Composição responsiva da Visão Geral', () => {
-  it('desktop: indicadores na largura toda, evolução do saldo com 2/3 ao lado da recuperação e três blocos na faixa seguinte; no celular as ações vêm logo após os indicadores', () => {
-    expect(overview).toMatch(/ov-dashboard-lead[\s\S]*<OverviewSummary[\s\S]*\{compact && actions\}[\s\S]*<OverviewBalanceTrend[\s\S]*\{!compact && actions\}/)
+  it('desktop: indicadores na largura toda, evolução do saldo com 2/3 ao lado da recuperação e três blocos na faixa seguinte; no celular as ações vêm logo após o bloco "Hoje"', () => {
+    // FINUX-35: no celular, "Hoje" e as ações antes da análise do mês (recolhida); no desktop as ações fecham a faixa dos indicadores.
+    expect(overview).toMatch(/<OverviewToday[\s\S]*\{compact && actions\}[\s\S]*ov-dashboard-lead[\s\S]*<OverviewSummary[\s\S]*<OverviewBalanceTrend[\s\S]*\{!compact && actions\}/)
     expect(css).toMatch(/@container ov \(min-width: 62rem\)\s*\{\s*\.ov-dashboard-lead \{ grid-template-columns: repeat\(6, minmax\(0, 1fr\)\)/)
     expect(css).toMatch(/\.ov-dashboard-lead > \.ov-trend \{ grid-column: span 4/)
     expect(css).toMatch(/\.ov-dashboard-lead \.financial-amount \{ white-space: nowrap/)
@@ -23,7 +24,7 @@ describe('Composição responsiva da Visão Geral', () => {
     expect(overview.indexOf('ov-filters')).toBeLessThan(overview.indexOf('ov-dashboard-lead'))
     // No máximo dois avisos na página (V2); a lista completa fica no sino do cabeçalho.
     expect(priority).toContain('VISIBLE_ITEMS = 2')
-    expect(alerts).toContain('visibleItems(items.filter(item => item.key !== coveredKey), false)')
+    expect(alerts).toContain('visibleItems(items.filter(item => !covered.includes(item.key)), false)')
     expect(overview).toMatch(/<details className="ov-details ov-more"><summary>Consultar fluxo de caixa PF e PJ/)
   })
 
