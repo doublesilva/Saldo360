@@ -122,7 +122,8 @@ export const resultReasonText: Record<string, string> = {
 
 /** Motivo pelo qual a meta de recuperação ainda não pôde ser fixada (códigos do servidor). */
 export const recoveryPendingText: Record<string, string> = {
-  ProjectionUnavailable: 'não há projeção confiável do fechamento', CardCoverageIncomplete: 'há faturas de cartão sem conta pagadora identificada',
+  // CardCoverageIncomplete aqui vem da projeção dos cartões (fatura ainda estimada ou não fechada pelo banco), não de fatura sem conta pagadora.
+  ProjectionUnavailable: 'não há projeção confiável do fechamento', CardCoverageIncomplete: 'parte das faturas dos cartões ainda é estimativa ou aguarda o fechamento pelo banco',
   DebtCoverageIncomplete: 'há parcelas de dívida sem conta responsável', NoBankObservation: 'o banco ainda não informou o saldo',
 }
 

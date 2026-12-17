@@ -273,6 +273,22 @@ describe('Visão Geral — composição do dashboard Folio', () => {
       expect(text(today())).toContain('Indisponível · Calculada por conta: escolha uma conta para ver.')
     })
 
+    it('meta de recuperação pendente: a disponibilidade diz que a meta ainda não pôde ser calculada e por quê, sem pedir para registrá-la', async () => {
+      mobile(); const base = decision()
+      mockApi({ overview: withDecision({
+        recovery: { ...base.recovery, state: 'Pending', reason: 'CardCoverageIncomplete', target: null, projectedRecovery: null, gapToTarget: null },
+        safeMargin: { ...base.safeMargin, state: 'Unavailable', amount: null, reasons: ['RecoveryTargetUnavailable'], ownFundsAmount: null },
+      }) }); renderPage()
+      await waitFor(() => expect(text(today())).toContain('Indisponível · A meta de recuperação do cheque especial ainda não pôde ser calculada: parte das faturas dos cartões ainda é estimativa ou aguarda o fechamento pelo banco.'))
+      expect(text(today())).not.toContain('registrar')
+      cleanup(); mobile()
+      mockApi({ overview: withDecision({
+        recovery: { ...base.recovery, state: 'NotRegistered', reason: null, target: null, projectedRecovery: null, gapToTarget: null },
+        safeMargin: { ...base.safeMargin, state: 'Unavailable', amount: null, reasons: ['RecoveryTargetUnavailable'], ownFundsAmount: null },
+      }) }); renderPage()
+      await waitFor(() => expect(text(today())).toContain('Indisponível · Falta registrar a meta de recuperação do cheque especial.'))
+    })
+
     it('com fundos próprios conferidos mostra o valor; sem decisão do servidor não conclui nada', async () => {
       mobile(); const base = decision()
       mockApi({ overview: withDecision({ safeMargin: { ...base.safeMargin, ownFundsAmount: '350.00' } }) }); renderPage()
@@ -1214,7 +1230,7 @@ describe('Visão Geral — saldo e cheque especial (T14.3)', () => {
     const base = decision()
     mockApi({ plan: overdraftPlan(), overview: withDecision({ recovery: { ...base.recovery, state: 'Pending', reason: 'CardCoverageIncomplete', target: null, projectedRecovery: null, gapToTarget: null } }) }); renderPage()
     const overdraft = await screen.findByLabelText('Cheque especial')
-    await waitFor(() => expect(text(overdraft)).toContain('Aguardando dados para definir a meta: há faturas de cartão sem conta pagadora identificada.'))
+    await waitFor(() => expect(text(overdraft)).toContain('Aguardando dados para definir a meta: parte das faturas dos cartões ainda é estimativa ou aguarda o fechamento pelo banco.'))
     expect(text(overdraft)).not.toContain('Meta cumprida'); expect(text(overdraft)).not.toMatch(/Meta do mês\s*R\$/)
   })
 

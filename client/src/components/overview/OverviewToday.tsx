@@ -3,7 +3,7 @@ import { formatDate } from '../../money'
 import type { Go } from './Overview'
 import { caveat, verdictText } from './decisionText'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
-import { isPositiveAmount, money, monthTitle } from './overviewText'
+import { isPositiveAmount, money, monthTitle, recoveryPendingText } from './overviewText'
 import type { OutlookLoad } from './useOverdraftOutlook'
 
 /** Motivo curto de a disponibilidade segura não ter valor: o código do servidor, na linguagem da tela. */
@@ -12,10 +12,15 @@ const marginReasons: Record<string, string> = {
   CompetenceNotCurrent: 'Calculada só para o mês atual.',
   OpeningBalanceMissing: 'Falta o saldo inicial da conta.',
   BalanceUnavailable: 'O saldo projetado não pôde ser calculado.',
-  RecoveryTargetUnavailable: 'Falta a meta de recuperação do cheque especial.',
 }
 function availabilityReason(decision: FinancialDecision): string {
   const code = decision.safeMargin.reasons[0]
+  // Sem meta de recuperação: pendente (o servidor ainda não pôde calculá-la, e diz por quê) não é o mesmo que nunca registrada.
+  if (code === 'RecoveryTargetUnavailable') {
+    const recovery = decision.recovery
+    if (recovery.state === 'Pending') return `A meta de recuperação do cheque especial ainda não pôde ser calculada: ${(recovery.reason && recoveryPendingText[recovery.reason]) || 'faltam dados'}.`
+    return recovery.state === 'NotRegistered' ? 'Falta registrar a meta de recuperação do cheque especial.' : 'A meta de recuperação do cheque especial não está disponível.'
+  }
   if (code) return marginReasons[code] ?? caveat(code)
   return 'Exige o saldo de hoje conferido com o banco.'
 }
