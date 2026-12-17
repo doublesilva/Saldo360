@@ -1,5 +1,5 @@
 import { formatBrlDecimal, formatDate } from '../../money'
-import { addCalendarMonths, formatMonthYear } from '../../dates'
+import { addCalendarMonths, endOfMonth, formatMonthYear } from '../../dates'
 import type { PlanActualScope } from '../../api/planActual'
 
 // Textos e formatadores da Visão Geral. Valores monetários continuam sendo texto decimal exato: aqui só se formata, nunca se calcula.
@@ -30,6 +30,11 @@ export const shortMonth = (competence: string) => {
 
 /** "DD/MM" de uma data civil. */
 export const dayMonth = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`
+/** FINUX-10/21: período de um resultado, "01 a 31/12/2026"; com `through` no mês (mês corrente, realizado até hoje), "01 a 17/12/2026". */
+export const periodRange = (competence: string, through?: string | null) => {
+  const last = through && through.startsWith(competence) ? through : endOfMonth(`${competence}-01`)
+  return `01 a ${formatDate(last)}`
+}
 /** Nome do mês da competência (ou a `offset` meses dela), em minúsculas. */
 export const monthName = (competence: string, offset = 0) => formatMonthYear(addCalendarMonths(`${competence}-01`, offset)).split(' ')[0].toLowerCase()
 

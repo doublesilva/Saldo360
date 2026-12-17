@@ -540,6 +540,9 @@
 .ov-movement__row { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; padding: .2rem 0; color: var(--ov-muted); font-size: .875rem; }
 .ov-movement__row strong { font-weight: 550; }
 .ov-movement__other { padding-top: .5rem; border-top: 1px solid var(--ov-border); }
+.ov-movement__result { padding-top: .5rem; border-top: 1px solid var(--ov-border); }
+.ov-movement__result .ov-movement__row { color: var(--ov-fg); font-size: .9375rem; }
+.ov-movement__result .ov-meta { margin: .1rem 0 0; }
 .ov-budget-summary__value { font-size: 1.5rem; font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .ov-budget-summary__diff { font-size: .9375rem; font-weight: 600; }
 /* A barra vale o maior entre meta e projetado; passar da meta é atenção (âmbar) e o corte claro marca onde ela termina. */

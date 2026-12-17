@@ -1,18 +1,19 @@
 import type { ReactNode } from 'react'
 import type { FinancialDecision, MonthlyResult } from '../../api/overview'
 import type { PlanActualDashboard } from '../../api/planActual'
-import { endOfMonth } from '../../dates'
+import { addCalendarMonths, endOfMonth } from '../../dates'
 import { formatDate } from '../../money'
 import { FinancialAmount } from '../FinancialAmount'
 import { Icon, type IconName } from '../Icon'
 import { OperationalError } from '../OperationalFeedback'
 import type { ResultBlock } from './OverviewResult'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
-import { dayTime, explain, isPositiveAmount, money, monthName } from './overviewText'
+import { dayTime, explain, isPositiveAmount, money, monthName, periodRange } from './overviewText'
 
 /**
  * Topo da Visão Geral: quanto tenho, como termino o mês e se estou melhorando. Três números do mesmo tamanho, cada um com uma linha curta; todos vêm do servidor. Mês futuro: o primeiro é o
  * saldo com que o mês começa. Mês encerrado: abertura, fechamento e resultado realizado (o saldo do banco é de hoje e não descreve o mês).
+ * FINUX-10/21: o resultado daqui é o de CAIXA (entradas menos saídas) e diz o período; o saldo projetado é o bancário, com a data. O resultado orçamentário fica no card ao lado.
  */
 export function OverviewSummary({ competence, kind, result, decision, plan, planLoading, block }: {
   competence: string; kind: PeriodKind; result: MonthlyResult | null; decision: FinancialDecision | null; plan: PlanActualDashboard | null; planLoading: boolean; block: ResultBlock
@@ -30,11 +31,13 @@ export function OverviewSummary({ competence, kind, result, decision, plan, plan
       {kind === 'Current'
         ? <Figure icon="coin" label="Saldo atual" loading={loading} value={bank} caption={bankCaption(decision)} />
         : <Figure icon="coin" label={past ? 'Saldo de abertura' : `Saldo projetado no fim de ${monthName(competence, -1)}`} loading={balanceLoading} value={opening}
-          caption={opening === null ? 'Ainda não é possível calcular' : past ? `Em ${formatDate(`${competence}-01`)} · calculado pelos lançamentos` : `Saldo com que ${monthName(competence)} começa`} />}
-      <Figure icon="bars" label={past ? 'Saldo no fechamento' : 'Saldo projetado'} loading={balanceLoading} value={closing}
+          caption={opening === null ? 'Ainda não é possível calcular' : past ? `Em ${formatDate(`${competence}-01`)} · calculado pelos lançamentos`
+            : `Em ${formatDate(endOfMonth(`${addCalendarMonths(`${competence}-01`, -1)}`))} · saldo com que ${monthName(competence)} começa`} />}
+      <Figure icon="bars" label={past ? 'Saldo no fechamento' : 'Saldo bancário projetado'} loading={balanceLoading} value={closing}
         caption={closing === null ? explain(plan?.situation.reasons ?? [])[0] ?? 'Ainda não é possível calcular' : `Em ${formatDate(endOfMonth(`${competence}-01`))}${past ? ' · calculado pelos lançamentos' : ''}`} />
-      <Figure icon="target" label={past ? 'Resultado do mês' : 'Resultado projetado'} loading={loading} value={outcome} signed
-        caption={outcome === null ? 'Ainda não é possível calcular' : opening !== null && !balanceLoading ? <>Saldo inicial de <span className="ov-nowrap">{money(opening)}</span></> : 'Entradas menos saídas de caixa'} />
+      <Figure icon="target" label={past ? 'Resultado de caixa do mês' : 'Resultado de caixa projetado'} loading={loading} value={outcome} signed
+        caption={outcome === null ? 'Ainda não é possível calcular' : <>{periodRange(competence)} · {opening !== null && !balanceLoading
+          ? <>saldo inicial de <span className="ov-nowrap">{money(opening)}</span></> : 'entradas menos saídas de caixa'}</>} />
     </>}
   </section>
 }

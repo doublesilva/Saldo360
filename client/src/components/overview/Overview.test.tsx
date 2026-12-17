@@ -88,7 +88,7 @@ const openBell = async (from: HTMLElement) => { fireEvent.click(await within(fro
 const findCard = (name: string) => screen.findByRole('region', { name })
 const openQuality = async () => { fireEvent.click(await screen.findByRole('button', { name: /^Banco sincronizado|^Sem integração|^Sincronização bancária|^Sem sincronização/ })); return screen.getByRole('dialog', { name: 'Qualidade dos dados' }) }
 const budgetTop = () => card('Orçamento PF')
-const movement = () => card('Movimentação')
+const movement = () => card('Resultado orçamentário')
 const plan = (changes: Partial<PlanActualDashboard>): PlanActualDashboard => ({ ...planActual, ...changes })
 const control = (changes: Partial<BudgetControl>) => withSummary({ pfBudgetControl: budgetControl({ scopeKind: 'pf', ...changes }) })
 const withDecision = (changes: Partial<FinancialDecision>) => withSummary({ decision: decision(changes) })
@@ -144,7 +144,7 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     await loaded()
     expect(screen.getByRole('heading', { level: 2 }).textContent).toContain('Outubro de 2026')
     expect(screen.getAllByRole('heading', { level: 3 }).map(title)).toEqual([
-      'Resumo do mês', 'Evolução do saldo', 'Movimentação', 'Orçamento PF', 'Próximas ações', 'Configure seu orçamento', 'Orçamento mensal', 'Evolução financeira', 'Últimos lançamentos', 'Contas', 'Próximos compromissos', 'Metas',
+      'Resumo do mês', 'Evolução do saldo', 'Resultado orçamentário', 'Orçamento PF', 'Próximas ações', 'Configure seu orçamento', 'Orçamento mensal', 'Evolução financeira', 'Últimos lançamentos', 'Contas', 'Próximos compromissos', 'Metas',
       'Investigar', 'Fluxo de caixa PF e PJ', 'Resultado do mês', 'Composição do fluxo de caixa',
     ])
     const order = ['Resumo do mês', 'Próximas ações', 'Orçamento mensal', 'Evolução financeira', 'Investigar', 'Fluxo de caixa PF e PJ', 'Resultado do mês', 'Composição do fluxo de caixa', 'Saldo e cheque especial'].map(name => document.body.innerHTML.indexOf(name))
@@ -166,6 +166,7 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     mockApi(); renderPage()
     await loaded()
     const result = card('Resultado do mês')
+    expect(text(result.querySelector('.ov-card__head'))).toContain('01 a 31/10/2026') // o período, não só "10/2026"
     for (const kpi of ['Entradas de caixa', 'Saídas de caixa', 'Saldo bancário observado', 'Saldo projetado no fechamento']) expect(within(result).getAllByRole('article', { name: kpi })).toHaveLength(1)
     expect(screen.queryByText('Receitas do mês')).toBeNull(); expect(screen.queryByText('Despesas do mês')).toBeNull()
   })
@@ -232,7 +233,7 @@ describe('Visão Geral — composição do dashboard Folio', () => {
       blocks: { cashFlow: { state: 'Partial', reasons: ['OpeningBalanceUnavailable'] } },
     } } }); renderPage()
     await loaded()
-    const projected = screen.getByRole('article', { name: 'Saldo projetado' })
+    const projected = screen.getByRole('article', { name: 'Saldo bancário projetado' })
     expect(within(projected).getByText('Indisponível')).toBeTruthy()
     // Um selo único no cabeçalho conta os pontos parciais; os motivos abrem sob demanda.
     const badge = screen.getByRole('button', { name: /1 ponto parcial$/ })
@@ -886,9 +887,9 @@ describe('Visão Geral — faixa de indicadores', () => {
       projection: { from: '2026-10', months: [month('2026-10', '-900.00'), month('2026-11', '-1500.00'), month('2026-12', '250.00')] } }); renderPage()
     const minimum = await screen.findByRole('article', { name: 'Menor saldo do mês' })
     expect(text(minimum)).toContain('R$ 400,00'); expect(text(minimum)).toContain('em 20/11/2026')
-    const result = screen.getByRole('article', { name: 'Resultado projetado' })
-    // Um resultado positivo convive com saldo negativo: a legenda diz de onde o mês partiu.
-    await waitFor(() => expect(text(result)).toContain('Saldo inicial de -R$ 1.300,00'))
+    const result = screen.getByRole('article', { name: 'Resultado de caixa projetado' })
+    // Um resultado positivo convive com saldo negativo: a legenda diz o período e de onde o mês partiu.
+    await waitFor(() => expect(text(result)).toContain('01 a 31/10/2026 · saldo inicial de -R$ 1.300,00'))
     expect(text(result)).toContain('+R$ 950,00'); expect(result.querySelector('[data-tone="income"]')).toBeTruthy()
     const exit = await findCard('Recuperação financeira')
     await waitFor(() => expect(text(exit)).toContain('Dezembro de 2026'))
@@ -1152,8 +1153,10 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
     expect(within(region).queryByRole('article', { name: 'Saldo atual' })).toBeNull() // nem durante o carregamento
     const opening = await within(region).findByRole('article', { name: 'Saldo projetado no fim de dezembro' })
     await waitFor(() => expect(within(movement()).getByRole('article', { name: 'Receitas previstas' })).toBeTruthy())
-    await waitFor(() => expect(text(opening)).toContain('-R$ 8.106,15')); expect(text(opening)).toContain('Saldo com que janeiro começa')
+    await waitFor(() => expect(text(opening)).toContain('-R$ 8.106,15')); expect(text(opening)).toContain('Em 31/12/2098 · saldo com que janeiro começa')
     const top = movement()
+    // FINUX-10/21: o card é o resultado orçamentário, com o período e o valor previsto do servidor.
+    expect(text(top)).toContain('01 a 31/01/2099 · previsto'); expect(text(within(top).getByRole('article', { name: 'Receitas menos consumo' }))).toContain('Receitas menos consumo+R$ 1.300,00')
     expect(within(summary()).queryByRole('article', { name: 'Saldo atual' })).toBeNull()
     expect(text(within(top).getByRole('article', { name: 'Receitas previstas' }))).toContain('R$ 9.300,00')
     expect(text(within(top).getByRole('article', { name: 'Consumo previsto' }))).toContain('R$ 8.000,00')
@@ -1229,7 +1232,11 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
     const top = summary()
     expect(within(top).getAllByRole('article')).toHaveLength(3)
     expect(text(within(top).getByRole('article', { name: 'Saldo atual' }))).toBe('Saldo atual-R$ 1.000,00No banco, 04/11 às 09:00')
-    await waitFor(() => expect(text(within(top).getByRole('article', { name: 'Saldo projetado' }))).toBe('Saldo projetadoR$ 1.200,00Em 31/10/2026'))
+    await waitFor(() => expect(text(within(top).getByRole('article', { name: 'Saldo bancário projetado' }))).toBe('Saldo bancário projetadoR$ 1.200,00Em 31/10/2026'))
+    // Mês corrente: o resultado de caixa do topo é o projetado até o fim do mês; o orçamentário, ao lado, é o realizado até hoje, e cada um diz o seu período.
+    expect(text(within(top).getByRole('article', { name: 'Resultado de caixa projetado' }))).toContain('01 a 31/10/2026 · ')
+    expect(text(movement())).toContain('01 a 16/10/2026 · realizado até hoje')
+    expect(text(within(movement()).getByRole('article', { name: 'Receitas menos consumo' }))).toBe('Receitas menos consumo-R$ 750,00Compras no cartão contam pelo consumo, não pelo pagamento da fatura: não é o resultado de caixa.')
     expect(text(within(movement()).getByRole('article', { name: 'Receitas recebidas' }))).toContain('R$ 450,00')
     expect(text(within(movement()).getByRole('article', { name: 'Consumo realizado' }))).toContain('R$ 1.200,00')
     const budget = budgetTop()

@@ -178,7 +178,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
       {compact && actions}
       <OverviewBalanceTrend workspaceId={workspaceId} competence={competence} accountId={data?.scopeAccountId ?? null} refreshKey={projectionKey} decision={data?.decision ?? null} block={overviewBlock} wide={outlook.state === 'none'} />
       <OverviewOverdraftOutlook load={outlook} onOpen={() => data?.scopeAccountId && onNavigate('planning', { planningTab: 'six', competence, recoveryScope: { kind: 'account', accountId: data.scopeAccountId } })} />
-      <OverviewMovement data={data} loading={overviewBlock.loading} future={kind === 'Future'} />
+      <OverviewMovement data={data} loading={overviewBlock.loading} competence={competence} kind={kind} />
       <OverviewBudgetSummary control={data?.pfBudgetControl ?? null} loading={overviewBlock.loading} onOpen={() => onNavigate('budgets', { competence })} />
       {!compact && actions}
     </div>

@@ -7,7 +7,7 @@ import type { Go } from './Overview'
 import { OverviewCompositionItems } from './OverviewCompositionItems'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
 import { FinancialAmount } from '../FinancialAmount'
-import { bridgeReasonText, componentText, explain, isNegative, isPositiveAmount, money, periodLabels, resultReasonText, resultStatusText } from './overviewText'
+import { bridgeReasonText, componentText, explain, isNegative, isPositiveAmount, money, periodLabels, periodRange, resultReasonText, resultStatusText } from './overviewText'
 
 // T14.3 — Seções A (Resultado do mês) e B (Composição do fluxo de caixa). Nada é calculado aqui: o servidor entrega entradas, saídas, resultados de caixa e orçamentário e a ponte do
 // saldo; este módulo escolhe rótulos, estados e a navegação. Realizado e projetado ficam sempre em linhas rotuladas e distintas, e cor nunca é o único sinal (ícone + texto).
@@ -24,7 +24,7 @@ export function OverviewResult({ competence, result, decision, plan, block, chil
   const kind = result?.periodKind ?? plan?.periodKind ?? null
   return <section className="ov-card ov-result" aria-labelledby="ov-result-title" aria-busy={block.loading || undefined}>
     <header className="ov-card__head">
-      <div><h3 id="ov-result-title">Resultado do mês</h3><p className="ov-meta">{competence.split('-').reverse().join('/')}</p></div>
+      <div><h3 id="ov-result-title">Resultado do mês</h3><p className="ov-meta">{periodRange(competence)}</p></div>
       {kind && <span className="ov-tag">{periodLabels[kind]}</span>}
     </header>
     {block.error ? <OperationalError error={block.error} onRetry={block.retry} retryLabel="Recarregar o resultado" />
