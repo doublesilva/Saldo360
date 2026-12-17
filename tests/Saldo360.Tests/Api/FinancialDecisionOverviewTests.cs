@@ -94,6 +94,13 @@ public sealed class FinancialDecisionOverviewTests(PostgresFixture postgres) : P
         Assert.Equal("Insufficient", accounts["Itaú PF"].GetProperty("state").GetString());
         Assert.Equal("Covered", accounts["Inter PJ"].GetProperty("state").GetString()); // o saldo reservado da PJ não compensa a PF
         Assert.Equal("Insufficient", Text(all, "coverage", "state"));
+        // FINUX-34: o veredito repete a conclusão da cobertura, com a conta que a decide, a data crítica e o déficit; nas duas leituras.
+        foreach (var decision in new[] { single, all })
+        {
+            Assert.Equal(("Insufficient", "BeyondLimit", "Itaú PF"), (Text(decision, "verdict", "state"), Text(decision, "verdict", "cause"), Text(decision, "verdict", "accountName")));
+            Assert.Equal((Today.ToString("yyyy-MM-dd"), "FirstBeyondLimit", "400.00"),
+                (Text(decision, "verdict", "criticalDate"), Text(decision, "verdict", "criticalDateKind"), Text(decision, "verdict", "deficit")));
+        }
         Assert.Equal("Unavailable", Text(all, "safeMargin", "state"));
         Assert.Contains("ConsolidatedScope", all.GetProperty("safeMargin").GetProperty("reasons").EnumerateArray().Select(r => r.GetString()));
     }

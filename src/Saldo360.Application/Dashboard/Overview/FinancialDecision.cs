@@ -49,10 +49,12 @@ public sealed record DecisionExpectedInflowDto(DateOnly Date, string Amount, str
 /// <summary>
 /// Cobertura de UMA conta. <c>State</c>: Covered (recursos próprios), CoveredWithCredit (só com cheque especial), Insufficient (nem o limite cobre) ou Unavailable.
 /// <c>GuaranteedState</c> = o mesmo cálculo sem receitas inferidas; <c>DependsOnInferredIncome</c> quando ele é pior. <c>Deficit</c> = quanto passa do limite permitido.
+/// <c>Guaranteed*</c> (aditivos, FINUX-34): primeiro dia negativo, primeiro dia acima do limite e déficit do caminho SEM receitas inferidas.
 /// </summary>
 public sealed record DecisionAccountCoverageDto(Guid AccountId, string Name, string Scope, string State, string Reliability, string GuaranteedState, bool DependsOnInferredIncome,
     string? MinimumBalance, DateOnly? MinimumDate, DateOnly? FirstNegativeDate, DateOnly? FirstBeyondLimitDate, string? Limit, string? CreditNeeded, string? Deficit,
-    string? UnavailableReason, IReadOnlyList<string> Caveats, string? ProjectedClosing = null);
+    string? UnavailableReason, IReadOnlyList<string> Caveats, string? ProjectedClosing = null, DateOnly? GuaranteedFirstNegativeDate = null, DateOnly? GuaranteedFirstBeyondLimitDate = null,
+    string? GuaranteedDeficit = null);
 
 /// <summary>Cobertura. No consolidado os valores são os da pior conta e <c>Accounts</c> traz o risco de cada uma: saldos nunca se compensam entre contas.</summary>
 public sealed record DecisionCoverageDto(string State, string Reliability, string Period, string? MinimumBalance, DateOnly? FirstNegativeDate, DateOnly? FirstBeyondLimitDate, string? Deficit,
@@ -76,8 +78,19 @@ public sealed record DecisionSafeMarginDto(string State, string? Amount, string 
 public sealed record DecisionRecoveryDto(string State, string? Reason, string? OpeningUsed, string? Target, DateTimeOffset? TargetFixedAt, bool LegacyTarget, string? EffectiveRecovery,
     string? ProjectedRecovery, string? GapToTarget, string? ExpectedClosingUsed, string? Band, DateOnly? ProjectedExitDate = null);
 
+/// <summary>
+/// FINUX-34: veredito único da saúde de caixa, derivado da cobertura e da recuperação JÁ calculadas (nenhuma leitura nova). A tela só traduz os códigos.
+/// <c>State</c>: o da cobertura (Covered, CoveredWithCredit, Insufficient, Unavailable). <c>Cause</c>: OwnFunds, UsesOverdraft, BeyondLimit, DependsOnInferredIncome (sem as receitas
+/// estimadas o quadro piora) ou, indisponível, o motivo da cobertura. <c>CriticalDate</c>/<c>CriticalDateKind</c>: FirstBeyondLimit (insuficiência) ou FirstNegative (depende de crédito).
+/// <c>AccountName</c>: a conta da conclusão (no consolidado, a pior). <c>WithoutInferred*</c>: o caminho sem receitas estimadas quando ele é pior (estado, conta, data crítica, déficit).
+/// <c>Quality</c>: Confirmed, Preliminary (há <c>QualityReasons</c> ou depende de estimativa) ou Unavailable.
+/// </summary>
+public sealed record DecisionVerdictDto(string State, string Cause, string Quality, IReadOnlyList<string> QualityReasons, Guid? AccountId, string? AccountName,
+    string? MinimumBalance, DateOnly? MinimumDate, DateOnly? CriticalDate, string? CriticalDateKind, string? Deficit,
+    string? WithoutInferredState, string? WithoutInferredAccountName, DateOnly? WithoutInferredCriticalDate, string? WithoutInferredDeficit, DateOnly? OverdraftExitDate);
+
 public sealed record FinancialDecisionDto(string State, DecisionContextDto Context, DecisionCommitmentsDto Commitments, DecisionCoverageDto Coverage, DecisionSafeMarginDto SafeMargin,
-    DecisionRecoveryDto Recovery, bool SnapshotConsistent, IReadOnlyList<string> Notes);
+    DecisionRecoveryDto Recovery, bool SnapshotConsistent, IReadOnlyList<string> Notes, DecisionVerdictDto? Verdict = null);
 
 public sealed record DecisionAccountInput(Guid AccountId, string Name, string Scope, decimal? Limit, FinancialCalendarBalanceSnapshot Snapshot);
 
@@ -175,7 +188,39 @@ public static class FinancialDecisionCalculator
         return new(account.AccountId, account.Name, account.Scope, expected.State, reliability, guaranteed.State, dependsOnInferred,
             expected.Minimum is { } min ? F(min) : null, expected.MinimumDate, expected.FirstNegative, expected.FirstBeyondLimit, account.Limit is { } limit ? F(limit) : null,
             expected.CreditNeeded is { } credit and > 0m ? F(credit) : null, expected.Deficit is { } deficit ? F(deficit) : null, expected.UnavailableReason, caveats,
-            expected.State == Unavailable ? null : expected.Balances.Risk.EndingProjectedBalance is { } ending ? F(ending) : null);
+            expected.State == Unavailable ? null : expected.Balances.Risk.EndingProjectedBalance is { } ending ? F(ending) : null,
+            guaranteed.FirstNegative, guaranteed.FirstBeyondLimit, guaranteed.Deficit is { } lacking ? F(lacking) : null);
+    }
+
+    /// <summary>A conta que decide a cobertura do conjunto: a de pior estado e, empatadas, a que passa do limite primeiro. Saldos nunca se compensam entre contas.</summary>
+    private static DecisionAccountCoverageDto Worst(IEnumerable<DecisionAccountCoverageDto> accounts) =>
+        accounts.OrderByDescending(a => Severity(a.State)).ThenBy(a => a.FirstBeyondLimitDate ?? DateOnly.MaxValue).First();
+
+    /// <summary>
+    /// FINUX-34: veredito da Visão Geral. Mesma conclusão da cobertura, com a causa principal, a data crítica e a qualidade; quando o caminho sem receitas estimadas é pior em alguma
+    /// conta (a pior delas, sem nunca compensar contas), a causa passa a ser a dependência da estimativa. <c>notes</c>: ressalvas da leitura (posições inconsistentes, saldo não conferido).
+    /// </summary>
+    public static DecisionVerdictDto Verdict(DecisionCoverageDto coverage, DecisionRecoveryDto recovery, IReadOnlyList<string> notes)
+    {
+        var reasons = coverage.Caveats.Concat(notes).Where(code => code != "DependsOnInferredIncome").Distinct().ToList();
+        if (coverage.State == Unavailable || coverage.Accounts.Count == 0)
+            return new(Unavailable, coverage.UnavailableReason ?? "BalanceUnavailable", Unavailable, reasons, null, null, null, null, null, null, null, null, null, null, null, null);
+        var worst = Worst(coverage.Accounts);
+        var dependent = coverage.Accounts.Where(a => a.DependsOnInferredIncome).OrderByDescending(a => Severity(a.GuaranteedState))
+            .ThenBy(a => a.GuaranteedFirstBeyondLimitDate ?? DateOnly.MaxValue).FirstOrDefault();
+        if (dependent is not null && Severity(dependent.GuaranteedState) <= Severity(worst.State)) dependent = null;
+        var cause = dependent is not null ? "DependsOnInferredIncome" : worst.State switch { Insufficient => "BeyondLimit", CoveredWithCredit => "UsesOverdraft", _ => "OwnFunds" };
+        var (critical, kind) = worst.State switch
+        {
+            Insufficient => (worst.FirstBeyondLimitDate, "FirstBeyondLimit"),
+            CoveredWithCredit => (worst.FirstNegativeDate, "FirstNegative"),
+            _ => ((DateOnly?)null, (string?)null),
+        };
+        var withoutCritical = dependent?.GuaranteedState == Insufficient ? dependent.GuaranteedFirstBeyondLimitDate : dependent?.GuaranteedFirstNegativeDate;
+        var quality = reasons.Count == 0 && dependent is null && coverage.Reliability == "Complete" ? "Confirmed" : "Preliminary";
+        return new(worst.State, cause, quality, reasons, worst.AccountId, worst.Name, worst.MinimumBalance, worst.MinimumDate, critical, kind,
+            worst.State == Insufficient ? worst.Deficit : null, dependent?.GuaranteedState, dependent?.Name, withoutCritical,
+            dependent?.GuaranteedState == Insufficient ? dependent.GuaranteedDeficit : null, recovery.ProjectedExitDate);
     }
 
     public static DecisionCoverageDto Coverage(IReadOnlyList<DecisionAccountInput> inputs, IReadOnlyList<DecisionAccountCoverageDto> accounts, DateOnly today, DateOnly first, DateOnly last, decimal obligationsConsidered)
@@ -183,7 +228,7 @@ public static class FinancialDecisionCalculator
         var period = Period(first, last, today);
         if (period == "Closed") return new(Unavailable, Unavailable, period, null, null, null, null, F(0m), [], [], "ClosedCompetence", accounts);
         if (accounts.Count == 0) return new(Unavailable, Unavailable, period, null, null, null, null, F(0m), [], [], "NoAccounts", accounts);
-        var worst = accounts.OrderByDescending(a => Severity(a.State)).ThenBy(a => a.FirstBeyondLimitDate ?? DateOnly.MaxValue).First();
+        var worst = Worst(accounts);
         var caveats = accounts.SelectMany(a => a.Caveats).Distinct().ToList();
         var reliability = worst.State == Unavailable ? Unavailable : accounts.Any(a => a.Reliability != "Complete") ? "Preliminary" : "Complete";
         // Entradas esperadas: previsões cadastradas e inferidas (marcadas), datas futuras da janela. Repasses cadastrados entram como transferência.

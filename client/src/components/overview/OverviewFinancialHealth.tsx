@@ -4,6 +4,7 @@ import type { Go } from './Overview'
 import { FinancialAmount } from '../FinancialAmount'
 import { SourceLine } from './OverviewProvenance'
 import { money } from './overviewText'
+import { verdictText } from './decisionText'
 import { FinancialPosition } from '../FinancialPosition'
 
 export function OverviewFinancialHealth({ data, onNavigate }: { data: DashboardOverview; onNavigate: Go }) {
@@ -16,10 +17,9 @@ export function OverviewFinancialHealth({ data, onNavigate }: { data: DashboardO
   const reserve = data.goals.emergencyFund
   const balanceIsCurrent = decision?.context.period === 'Current' && decision.context.bankPositionDate === decision.context.referenceDate
   const owned = balanceIsCurrent ? decision.context.bankBalance : null
-  const risk = !coverage || coverage.state === 'Unavailable' ? 'Dados insuficientes'
-    : coverage.state === 'Insufficient' ? 'Insuficiência projetada'
-      : coverage.state === 'CoveredWithCredit' ? 'Depende de crédito'
-        : coverage.reliability !== 'Complete' ? 'Cobertura preliminar' : 'Compromissos cobertos'
+  // FINUX-34: o rótulo e a explicação vêm do veredito do servidor (sem veredito, nada é concluído aqui).
+  const verdict = decision?.verdict ?? null
+  const said = verdict ? verdictText(verdict, data.scopeKind === 'all') : null
   const scope = data.scopeKind === 'all' || !data.scopeAccountId ? 'Todas as contas' : decision?.context.accountName ?? 'Conta selecionada'
 
   return <section className="ov-card ov-financial-health" aria-labelledby="ov-financial-health-title">
@@ -32,9 +32,11 @@ export function OverviewFinancialHealth({ data, onNavigate }: { data: DashboardO
           <p className="ov-meta">A projeção diária exclui entradas inferidas e respeita a meta de recuperação quando aplicável.</p>
           <SourceLine source={decision?.context.source} updatedAt={decision?.context.lastSyncedAt} queriedAt={null} /></details>
       </article>
-      <article><h5>Equilíbrio de caixa</h5><p>{risk}</p><p className="ov-meta">Menor saldo projetado {data.scopeKind === 'all' ? 'entre as contas' : 'da conta'}</p>
+      <article><h5>Equilíbrio de caixa</h5><p>{said?.label ?? 'Dados insuficientes'}</p>
+        {said?.withoutInferred && <p className="ov-meta">{said.withoutInferred}</p>}
+        <p className="ov-meta">Menor saldo projetado {data.scopeKind === 'all' ? 'entre as contas' : 'da conta'}</p>
         <FinancialAmount className="ov-mono" value={coverage?.minimumBalance ?? null} />
-        {coverage && coverage.reliability !== 'Complete' && coverage.state !== 'Unavailable' && <p className="ov-meta">Projeção preliminar</p>}
+        {verdict?.quality === 'Preliminary' && <p className="ov-meta">Projeção preliminar</p>}
         {coverage?.firstNegativeDate && <p className="ov-meta">Primeiro dia com saldo negativo: {formatDate(coverage.firstNegativeDate)}</p>}
         {coverage?.firstBeyondLimitDate && <p className="ov-meta">Primeiro dia acima do limite: {formatDate(coverage.firstBeyondLimitDate)}</p>}
         <p className="ov-meta">Compromissos considerados na Agenda</p><FinancialAmount className="ov-mono" value={coverage?.obligationsConsidered ?? null} />

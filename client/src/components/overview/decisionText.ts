@@ -1,17 +1,42 @@
-import type { DecisionCoverage } from '../../api/overview'
+import type { DecisionVerdict } from '../../api/overview'
 import { formatDate } from '../../money'
-import { unavailableBalanceReasons } from './overviewText'
+import { money, unavailableBalanceReasons } from './overviewText'
 
 // T11.1: textos da decisão financeira usados pelos pontos de atenção. Nenhum valor é calculado aqui: o servidor entrega estados, datas e valores; este módulo só os descreve.
 
-/** Mensagem principal da cobertura; o estado também aparece como texto, então nunca depende só de cor. */
-export function coverageMessage(c: Pick<DecisionCoverage, 'state' | 'firstBeyondLimitDate' | 'firstNegativeDate' | 'unavailableReason'>): string {
-  switch (c.state) {
-    case 'Covered': return 'Seus compromissos estão cobertos.'
-    case 'CoveredWithCredit': return 'Os pagamentos dependem de utilização do cheque especial.'
-    case 'Insufficient': return c.firstBeyondLimitDate ? `Há risco de insuficiência em ${formatDate(c.firstBeyondLimitDate)}.` : 'Há risco de insuficiência.'
-    default: return 'Não é possível confirmar a cobertura com os dados disponíveis.'
+/**
+ * FINUX-34: textos fixos do veredito do servidor. `label` é o rótulo curto (Saúde financeira), `title` a resposta e `impact` a explicação com data e valor. Nada é decidido aqui:
+ * estado, causa, datas e valores vêm prontos; o estado também é texto, então nunca depende só de cor.
+ */
+export interface VerdictText { label: string; title: string; impact: string; /** Só o caminho sem receitas estimadas (vazio quando não piora): o resto já tem campo próprio na Saúde financeira. */ withoutInferred: string }
+
+export function verdictText(v: DecisionVerdict, consolidated: boolean): VerdictText {
+  const minimum = v.minimumBalance !== null && v.minimumDate ? `Menor saldo previsto de ${money(v.minimumBalance)} em ${formatDate(v.minimumDate)}.` : ''
+  const account = consolidated && v.accountName ? ` Conta mais apertada: ${v.accountName}.` : ''
+  const without = v.withoutInferredState === 'Insufficient'
+    ? `Sem a receita estimada, o limite do cheque especial não cobre${v.withoutInferredCriticalDate ? ` a partir de ${formatDate(v.withoutInferredCriticalDate)}` : ''}${v.withoutInferredDeficit ? ` (faltariam ${money(v.withoutInferredDeficit)})` : ''}.`
+    : v.withoutInferredState === 'CoveredWithCredit'
+      ? `Sem a receita estimada, o saldo ficaria negativo${v.withoutInferredCriticalDate ? ` a partir de ${formatDate(v.withoutInferredCriticalDate)}` : ''} e dependeria do cheque especial.` : ''
+  const withoutAccount = consolidated && v.withoutInferredAccountName ? ` Conta: ${v.withoutInferredAccountName}.` : ''
+  const exit = v.overdraftExitDate ? ` Saída do cheque especial prevista em ${formatDate(v.overdraftExitDate)}.` : ''
+  const join = (...parts: string[]) => parts.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim()
+  const inferred = v.cause === 'DependsOnInferredIncome'
+  const answer = ((): Omit<VerdictText, 'withoutInferred'> => {
+  switch (v.state) {
+    case 'Covered': return inferred
+      ? { label: 'Cobertos com receita estimada', title: 'Os compromissos estão cobertos, mas dependem da receita estimada.', impact: join(without, withoutAccount) }
+      : { label: 'Compromissos cobertos', title: 'Seus compromissos estão cobertos.', impact: join(minimum, account) }
+    case 'CoveredWithCredit': return inferred
+      ? { label: 'Depende de crédito e de receita estimada', title: 'Os pagamentos dependem do cheque especial e da receita estimada.', impact: join(without, withoutAccount, minimum, account) }
+      : { label: 'Depende de crédito', title: 'Os pagamentos dependem do cheque especial.', impact: join('É crédito do banco, não saldo seu.', minimum, account, exit) }
+    case 'Insufficient': return {
+      label: 'Insuficiência projetada', title: v.criticalDate ? `Há risco de insuficiência em ${formatDate(v.criticalDate)}.` : 'Há risco de insuficiência.',
+      impact: join(v.deficit !== null ? `Déficit estimado de ${money(v.deficit)}: o saldo passa do limite do cheque especial.` : 'O valor do déficit ainda não pode ser calculado.', account),
+    }
+    default: return { label: 'Dados insuficientes', title: 'Não é possível confirmar a cobertura com os dados disponíveis.', impact: unavailableReason(v.cause) ?? '' }
   }
+  })()
+  return { ...answer, withoutInferred: join(without, withoutAccount) }
 }
 
 const caveatText: Record<string, string> = {
@@ -28,4 +53,5 @@ export const caveat = (code: string) => caveatText[code] ?? code
 
 export const unavailableReason = (reason: string | null) => reason === null ? null
   : reason === 'ClosedCompetence' ? 'Competência encerrada: a cobertura só é analisada do mês corrente em diante.'
-    : reason === 'NoAccounts' ? 'Não há contas bancárias no recorte.' : unavailableBalanceReasons[reason] ?? reason
+    : reason === 'NoAccounts' ? 'Não há contas bancárias no recorte.'
+      : reason === 'BalanceUnavailable' ? 'O saldo projetado não pôde ser calculado.' : unavailableBalanceReasons[reason] ?? reason

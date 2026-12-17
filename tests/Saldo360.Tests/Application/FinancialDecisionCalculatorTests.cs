@@ -326,4 +326,70 @@ public sealed class FinancialDecisionCalculatorTests
         var negativeWithoutRecovery = FinancialDecisionCalculator.RecoverySummary(true, -100m, null);
         Assert.Equal("Unavailable", negativeWithoutRecovery.State); Assert.Null(negativeWithoutRecovery.Target);
     }
+
+    // ---- Veredito (FINUX-34) ---------------------------------------------------------------------------------------------------------------------------------
+
+    private static readonly DecisionRecoveryDto NoRecovery = FinancialDecisionCalculator.RecoverySummary(false, null, null);
+
+    private static DecisionVerdictDto Verdict(params DecisionAccountInput[] accounts) => Verdict([], Today, accounts);
+
+    private static DecisionVerdictDto Verdict(IReadOnlyList<string> notes, DateOnly today, params DecisionAccountInput[] accounts)
+    {
+        // Como o serviço: mês encerrado não avalia contas (a cobertura só vale do mês corrente em diante).
+        var coverages = today > Last ? [] : accounts.Select(a => FinancialDecisionCalculator.AccountCoverage(a, today, Last, false)).ToList();
+        return FinancialDecisionCalculator.Verdict(FinancialDecisionCalculator.Coverage(accounts, coverages, today, First, Last, 0m), NoRecovery, notes);
+    }
+
+    [Fact]
+    public void TheVerdictStatesTheCauseTheCriticalDateAndTheQualityOfEachCoverage()
+    {
+        var own = Verdict(Account(Snapshot(1000m, pending: [Row(D(25), expense: 300m)]), limit: 5000m));
+        Assert.Equal(("Covered", "OwnFunds", "Confirmed", "700.00", D(25)), (own.State, own.Cause, own.Quality, own.MinimumBalance, own.MinimumDate));
+        Assert.Null(own.CriticalDate); Assert.Null(own.WithoutInferredState);
+
+        var credit = Verdict(Account(Snapshot(100m, pending: [Row(D(25), expense: 300m)]), limit: 1000m));
+        Assert.Equal(("CoveredWithCredit", "UsesOverdraft", D(25), "FirstNegative", "-200.00"), (credit.State, credit.Cause, credit.CriticalDate, credit.CriticalDateKind, credit.MinimumBalance));
+        Assert.Null(credit.Deficit); // usar o limite não é déficit
+
+        var beyond = Verdict(Account(Snapshot(100m, pending: [Row(D(25), expense: 2000m)]), limit: 1000m));
+        Assert.Equal(("Insufficient", "BeyondLimit", D(25), "FirstBeyondLimit", "900.00"), (beyond.State, beyond.Cause, beyond.CriticalDate, beyond.CriticalDateKind, beyond.Deficit));
+    }
+
+    [Fact]
+    public void WhenOnlyTheEstimatedIncomeKeepsTheAccountWithinTheLimit_TheCauseIsThatDependency()
+    {
+        // Com a receita estimada de 1.000 o saldo fica em -400 (dentro do limite); sem ela, -1.400 passa do limite de 1.000 em 400.
+        var verdict = Verdict(Account(Snapshot(100m, pending: [Row(D(25), expense: 1500m)], inferred: [Row(D(24), income: 1000m)]), limit: 1000m, name: "Conta PF"));
+
+        Assert.Equal(("CoveredWithCredit", "DependsOnInferredIncome", "Preliminary"), (verdict.State, verdict.Cause, verdict.Quality));
+        Assert.Equal(("Insufficient", "Conta PF", D(25), "400.00"), (verdict.WithoutInferredState, verdict.WithoutInferredAccountName, verdict.WithoutInferredCriticalDate, verdict.WithoutInferredDeficit));
+        Assert.Empty(verdict.QualityReasons); // a dependência é a causa, não uma ressalva repetida
+    }
+
+    [Fact]
+    public void InTheConsolidatedTheWorstAccountDecides_AndBalancesNeverOffsetEachOther()
+    {
+        var comfortable = Account(Snapshot(50000m, pending: [Row(D(25), expense: 300m)]), name: "Folgada");
+        var short_ = Account(Snapshot(100m, pending: [Row(D(26), expense: 2000m)]), limit: 1000m, name: "Apertada");
+        var verdict = Verdict(comfortable, short_);
+        Assert.Equal(("Insufficient", "BeyondLimit", "Apertada", D(26), "900.00"), (verdict.State, verdict.Cause, verdict.AccountName, verdict.CriticalDate, verdict.Deficit));
+
+        // Covered nas duas, mas uma só fica no positivo com a receita estimada: a dependência aparece com a conta dela, mesmo não sendo a "pior" pelo estado esperado.
+        var dependent = Account(Snapshot(100m, pending: [Row(D(25), expense: 600m)], inferred: [Row(D(24), income: 1000m)]), limit: 1000m, name: "Depende");
+        var both = Verdict(comfortable, dependent);
+        Assert.Equal(("Covered", "DependsOnInferredIncome", "CoveredWithCredit", "Depende", D(25)),
+            (both.State, both.Cause, both.WithoutInferredState, both.WithoutInferredAccountName, both.WithoutInferredCriticalDate));
+    }
+
+    [Fact]
+    public void WithoutDataTheVerdictIsUnavailableWithTheReason_AndReadingNotesMakeItPreliminary()
+    {
+        var closed = Verdict([], new DateOnly(2026, 11, 5), Account(Snapshot(1000m)));
+        Assert.Equal(("Unavailable", "ClosedCompetence", "Unavailable"), (closed.State, closed.Cause, closed.Quality));
+        Assert.Null(closed.AccountName);
+
+        var inconsistent = Verdict(["PositionsInconsistent"], Today, Account(Snapshot(1000m, pending: [Row(D(25), expense: 300m)]), limit: 5000m));
+        Assert.Equal(("Covered", "OwnFunds", "Preliminary"), (inconsistent.State, inconsistent.Cause, inconsistent.Quality));
+        Assert.Equal(["PositionsInconsistent"], inconsistent.QualityReasons);
+    }
 }

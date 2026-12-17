@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { planActual } from '../planActualFixtures'
 import { budgetControl } from './budgetControlFixtures'
-import { decision } from './decisionFixtures'
+import { decision, verdict } from './decisionFixtures'
 import { budgetDestination, buildPriorityItems, visibleItems, type PriorityInput } from './priorityItems'
 
 const calm = (): PriorityInput => {
@@ -24,26 +24,48 @@ describe('Onde preciso agir — escolha e ordem dos itens', () => {
     const input = calm(); const base = input.decision!
     const items = buildPriorityItems({
       ...input,
-      decision: { ...base, coverage: { ...base.coverage, state: 'Insufficient', deficit: '500.00', firstBeyondLimitDate: '2026-11-22' }, commitments: { ...base.commitments, overdue: '90.00' } },
+      decision: { ...base, coverage: { ...base.coverage, state: 'Insufficient', deficit: '500.00', firstBeyondLimitDate: '2026-11-22' }, commitments: { ...base.commitments, overdue: '90.00' },
+        verdict: verdict({ state: 'Insufficient', cause: 'BeyondLimit', criticalDate: '2026-11-22', criticalDateKind: 'FirstBeyondLimit', deficit: '500.00' }) },
       control: budgetControl({ recommendations: [{ code: 'UncategorizedExpenses', action: 'OpenReview', actionContext: null }] }),
       classification: { state: 'Complete', needsReview: 2, notEvaluated: 0 },
     })
     expect(items.map(item => item.rank)).toEqual([...items.map(item => item.rank)].sort())
     expect(items.map(item => item.key).slice(0, 2)).toEqual(['coverage', 'overdue'])
     expect(items.at(-1)?.key).toBe('reliability-budget')
-    expect(plain(items.find(item => item.key === 'coverage')?.impact)).toBe('Déficit estimado de R$ 500,00.')
+    expect(plain(items.find(item => item.key === 'coverage')?.title)).toBe('Há risco de insuficiência em 22/11/2026.')
+    expect(plain(items.find(item => item.key === 'coverage')?.impact)).toBe('Déficit estimado de R$ 500,00: o saldo passa do limite do cheque especial.')
   })
 
   it('cobertura insuficiente sem déficit calculado diz que o valor não pode ser calculado, nunca zero', () => {
     const input = calm(); const base = input.decision!
-    const item = buildPriorityItems({ ...input, decision: { ...base, coverage: { ...base.coverage, state: 'Insufficient', deficit: null } } }).find(i => i.key === 'coverage')
+    const item = buildPriorityItems({ ...input, decision: { ...base, coverage: { ...base.coverage, state: 'Insufficient', deficit: null },
+      verdict: verdict({ state: 'Insufficient', cause: 'BeyondLimit', deficit: null }) } }).find(i => i.key === 'coverage')
     expect(item?.impact).toBe('O valor do déficit ainda não pode ser calculado.'); expect(item?.impact).not.toMatch(/R\$ 0/)
   })
 
   it('cobertura só com cheque especial não é tratada como saldo próprio', () => {
     const input = calm(); const base = input.decision!
-    const item = buildPriorityItems({ ...input, decision: { ...base, coverage: { ...base.coverage, state: 'CoveredWithCredit' } } })[0]
-    expect(item.rank).toBe(1); expect(item.impact).toContain('crédito do banco, que não é saldo seu')
+    const item = buildPriorityItems({ ...input, decision: { ...base, coverage: { ...base.coverage, state: 'CoveredWithCredit' },
+      verdict: verdict({ state: 'CoveredWithCredit', cause: 'UsesOverdraft', minimumBalance: '-200.00', criticalDate: '2026-11-10', criticalDateKind: 'FirstNegative' }) } })[0]
+    expect(item.rank).toBe(1); expect(item.title).toBe('Os pagamentos dependem do cheque especial.')
+    expect(plain(item.impact)).toBe('É crédito do banco, não saldo seu. Menor saldo previsto de -R$ 200,00 em 20/11/2026.')
+  })
+
+  it('FINUX-34: quando só a receita estimada segura o limite, o aviso diz isso com a data e o valor, e a ressalva não se repete', () => {
+    const input = calm(); const base = input.decision!
+    const depends = verdict({ state: 'CoveredWithCredit', cause: 'DependsOnInferredIncome', quality: 'Preliminary', minimumBalance: '-11632.39', minimumDate: '2027-01-06',
+      criticalDate: '2026-12-17', criticalDateKind: 'FirstNegative', withoutInferredState: 'Insufficient', withoutInferredAccountName: 'Itaú PF', withoutInferredCriticalDate: '2027-01-10', withoutInferredDeficit: '2380.00' })
+    const items = buildPriorityItems({ ...input, decision: { ...base, coverage: { ...base.coverage, state: 'CoveredWithCredit', caveats: ['DependsOnInferredIncome'] }, verdict: depends } })
+    const item = items.find(i => i.key === 'coverage')!
+    expect(item.title).toBe('Os pagamentos dependem do cheque especial e da receita estimada.'); expect(item.rank).toBe(1)
+    expect(plain(item.impact)).toBe('Sem a receita estimada, o limite do cheque especial não cobre a partir de 10/01/2027 (faltariam R$ 2.380,00). Menor saldo previsto de -R$ 11.632,39 em 06/01/2027.')
+    expect(items.flatMap(i => i.causes ?? []).some(c => c.key === 'caveat-DependsOnInferredIncome')).toBe(false)
+    // Coberto, mas só com a estimativa: aviso de prioridade média, sem inventar data negativa.
+    const covered = buildPriorityItems({ ...input, decision: { ...base, verdict: verdict({ cause: 'DependsOnInferredIncome', withoutInferredState: 'CoveredWithCredit', withoutInferredCriticalDate: '2026-11-25' }) } })
+      .find(i => i.key === 'coverage')!
+    expect(covered.rank).toBe(2); expect(plain(covered.impact)).toBe('Sem a receita estimada, o saldo ficaria negativo a partir de 25/11/2026 e dependeria do cheque especial.')
+    // Coberto com saldo próprio: nenhum aviso.
+    expect(buildPriorityItems(input).some(i => i.key === 'coverage')).toBe(false)
   })
 
   it('recuperação abaixo da meta: meta provisória é dita provisória e meta ausente não gera alerta de desvio', () => {
@@ -245,7 +267,7 @@ describe('Cheque especial, vencimentos e ordenação', () => {
   it('cheque especial em uso e pagamentos que dependem dele, na mesma conta, viram um aviso só; a cobertura fica como evidência', () => {
     const input = withOverdraft([account()])
     const withCredit = (accountId: string): PriorityInput => ({ ...input, decision: { ...input.decision!, context: { ...input.decision!.context, accountId },
-      coverage: { ...input.decision!.coverage, state: 'CoveredWithCredit' } } })
+      coverage: { ...input.decision!.coverage, state: 'CoveredWithCredit' }, verdict: verdict({ state: 'CoveredWithCredit', cause: 'UsesOverdraft' }) } })
     const items = buildPriorityItems(withCredit('a1'))
     expect(items.some(i => i.key === 'coverage')).toBe(false)
     const used = items.find(i => i.key === 'overdraft-used')!
@@ -270,7 +292,7 @@ describe('Cheque especial, vencimentos e ordenação', () => {
   it('ordem determinística com caixa, vencimentos e orçamento ao mesmo tempo: gravidade, urgência e inserção', () => {
     const base = withOverdraft([account()])
     const decisionBase = base.decision!
-    const input: PriorityInput = { ...base, decision: { ...decisionBase, coverage: { ...decisionBase.coverage, state: 'Insufficient', deficit: '300.00', firstNegativeDate: '2026-11-20' }, commitments: { ...decisionBase.commitments, overdue: '100.00' }, recovery: { ...decisionBase.recovery, gapToTarget: '-50.00', state: 'Fixed' } },
+    const input: PriorityInput = { ...base, decision: { ...decisionBase, coverage: { ...decisionBase.coverage, state: 'Insufficient', deficit: '300.00', firstNegativeDate: '2026-11-20' }, verdict: verdict({ state: 'Insufficient', cause: 'BeyondLimit', deficit: '300.00', criticalDate: '2026-11-20', criticalDateKind: 'FirstBeyondLimit' }), commitments: { ...decisionBase.commitments, overdue: '100.00' }, recovery: { ...decisionBase.recovery, gapToTarget: '-50.00', state: 'Fixed' } },
       pfControl: budgetControl({ scopeKind: 'pf' }) }
     const keys = buildPriorityItems(input).map(i => i.key)
     expect(keys.slice(0, 4)).toEqual(['overdraft-used', 'coverage', 'overdue', 'recovery']) // rank 1 por urgência; o orçamento (rank 2) vem depois
@@ -281,9 +303,11 @@ describe('Cheque especial, vencimentos e ordenação', () => {
 
   it('vencimento sem cobertura mostra o déficit, a data de início e leva à Agenda', () => {
     const base = calm()
-    const input: PriorityInput = { ...base, decision: { ...base.decision!, coverage: { ...base.decision!.coverage, state: 'Insufficient', deficit: '300.00', firstNegativeDate: '2026-11-20' } } }
+    const input: PriorityInput = { ...base, decision: { ...base.decision!, coverage: { ...base.decision!.coverage, state: 'Insufficient', deficit: '300.00', firstNegativeDate: '2026-11-20' },
+      verdict: verdict({ state: 'Insufficient', cause: 'BeyondLimit', deficit: '300.00', criticalDate: '2026-11-20', criticalDateKind: 'FirstBeyondLimit' }) } }
     const item = find(input, 'coverage')!
-    expect(plain(item.impact)).toBe('Déficit estimado de R$ 300,00, a partir de 20/11/2026.')
+    expect(item.title).toBe('Há risco de insuficiência em 20/11/2026.')
+    expect(plain(item.impact)).toBe('Déficit estimado de R$ 300,00: o saldo passa do limite do cheque especial.')
     const overdue = find({ ...base, decision: { ...base.decision!, commitments: { ...base.decision!.commitments, overdue: '100.00' } } }, 'overdue')!
     expect(overdue.action).toEqual({ label: 'Ver vencimentos', to: { section: 'calendar', context: { month: '2026-11' } } })
   })

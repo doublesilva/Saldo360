@@ -3,7 +3,7 @@ import type { PlanActualDashboard } from '../../api/planActual'
 import type { BudgetGroup } from '../budget/budgetText'
 import type { OverviewNavigation, OverviewSection } from './Overview'
 import { actionText, pressureText, recommendationText } from './budgetControlText'
-import { caveat, coverageMessage, unavailableReason } from './decisionText'
+import { caveat, unavailableReason, verdictText } from './decisionText'
 import { formatDate } from '../../money'
 import { needsIntervention } from '../../api/syncHealth'
 import type { DecisionQueue } from '../decisionQueue/queueModel'
@@ -64,18 +64,21 @@ export function buildPriorityItems({ competence, decision, control, pfControl = 
 
   if (decision) {
     const { coverage, commitments, recovery } = decision
-    if (coverage.state === 'Insufficient') items.push({
-      key: 'coverage', rank: 1, title: coverageMessage(coverage),
-      impact: (coverage.deficit !== null ? `Déficit estimado de ${money(coverage.deficit)}` : 'O valor do déficit ainda não pode ser calculado') + (coverage.firstNegativeDate ? `, a partir de ${formatDate(coverage.firstNegativeDate)}.` : '.'), action: { label: 'Ver evolução na Agenda', to: agenda },
-      causes: coverage.reliability === 'Complete' && coverage.deficit !== null && decision.context.accountId ? [
+    // FINUX-34: a conclusão e a causa vêm do veredito do servidor; aqui só se escolhe o lugar e a ação. Coberto com saldo próprio não vira aviso.
+    const verdict = decision.verdict ?? null
+    const said = verdict ? verdictText(verdict, decision.context.scopeKind === 'all') : null
+    if (verdict && said && verdict.state === 'Insufficient') items.push({
+      key: 'coverage', rank: 1, title: said.title, impact: said.impact, action: { label: 'Ver evolução na Agenda', to: agenda },
+      causes: verdict.quality === 'Confirmed' && verdict.deficit !== null && decision.context.accountId ? [
         { key: 'known-commitments', text: `A projeção considera ${money(coverage.obligationsConsidered)} em compromissos da Agenda para este recorte.` },
         { key: 'test-reduction', text: 'Compare uma redução de despesas futuras com a base da conta antes de alterar o plano.', action: {
           label: 'Simular despesas', to: { section: 'planning', context: { planningTab: 'scenarios', competence, planningScope: { kind: 'account', accountId: decision.context.accountId } } },
         } },
       ] : undefined,
     })
-    else if (coverage.state === 'CoveredWithCredit') items.push({
-      key: 'coverage', rank: 1, title: coverageMessage(coverage), impact: 'Depende de crédito do banco, que não é saldo seu.', action: { label: 'Ver evolução na Agenda', to: agenda },
+    else if (verdict && said && verdict.state === 'CoveredWithCredit') items.push({ key: 'coverage', rank: 1, title: said.title, impact: said.impact, action: { label: 'Ver evolução na Agenda', to: agenda } })
+    else if (verdict && said && verdict.state === 'Covered' && verdict.cause === 'DependsOnInferredIncome') items.push({
+      key: 'coverage', rank: 2, title: said.title, impact: said.impact, action: { label: 'Ver evolução na Agenda', to: agenda },
     })
     if (isPositiveAmount(commitments.overdue) && decision.context.period !== 'Closed') items.push({
       key: 'overdue', rank: 1, title: 'Há compromissos vencidos e não pagos.', impact: `${money(commitments.overdue)} em aberto.`, action: { label: 'Ver vencimentos', to: agenda },
@@ -144,7 +147,8 @@ export function buildPriorityItems({ competence, decision, control, pfControl = 
 function mergeOverdraftCoverage(items: PriorityItem[], decision: FinancialDecision | null): PriorityItem[] {
   const used = items.find(item => item.key === 'overdraft-used')
   const coverage = items.find(item => item.key === 'coverage')
-  if (!used || !coverage || decision?.coverage.state !== 'CoveredWithCredit' || !used.accountId || used.accountId !== decision.context.accountId) return items
+  // Só quando a causa É o cheque especial: se os pagamentos dependem também da receita estimada, essa informação não pode sumir dentro do aviso de uso.
+  if (!used || !coverage || decision?.verdict?.cause !== 'UsesOverdraft' || !used.accountId || used.accountId !== decision.context.accountId) return items
   const merged: PriorityItem = {
     ...used, impact: `${used.impact} Os pagamentos do mês dependem do limite, que é crédito do banco e não saldo seu.`,
     causes: [
@@ -273,7 +277,9 @@ function dataReliabilityCauses({ competence, decision, control, pfControl, plan 
   if (decision?.coverage.state === 'Unavailable') add({
     key: 'coverage-unavailable', text: `Não é possível confirmar a cobertura: ${unavailableReason(decision.coverage.unavailableReason) ?? 'faltam dados essenciais.'}`, action: { label: 'Ver contas', to: { section: 'accounts' } },
   })
-  for (const code of new Set([...(decision?.commitments.caveats ?? []), ...(decision?.coverage.caveats ?? [])])) add({ key: `caveat-${code}`, text: caveat(code), action: { label: 'Ver contas', to: { section: 'accounts' } } })
+  // A dependência da receita estimada, quando é a causa do veredito, já está no aviso da cobertura: não se repete como ressalva.
+  const verdictCause = decision?.verdict?.cause
+  for (const code of new Set([...(decision?.commitments.caveats ?? []), ...(decision?.coverage.caveats ?? [])].filter(c => !(c === 'DependsOnInferredIncome' && verdictCause === c)))) add({ key: `caveat-${code}`, text: caveat(code), action: { label: 'Ver contas', to: { section: 'accounts' } } })
   if (plan && (!plan.coverage.complete || plan.situation.state !== 'Complete')) add({ key: 'projection', text: 'Projeção incompleta: parte dos dados ainda não pode ser calculada.' })
   if (control?.recommendations.some(r => r.code === 'IncomeEstimateUnconfirmed')) add({
     key: 'income-estimate', text: recommendationText.IncomeEstimateUnconfirmed, action: { label: actionText.OpenPlanning, to: budgetDestination('OpenPlanning', null, competence) },

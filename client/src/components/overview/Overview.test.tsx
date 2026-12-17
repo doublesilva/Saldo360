@@ -11,7 +11,7 @@ import { planActual } from '../planActualFixtures'
 import { sixMonths } from '../monthlyPlanFixtures'
 import { projectionMonth } from '../projectionFixtures'
 import { overview as baseOverview, monthlyResult } from './overviewFixtures'
-import { decision } from './decisionFixtures'
+import { decision, verdict } from './decisionFixtures'
 import { budgetControl, group } from './budgetControlFixtures'
 
 type Overrides = { projection?: unknown; balances?: unknown; classify?: Response; plan?: PlanActualDashboard | Response; overview?: DashboardOverview | Response; evolution?: SixMonthPlan | Response; all?: ExpenseDistribution | Response; budgetCards?: BudgetCards | Response; budgetOutside?: BudgetOutside | Response; budgetCategories?: BudgetCategories | Response; review?: unknown | Response; classification?: unknown | Response; compositionItems?: CompositionItems | Response }
@@ -160,6 +160,18 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     const details = [...document.querySelectorAll('details')]
     expect(details.map(detail => text(detail.querySelector('summary')))).toEqual(expect.arrayContaining(['Consultar fluxo de caixa PF e PJ', 'Saúde financeira e disponibilidade', 'Base da disponibilidade', 'Premissas da recuperação', 'Planejar patrimônio, reserva e renda independente', 'Conciliação do caixa', 'Do saldo observado ao fechamento projetado', 'Entradas · previstas no mês' + 'R$ 2.450,00', 'Saídas · previstas no mês' + 'R$ 1.500,00', 'Ver valores em tabela']))
     expect(details.every(detail => !detail.open)).toBe(true) // o resumo é o topo; o resto começa recolhido
+  })
+
+  it('FINUX-34: a saúde financeira usa o veredito do servidor, inclusive a dependência da receita estimada e a qualidade', async () => {
+    mockApi({ overview: withDecision({ verdict: verdict({ state: 'CoveredWithCredit', cause: 'DependsOnInferredIncome', quality: 'Preliminary', withoutInferredState: 'Insufficient',
+      withoutInferredCriticalDate: '2026-11-25', withoutInferredDeficit: '300.00' }) }) }); renderPage()
+    await loaded()
+    const balance = await waitFor(() => { const found = [...document.querySelectorAll('.ov-financial-health article')].find(a => a.querySelector('h5')?.textContent === 'Equilíbrio de caixa'); expect(found).toBeTruthy(); return found! })
+    expect(text(balance)).toContain('Depende de crédito e de receita estimada')
+    expect(text(balance)).toContain('Sem a receita estimada, o limite do cheque especial não cobre a partir de 25/11/2026 (faltariam R$ 300,00).')
+    expect(text(balance)).toContain('Projeção preliminar'); expect(text(balance)).not.toContain('Menor saldo previsto') // o menor saldo tem campo próprio logo abaixo
+    // Mesmo veredito, mesma resposta nas próximas ações.
+    expect(text(card('Próximas ações'))).toContain('Os pagamentos dependem do cheque especial e da receita estimada.')
   })
 
   it('cada indicador do resultado tem uma única representação e o saldo observado aparece nas duas seções pedidas', async () => {

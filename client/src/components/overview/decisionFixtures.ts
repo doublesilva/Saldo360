@@ -1,10 +1,17 @@
-import type { DecisionAccountCoverage, FinancialDecision } from '../../api/overview'
+import type { DecisionAccountCoverage, DecisionVerdict, FinancialDecision } from '../../api/overview'
 
 /** Retratos sintéticos da decisão financeira (T11.1), no formato exato do servidor. */
 export const accountCoverage = (over: Partial<DecisionAccountCoverage> = {}): DecisionAccountCoverage => ({
   accountId: 'a1', name: 'Itaú PF', scope: 'PF', state: 'Covered', reliability: 'Complete', guaranteedState: 'Covered', dependsOnInferredIncome: false,
   minimumBalance: '400.00', minimumDate: '2026-11-20', firstNegativeDate: null, firstBeyondLimitDate: null, limit: '5000.00', creditNeeded: null, deficit: null,
   unavailableReason: null, caveats: [], projectedClosing: '900.00', ...over,
+})
+
+/** Veredito do servidor (FINUX-34) para o retrato padrão: coberto com saldo próprio. */
+export const verdict = (over: Partial<DecisionVerdict> = {}): DecisionVerdict => ({
+  state: 'Covered', cause: 'OwnFunds', quality: 'Confirmed', qualityReasons: [], accountId: 'a1', accountName: 'Itaú PF', minimumBalance: '400.00', minimumDate: '2026-11-20',
+  criticalDate: null, criticalDateKind: null, deficit: null, withoutInferredState: null, withoutInferredAccountName: null, withoutInferredCriticalDate: null, withoutInferredDeficit: null,
+  overdraftExitDate: null, ...over,
 })
 
 export function decision(over: Partial<FinancialDecision> = {}): FinancialDecision {
@@ -37,6 +44,6 @@ export function decision(over: Partial<FinancialDecision> = {}): FinancialDecisi
       state: 'Fixed', reason: null, openingUsed: '15000.00', target: '2500.00', targetFixedAt: '2026-11-10T15:00:00Z', legacyTarget: false, effectiveRecovery: '500.00',
       projectedRecovery: '1000.00', gapToTarget: '-1500.00', expectedClosingUsed: '14000.00', band: 'Critical',
     },
-    snapshotConsistent: true, notes: [], ...over,
+    snapshotConsistent: true, notes: [], verdict: verdict(), ...over,
   }
 }

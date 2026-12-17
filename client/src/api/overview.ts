@@ -128,9 +128,21 @@ export interface DecisionRecovery {
   targetFixedAt: string | null; legacyTarget: boolean; effectiveRecovery: string | null; projectedRecovery: string | null; gapToTarget: string | null; expectedClosingUsed: string | null; band: RecoveryBand | null
   projectedExitDate?: string | null
 }
+/**
+ * FINUX-34: veredito único da saúde de caixa, calculado no servidor a partir da cobertura. A tela só traduz os códigos. `cause`: OwnFunds, UsesOverdraft, BeyondLimit,
+ * DependsOnInferredIncome ou, indisponível, o motivo. `withoutInferred*`: o caminho sem receitas estimadas, quando ele é pior. `quality`: Confirmed, Preliminary ou Unavailable.
+ */
+export interface DecisionVerdict {
+  state: CoverageState; cause: string; quality: 'Confirmed' | 'Preliminary' | 'Unavailable'; qualityReasons: string[]; accountId: string | null; accountName: string | null
+  minimumBalance: string | null; minimumDate: string | null; criticalDate: string | null; criticalDateKind: 'FirstBeyondLimit' | 'FirstNegative' | null; deficit: string | null
+  withoutInferredState: CoverageState | null; withoutInferredAccountName: string | null; withoutInferredCriticalDate: string | null; withoutInferredDeficit: string | null
+  overdraftExitDate: string | null
+}
 export interface FinancialDecision {
   state: 'Complete' | 'Partial'; context: DecisionContext; commitments: DecisionCommitments; coverage: DecisionCoverage; safeMargin: DecisionSafeMargin; recovery: DecisionRecovery
   snapshotConsistent: boolean; notes: string[]
+  /** Aditivo (FINUX-34); servidores antigos não enviam. */
+  verdict?: DecisionVerdict | null
 }
 
 /** T11.2: consumo do orçamento (aditivo; null quando indisponível). Dois grupos exclusivos (cartões e fora dos cartões); tudo calculado no servidor, null = não definido (nunca zero). */

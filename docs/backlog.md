@@ -25,9 +25,13 @@ Registro curto. Cada item traz o motivo, o que foi observado no código e a prop
 
 O aviso "N movimentações aguardam revisão" conta `NeedsReview` e também `Ignored` (decisão "Não contabilizar" ou lançamento cancelado, exceto os anteriores ao início da importação). A fila "Movimentos para revisar" lista só o que depende de decisão. Proposta: expor em `coverage` (aditivo) `pendingDecisionCount` e `ignoredByUserCount`, sem mudar `reviewCount`, que é compartilhado com a conciliação de saldo; e ajustar o texto do aviso para citar as duas contagens.
 
+**Implementado** com a conciliação do conjunto (FINUX-06, commit `253cd9e`): `coverage` expõe `pendingDecisionCount`, `ignoredByUserCount` e `pendingDecisionInMonth`, o motivo `MovementsIgnoredByUser` separa o que o usuário ignorou, e o aviso da Visão Geral cita o que aguarda decisão.
+
 ## 3. Seletor de agrupamento PF/PJ
 
 O seletor da Visão Geral só tem "principal", "todas" e uma conta. `TransferPerspective` já aceita qualquer conjunto de contas; falta expor perspectivas "só PF" e "só PJ" (conjuntos por `FinancialScope`) no plano e no overview, com a mesma regra: transferência entre contas do conjunto é neutralizada; a que cruza a fronteira é entrada ou saída.
+
+**Adiado (17/12/2026).** Em produção há uma conta ativa em cada escopo (PF e PJ), então "só PF" e "só PJ" mostrariam o mesmo que escolher a conta. Retomar quando houver mais de uma conta ativa num escopo: a mudança atinge todas as leituras que hoje aceitam uma conta ou todas.
 
 ## 4. Natureza de pró-labore e distribuição de lucros
 
@@ -35,7 +39,7 @@ Não existe no modelo (verificado). Quando for criada, deve ser uma natureza/fin
 
 ## 5. Transferências previstas
 
-Em andamento (ver `docs/T16-transferencias-previstas.md`).
+Em produção: previsão avulsa entre contas próprias, projeção nas duas pontas, Agenda, associação com a transferência realizada e itens da composição do fluxo de caixa (ver `docs/T16-transferencias-previstas.md`). Restam extras de baixa prioridade: previsão recorrente de transferência (hoje o repasse PJ → PF é projetado automaticamente) e linhas de planejamento de transferência que gerem previsão.
 
 ## FINUX — Financial Intelligence & User Experience
 
@@ -78,7 +82,7 @@ P0 cobre confiabilidade financeira e precede a liberação dos novos indicadores
 | FINUX-31 | Documentar a composição responsiva e aplicá-la à Visão Geral | P1 | Vincular FINUX-08 e FINUX-10 a FINUX-12. No desktop, colocar resumo e próximas ações na primeira faixa, com análise e composição abaixo. No mobile, manter competência e escopo no topo, indicador principal acima da dobra, até quatro indicadores e dois alertas iniciais, navegação inferior e detalhes sob demanda. Depende de FINUX-29 e FINUX-30. |
 | FINUX-32 | Homologar layout, acessibilidade e leitura financeira | P1 | Registrar capturas com dados sintéticos em 360×800, 390×844, 768×1024, 1440×900 e 1920×1080. Verificar ausência de rolagem horizontal, leitura de valores longos e negativos, foco, teclado, leitor de tela, contraste e estados com rótulo (WCAG 2.2 AA). Medir compreensão da saúde em até 10 segundos e acesso ao Plano mensal em até duas interações. Conferir os mesmos valores por competência e escopo nos dois layouts. Depende de FINUX-31. |
 | FINUX-33 | Estender o padrão às telas financeiras | P2 | Após FINUX-32, migrar Agenda e Movimentações, depois Planejamento e Orçamento. Reusar componentes, preservar rotas, filtros e os contratos da API e validar a rastreabilidade do indicador ao lançamento com FINUX-17. |
-| FINUX-34 | Veredito de saúde financeira calculado no backend | P1 | Expor no contrato da Visão Geral um estado único (coberto, depende de crédito, insuficiência projetada, dados insuficientes), uma frase de resposta, a causa principal, a data crítica e a qualidade do dado. Reusar a cobertura da decisão, a recuperação do cheque especial e o contrato de qualidade. O frontend apenas apresenta. Depende de FINUX-07. |
+| FINUX-34 | Veredito de saúde financeira calculado no backend | P1 | Expor no contrato da Visão Geral um estado único (coberto, depende de crédito, insuficiência projetada, dados insuficientes), uma frase de resposta, a causa principal, a data crítica e a qualidade do dado. Reusar a cobertura da decisão, a recuperação do cheque especial e o contrato de qualidade. O frontend apenas apresenta. Depende de FINUX-07. **Implementado (17/12/2026):** `decision.verdict` (aditivo) com estado, causa (saldo próprio, usa o cheque especial, passa do limite, depende da receita estimada ou o motivo da indisponibilidade), data crítica, déficit, conta (no consolidado, a pior), o caminho sem receitas estimadas quando ele piora, saída prevista do cheque especial e qualidade (confirmado, preliminar, indisponível). Próximas ações e Saúde financeira só traduzem os códigos. Motivo, em produção: em janeiro a conta PF só fica dentro do limite com a receita PJ estimada, e a tela não dizia isso. |
 | FINUX-35 | Visão mobile dedicada "Hoje" | P1 | Tela executiva de cerca de uma altura de tela: competência e escopo, veredito, disponibilidade segura, menor saldo projetado com data, cheque especial atual → fechamento → saída prevista, até duas ações e atalhos para Agenda, Orçamento e simulação. Detalhes em telas de investigação, não em rolagem. Mesmo domínio e API do desktop, que continua analítico. Medir com FINUX-32: veredito acima da dobra e compreensão em até 10 segundos. Depende de FINUX-34 e FINUX-36. |
 | FINUX-36 | Procedência compacta dos indicadores | P1 | Substituir as linhas de origem repetidas por card por um selo único de atualização no topo. Exibir origem e horário por indicador apenas quando o dado estiver atrasado, parcial ou indisponível, mantendo o detalhe sob demanda (FINUX-17). |
 | FINUX-37 | Custo projetado do cheque especial | P1 | Estimar os juros do mês pelo uso diário projetado e pela taxa informada pelo usuário, com premissas explícitas. Sem taxa informada, manter o estado não estimável atual. Mostrar no veredito e na recuperação (FINUX-15). |

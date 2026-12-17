@@ -67,7 +67,8 @@ public sealed partial class DashboardOverviewService
             if (cashFlow is { SnapshotConsistent: false }) notes.Add("PositionsInconsistent");
             if (cashFlow?.Reconciliation.Status == "NotVerifiable") notes.Add("BalanceNotVerifiedWithBank");
             var partial = coverage.State == FinancialDecisionCalculator.Unavailable || margin.State == FinancialDecisionCalculator.Unavailable;
-            return new(partial ? "Partial" : "Complete", context, commitments, coverage, margin, recovery, cashFlow?.SnapshotConsistent ?? false, notes);
+            return new(partial ? "Partial" : "Complete", context, commitments, coverage, margin, recovery, cashFlow?.SnapshotConsistent ?? false, notes,
+                FinancialDecisionCalculator.Verdict(coverage, recovery, notes));
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {
