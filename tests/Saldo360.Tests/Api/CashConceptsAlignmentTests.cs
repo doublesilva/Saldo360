@@ -312,8 +312,8 @@ public sealed class CashConceptsAlignmentTests(PostgresFixture postgres) : Postg
         Assert.Equal(S(all, "total"), S(all, "official"));
         Assert.Equal(0, (await PartAsync("TransfersSent", "all")).GetProperty("items").GetArrayLength());
 
-        // Só as partes realizadas têm detalhamento por enquanto.
-        var invalid = await SendAsync(HttpMethod.Get, $"{Root}/financial-dashboard/composition-items?competence={Month}&scope=all&code=PendingPlanned", _session);
+        // Débito bancário ambíguo não entra em nenhuma parte da composição: não tem detalhamento.
+        var invalid = await SendAsync(HttpMethod.Get, $"{Root}/financial-dashboard/composition-items?competence={Month}&scope=all&code=PendingBankAmbiguous", _session);
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
     }
 }

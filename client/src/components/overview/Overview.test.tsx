@@ -401,12 +401,13 @@ describe('Visão Geral — composição do fluxo de caixa', () => {
     fireEvent.click(within(composition).getByRole('button', { name: 'Ver em Cartões ›' })); expect(navigations.at(-1)).toEqual({ section: 'cards', context: undefined })
   })
 
-  it('uma parte realizada abre os itens que a formam, com a soma conferida; as previstas não têm itens e a lista só é buscada ao abrir', async () => {
+  it('cada parte abre os itens que a formam, com a soma conferida, e a lista só é buscada ao abrir', async () => {
     mockApi(); renderPage()
     await loaded()
     const composition = card('Composição do fluxo de caixa')
     expect(within(composition).getAllByRole('button', { name: /^Ver os itens de/ }).map(b => b.getAttribute('aria-label')))
-      .toEqual(['Ver os itens de receitas recebidas', 'Ver os itens de despesas pagas pela conta', 'Ver os itens de faturas de cartão pagas'])
+      .toEqual(['Ver os itens de receitas recebidas', 'Ver os itens de receitas previstas a receber', 'Ver os itens de despesas pagas pela conta', 'Ver os itens de faturas de cartão pagas',
+        'Ver os itens de faturas de cartão ainda devidas'])
     expect(calls.some(url => url.includes('composition-items'))).toBe(false)
     const toggle = within(composition).getByRole('button', { name: 'Ver os itens de despesas pagas pela conta' })
     fireEvent.click(toggle)
@@ -419,6 +420,21 @@ describe('Visão Geral — composição do fluxo de caixa', () => {
     expect(text(panel)).toContain('2 itens · soma'); expect(text(panel)).toContain('A soma confere com o valor da composição')
     fireEvent.click(within(composition).getByRole('button', { name: 'Ocultar os itens de despesas pagas pela conta' }))
     expect(document.getElementById('ov-composition-items-BankExpenses')).toBeNull()
+  })
+
+  it('numa parte prevista, o que é estimativa leva o selo e o aviso de que o valor pode mudar', async () => {
+    mockApi({ compositionItems: compositionItems({ code: 'PendingCardInvoices', total: '600.00', official: '600.00', items: [
+      { key: 'CardInvoice:1', date: '2026-10-15', description: 'Fatura Cartão PF · 2026-10', category: null, account: null, amount: '600.00', kind: 'CardInvoice', estimated: true }] }) })
+    renderPage()
+    await loaded()
+    fireEvent.click(within(card('Composição do fluxo de caixa')).getByRole('button', { name: 'Ver os itens de faturas de cartão ainda devidas' }))
+    const panel = await waitFor(() => { const found = document.getElementById('ov-composition-items-PendingCardInvoices'); expect(found).not.toBeNull(); return found! })
+    await waitFor(() => expect(text(panel)).toContain('Fatura Cartão PF · 2026-10'))
+    expect(calls.find(url => url.includes('composition-items'))).toContain('code=PendingCardInvoices')
+    expect(panel.querySelector('.ov-compitems__tag')?.textContent).toBe('Estimado')
+    expect(text(panel)).toContain('Fatura de cartão · 15/10'); expect(text(panel)).toContain('Inclui 1 estimativa: o valor pode mudar quando o dado real chegar.')
+    // O atalho para a origem continua ao lado.
+    expect(within(card('Composição do fluxo de caixa')).getByRole('button', { name: 'Ver em Cartões ›' })).toBeTruthy()
   })
 
   it('uma diferença entre os itens e a parte aparece escrita, nunca escondida', async () => {

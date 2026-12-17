@@ -340,6 +340,7 @@
     "Saldo360.Tests.Pluggy.PluggyFinancialIntegrationTests.AnAmbiguousMatchIsNeverLinkedAutomaticallyAndTheUserConfirmsOneOptionWithoutDuplicates",
     "Saldo360.Tests.Pluggy.PluggyFinancialIntegrationTests.AnExternalAccountOrAnInternalAccountCannotBeLinkedTwice",
     "Saldo360.Tests.Pluggy.PluggyFinancialIntegrationTests.AnUncategorizedCreditStaysInTheCashInflows",
+    "Saldo360.Tests.Pluggy.PluggyFinancialIntegrationTests.AnUncoveredPendingBankDebitIsAnItemOfItsPartUntilAPlannedExpenseCoversIt",
     "Saldo360.Tests.Pluggy.PluggyFinancialIntegrationTests.InvalidMalformedForeignOrUnknownAccountIdsAreRejected",
     "Saldo360.Tests.Pluggy.PluggyFinancialIntegrationTests.LinkedAccountsAreMarkedUnavailableForANewLink",
     "Saldo360.Tests.Pluggy.PluggyFinancialIntegrationTests.ManualAccountsAreUnchangedAndMarkedManual",

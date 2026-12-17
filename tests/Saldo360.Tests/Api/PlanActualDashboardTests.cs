@@ -485,4 +485,42 @@ public sealed class PlanActualDashboardTests(PostgresFixture postgres) : Postgre
         Assert.True(first.GetProperty("snapshotConsistent").GetBoolean());
         Assert.Equal(first.GetProperty("income").GetRawText(), second.GetProperty("income").GetRawText());
     }
+
+    private async Task<JsonElement> PartAsync(Setup s, string code, DateOnly month, string scope = "primary")
+    {
+        var response = await SendAsync(HttpMethod.Get, $"{s.Root}/financial-dashboard/composition-items?competence={Month(month)}&scope={scope}&code={code}", s.Session);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone();
+    }
+
+    private static List<(string Description, string Amount, string Kind, bool Estimated)> ItemsOf(JsonElement part) => part.GetProperty("items").EnumerateArray()
+        .Select(i => (Text(i, "description"), Text(i, "amount"), Text(i, "kind"), i.GetProperty("estimated").GetBoolean())).ToList();
+
+    [Fact]
+    public async Task EachPendingPartOfTheCompositionListsItsItemsAndAddsUpToThePart()
+    {
+        var s = await ArrangeAsync("pa-composicao-prevista");
+        var next = ThisMonth.AddMonths(1);
+        await PlannedAsync(s, s.Pf, "Income", "1000.00", next.AddDays(4));
+        await PlannedAsync(s, s.Pf, "Expense", "400.00", next.AddDays(9));
+        Assert.Equal(HttpStatusCode.Created, (await PostAsync(s, "planned-transfers", new { sourceAccountId = s.Pf, destinationAccountId = s.Pj, amount = 150m, dueDate = next.AddDays(11), description = "Reserva PJ" })).StatusCode);
+        var (_, _, competence) = await CardWithPurchaseAsync(s, s.Pf, "Cartão PF", "600.00");
+
+        Assert.Equal([("Previsão", "1000.00", "Planned", false)], ItemsOf(await PartAsync(s, "IncomePending", next)));
+        Assert.Equal([("Previsão", "400.00", "Planned", false)], ItemsOf(await PartAsync(s, "PendingPlanned", next)));
+        Assert.Equal([("Reserva PJ", "150.00", "PlannedTransfer", false)], ItemsOf(await PartAsync(s, "PendingTransfersSent", next)));
+        // A fatura ainda sem total do banco é uma projeção: item estimado, no mês do vencimento, pelo valor que o saldo desconta.
+        var invoice = Assert.Single(ItemsOf(await PartAsync(s, "PendingCardInvoices", FirstDay(competence))));
+        Assert.Equal(("Fatura Cartão PF · " + competence, "600.00", "CardInvoice", true), invoice);
+        // No consolidado a transferência entre contas do orçamento é interna.
+        Assert.Equal(0, (await PartAsync(s, "PendingTransfersSent", next, "all")).GetProperty("items").GetArrayLength());
+
+        foreach (var (code, month) in new[] { ("IncomePending", next), ("PendingPlanned", next), ("PendingBank", next), ("PendingTransfersSent", next), ("PendingTransfersReceived", next),
+                     ("PendingCardInvoices", FirstDay(competence)) })
+        {
+            var part = await PartAsync(s, code, month);
+            Assert.True(Text(part, "state") == "Complete", $"{code}: {part}");
+            Assert.Equal(Text(part, "official"), Text(part, "total"));
+        }
+    }
 }

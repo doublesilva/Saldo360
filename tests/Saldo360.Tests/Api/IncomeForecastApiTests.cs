@@ -568,4 +568,38 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
         Assert.DoesNotContain("OverdraftChargesNotEstimated", Scenario(estimated, "Current")[0].GetProperty("quality").EnumerateArray().Select(q => q.GetString()));
         Assert.True(Num(Scenario(estimated, "Current")[1], "pf", "closing") < Num(Scenario(await ProjectionAsync(await ArrangeAsync("proj08", pfOpening: "-5000.00"), 2), "Current")[1], "pf", "closing"));
     }
+
+    private async Task<JsonElement> PartAsync(Setup s, string code, string scope, Guid? account = null) =>
+        await JsonAsync(await SendAsync(HttpMethod.Get, $"{s.Root}/financial-dashboard/composition-items?competence={Month(ThisMonth)}&scope={scope}&code={code}" + (account is null ? "" : $"&accountId={account}"), s.Session));
+
+    private static List<(string Kind, bool Estimated)> KindsOf(JsonElement part) =>
+        part.GetProperty("items").EnumerateArray().Select(i => (i.GetProperty("kind").GetString()!, i.GetProperty("estimated").GetBoolean())).ToList();
+
+    [Fact]
+    public async Task TheForecastTheTaxAndTheProjectedTransferAreEstimatedItemsOfTheirParts_AndEveryPartAddsUp()
+    {
+        var s = await ArrangeAsync("proj01-composicao");
+        await TransactionAsync(s, s.Pj, "Income", "12000.00", ThisMonth.AddDays(-5));
+        await JsonAsync(await SaveForecastAsync(s, tax: "11.00", reserve: "1000.00"));
+
+        // Conta PJ: receita estimada pelas horas, DAS projetado e o repasse projetado para a PF, cada um na sua parte e marcado como estimativa.
+        var income = await PartAsync(s, "IncomePending", "account", s.Pj);
+        Assert.Contains(("IncomeForecast", true), KindsOf(income));
+        var expenses = await PartAsync(s, "PendingPlanned", "account", s.Pj);
+        Assert.Contains(("ProjectedTax", true), KindsOf(expenses));
+        Assert.Equal("1320.00", expenses.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("kind").GetString() == "ProjectedTax").GetProperty("amount").GetString());
+        var sent = await PartAsync(s, "PendingTransfersSent", "account", s.Pj);
+        Assert.Equal([("ProjectedRepasse", true)], KindsOf(sent).Distinct());
+        // Conta PF: o mesmo repasse é receita prevista da PF; no consolidado ele é interno e não aparece.
+        var pfIncome = await PartAsync(s, "IncomePending", "account", s.Pf);
+        Assert.Contains(("ProjectedRepasse", true), KindsOf(pfIncome));
+        var allSent = await PartAsync(s, "PendingTransfersSent", "all");
+        Assert.Equal(0, allSent.GetProperty("items").GetArrayLength());
+
+        foreach (var part in new[] { income, expenses, sent, pfIncome, allSent, await PartAsync(s, "IncomePending", "all") })
+        {
+            Assert.Equal("Complete", part.GetProperty("state").GetString());
+            Assert.Equal(part.GetProperty("official").GetString(), part.GetProperty("total").GetString());
+        }
+    }
 }

@@ -233,14 +233,17 @@ export function getBudgetSummary(workspaceId: string, competence: string, signal
   })
 }
 
-/** FINUX-17: itens de uma parte realizada da composição do fluxo de caixa; `total` é a soma dos itens e `official` o valor da parte na Visão Geral. */
+/** FINUX-17: itens de uma parte da composição do fluxo de caixa; `total` é a soma dos itens e `official` o valor da parte na Visão Geral. `estimated`: valor estimado, não conhecido. */
 export type CompositionItemKind = 'Revenue' | 'PjRepasse' | 'Expense' | 'Refund' | 'HistoricalInvoicePayment' | 'CardInvoicePayment' | 'Transfer'
-export interface CompositionItem { key: string; date: string; description: string; category: string | null; account: string | null; amount: string; kind: CompositionItemKind | string }
+  | 'Planned' | 'Recurrence' | 'DebtInstallment' | 'BankScheduled' | 'OverdraftCharge' | 'ProjectedTax' | 'IncomeForecast' | 'ProjectedRepasse' | 'PlannedRepasse' | 'PlannedTransfer'
+  | 'CardInvoice' | 'CardInvoiceScheduled'
+export interface CompositionItem { key: string; date: string; description: string; category: string | null; account: string | null; amount: string; kind: CompositionItemKind | string; estimated?: boolean }
 export interface CompositionItems {
   state: 'Complete' | 'Partial'; competence: string; code: string; total: string; official: string | null; items: CompositionItem[]
   reasons: ('UnexplainedDifference' | 'OfficialTotalUnavailable' | string)[]
 }
-export const detailedCompositionCodes = ['IncomeRealized', 'BankExpenses', 'CardInvoicePayments', 'TransfersReceived', 'TransfersSent'] as const
+export const detailedCompositionCodes = ['IncomeRealized', 'BankExpenses', 'CardInvoicePayments', 'TransfersReceived', 'TransfersSent',
+  'IncomePending', 'PendingPlanned', 'PendingBank', 'PendingCardInvoices', 'PendingTransfersReceived', 'PendingTransfersSent'] as const
 
 export function getCompositionItems(workspaceId: string, competence: string, scope: PlanActualScopeChoice, code: string, signal?: AbortSignal): Promise<CompositionItems> {
   const query = new URLSearchParams({ competence, scope: scope.kind, code })

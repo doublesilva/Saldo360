@@ -289,6 +289,7 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
         // Obrigações dos cartões (T09.4): a mesma fonte do módulo de cartões. Fatura fechada pelo banco vale o total bancário; aberta e futura usam a
         // projeção (compras pendentes, parcelas devolvidas e estimadas); pagamentos reduzem uma única vez. Cada obrigação vai para a conta pagadora.
         var cardPending = new List<FinancialCalendarDailyTotals>();
+        var cardDetails = new List<CardObligationDetail>();
         var cardCandidates = new List<PendingBankCandidate>();
         var allCardObligations = false;
         var cardWithoutPayer = false;
@@ -310,7 +311,10 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
                 // Fatura com pagamento agendado no banco (estimada, ou com total do banco e valor exato): sai o valor agendado, na data do banco, uma vez só (nem a estimativa nem o débito avulso).
                 // Vence no período e sai depois dele: a linha permanece com a data do banco, para a fatura em aberto não desaparecer da leitura; o saldo do período não a desconta.
                 if ((scheduled.Debit.Date <= through || item.DueDate <= through) && item.PayerAccountId is { } schedulePayer && selectedAccountIds.Contains(schedulePayer))
+                {
                     cardPending.Add(new FinancialCalendarDailyTotals(scheduled.Debit.Date, 0m, scheduled.Debit.Amount, 0m, 0m));
+                    cardDetails.Add(new(item.CardId, item.InvoiceId, item.Competence, scheduled.Debit.Date, scheduled.Debit.Amount, true, item.Basis));
+                }
                 continue;
             }
             if (item.PayerAccountId is null && item.Remaining > 0m && (item.DueDate is null || item.DueDate <= through)) cardWithoutPayer = true;
@@ -318,7 +322,11 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
             if (item.DueDate is { } itemDue && itemDue > through) continue;
             var allocated = item.PayerAccountId is { } payer && selectedAccountIds.Contains(payer);
             if (!allocated || (item.Kind == Saldo360.Application.CreditCards.Projection.ObligationKind.KnownImported && item.DueDate is null)) allCardObligations = true;
-            if (allocated && item.DueDate is { } due && item.Remaining > 0m) cardPending.Add(new FinancialCalendarDailyTotals(due, 0m, item.Remaining, 0m, 0m));
+            if (allocated && item.DueDate is { } due && item.Remaining > 0m)
+            {
+                cardPending.Add(new FinancialCalendarDailyTotals(due, 0m, item.Remaining, 0m, 0m));
+                cardDetails.Add(new(item.CardId, item.InvoiceId, item.Competence, due, item.Remaining, false, item.Basis));
+            }
         }
 
         // Coberto pela agenda = nada a somar; sem candidata = entra uma única vez; ambíguo = fica fora do saldo e é sinalizado.
@@ -403,7 +411,7 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
         }
 
         var snapshot = new FinancialCalendarBalanceSnapshot(accounts, realized, pending, periodRealized, cardPending, allCardObligations, debtPending, hasUnallocatedDebt, cardPayments, budgets, pendingBank, inferred, cardWithoutPayer, debtWithoutResponsible)
-        { PjRepasse = pjRepasse, ProjectedTax = projectedTax };
+        { PjRepasse = pjRepasse, ProjectedTax = projectedTax, CardObligationDetails = cardDetails };
         if (through < today || accounts.All(account => account.OverdraftCharges is null)) return snapshot;
 
         // Juros e IOF do cheque especial: dependem do saldo da PRÓPRIA conta. Numa conta, do retrato recém-montado; no consolidado, do retrato de cada conta com taxa cadastrada.

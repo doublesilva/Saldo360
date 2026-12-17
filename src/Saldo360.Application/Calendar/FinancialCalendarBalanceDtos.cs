@@ -46,6 +46,12 @@ public sealed record FinancialCalendarBalanceSnapshot(
     /// <summary>DAS projetado (PROJ-06) já somado como despesa em <c>Pending</c>: o imposto do mês (percentual × recebimento PJ do mês anterior) no dia do vencimento.</summary>
     public IReadOnlyList<FinancialCalendarDailyTotals>? ProjectedTax { get; init; }
 
+    /// <summary>
+    /// Cada fatura que compõe <c>CreditCardObligations</c>, com a mesma data e o mesmo valor somados ali (FINUX-17): a fatura com pagamento agendado no banco sai pelo valor e
+    /// na data do agendamento (<c>Scheduled</c>). Informativo, para detalhar as faturas devidas sem recalcular a regra.
+    /// </summary>
+    public IReadOnlyList<CardObligationDetail>? CardObligationDetails { get; init; }
+
     /// <summary>Juros e IOF estimados do cheque especial, já somados como despesa em <c>Pending</c>. Só de contas com a taxa cadastrada; informativo, para as telas dizerem que é estimativa.</summary>
     public IReadOnlyList<ProjectedOverdraftCharge>? ProjectedOverdraftCharges { get; init; }
 
@@ -66,6 +72,10 @@ public sealed record FinancialCalendarBalanceSnapshot(
         InferredPending = [],
     };
 }
+
+/// <summary>Uma fatura (ou obrigação conhecida sem fatura) somada em <see cref="FinancialCalendarBalanceSnapshot.CreditCardObligations"/>.</summary>
+public sealed record CardObligationDetail(Guid CardId, Guid? InvoiceId, string? Competence, DateOnly Date, decimal Amount, bool Scheduled,
+    Saldo360.Application.CreditCards.Projection.ObligationBasis? Basis);
 
 public sealed record FinancialCalendarBalanceDay(
     DateOnly Date,

@@ -132,4 +132,16 @@ public sealed class OverdraftChargeApiTests(PostgresFixture postgres) : Postgres
         Assert.True((await Rejected("8.00", 29)).TryGetProperty("overdraftInterestDay", out _));
         Assert.True((await Rejected("8.00", 15, "Cash")).TryGetProperty("overdraftMonthlyRate", out _));
     }
+
+    [Fact]
+    public async Task TheEstimatedChargesAreItemsOfThePendingExpensesMarkedAsEstimates_AndAddUpToThePart()
+    {
+        var s = await ArrangeAsync("od-composicao");
+        var part = await GetAsync(s, $"financial-dashboard/composition-items?competence=2027-01&scope=account&accountId={s.Pf}&code=PendingPlanned");
+
+        // FINUX-17: os encargos de janeiro (IOF 26,62 e juros 804,23) aparecem um a um, como estimativas, e somam a parte "despesas pendentes".
+        var items = part.GetProperty("items").EnumerateArray().Select(i => (i.GetProperty("date").GetString(), i.GetProperty("amount").GetString(), i.GetProperty("kind").GetString(), i.GetProperty("estimated").GetBoolean())).ToList();
+        Assert.Equal([("2027-01-05", "26.62", "OverdraftCharge", true), ("2027-01-15", "804.23", "OverdraftCharge", true)], items);
+        Assert.Equal(("Complete", "830.85", "830.85"), (part.GetProperty("state").GetString(), part.GetProperty("total").GetString(), part.GetProperty("official").GetString()));
+    }
 }

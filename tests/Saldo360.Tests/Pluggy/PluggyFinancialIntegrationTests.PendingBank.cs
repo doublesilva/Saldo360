@@ -100,4 +100,28 @@ public sealed partial class PluggyFinancialIntegrationTests
         var lastDay = daily.GetProperty("days").EnumerateArray().Last();
         Assert.Equal(Text(month, "closingBalance"), lastDay.GetProperty("closingBalance").GetString());
     }
+
+    [Fact]
+    public async Task AnUncoveredPendingBankDebitIsAnItemOfItsPartUntilAPlannedExpenseCoversIt()
+    {
+        var (c, account) = await ArrangePendingBankAsync("proj03-composicao");
+        async Task<JsonElement> Part(string code) =>
+            await JsonGetAsync(c, $"/api/financial-workspaces/{c.Workspace}/financial-dashboard/composition-items?competence={MonthStart:yyyy-MM}&scope=account&accountId={account}&code={code}");
+
+        // FINUX-17: o débito agendado no banco sem previsão é um item de "despesas bancárias pendentes", uma vez só.
+        var uncovered = await Part("PendingBank");
+        var item = Assert.Single(uncovered.GetProperty("items").EnumerateArray());
+        Assert.Equal(("40.00", "BankScheduled", false), (Text(item, "amount"), Text(item, "kind"), item.GetProperty("estimated").GetBoolean()));
+        Assert.Equal(("Complete", "40.00"), (Text(uncovered, "state"), Text(uncovered, "official")));
+
+        // Com a previsão que o cobre, o item passa a ser a previsão (nas despesas pendentes) e sai dos débitos bancários: nunca os dois.
+        var category = await CreateCategoryAsync(c, "Mercado", "Expense");
+        Assert.Equal(HttpStatusCode.Created, (await PostAsync(c, $"/api/financial-workspaces/{c.Workspace}/planned-transactions",
+            new { accountId = account, categoryId = category, type = "Expense", description = "Padaria central", amount = "40.00", dueDate = MonthStart.ToString("yyyy-MM-dd") })).StatusCode);
+        var bank = await Part("PendingBank");
+        Assert.Equal(("Complete", 0), (Text(bank, "state"), bank.GetProperty("items").GetArrayLength()));
+        var planned = await Part("PendingPlanned");
+        Assert.Equal(("Complete", "40.00", "40.00"), (Text(planned, "state"), Text(planned, "total"), Text(planned, "official")));
+        Assert.Equal("Planned", Text(Assert.Single(planned.GetProperty("items").EnumerateArray()), "kind"));
+    }
 }

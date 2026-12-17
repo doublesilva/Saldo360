@@ -123,8 +123,12 @@ public sealed partial class DashboardOverviewService(
     Saldo360.Application.MonthlyPlan.IIncomeForecastSharing incomeForecasts,
     TimeProvider time,
     RequestTimings? requestTimings = null,
-    ICalendarSnapshotSharing? calendarSnapshots = null)
+    ICalendarSnapshotSharing? calendarSnapshots = null,
+    IFinancialPlannedTransferRepository? plannedTransferRepository = null)
 {
+    private IFinancialPlannedTransferRepository PlannedTransfers => plannedTransferRepository
+        ?? throw new InvalidOperationException("Transferências previstas indisponíveis neste serviço.");
+
     public const int HorizonDays = 30;
     public const int MaxItems = 5;
     public const int MaxGoals = 4;

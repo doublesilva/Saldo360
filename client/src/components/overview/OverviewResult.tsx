@@ -165,9 +165,9 @@ export function OverviewComposition({ workspaceId, scope, competence, result, sc
   const go = (target: MonthlyComponent['target']) => () => target === 'Calendar' ? onNavigate('calendar', { month: competence, ...(scopeAccountId ? { calendarAccount: scopeAccountId } : {}) })
     : target === 'Cards' ? onNavigate('cards') : onNavigate('transactions', { transactions: { from: `${competence}-01`, to: lastDay(competence), accountId: scopeAccountId } })
   const targetLabel = { Calendar: 'Ver na Agenda', Cards: 'Ver em Cartões', Entries: 'Ver nos Lançamentos' } as const
-  // FINUX-17: uma parte realizada abre os itens que a formam (no máximo uma aberta por vez); as previstas seguem levando à Agenda ou a Cartões.
+  // FINUX-17: cada parte abre os itens que a formam (no máximo uma aberta por vez), além do atalho para a origem (Lançamentos, Agenda ou Cartões).
   const [open, setOpen] = useState<string | null>(null)
-  const detailed = (part: MonthlyComponent) => part.status === 'Realized' && (detailedCompositionCodes as readonly string[]).includes(part.code) && Number(part.amount) !== 0
+  const detailed = (part: MonthlyComponent) => (detailedCompositionCodes as readonly string[]).includes(part.code) && Number(part.amount) !== 0
   return <section className="ov-card ov-composition" aria-labelledby="ov-composition-title" aria-busy={block.loading || undefined}>
     <header className="ov-card__head"><div><h3 id="ov-composition-title">Composição do fluxo de caixa</h3><p className="ov-meta">De onde vêm as entradas e para onde vão as saídas. Cada parte aparece uma única vez.</p></div></header>
     {block.error ? <OperationalError error={block.error} onRetry={block.retry} retryLabel="Recarregar a composição" />

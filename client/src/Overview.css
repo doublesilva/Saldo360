@@ -323,6 +323,7 @@
 .ov-compitems__main { display: grid; gap: .15rem; min-width: 0; }
 .ov-compitems__main strong { font-weight: 600; overflow-wrap: anywhere; }
 .ov-compitems__main small { color: var(--ov-muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.ov-compitems__tag { display: inline-block; margin-right: .4rem; padding: 0 .35rem; border: 1px solid var(--ov-border); border-radius: 999px; color: var(--ov-fg); font-size: .75rem; }
 .ov-compitems__amount { text-align: right; white-space: nowrap; }
 .ov-compitems__sum { display: flex; justify-content: space-between; gap: .75rem; padding-top: .5rem; border-top: 1px solid var(--ov-border); }
 .ov-compitems__sum span { color: var(--ov-muted); }
