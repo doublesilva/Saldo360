@@ -307,6 +307,21 @@ describe('Visão Geral — resultado do mês', () => {
     expect(text(bridge)).not.toContain('Diferença não explicada')
   })
 
+  it('a conciliação mostra cada conta na própria data e explica a diferença com o débito pendente', async () => {
+    const byAccount = [
+      { accountId: 'a', name: 'Conta A', cutoffDate: '2026-10-15', bank: '-1080.00', calculated: '-1000.00', difference: '-80.00', explainedByPending: { description: 'JUROS LIMITE', date: '2026-10-15', amount: '80.00' } },
+      { accountId: 'b', name: 'Conta B', cutoffDate: '2026-10-14', bank: '500.00', calculated: '500.00', difference: '0.00', explainedByPending: null },
+      { accountId: 'c', name: 'Conta C', cutoffDate: '2026-10-14', bank: '510.00', calculated: '500.00', difference: '10.00', explainedByPending: null },
+    ]
+    mockApi({ overview: withSummary({ cashFlow: { reconciliation: { status: 'Divergent', bank: '-70.00', calculated: '0.00', difference: '-70.00', cutoffDate: null, reasons: [], accounts: [], byAccount } } as unknown as DashboardOverview['cashFlow'] }) }); renderPage()
+    await loaded()
+    const items = Array.from(document.querySelectorAll('.ov-reconciliation li')).map(item => text(item as HTMLElement))
+    expect(items).toHaveLength(3)
+    expect(items[0]).toContain('Posição de 15/10/2026'); expect(items[0]).toContain('Diferença explicada'); expect(items[0]).toContain('“JUROS LIMITE”, de 15/10/2026, no valor de R$ 80,00')
+    expect(items[1]).toContain('Posição de 14/10/2026'); expect(items[1]).toContain('Confere')
+    expect(items[2]).toContain('Diferença em aberto'); expect(items[2]).not.toContain('pendente')
+  })
+
   it('ponte que não fecha é parcial, mostra a diferença como está e não inventa ajuste', async () => {
     const partial = { ...monthlyResult, bridge: { ...monthlyResult.bridge, state: 'Partial' as const, unreconciled: '300.00', reasons: ['BridgeNotReconciled'] } }
     mockApi({ overview: withSummary({ monthlyResult: partial }) }); renderPage()

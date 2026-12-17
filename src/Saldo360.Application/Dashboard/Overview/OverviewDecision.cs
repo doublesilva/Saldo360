@@ -36,8 +36,9 @@ public sealed partial class DashboardOverviewService
 
             decimal? paid = cashFlow is null ? null : Num(cashFlow.Outflows.Debits);
             var commitments = FinancialDecisionCalculator.Commitments(commitmentSnapshot, first, last, today, paid);
-            var divergent = cashFlow?.Reconciliation.Status == "Divergent";
-            var coverageAccounts = period == "Closed" ? [] : inputs.Select(input => FinancialDecisionCalculator.AccountCoverage(input, today, last, divergent)).ToList();
+            // A ressalva é da conta que diverge do próprio banco: no conjunto, as contas conferidas não a herdam.
+            var divergent = (cashFlow?.Reconciliation.ByAccount ?? []).Where(HasDifference).Select(a => a.AccountId).ToHashSet();
+            var coverageAccounts = period == "Closed" ? [] : inputs.Select(input => FinancialDecisionCalculator.AccountCoverage(input, today, last, divergent.Contains(input.AccountId))).ToList();
             var coverage = FinancialDecisionCalculator.Coverage(inputs, coverageAccounts, today, first, last, Num(commitments.Total));
 
             decimal? opening = single && cashFlow?.Opening is { } text ? Num(text) : null;

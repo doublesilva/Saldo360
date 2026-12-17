@@ -126,7 +126,7 @@ describe('PlanningHub — plano mensal', () => {
     await open({ plan: { ...monthlyPlan, planned: { ...monthlyPlan.planned, limitsNotAttributable: true, expense: null }, pendencies: [{ code: 'LimitsNotAttributable', count: 1 }, { code: 'MovementsInReview', count: 3 }] } })
 
     expect(text(screen.getByRole('region', { name: 'Pendências do planejamento' }))).toContain('escolha “Todas as contas”')
-    expect(text(screen.getByRole('region', { name: 'Pendências do planejamento' }))).toContain('movimentações em revisão')
+    expect(text(screen.getByRole('region', { name: 'Pendências do planejamento' }))).toContain('movimentações aguardando sua decisão')
   })
 
   it('exibe uma falha de carregamento com nova tentativa', async () => {

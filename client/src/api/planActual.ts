@@ -50,6 +50,8 @@ export interface CoverageAccount {
 export interface PlanCoverage {
   complete: boolean; reviewCount: number; reviewInMonth: number; cardReviewCount: number; reviewAffectsConfidence: boolean; partialPeriod: boolean
   accounts: CoverageAccount[]; reasons: string[]
+  /** Separação de `reviewCount`: o que aguarda decisão e o que o usuário já decidiu ignorar. */
+  pendingDecisionCount?: number; ignoredByUserCount?: number
 }
 export interface SyncConnectionSummary { connectionId: string; label: string | null; status: string; lastSuccessAt: string | null; lastAttemptAt: string | null; nextAttemptAt: string | null; consentExpiringSoon: boolean; stale?: boolean; health?: SyncHealth | null }
 export interface PlanSync {

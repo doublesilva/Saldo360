@@ -173,7 +173,8 @@ public static class MonthlyResultCalculator
                 && reconciliation.CutoffDate == observed && Num(observedBank) == Num(bank) ? Num(calculated) - Num(bank) : 0m;
             var residual = Num(situation.ProjectedClosing) - (Num(bank) + basisAdjustment + totalIn - totalOut);
             var reasons = new List<string>();
-            if (basisAdjustment != 0m) reasons.Add("BankBalanceDivergence");
+            if (basisAdjustment != 0m)
+                reasons.Add(reconciliation!.Reasons.Contains(OverviewReconciliationDto.ExplainedByPendingReason) ? OverviewReconciliationDto.ExplainedByPendingReason : "BankBalanceDivergence");
             if (residual != 0m) reasons.Add("BridgeNotReconciled");
             return new(reasons.Count == 0 ? "Complete" : "Partial", bank, date, Fmt(totalIn), Fmt(totalOut), situation.ProjectedClosing,
                 residual == 0m ? null : Fmt(residual), reasons, entries, basisAdjustment == 0m ? null : Fmt(basisAdjustment));

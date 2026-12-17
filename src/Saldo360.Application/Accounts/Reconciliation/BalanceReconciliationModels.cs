@@ -13,17 +13,27 @@ public sealed record AnchorFact(
 /// <summary>
 /// Movimentação efetivada (POSTED) da conta, como o banco a informou. <paramref name="SignedAmount"/> é nulo quando não dá para assinar com segurança
 /// (sem tipo, valor, data ou em outra moeda): ela interrompe a reconstrução bancária até a sua data. <paramref name="State"/> é o estado no Saldo360
-/// (Applied, NeedsReview, Ignored, Waiting...).
+/// (Applied, NeedsReview, Ignored, Waiting...). <paramref name="Replaced"/>: ignorada pelo usuário, mas o mesmo valor já está contabilizado por outro registro
+/// ativo da conta (ver <see cref="BalanceReconciliation.ReplacedIgnored"/>); ela não falta no saldo nem limita o histórico.
 /// </summary>
-public sealed record BankMovementFact(DateOnly Date, decimal? SignedAmount, string State, string? Reason)
+public sealed record BankMovementFact(DateOnly Date, decimal? SignedAmount, string State, string? Reason, bool Replaced = false)
 {
-    public bool InReview => State == "NeedsReview" || (State == "Ignored" && Reason != "BeforeImportFrom");
+    public bool AwaitsDecision => State == "NeedsReview";
+    public bool IgnoredByUser => State == "Ignored" && Reason != "BeforeImportFrom" && !Replaced;
+    /// <summary>Fora do saldo calculado: aguarda decisão ou foi ignorada sem substituto.</summary>
+    public bool InReview => AwaitsDecision || IgnoredByUser;
 }
+
+/// <summary>Movimentação que o banco ainda lista como pendente. Não entra no saldo calculado; pode explicar uma diferença que o banco já descontou.</summary>
+public sealed record PendingMovementFact(DateOnly Date, decimal? SignedAmount, string Description);
+/// <summary>Movimentação efetivada que o usuário ignorou, e efeito ativo na conta sem outra movimentação bancária correspondente.</summary>
+public sealed record IgnoredMovementFact(Guid Id, Guid AccountId, DateOnly Date, decimal? SignedAmount);
+public sealed record LedgerEffectFact(Guid AccountId, DateOnly Date, decimal SignedAmount);
 
 public sealed record IntegratedAccountFacts(
     Guid AccountId, string Name, string Scope, bool IsActive, string LinkStatus, DateTimeOffset? LastSyncedAt, DateOnly? ImportFrom,
     decimal? OverdraftContractedLimit, decimal? OverdraftUsedLimit, string? PluggySubtype,
-    IReadOnlyList<AnchorFact> Anchors, IReadOnlyList<BankMovementFact> Posted, int PendingCount);
+    IReadOnlyList<AnchorFact> Anchors, IReadOnlyList<BankMovementFact> Posted, IReadOnlyList<PendingMovementFact> Pending);
 
 public interface IAccountBalanceReconciliationRepository
 {
@@ -36,12 +46,15 @@ public sealed record OverdraftDto(string? ContractedLimit, string? UsedLimit, st
 public sealed record BankReferenceDto(string Amount, string Kind, DateTimeOffset ObservedAt, DateOnly AsOfDate, string Source, string Reliability, string? ReliabilityReason, OverdraftDto? Overdraft);
 public sealed record CalculatedBalanceDto(string? Amount, DateOnly AsOf, string OpeningSource, DateOnly? CalculableFrom, string? UnavailableReason);
 public sealed record HistoryCoverageDto(DateOnly? ImportedFrom, DateOnly? ImportedThrough, DateOnly? BankSideFrom, DateOnly? LedgerFrom, string Quality, int PostedMovements, string? Reason);
-public sealed record ReviewSummaryDto(int Count, string NetAmount, DateOnly? FirstDate, DateOnly? LastDate, int BeforeLedgerStart, int InsideLedgerRange, int Pending);
+public sealed record ReviewSummaryDto(int Count, string NetAmount, DateOnly? FirstDate, DateOnly? LastDate, int BeforeLedgerStart, int InsideLedgerRange, int Pending, int IgnoredByUser = 0);
+/// <summary>Débito pendente que, sozinho, tem o valor exato da diferença: o banco já o descontou do saldo, mas ainda não o efetivou. Explica, não ajusta.</summary>
+public sealed record PendingExplanationDto(string Description, DateOnly Date, string Amount);
 public sealed record ConsistencyDto(int Checked, int Matching, string Note);
 
 public sealed record AccountReconciliationDto(
     Guid AccountId, string Name, string Scope, bool IsActive, BankReferenceDto? Bank, CalculatedBalanceDto Calculated, string? Difference, string Status, string? StatusReason,
-    string? ExplainedByReview, string? Unexplained, DateTimeOffset? LastSyncedAt, string LinkStatus, HistoryCoverageDto Coverage, ReviewSummaryDto Review, ConsistencyDto Consistency);
+    string? ExplainedByReview, string? Unexplained, DateTimeOffset? LastSyncedAt, string LinkStatus, HistoryCoverageDto Coverage, ReviewSummaryDto Review, ConsistencyDto Consistency,
+    PendingExplanationDto? ExplainedByPending = null);
 
 public sealed record ScopeSummaryDto(string Scope, int Accounts, string? Bank, string? Calculated, string? Difference, bool Complete, IReadOnlyList<string> Reasons);
 public sealed record ReconciliationOverviewDto(DateOnly Today, IReadOnlyList<AccountReconciliationDto> Accounts, IReadOnlyList<ScopeSummaryDto> ByScope, ScopeSummaryDto Consolidated);

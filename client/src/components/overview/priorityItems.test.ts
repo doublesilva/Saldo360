@@ -81,8 +81,18 @@ describe('Onde preciso agir — escolha e ordem dos itens', () => {
     expect(new Set(texts).size).toBe(texts.length)
     expect(texts.filter(text => text.includes('faturas de cartão sem conta pagadora'))).toHaveLength(1)
     expect(texts.filter(text => text.includes('mudaram durante a leitura'))).toHaveLength(1)
-    expect(texts).toEqual(expect.arrayContaining(['4 movimentação(ões) do banco aguardam sua decisão (ou foram ignoradas por você) e não entram nos totais.', 'Projeção incompleta: parte dos dados ainda não pode ser calculada.']))
+    expect(texts).toEqual(expect.arrayContaining(['4 movimentações do banco aguardam sua decisão e não entram nos totais.', 'Projeção incompleta: parte dos dados ainda não pode ser calculada.']))
     expect(group[0].causes!.find(cause => cause.key === 'snapshot')?.action).toEqual({ label: 'Atualizar', reload: true })
+  })
+
+  it('separa o que aguarda decisão do que o usuário já ignorou', () => {
+    const input = calm()
+    const causes = (pendingDecisionCount: number, ignoredByUserCount: number) => buildPriorityItems({
+      ...input, plan: { ...planActual, coverage: { ...planActual.coverage, reviewAffectsConfidence: true, reviewCount: pendingDecisionCount + ignoredByUserCount, pendingDecisionCount, ignoredByUserCount } },
+    }).filter(item => item.rank === 3).flatMap(item => item.causes ?? []).filter(cause => ['review', 'ignored'].includes(cause.key)).map(cause => cause.text)
+    expect(causes(2, 1)).toEqual(['2 movimentações do banco aguardam sua decisão e não entram nos totais.', '1 movimentação do banco que você ignorou não entra nos totais.'])
+    expect(causes(0, 1)).toEqual(['1 movimentação do banco que você ignorou não entra nos totais.'])
+    expect(causes(1, 0)).toEqual(['1 movimentação do banco aguarda sua decisão e não entra nos totais.'])
   })
 
   it('as explicações das ressalvas sozinhas não são um alerta', () => {

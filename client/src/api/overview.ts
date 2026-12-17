@@ -65,7 +65,12 @@ export interface OverviewBankPosition {
   state: 'Complete' | 'Partial' | 'Unavailable'; total: string | null; observedAt: string | null
   accounts: { accountId: string; name: string; amount: string; kind: string; observedAt: string; asOfDate: string; reliability: string }[]; missing: OverviewCashAccountIssue[]
 }
-export interface OverviewReconciliation { status: 'Verified' | 'Divergent' | 'NotVerifiable'; bank: string | null; calculated: string | null; difference: string | null; cutoffDate: string | null; reasons: string[]; accounts: OverviewCashAccountIssue[] }
+/** Conta comparada na data de corte do seu banco; `explainedByPending` só vem quando um único débito pendente tem o valor exato da diferença. */
+export interface AccountReconciliation {
+  accountId: string; name: string; cutoffDate: string; bank: string; calculated: string; difference: string
+  explainedByPending: { description: string; date: string; amount: string } | null
+}
+export interface OverviewReconciliation { status: 'Verified' | 'Divergent' | 'NotVerifiable'; bank: string | null; calculated: string | null; difference: string | null; cutoffDate: string | null; reasons: string[]; accounts: OverviewCashAccountIssue[]; byAccount?: AccountReconciliation[] | null }
 export type RecoveryBand = 'Exceeded' | 'Met' | 'Attention' | 'Critical' | 'NoTarget'
 /** Recuperação do cheque especial (aditivo; só quando a conta abre a competência com saldo negativo). Tudo vem calculado do servidor. */
 export interface OverviewRecovery {

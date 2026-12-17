@@ -50,22 +50,25 @@ internal sealed class PlanActualRepository(Saldo360DbContext db) : IPlanActualRe
         var startUtc = new DateTimeOffset(start.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero); var endUtc = startUtc.AddMonths(1);
         var basis = await LoadBasisAsync(workspaceId, month, scopeAccountIds, ct);
 
-        // Revisões: o mesmo critério da conciliação de saldo (T09.5) — pendente de decisão ou ignorada depois de entrar no histórico.
-        var review = await (from p in db.PluggyPostings.AsNoTracking()
+        // Revisões: o mesmo critério da conciliação de saldo (T09.5) — pendente de decisão, ou ignorada sem outro registro ativo do mesmo valor.
+        var reviewRows = await (from p in db.PluggyPostings.AsNoTracking()
                             join t in db.PluggyImportedTransactions.AsNoTracking() on p.ImportedTransactionId equals t.Id
                             join l in db.PluggyAccountLinks.AsNoTracking() on p.AccountLinkId equals l.Id
                             where p.WorkspaceId == workspaceId && t.Status == PluggyTransactionStatus.Posted
                                && (p.State == PluggyPostingState.NeedsReview || (p.State == PluggyPostingState.Ignored && p.Reason != "BeforeImportFrom"))
-                            select new { l.Kind, l.FinancialAccountId, l.CreditCardId, t.Date }).ToListAsync(ct);
+                            select new { t.Id, l.Kind, l.FinancialAccountId, l.CreditCardId, t.Date, Ignored = p.State == PluggyPostingState.Ignored }).ToListAsync(ct);
+        var replaced = reviewRows.Any(r => r.Ignored) ? await Accounts.ReplacedIgnoredMovementReader.LoadAsync(db, workspaceId, ct) : new HashSet<Guid>();
+        var review = reviewRows.Where(r => !replaced.Contains(r.Id)).ToList();
         var cardPayers = await db.FinancialCreditCards.AsNoTracking().Where(c => c.WorkspaceId == workspaceId && c.DefaultPaymentAccountId != null)
             .ToDictionaryAsync(c => c.Id, c => c.DefaultPaymentAccountId!.Value, ct);
         bool InMonth(DateTimeOffset? date) => date is { } d && d >= startUtc && d < endUtc;
         var bankReview = review.Where(r => r.Kind == PluggyLinkedAccountKind.Bank && r.FinancialAccountId != null).ToList();
+        var bankByAccount = bankReview.Where(r => InMonth(r.Date)).GroupBy(r => r.FinancialAccountId!.Value).ToList();
+        var cardsByPayer = review.Where(r => r.Kind == PluggyLinkedAccountKind.Card && r.CreditCardId != null && cardPayers.ContainsKey(r.CreditCardId.Value))
+            .GroupBy(r => cardPayers[r.CreditCardId!.Value]).ToList();
         var reviewFacts = new ReviewFacts(
-            bankReview.GroupBy(r => r.FinancialAccountId!.Value).ToDictionary(g => g.Key, g => g.Count()),
-            bankReview.Where(r => InMonth(r.Date)).GroupBy(r => r.FinancialAccountId!.Value).ToDictionary(g => g.Key, g => g.Count()),
-            review.Where(r => r.Kind == PluggyLinkedAccountKind.Card && r.CreditCardId != null && cardPayers.ContainsKey(r.CreditCardId.Value))
-                .GroupBy(r => cardPayers[r.CreditCardId!.Value]).ToDictionary(g => g.Key, g => g.Count()));
+            bankByAccount.ToDictionary(g => g.Key, g => g.Count()), cardsByPayer.ToDictionary(g => g.Key, g => g.Count()),
+            bankByAccount.ToDictionary(g => g.Key, g => g.Count(r => r.Ignored)), cardsByPayer.ToDictionary(g => g.Key, g => g.Count(r => r.Ignored)));
 
         var links = await db.PluggyAccountLinks.AsNoTracking().Where(l => l.WorkspaceId == workspaceId).Select(l => new { l.ConnectionId, l.FinancialAccountId, l.CreditCardId }).ToListAsync(ct);
         var connections = links.Select(l => new ConnectionLink(l.ConnectionId, l.FinancialAccountId, l.CreditCardId is { } card && cardPayers.TryGetValue(card, out var payer) ? payer : null)).ToList();

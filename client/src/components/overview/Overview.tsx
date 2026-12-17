@@ -16,6 +16,7 @@ import { OverviewOverdraftOutlook } from './OverviewOverdraftOutlook'
 import { OverviewQualityBadge } from './OverviewQualityBadge'
 import { OverviewFinancialHealth } from './OverviewFinancialHealth'
 import { OverviewMonthlyCash } from './OverviewMonthlyCash'
+import { OverviewReconciliation } from './OverviewReconciliation'
 import { OverviewAlerts } from './OverviewAlerts'
 import { OverviewEvolutionSection } from './OverviewEvolution'
 import { OverviewBudgetProgress } from './OverviewBudgetProgress'
@@ -208,7 +209,8 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
       <details className="ov-details ov-more"><summary>Consultar fluxo de caixa PF e PJ</summary><OverviewMonthlyCash {...monthlyCashProps} /></details>
 
       <details className="ov-details ov-more">
-        <summary>Conciliação do caixa{reconciliation?.state === 'Partial' ? ' · Divergência' : reconciliation?.state === 'Unavailable' ? ' · Indisponível' : ''}</summary>
+        <summary>Conciliação do caixa{reconciliation?.state === 'Partial' ? reconciliation.reasons.includes('BankDifferenceExplainedByPending') ? ' · Diferença explicada' : ' · Divergência' : reconciliation?.state === 'Unavailable' ? ' · Indisponível' : ''}</summary>
+      <OverviewReconciliation reconciliation={data?.cashFlow?.reconciliation} />
       <div className="ov-top">
         <div className="ov-top__result"><OverviewResult competence={competence} result={data?.monthlyResult ?? null} decision={data?.decision ?? null} plan={planData} block={overviewBlock} /></div>
         <div className="ov-top__composition"><OverviewComposition competence={competence} result={data?.monthlyResult ?? null} scopeAccountId={data?.scopeAccountId ?? null}

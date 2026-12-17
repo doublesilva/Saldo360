@@ -7,7 +7,7 @@ namespace Saldo360.Infrastructure.Accounts;
 
 /// <summary>
 /// Fatos das contas bancárias integradas para a reconciliação de saldo (T09.5): observações de saldo (âncoras, vigente e anteriores), movimentações
-/// POSTED importadas com o estado de cada uma no Saldo360 e a contagem de pendentes. Somente leitura e restrito ao orçamento.
+/// POSTED importadas com o estado de cada uma no Saldo360 e as pendentes. Somente leitura e restrito ao orçamento.
 /// </summary>
 internal sealed class AccountBalanceReconciliationRepository(Saldo360DbContext db) : IAccountBalanceReconciliationRepository
 {
@@ -33,6 +33,8 @@ internal sealed class AccountBalanceReconciliationRepository(Saldo360DbContext d
         var postings = (await db.PluggyPostings.AsNoTracking().Where(p => p.WorkspaceId == workspaceId && linkIds.Contains(p.AccountLinkId))
             .Select(p => new { p.ImportedTransactionId, p.State, p.Reason }).ToListAsync(ct)).ToDictionary(p => p.ImportedTransactionId);
 
+        var replaced = await ReplacedIgnoredMovementReader.LoadAsync(db, workspaceId, ct);
+
         var result = new List<IntegratedAccountFacts>();
         foreach (var item in links)
         {
@@ -41,9 +43,11 @@ internal sealed class AccountBalanceReconciliationRepository(Saldo360DbContext d
             var posted = mine.Where(t => t.Status == PluggyTransactionStatus.Posted).Select(t =>
             {
                 postings.TryGetValue(t.Id, out var posting);
-                return new BankMovementFact(t.Date is { } date ? PluggyFinancialMapperDate(date) : UnplaceableDate, Signed(t), posting?.State.ToString() ?? "Unprocessed", posting?.Reason);
+                return new BankMovementFact(t.Date is { } date ? PluggyFinancialMapperDate(date) : UnplaceableDate, ReplacedIgnoredMovementReader.SignedAmount(t),
+                    posting?.State.ToString() ?? "Unprocessed", posting?.Reason, replaced.Contains(t.Id));
             }).ToList();
-            var pending = mine.Count(t => t.Status == PluggyTransactionStatus.Pending && t.MissingSyncCount == 0);
+            var pending = mine.Where(t => t.Status == PluggyTransactionStatus.Pending && t.MissingSyncCount == 0)
+                .Select(t => new PendingMovementFact(t.Date is { } date ? PluggyFinancialMapperDate(date) : UnplaceableDate, ReplacedIgnoredMovementReader.SignedAmount(t), string.IsNullOrWhiteSpace(t.Description) ? "Débito pendente" : t.Description.Trim())).ToList();
             var anchorFacts = anchors.GetValueOrDefault(item.Account.Id, []).Select(a => new AnchorFact(a.ObservedAt, a.AsOfDate, a.Amount, a.Kind.ToString(), a.Source, a.Reliability.ToString(),
                 a.UnavailableReason, a.IsCurrent, a.DerivedOpeningAmount, a.DerivedOpeningDate)).ToList();
             result.Add(new(item.Account.Id, item.Account.Name, item.Account.Scope.ToString(), item.Account.IsActive, link.Status.ToString(), link.LastSyncedAt, link.ImportFrom,
@@ -54,14 +58,4 @@ internal sealed class AccountBalanceReconciliationRepository(Saldo360DbContext d
 
     // Mesma data de negócio que o motor de lançamentos usa para a movimentação.
     private static DateOnly PluggyFinancialMapperDate(DateTimeOffset date) => Saldo360.Application.Pluggy.PluggyFinancialMapper.BusinessDate(date);
-
-    /// <summary>Crédito soma, débito subtrai (valor absoluto). Sem tipo, valor ou em outra moeda não há como assinar com segurança.</summary>
-    private static decimal? Signed(PluggyImportedTransaction t)
-    {
-        if (t.Amount is not { } amount) return null;
-        if (t.Currency is { Length: > 0 } currency && !string.Equals(currency, "BRL", StringComparison.OrdinalIgnoreCase)) return null;
-        if (string.Equals(t.Type, "DEBIT", StringComparison.OrdinalIgnoreCase)) return -Math.Abs(amount);
-        if (string.Equals(t.Type, "CREDIT", StringComparison.OrdinalIgnoreCase)) return Math.Abs(amount);
-        return null;
-    }
 }

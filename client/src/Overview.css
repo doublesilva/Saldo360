@@ -299,6 +299,13 @@
 .ov-bridge__rows > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem .75rem; align-items: baseline; }
 .ov-bridge__rows dd { overflow-wrap: anywhere; }
 .ov-bridge__gap dt, .ov-bridge__gap dd { color: var(--ov-warning); }
+.ov-reconciliation { display: grid; gap: .5rem; margin: .6rem 0 1rem; }
+.ov-reconciliation ul { display: grid; gap: .75rem; list-style: none; margin: 0; padding: 0; }
+.ov-reconciliation li { display: grid; gap: .4rem; min-width: 0; padding-top: .6rem; border-top: 1px solid var(--ov-border); }
+.ov-reconciliation__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .6rem; }
+.ov-reconciliation dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .3rem 1rem; margin: 0; }
+.ov-reconciliation dt { color: var(--ov-muted); }
+.ov-reconciliation dd { margin: 0; overflow-wrap: anywhere; }
 .ov-composition__grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 .ov-composition__side { padding: .25rem .9rem; border: 1px solid var(--ov-border); border-radius: var(--ov-radius); }
 .ov-composition__side > summary strong { font-size: 1rem; }

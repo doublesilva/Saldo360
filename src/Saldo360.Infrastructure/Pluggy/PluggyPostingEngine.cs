@@ -1461,10 +1461,11 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
         /// <summary>
         /// Guarda o saldo observado de cada conta bancária integrada como referência (âncora) e deriva o saldo no início do intervalo coberto por
         /// movimentos consistentes: observado menos os movimentos do intervalo. O intervalo começa depois do último movimento postado que ficou fora
-        /// (em revisão ou ignorado); pendentes não entram. Não cria lançamento nem ajuste e não toca o saldo inicial manual, que prevalece.
+        /// (em revisão, ou ignorado sem outro registro do mesmo valor); pendentes não entram. Não cria lançamento nem ajuste e não toca o saldo inicial manual, que prevalece.
         /// </summary>
         private async Task UpdateBalanceAnchorsAsync(CancellationToken ct)
         {
+            var replaced = await Saldo360.Infrastructure.Accounts.ReplacedIgnoredMovementReader.LoadAsync(db, workspaceId, ct);
             foreach (var link in links.Values.Where(l => l.Kind == PluggyLinkedAccountKind.Bank && l.FinancialAccountId != null))
             {
                 if (link.ObservedBalance is not { } observed || link.ObservedAt is not { } observedRaw) continue;
@@ -1500,7 +1501,7 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
 
                 // Movimento postado que o Saldo360 não contabiliza (revisão ou ignorado) limita o histórico calculável até a sua data.
                 var excluded = imported.Values.Where(t => t.ConnectionId == link.ConnectionId && t.PluggyAccountId == link.PluggyAccountId && t.Status == PluggyTransactionStatus.Posted && t.Date != null
-                    && postings.TryGetValue(t.Id, out var p) && (p.State == PluggyPostingState.NeedsReview || (p.State == PluggyPostingState.Ignored && p.Reason != "BeforeImportFrom")))
+                    && postings.TryGetValue(t.Id, out var p) && (p.State == PluggyPostingState.NeedsReview || (p.State == PluggyPostingState.Ignored && p.Reason != "BeforeImportFrom" && !replaced.Contains(t.Id))))
                     .Select(t => PluggyFinancialMapper.BusinessDate(t.Date!.Value)).ToList();
                 var reference = excluded.Count == 0 ? start!.Value : excluded.Max().AddDays(1) > start!.Value ? excluded.Max().AddDays(1) : start.Value;
 

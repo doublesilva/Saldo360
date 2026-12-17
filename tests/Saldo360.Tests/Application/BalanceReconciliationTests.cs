@@ -125,5 +125,36 @@ public sealed class BalanceReconciliationTests
         Assert.True(Move("2026-10-01", 1m, "Ignored", "UserIgnored").InReview);
         Assert.False(Move("2026-10-01", 1m, "Ignored", "BeforeImportFrom").InReview);
         Assert.False(Move("2026-10-01", 1m, "Applied").InReview);
+        Assert.Equal((true, false), (Move("2026-10-01", 1m, "NeedsReview").AwaitsDecision, Move("2026-10-01", 1m, "NeedsReview").IgnoredByUser));
+        Assert.Equal((false, true), (Move("2026-10-01", 1m, "Ignored", "UserCancelled").AwaitsDecision, Move("2026-10-01", 1m, "Ignored", "UserCancelled").IgnoredByUser));
+        Assert.False((Move("2026-10-01", 1m, "Ignored", "UserCancelled") with { Replaced = true }).InReview);
+    }
+
+    // ---- FINUX-06: substituto da ignorada e débito pendente já descontado -----------------------------------------------------------
+
+    [Fact]
+    public void AnIgnoredMovementIsReplacedOnlyByAFreeEffectOfTheSameAccountDateAndSignedValueOnce()
+    {
+        Guid account = Guid.NewGuid(), first = new("00000000-0000-0000-0000-000000000001"), second = new("00000000-0000-0000-0000-000000000002");
+        IReadOnlyList<IgnoredMovementFact> ignored = [new(first, account, AsOf, 40m), new(second, account, AsOf, 40m)];
+
+        Assert.Equal([first], BalanceReconciliation.ReplacedIgnored(ignored, [new(account, AsOf, 40m)]));
+        Assert.Equal(2, BalanceReconciliation.ReplacedIgnored(ignored, [new(account, AsOf, 40m), new(account, AsOf, 40m)]).Count);
+        Assert.Empty(BalanceReconciliation.ReplacedIgnored(ignored, [new(Guid.NewGuid(), AsOf, 40m), new(account, AsOf.AddDays(1), 40m), new(account, AsOf, -40m), new(account, AsOf, 40.01m)]));
+        Assert.Empty(BalanceReconciliation.ReplacedIgnored([new(first, account, AsOf, null)], [new(account, AsOf, 40m)]));
+    }
+
+    [Fact]
+    public void ASinglePendingDebitOfTheExactDifferenceExplainsItAndTheDivergenceStaysOpen()
+    {
+        PendingMovementFact debit = new(AsOf, -80m, "Juros"), later = new(AsOf.AddDays(1), -80m, "Juros"), credit = new(AsOf, 80m, "Pix");
+
+        Assert.Same(debit, BalanceReconciliation.ExplainingPending(-80m, [debit, later, credit], AsOf));
+        Assert.Null(BalanceReconciliation.ExplainingPending(-80m, [debit, debit with { Description = "Outro" }], AsOf)); // ambíguo
+        Assert.Null(BalanceReconciliation.ExplainingPending(-79.99m, [debit], AsOf));
+        Assert.Null(BalanceReconciliation.ExplainingPending(-80m, [later], AsOf));
+        Assert.Null(BalanceReconciliation.ExplainingPending(80m, [credit], AsOf));
+        Assert.Null(BalanceReconciliation.ExplainingPending(null, [debit], AsOf));
+        Assert.Equal((ReconciliationStatus.DivergenceFound, "DifferenceExplainedByPending"), BalanceReconciliation.Classify(true, null, -80m, 0m, false, "Full", explainedByPending: true));
     }
 }

@@ -14,8 +14,9 @@ namespace Saldo360.Application.Dashboard.PlanActual;
 
 /// <summary>Previsões (planejado original) do período: valor e quantidade por tipo. Quantidade zero significa "não definido", nunca um zero fictício.</summary>
 public sealed record PlannedFacts(decimal Income, int IncomeCount, decimal Expense, int ExpenseCount);
-/// <summary>Movimentações em revisão por conta (todas e as do mês) e as dos cartões por conta pagadora.</summary>
-public sealed record ReviewFacts(IReadOnlyDictionary<Guid, int> Total, IReadOnlyDictionary<Guid, int> InMonth, IReadOnlyDictionary<Guid, int> CardByPayer);
+/// <summary>Movimentações fora do saldo por conta (do mês) e as dos cartões por conta pagadora: o total e, dentro dele, as que o usuário ignorou.</summary>
+public sealed record ReviewFacts(IReadOnlyDictionary<Guid, int> InMonth, IReadOnlyDictionary<Guid, int> CardByPayer,
+    IReadOnlyDictionary<Guid, int> IgnoredInMonth, IReadOnlyDictionary<Guid, int> IgnoredCardByPayer);
 /// <summary>Conexão Pluggy que alimenta uma conta bancária ou os cartões pagos por uma conta.</summary>
 public sealed record ConnectionLink(Guid ConnectionId, Guid? AccountId, Guid? CardPayerAccountId);
 
@@ -141,17 +142,23 @@ public sealed class PlanActualService(
         var reviewTotal = coverageAccounts.Sum(a => a.ReviewCount);
         var reviewInMonth = coverageAccounts.Sum(a => a.ReviewInMonth);
         var cardReview = selected is null ? facts.Review.CardByPayer.Values.Sum() : facts.Review.CardByPayer.GetValueOrDefault(selected.Id);
+        var ignoredInMonth = coverageAccounts.Sum(a => facts.Review.IgnoredInMonth.GetValueOrDefault(a.AccountId));
+        var cardIgnored = selected is null ? facts.Review.IgnoredCardByPayer.Values.Sum() : facts.Review.IgnoredCardByPayer.GetValueOrDefault(selected.Id);
+        var ignoredTotal = coverageAccounts.Sum(a => overview[a.AccountId].Review.IgnoredByUser);
+        var pendingInMonth = reviewInMonth - ignoredInMonth + cardReview - cardIgnored;
         var partialPeriod = coverageAccounts.Any(a => a.PartialPeriod);
         var affects = reviewInMonth > 0 || (reviewTotal > 0 && m.UnavailableReason is not null);
         var coverageReasons = new List<string>();
-        if (reviewInMonth > 0 || cardReview > 0) coverageReasons.Add(PlanActualCalculator.Reasons.MovementsInReview);
+        if (pendingInMonth > 0) coverageReasons.Add(PlanActualCalculator.Reasons.MovementsInReview);
+        if (ignoredInMonth > 0 || cardIgnored > 0) coverageReasons.Add(PlanActualCalculator.Reasons.MovementsIgnoredByUser);
         if (partialPeriod) coverageReasons.Add(PlanActualCalculator.Reasons.PartialPeriod);
         var cardsIncomplete = !m.CreditCardProjectionComplete || cards.Any(c => !c.Projection.Coverage.Complete);
         if (cardsIncomplete) coverageReasons.Add(PlanActualCalculator.Reasons.CardCoverageIncomplete);
         if (!m.DebtProjectionComplete) coverageReasons.Add(PlanActualCalculator.Reasons.DebtCoverageIncomplete);
         if (m.PendingBankAmbiguous > 0m) coverageReasons.Add(PlanActualCalculator.Reasons.PendingBankAmbiguous);
-        var caveats = coverageReasons.Where(r => r is PlanActualCalculator.Reasons.MovementsInReview or PlanActualCalculator.Reasons.PartialPeriod).ToList();
-        var coverage = new CoverageDto(coverageReasons.Count == 0, reviewTotal, reviewInMonth, cardReview, affects, partialPeriod, coverageAccounts, coverageReasons);
+        var caveats = coverageReasons.Where(r => r is PlanActualCalculator.Reasons.MovementsInReview or PlanActualCalculator.Reasons.MovementsIgnoredByUser or PlanActualCalculator.Reasons.PartialPeriod).ToList();
+        var coverage = new CoverageDto(coverageReasons.Count == 0, reviewTotal, reviewInMonth, cardReview, affects, partialPeriod, coverageAccounts, coverageReasons,
+            reviewTotal - ignoredTotal, ignoredTotal, pendingInMonth);
 
         // ---- Receitas -------------------------------------------------------------------------------------------------------
         var incomeReasons = new List<string>(caveats);

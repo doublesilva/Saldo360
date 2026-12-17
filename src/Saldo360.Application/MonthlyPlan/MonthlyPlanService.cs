@@ -95,7 +95,7 @@ public sealed partial class MonthlyPlanService(
         }).ToList();
 
         var pendencies = new List<PendencyDto>();
-        var review = d.Coverage.ReviewInMonth + d.Coverage.CardReviewCount;
+        var review = d.Coverage.PendingDecisionInMonth; // o que o usuário já ignorou não é pendência
         if (review > 0) pendencies.Add(new(MonthlyPlanCalculator.Pendencies.MovementsInReview, review));
         if (scopeAccount is null && limits.Count(l => l.ItemizedAboveLimit) is > 0 and var above) pendencies.Add(new(MonthlyPlanCalculator.Pendencies.ItemizedAboveLimit, above));
         if (totals.LimitsNotAttributable) pendencies.Add(new(MonthlyPlanCalculator.Pendencies.LimitsNotAttributable, totals.LimitCount));

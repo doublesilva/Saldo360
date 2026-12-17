@@ -28,11 +28,20 @@ public sealed record OverviewBankPositionAccountDto(Guid AccountId, string Name,
 /// <summary>Posição informada pelo banco (integração), com data/hora da observação. <c>Total</c> só existe quando TODAS as contas do conjunto têm posição; senão <c>Missing</c> diz quais faltam.</summary>
 public sealed record OverviewBankPositionDto(string State, string? Total, DateTimeOffset? ObservedAt, IReadOnlyList<OverviewBankPositionAccountDto> Accounts, IReadOnlyList<OverviewCashAccountIssueDto> Missing);
 
+/// <summary>Conta comparada na própria data de corte. <c>ExplainedByPending</c>: débito que o banco já descontou e ainda lista como pendente, com o valor exato da diferença.</summary>
+public sealed record OverviewAccountReconciliationDto(Guid AccountId, string Name, DateOnly CutoffDate, string Bank, string Calculated, string Difference,
+    Accounts.Reconciliation.PendingExplanationDto? ExplainedByPending);
+
 /// <summary>
-/// Conciliação do saldo calculado com o saldo bancário. <c>Status</c>: Verified (diferença zero, mesma data de corte, histórico completo), Divergent (diferença não nula) ou
-/// NotVerifiable (falta dado: <c>Reasons</c>). A comparação é feita na data de corte do banco (<c>CutoffDate</c>), que pode ser anterior ao último dia do período.
+/// Conciliação do saldo calculado com o saldo bancário. <c>Status</c>: Verified (TODAS as contas sem diferença e com histórico completo), Divergent (alguma conta com diferença,
+/// mesmo que a soma se anule) ou NotVerifiable (falta dado: <c>Reasons</c>). Cada conta é comparada na data de corte do seu banco (<c>ByAccount</c>); <c>CutoffDate</c> só existe
+/// quando a data é a mesma para todas. Em NotVerifiable, <c>ByAccount</c> traz as contas que puderam ser comparadas.
 /// </summary>
-public sealed record OverviewReconciliationDto(string Status, string? Bank, string? Calculated, string? Difference, DateOnly? CutoffDate, IReadOnlyList<string> Reasons, IReadOnlyList<OverviewCashAccountIssueDto> Accounts);
+public sealed record OverviewReconciliationDto(string Status, string? Bank, string? Calculated, string? Difference, DateOnly? CutoffDate, IReadOnlyList<string> Reasons, IReadOnlyList<OverviewCashAccountIssueDto> Accounts,
+    IReadOnlyList<OverviewAccountReconciliationDto>? ByAccount = null)
+{
+    public const string ExplainedByPendingReason = "BankDifferenceExplainedByPending";
+}
 
 /// <summary>Orçamento por COMPETÊNCIA: independente do caixa e nunca usado para conciliar o saldo bancário.</summary>
 public sealed record OverviewCompetenceDto(string? ClassifiedIncome, string? Expenses, string? Difference);
@@ -120,6 +129,8 @@ public sealed partial class DashboardOverviewService
         }
     }
 
+    private static bool HasDifference(OverviewAccountReconciliationDto account) => !Accounts.Reconciliation.BalanceReconciliation.SameCents(Num(account.Difference), 0m);
+
     private async Task<(OverviewBankPositionDto Position, OverviewReconciliationDto Reconciliation)> BuildBankPositionAndReconciliationAsync(Guid workspaceId, IReadOnlyList<AccountPeriodCashDto> set, CancellationToken ct)
     {
         var none = (new OverviewBankPositionDto("Unavailable", null, null, [], []), new OverviewReconciliationDto("NotVerifiable", null, null, null, null, ["BankDataUnavailable"], []));
@@ -128,7 +139,7 @@ public sealed partial class DashboardOverviewService
             var overview = await ReconciliationOverviewAsync(workspaceId, ct);
             var byId = overview.Accounts.ToDictionary(a => a.AccountId);
             var positions = new List<OverviewBankPositionAccountDto>(); var missing = new List<OverviewCashAccountIssueDto>();
-            var issues = new List<OverviewCashAccountIssueDto>(); var reasons = new List<string>();
+            var issues = new List<OverviewCashAccountIssueDto>(); var reasons = new List<string>(); var compared = new List<OverviewAccountReconciliationDto>();
             decimal bankSum = 0m, calcSum = 0m; var comparable = true;
             foreach (var account in set)
             {
@@ -140,20 +151,23 @@ public sealed partial class DashboardOverviewService
                 positions.Add(new(account.AccountId, account.Name, item.Bank.Amount, item.Bank.Kind, item.Bank.ObservedAt, item.Bank.AsOfDate, item.Bank.Reliability));
                 if (item.Calculated.Amount is null) { issues.Add(new(account.AccountId, account.Name, item.Calculated.UnavailableReason ?? "CalculatedUnavailable")); comparable = false; continue; }
                 if (item.Status is nameof(Accounts.Reconciliation.ReconciliationStatus.InsufficientBankReference) or nameof(Accounts.Reconciliation.ReconciliationStatus.IncompleteHistory) or nameof(Accounts.Reconciliation.ReconciliationStatus.MovementsInReview))
-                { issues.Add(new(account.AccountId, account.Name, item.Status)); comparable = false; }
-                bankSum += amount; calcSum += Num(item.Calculated.Amount);
+                { issues.Add(new(account.AccountId, account.Name, item.Status)); comparable = false; continue; }
+                var calculated = Num(item.Calculated.Amount);
+                bankSum += amount; calcSum += calculated;
+                compared.Add(new(account.AccountId, account.Name, item.Bank.AsOfDate, item.Bank.Amount, item.Calculated.Amount, Cents(amount - calculated), item.ExplainedByPending));
             }
             var position = positions.Count == 0 ? new OverviewBankPositionDto("Unavailable", null, null, positions, missing)
                 : new OverviewBankPositionDto(missing.Count == 0 ? "Complete" : "Partial", missing.Count == 0 ? Cents(positions.Sum(p => Num(p.Amount))) : null, positions.Min(p => p.ObservedAt), positions, missing);
             if (set.Count == 0) return (position, none.Item2);
             var cutoffs = positions.Select(p => p.AsOfDate).Distinct().ToList();
-            if (cutoffs.Count > 1) { comparable = false; reasons.Add("CutoffMismatch"); }
             if (missing.Count > 0) reasons.Add("NoBankPosition");
             if (issues.Count > 0 && reasons.Count == 0) reasons.Add("AccountsNotComparable");
-            if (!comparable) return (position, new("NotVerifiable", null, null, null, cutoffs.Count == 1 ? cutoffs[0] : null, reasons, issues));
-            var difference = bankSum - calcSum;
-            var verified = Accounts.Reconciliation.BalanceReconciliation.SameCents(difference, 0m);
-            return (position, new(verified ? "Verified" : "Divergent", Cents(bankSum), Cents(calcSum), Cents(difference), cutoffs[0], reasons, issues));
+            DateOnly? cutoff = cutoffs.Count == 1 ? cutoffs[0] : null;
+            if (!comparable) return (position, new("NotVerifiable", null, null, null, cutoff, reasons, issues, compared));
+            // Cada conta responde pela própria data de corte: diferenças opostas em contas distintas não se compensam.
+            var divergent = compared.Where(HasDifference).ToList();
+            if (divergent.Count > 0 && divergent.All(a => a.ExplainedByPending is not null)) reasons.Add(OverviewReconciliationDto.ExplainedByPendingReason);
+            return (position, new(divergent.Count == 0 ? "Verified" : "Divergent", Cents(bankSum), Cents(calcSum), Cents(bankSum - calcSum), cutoff, reasons, issues, compared));
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {

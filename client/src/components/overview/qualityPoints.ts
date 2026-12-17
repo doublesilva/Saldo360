@@ -13,6 +13,9 @@ const blockReasons: Record<string, string> = {
   ReconciliationCoverage: 'O saldo do banco e o saldo calculado pelos lançamentos ainda não foram conciliados.',
   OpeningBalanceUnavailable: 'Falta saldo inicial em pelo menos uma conta.', CashFlowIdentityMismatch: 'O saldo inicial e os movimentos não explicam o fechamento calculado.',
   TransferSnapshotMismatch: 'As leituras das transferências divergem entre si.', BankDataUnavailable: 'O banco ainda não informou os dados necessários para conciliar.',
+  BankDifferenceExplainedByPending: 'A diferença é um débito que o banco já descontou do saldo, mas ainda mostra como pendente.',
+  AccountsNotComparable: 'Parte das contas ainda não pode ser comparada com o banco: há movimentações aguardando decisão ou histórico incompleto.',
+  NoBankPosition: 'Há conta sem saldo informado pelo banco.',
 }
 
 export interface QualityPoint { key: string; label: string; state: 'Partial' | 'Unavailable'; reasons: string[] }

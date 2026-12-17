@@ -48,6 +48,7 @@ public static class PlanActualCalculator
     public static class Reasons
     {
         public const string MovementsInReview = "MovementsInReview";
+        public const string MovementsIgnoredByUser = "MovementsIgnoredByUser";
         public const string PartialPeriod = "PartialPeriod";
         public const string CardCoverageIncomplete = "CardCoverageIncomplete";
         public const string DebtCoverageIncomplete = "DebtCoverageIncomplete";

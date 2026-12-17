@@ -94,7 +94,8 @@ public sealed class AccountBalanceReconciliationService(
         var before = review.Count(m => ledgerFrom is null || m.Date < ledgerFrom);
         var bankSideFrom = BalanceReconciliation.BankSideFrom(facts.Posted);
         var quality = ledgerFrom is null ? "None" : before > 0 ? "LimitedByReview" : bankSideFrom is null ? "LimitedByBankData" : "Full";
-        var (status, reason) = BalanceReconciliation.Classify(hasReference, referenceReason, difference, inRange.Sum(m => m.SignedAmount ?? 0m), before > 0, quality);
+        var pending = hasReference && inRange.Count == 0 ? BalanceReconciliation.ExplainingPending(difference, facts.Pending, asOf) : null;
+        var (status, reason) = BalanceReconciliation.Classify(hasReference, referenceReason, difference, inRange.Sum(m => m.SignedAmount ?? 0m), before > 0, quality, pending is not null);
 
         var checkedCount = 0; var matching = 0;
         if (current is not null)
@@ -108,8 +109,10 @@ public sealed class AccountBalanceReconciliationService(
             Fmt(difference), status.ToString(), reason, explained, unexplained, facts.LastSyncedAt, facts.LinkStatus,
             new(facts.Posted.Count == 0 ? null : facts.Posted.Min(m => m.Date), facts.Posted.Count == 0 ? null : facts.Posted.Max(m => m.Date), bankSideFrom, ledgerFrom, quality, facts.Posted.Count,
                 quality == "Full" ? null : quality),
-            new(review.Count, Cents(reviewNet), review.Count == 0 ? null : review.Min(m => m.Date), review.Count == 0 ? null : review.Max(m => m.Date), before, inRange.Count, facts.PendingCount),
-            new(checkedCount, matching, "Observações anteriores confirmadas pelo histórico importado. É evidência, não promove a referência sozinha."));
+            new(review.Count, Cents(reviewNet), review.Count == 0 ? null : review.Min(m => m.Date), review.Count == 0 ? null : review.Max(m => m.Date), before, inRange.Count, facts.Pending.Count,
+                review.Count(m => m.IgnoredByUser)),
+            new(checkedCount, matching, "Observações anteriores confirmadas pelo histórico importado. É evidência, não promove a referência sozinha."),
+            pending is null ? null : new(pending.Description, pending.Date, Cents(Math.Abs(pending.SignedAmount!.Value))));
     }
 
     /// <summary>Saldo do Saldo360 no INÍCIO do dia: saldo inicial efetivo + movimentos anteriores. Antes do saldo inicial é indisponível, nunca zero.</summary>

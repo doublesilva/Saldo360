@@ -261,9 +261,15 @@ function dataReliabilityCauses({ competence, decision, control, pfControl, plan 
       action: { label: 'Ver conexões', to: { section: 'automation', context: { automationTab: 'connections' } } },
     })
   }
-  if (plan?.coverage.reviewAffectsConfidence && !queued) add({
-    key: 'review', text: `${plan.coverage.reviewCount} movimentação(ões) do banco aguardam sua decisão (ou foram ignoradas por você) e não entram nos totais.`, action: { label: 'Revisar em Contas', to: { section: 'accounts' } },
-  })
+  if (plan?.coverage.reviewAffectsConfidence && !queued) {
+    const ignored = plan.coverage.ignoredByUserCount ?? 0
+    const pending = plan.coverage.pendingDecisionCount ?? plan.coverage.reviewCount
+    if (pending > 0) add({
+      key: 'review', text: pending === 1 ? '1 movimentação do banco aguarda sua decisão e não entra nos totais.' : `${pending} movimentações do banco aguardam sua decisão e não entram nos totais.`,
+      action: { label: 'Revisar em Contas', to: { section: 'accounts' } },
+    })
+    if (ignored > 0) add({ key: 'ignored', text: ignored === 1 ? '1 movimentação do banco que você ignorou não entra nos totais.' : `${ignored} movimentações do banco que você ignorou não entram nos totais.` })
+  }
   if (decision?.coverage.state === 'Unavailable') add({
     key: 'coverage-unavailable', text: `Não é possível confirmar a cobertura: ${unavailableReason(decision.coverage.unavailableReason) ?? 'faltam dados essenciais.'}`, action: { label: 'Ver contas', to: { section: 'accounts' } },
   })

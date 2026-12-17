@@ -16,7 +16,7 @@ export const coverageLabels = { Covered: 'Obrigações cobertas', Shortfall: 'Sa
 
 export const pendencyText: Record<string, string> = {
   NoPlan: 'Este mês ainda não tem planejamento. Adicione receitas, despesas ou limites, ou copie o mês anterior.',
-  MovementsInReview: 'Há movimentações em revisão: elas ainda não entram nos totais realizados.',
+  MovementsInReview: 'Há movimentações aguardando sua decisão: elas ainda não entram nos totais realizados.',
   ItemizedAboveLimit: 'Há categorias em que as linhas detalhadas somam mais que o limite.',
   LimitsNotAttributable: 'Os limites por categoria valem para todas as contas: escolha “Todas as contas” para comparar o total.',
   HourlyIncomeAboveCalendar: 'Há receitas por hora com mais dias faturáveis que os dias úteis do calendário configurado.',

@@ -63,9 +63,13 @@ public sealed record SituationDto(
 
 public sealed record CoverageAccountDto(Guid AccountId, string Name, string? ReconciliationStatus, int ReviewCount, int ReviewInMonth, string? ReferenceReliability, bool BalanceAvailable, bool PartialPeriod);
 
+/// <summary>
+/// <c>ReviewCount</c> e <c>ReviewInMonth</c> somam o que está fora do saldo; <c>PendingDecisionCount</c> (aguarda decisão) e <c>IgnoredByUserCount</c> (o usuário já
+/// decidiu não contabilizar) separam as duas situações. <c>PendingDecisionInMonth</c> inclui os cartões, como a pendência do planejamento.
+/// </summary>
 public sealed record CoverageDto(
     bool Complete, int ReviewCount, int ReviewInMonth, int CardReviewCount, bool ReviewAffectsConfidence, bool PartialPeriod, IReadOnlyList<CoverageAccountDto> Accounts,
-    IReadOnlyList<string> Reasons);
+    IReadOnlyList<string> Reasons, int PendingDecisionCount = 0, int IgnoredByUserCount = 0, int PendingDecisionInMonth = 0);
 
 public sealed record SyncConnectionDto(Guid ConnectionId, string? Label, string Status, DateTimeOffset? LastSuccessAt, DateTimeOffset? LastAttemptAt, DateTimeOffset? NextAttemptAt, bool ConsentExpiringSoon, bool Stale = false, SyncHealthDto? Health = null,
     DateTimeOffset? SourceUpdatedAt = null);

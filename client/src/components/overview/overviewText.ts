@@ -56,7 +56,8 @@ export const unavailableBalanceReasons: Record<string, string> = {
 
 /** Explicações curtas das ressalvas do servidor (códigos de `reasons`). Ficam em detalhe expansível, não no corpo da tela. */
 export const reasonText: Record<string, string> = {
-  MovementsInReview: 'Há movimentações do banco em revisão: elas ainda não entram nos totais.',
+  MovementsInReview: 'Há movimentações do banco aguardando sua decisão: elas ainda não entram nos totais.',
+  MovementsIgnoredByUser: 'Há movimentações do banco que você ignorou: elas não entram nos totais.',
   PartialPeriod: 'O histórico importado não cobre o mês inteiro.',
   CardCoverageIncomplete: 'Parte das obrigações dos cartões ainda é estimativa ou aguarda a fatura do banco.',
   DebtCoverageIncomplete: 'Há parcelas de dívida sem conta responsável.',
@@ -98,6 +99,7 @@ export const componentText: Record<string, string> = {
 }
 export const resultStatusText = { Positive: 'Positivo', Negative: 'Negativo', Neutral: 'Neutro', Unavailable: 'Indisponível' } as const
 export const bridgeReasonText: Record<string, string> = {
+  BankDifferenceExplainedByPending: 'A diferença na data de referência é um débito que o banco já descontou do saldo, mas ainda mostra como pendente.',
   BankBalanceDivergence: 'A diferença na data de referência permanece aberta na conciliação bancária.',
   CutoffMismatch: 'As contas têm posições bancárias de datas diferentes.',
   BridgeMovementsUnavailable: 'Os movimentos desde a referência bancária estão indisponíveis.',
