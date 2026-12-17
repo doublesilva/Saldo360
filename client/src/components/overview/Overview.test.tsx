@@ -957,10 +957,11 @@ describe('Visão Geral — evolução diária do saldo', () => {
     mockApi(); renderPage()
     const retry = await within(await findCard('Evolução do saldo')).findByRole('button', { name: 'Recarregar a evolução do saldo' })
     expect(text(card('Resumo do mês'))).toContain('-R$ 1.000,00')
-    const before = calls.length
+    const before = [...calls]; const isBalances = (url: string) => url.includes('/financial-calendar/balances')
     fireEvent.click(retry)
-    await waitFor(() => expect(calls.length).toBe(before + 1))
-    expect(calls.at(-1)).toContain('/financial-calendar/balances')
+    await waitFor(() => expect(calls.slice(before.length).filter(isBalances)).toHaveLength(1))
+    // Recarregar é chamar de novo: nenhuma outra consulta se repete. Uma carga inicial que chegue atrasada (máquina lenta) não é recarga.
+    expect(calls.slice(before.length).filter(url => !isBalances(url) && before.includes(url))).toEqual([])
   })
 })
 
