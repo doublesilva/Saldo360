@@ -51,6 +51,8 @@ services:
       Pluggy__AutoSync__IntervalHours: ${PLUGGY_AUTOSYNC_INTERVAL_HOURS:-24}
 
 
+      # FINUX-38: ao iniciar, a API lê uma vez a Visão Geral em segundo plano para a primeira abertura depois do deploy não ser lenta. Só leitura.
+      OverviewWarmup__Enabled: ${OVERVIEW_WARMUP_ENABLED:-true}
       ReverseProxy__KnownNetworks__0: 172.16.0.0/12
       ReverseProxy__AllowedHosts__0: ${SALDO360_PUBLIC_HOST:?Defina SALDO360_PUBLIC_HOST no .env}
     volumes:

@@ -281,6 +281,9 @@ PLUGGY_AUTOSYNC_ENABLED=false
 PLUGGY_AUTOSYNC_INTERVAL_HOURS=24
 ```
 
+`OVERVIEW_WARMUP_ENABLED` (opcional, padrão `true`): ao iniciar, a API lê uma vez a Visão Geral em segundo plano
+para a primeira abertura depois do deploy não ser lenta. Só leitura; use `false` para desligar.
+
 Editar o `.env` não altera containers em execução: aplique pelo workflow **Deploy Saldo360**. Não grave
 credenciais no Git, na imagem, em logs ou em chat. Confirme o estado efetivo listando apenas os **nomes**
 e flags booleanas, nunca `Pluggy__ClientSecret`. As variáveis antigas `CREDIT_CARD_STATEMENT_AGENT_*` não são

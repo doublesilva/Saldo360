@@ -160,6 +160,8 @@ public static class DependencyInjection
         services.AddScoped<Saldo360.Application.Pluggy.IPluggySyncStateRepository, Saldo360.Infrastructure.Pluggy.PluggySyncStateRepository>();
         services.AddScoped<Saldo360.Application.Pluggy.IPluggyAutomationRepository, Saldo360.Infrastructure.Pluggy.PluggyAutomationRepository>();
         services.AddHostedService<Saldo360.Infrastructure.Pluggy.PluggyAutoSyncHostedService>();
+        services.AddSingleton(configuration.GetSection(Saldo360.Infrastructure.Dashboard.OverviewWarmupOptions.SectionName).Get<Saldo360.Infrastructure.Dashboard.OverviewWarmupOptions>() ?? new());
+        services.AddHostedService<Saldo360.Infrastructure.Dashboard.OverviewWarmupHostedService>();
         services.AddScoped<Saldo360.Application.Pluggy.IPluggyFinancialRepository, Saldo360.Infrastructure.Pluggy.PluggyFinancialRepository>();
         services.AddSingleton(configuration.GetSection(AutomaticDebitSettlementOptions.SectionName).Get<AutomaticDebitSettlementOptions>() ?? new());
         services.AddScoped<Saldo360.Application.Pluggy.IPluggyPostingEngine, Saldo360.Infrastructure.Pluggy.PluggyPostingEngine>();
