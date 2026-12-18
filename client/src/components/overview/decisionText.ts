@@ -1,6 +1,6 @@
-import type { DecisionVerdict } from '../../api/overview'
+import type { DecisionOverdraftCost, DecisionVerdict } from '../../api/overview'
 import { formatDate } from '../../money'
-import { money, unavailableBalanceReasons } from './overviewText'
+import { isPositiveAmount, money, unavailableBalanceReasons } from './overviewText'
 
 // T11.1: textos da decisão financeira usados pelos pontos de atenção. Nenhum valor é calculado aqui: o servidor entrega estados, datas e valores; este módulo só os descreve.
 
@@ -43,6 +43,24 @@ export function verdictText(v: DecisionVerdict, consolidated: boolean): VerdictT
   })()
   return { ...answer, withoutInferred: join(without, withoutAccount) }
 }
+
+/**
+ * FINUX-37: de que é feito o custo do cheque especial no mês. Com uma origem só, basta dizer qual; com mais de uma, cada parcela leva o valor. Os valores vêm somados do servidor.
+ * `null` sem valor: falta a taxa da conta.
+ */
+export function overdraftCostDetail(cost: DecisionOverdraftCost): string | null {
+  if (cost.total === null) return null
+  const parts = ([[cost.debited, 'já debitados'], [cost.registered, 'por debitar'], [cost.estimated, 'estimados']] as const).filter(([value]) => isPositiveAmount(value))
+  const origin = parts.length === 1 ? parts[0][1] : parts.map(([value, label]) => `${money(value)} ${label}`).join(' + ')
+  const next = cost.nextDebitDate ? ` · próximo débito em ${formatDate(cost.nextDebitDate)}` : ''
+  return `${origin}${next}${cost.accountsWithoutRate.length > 0 ? ` · ${withoutRate(cost)}` : ''}`
+}
+const withoutRate = (cost: DecisionOverdraftCost) => `sem ${cost.accountsWithoutRate.join(', ')}: falta a taxa`
+export const missingRateText = (cost: DecisionOverdraftCost) => `Para estimar, cadastre em Contas a taxa e o dia do débito dos juros (${cost.accountsWithoutRate.join(', ')}).`
+
+/** A frase do custo para a explicação do veredito; vazia quando não há valor. */
+export const overdraftCostSentence = (cost: DecisionOverdraftCost | null | undefined) =>
+  cost && isPositiveAmount(cost.total) ? ` Juros e IOF do cheque especial no mês: ${money(cost.total)} (${overdraftCostDetail(cost)}).` : ''
 
 const caveatText: Record<string, string> = {
   CardCoverageIncomplete: 'Há faturas de cartão sem conta pagadora identificada: a cobertura está incompleta.',

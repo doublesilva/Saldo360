@@ -3,7 +3,7 @@ import type { PlanActualDashboard } from '../../api/planActual'
 import type { BudgetGroup } from '../budget/budgetText'
 import type { OverviewNavigation, OverviewSection } from './Overview'
 import { actionText, pressureText, recommendationText } from './budgetControlText'
-import { caveat, unavailableReason, verdictText } from './decisionText'
+import { caveat, overdraftCostSentence, unavailableReason, verdictText } from './decisionText'
 import { formatDate } from '../../money'
 import { needsIntervention } from '../../api/syncHealth'
 import type { DecisionQueue } from '../decisionQueue/queueModel'
@@ -67,8 +67,9 @@ export function buildPriorityItems({ competence, decision, control, pfControl = 
     // FINUX-34: a conclusão e a causa vêm do veredito do servidor; aqui só se escolhe o lugar e a ação. Coberto com saldo próprio não vira aviso.
     const verdict = decision.verdict ?? null
     const said = verdict ? verdictText(verdict, decision.context.scopeKind === 'all') : null
+    const cost = overdraftCostSentence(decision.overdraftCost)
     if (verdict && said && verdict.state === 'Insufficient') items.push({
-      key: 'coverage', rank: 1, title: said.title, impact: said.impact, action: { label: 'Ver evolução na Agenda', to: agenda },
+      key: 'coverage', rank: 1, title: said.title, impact: `${said.impact}${cost}`, action: { label: 'Ver evolução na Agenda', to: agenda },
       causes: verdict.quality === 'Confirmed' && verdict.deficit !== null && decision.context.accountId ? [
         { key: 'known-commitments', text: `A projeção considera ${money(coverage.obligationsConsidered)} em compromissos da Agenda para este recorte.` },
         { key: 'test-reduction', text: 'Compare uma redução de despesas futuras com a base da conta antes de alterar o plano.', action: {
@@ -76,7 +77,7 @@ export function buildPriorityItems({ competence, decision, control, pfControl = 
         } },
       ] : undefined,
     })
-    else if (verdict && said && verdict.state === 'CoveredWithCredit') items.push({ key: 'coverage', rank: 1, title: said.title, impact: said.impact, action: { label: 'Ver evolução na Agenda', to: agenda } })
+    else if (verdict && said && verdict.state === 'CoveredWithCredit') items.push({ key: 'coverage', rank: 1, title: said.title, impact: `${said.impact}${cost}`, action: { label: 'Ver evolução na Agenda', to: agenda } })
     else if (verdict && said && verdict.state === 'Covered' && verdict.cause === 'DependsOnInferredIncome') items.push({
       key: 'coverage', rank: 2, title: said.title, impact: said.impact, action: { label: 'Ver evolução na Agenda', to: agenda },
     })
@@ -286,7 +287,7 @@ function dataReliabilityCauses({ competence, decision, control, pfControl, plan 
   })
   if (pfControl?.recommendations.some(r => r.code === 'CardCoverageIncomplete')) add({ key: 'card-coverage', text: recommendationText.CardCoverageIncomplete, action: { label: actionText.OpenCards, to: { section: 'cards' } } })
   const overdraft = control?.pressures.find(p => p.kind === 'OverdraftChargesNotEstimable')
-  if (overdraft) add({ key: 'overdraft-charges', text: pressureText(overdraft) })
+  if (overdraft) add({ key: 'overdraft-charges', text: pressureText(overdraft), action: { label: actionText.OpenAccounts, to: { section: 'accounts' } } })
   // As explicações das ressalvas só complementam um aviso que já existe: sozinhas não são um alerta.
   if (causes.length > 0 && plan) for (const text of explain(Array.from(new Set([...plan.situation.reasons, ...plan.coverage.reasons, ...plan.income.reasons, ...plan.expenses.consumption.reasons])))) add({ key: `reason-${text}`, text })
   return causes

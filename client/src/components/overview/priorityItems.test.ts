@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { planActual } from '../planActualFixtures'
 import { budgetControl } from './budgetControlFixtures'
-import { decision, verdict } from './decisionFixtures'
+import { decision, overdraftCost, verdict } from './decisionFixtures'
 import { budgetDestination, buildPriorityItems, visibleItems, type PriorityInput } from './priorityItems'
 
 const calm = (): PriorityInput => {
@@ -19,6 +19,16 @@ describe('Onde preciso agir — escolha e ordem dos itens', () => {
   it('sem risco, excesso nem pendência não há itens', () => { expect(buildPriorityItems(calm())).toEqual([]) })
 
   it('sem dados do servidor não inventa alertas', () => { expect(buildPriorityItems({ competence: '2026-11', decision: null, control: null, plan: null, classification: null })).toEqual([]) })
+
+  it('FINUX-37: o veredito que depende de crédito diz quanto o cheque especial custa no mês; sem valor, não diz nada', () => {
+    const input = calm(); const base = input.decision!
+    const impact = (cost: Parameters<typeof overdraftCost>[0] | null) => plain(buildPriorityItems({ ...input, decision: { ...base,
+      verdict: verdict({ state: 'CoveredWithCredit', cause: 'UsesOverdraft' }), overdraftCost: cost === null ? null : overdraftCost(cost) } }).find(item => item.key === 'coverage')?.impact)
+    expect(impact({})).toContain('Juros e IOF do cheque especial no mês: R$ 853,15 (R$ 809,84 já debitados + R$ 43,31 estimados · próximo débito em 27/11/2026).')
+    expect(impact({ state: 'Partial', total: '43.31', debited: '0.00', nextDebitDate: null, accountsWithoutRate: ['Conta B'] })).toContain('R$ 43,31 (estimados · sem Conta B: falta a taxa).')
+    expect(impact({ state: 'RateNotInformed', total: null, accountsWithoutRate: ['Conta B'] })).not.toContain('Juros e IOF')
+    expect(impact(null)).not.toContain('Juros e IOF')
+  })
 
   it('ordena risco de caixa ou da meta, depois excesso de orçamento, depois pendências de confiabilidade', () => {
     const input = calm(); const base = input.decision!

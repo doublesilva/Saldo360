@@ -11,7 +11,7 @@ import { planActual } from '../planActualFixtures'
 import { sixMonths } from '../monthlyPlanFixtures'
 import { projectionMonth } from '../projectionFixtures'
 import { overview as baseOverview, monthlyResult } from './overviewFixtures'
-import { decision, verdict } from './decisionFixtures'
+import { decision, overdraftCost, verdict } from './decisionFixtures'
 import { budgetControl, group } from './budgetControlFixtures'
 
 type Overrides = { projection?: unknown; balances?: unknown; classify?: Response; plan?: PlanActualDashboard | Response; overview?: DashboardOverview | Response; evolution?: SixMonthPlan | Response; all?: ExpenseDistribution | Response; budgetCards?: BudgetCards | Response; budgetOutside?: BudgetOutside | Response; budgetCategories?: BudgetCategories | Response; review?: unknown | Response; classification?: unknown | Response; compositionItems?: CompositionItems | Response }
@@ -287,6 +287,17 @@ describe('Visão Geral — composição do dashboard Folio', () => {
         safeMargin: { ...base.safeMargin, state: 'Unavailable', amount: null, reasons: ['RecoveryTargetUnavailable'], ownFundsAmount: null },
       }) }); renderPage()
       await waitFor(() => expect(text(today())).toContain('Indisponível · Falta registrar a meta de recuperação do cheque especial.'))
+    })
+
+    it('FINUX-37: mostra o custo do cheque especial no mês; sem a taxa, diz o que falta; sem uso, não mostra a linha', async () => {
+      mobile(); mockApi({ overview: withDecision({ overdraftCost: overdraftCost() }) }); renderPage()
+      await waitFor(() => expect(text(today())).toContain('Custo do cheque especial no mêsR$ 853,15 em juros e IOF · R$ 809,84 já debitados + R$ 43,31 estimados · próximo débito em 27/11/2026'))
+      cleanup(); mobile()
+      mockApi({ overview: withDecision({ overdraftCost: overdraftCost({ state: 'RateNotInformed', total: null, interest: null, iof: null, debited: null, registered: null, estimated: null, nextDebitDate: null, accountsWithoutRate: ['Conta B'] }) }) }); renderPage()
+      await waitFor(() => expect(text(today())).toContain('Não estimado · Para estimar, cadastre em Contas a taxa e o dia do débito dos juros (Conta B).'))
+      cleanup(); mobile(); mockApi({ overview: withDecision({}) }); renderPage()
+      await waitFor(() => expect(text(today())).toContain('Disponível para gastar à vista'))
+      expect(text(today())).not.toContain('Custo do cheque especial')
     })
 
     it('com fundos próprios conferidos mostra o valor; sem decisão do servidor não conclui nada', async () => {
@@ -998,10 +1009,10 @@ describe('Visão Geral — faixa de indicadores', () => {
   })
 
   it('com a taxa cadastrada não há ressalva de juros; sem saída no horizonte isso é dito', async () => {
-    mockApi({ projection: { from: '2026-10', months: [{ ...month('2026-10', '-900.00'), projectedOverdraftCharges: '72.00' }, month('2026-11', '-250.00')] } }); renderPage()
+    mockApi({ projection: { from: '2026-10', months: [{ ...month('2026-10', '-900.00'), projectedOverdraftCharges: '72.00', accumulatedOverdraftCharges: '72.00' }, { ...month('2026-11', '-250.00'), accumulatedOverdraftCharges: '72.00' }] } }); renderPage()
     const exit = await findCard('Recuperação financeira')
     await waitFor(() => expect(text(exit)).toContain('Sem saída prevista'))
-    expect(text(exit)).toContain('nos próximos 12 meses'); expect(text(exit)).not.toContain('Sem juros e IOF')
+    expect(text(exit)).toContain('nos próximos 12 meses'); expect(text(exit)).not.toContain('Sem juros e IOF'); expect(text(exit)).toContain('Juros e IOF estimados em 12 mesesR$ 72,00')
   })
 
   it('com a recuperação na página, o cheque especial em uso da mesma conta fica só no sino', async () => {
@@ -1200,6 +1211,10 @@ describe('Visão Geral — saldo e cheque especial (T14.3)', () => {
   it('juros e IOF estimados aparecem só quando a API os calculou', async () => {
     mockApi({ plan: overdraftPlan(), overview: withSummary({ monthlyResult: { ...monthlyResult, overdraft: { ...limit, estimatedCharges: '823.15' } } }) }); renderPage()
     await waitFor(() => expect(text(screen.getByLabelText('Cheque especial'))).toMatch(/Juros e IOF estimados no mêsR\$ 823,15/))
+    // FINUX-37: depois do débito real a estimativa some, mas o custo do mês continua.
+    cleanup()
+    mockApi({ plan: overdraftPlan(), overview: { ...withDecision({ overdraftCost: overdraftCost({ total: '809.84', iof: '0.00', estimated: '0.00', nextDebitDate: null }) }), monthlyResult: { ...monthlyResult, overdraft: limit } } }); renderPage()
+    await waitFor(() => expect(text(screen.getByLabelText('Cheque especial'))).toMatch(/Juros e IOF no mêsR\$ 809,84 \(já debitados\)/))
     cleanup()
     mockApi({ plan: overdraftPlan(), overview: withSummary({ monthlyResult: { ...monthlyResult, overdraft: limit } }) }); renderPage()
     await waitFor(() => expect(text(screen.getByLabelText('Cheque especial'))).toContain('Limite disponível'))

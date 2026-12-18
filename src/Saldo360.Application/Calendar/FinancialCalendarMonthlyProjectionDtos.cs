@@ -39,6 +39,9 @@ public sealed record FinancialCalendarMonthlyProjectionMonth(
     /// <summary>Juros e IOF estimados do cheque especial no mês, já somados em <see cref="PendingExpense"/>.</summary>
     public decimal ProjectedOverdraftCharges { get; init; }
 
+    /// <summary>FINUX-37: os encargos estimados do primeiro mês consultado até este, inclusive. No mês da saída do cheque especial é quanto ele ainda custa até lá.</summary>
+    public decimal AccumulatedOverdraftCharges { get; init; }
+
     public decimal TotalIncome => RealizedIncome + PendingIncome;
     public decimal TotalExpense => RealizedExpense + PendingExpense;
     public decimal? FixedExpenses => null; // Recurrence is not a reliable fixed-expense classification.

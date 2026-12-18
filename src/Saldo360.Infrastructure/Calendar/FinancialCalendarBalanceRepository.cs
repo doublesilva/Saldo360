@@ -416,27 +416,32 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
 
         // Juros e IOF do cheque especial: dependem do saldo da PRÓPRIA conta. Numa conta, do retrato recém-montado; no consolidado, do retrato de cada conta com taxa cadastrada.
         if (accountId is not null)
-            return snapshot.WithOverdraftCharges(await ProjectOverdraftChargesAsync(workspaceId, snapshot, virtualPending, pendingDebits, through, today, cancellationToken));
+        {
+            var (projected, known) = await ProjectOverdraftChargesAsync(workspaceId, snapshot, virtualPending, pendingDebits, through, today, cancellationToken);
+            return snapshot.WithOverdraftCharges(projected, known);
+        }
         var charges = new List<ProjectedOverdraftCharge>();
+        var registered = new List<RegisteredOverdraftCharge>();
         foreach (var account in accounts.Where(account => account.OverdraftCharges is not null))
         {
             Task<FinancialCalendarBalanceSnapshot?> ReadAccountAsync() => ReadCoreAsync(workspaceId, account.Id, null, through, today, autoPlan, includeAutoPlan, cancellationToken);
             var own = sharing is null ? await ReadAccountAsync() : await sharing.SnapshotAsync((workspaceId, account.Id, null, through, today, includeAutoPlan), ReadAccountAsync);
             charges.AddRange(own?.ProjectedOverdraftCharges ?? []);
+            registered.AddRange(own?.RegisteredOverdraftCharges ?? []);
         }
 
-        return snapshot.WithOverdraftCharges(charges);
+        return snapshot.WithOverdraftCharges(charges, registered);
     }
 
     /// <summary>
     /// Encargos estimados de uma conta. O encargo que já existe por outro caminho (debitado na conta, agendado no banco ou previsto pelo usuário) tira a estimativa do mesmo ciclo:
-    /// o mesmo débito nunca é contado duas vezes.
+    /// o mesmo débito nunca é contado duas vezes. <c>Registered</c> traz esses encargos com o valor; do banco, só o pendente sem obrigação correspondente (o coberto já veio da previsão).
     /// </summary>
-    private async Task<IReadOnlyList<ProjectedOverdraftCharge>> ProjectOverdraftChargesAsync(Guid workspaceId, FinancialCalendarBalanceSnapshot snapshot,
+    private async Task<(IReadOnlyList<ProjectedOverdraftCharge> Projected, IReadOnlyList<RegisteredOverdraftCharge> Registered)> ProjectOverdraftChargesAsync(Guid workspaceId, FinancialCalendarBalanceSnapshot snapshot,
         IReadOnlyList<Saldo360.Application.Recurrences.FixedObligation> virtualPending, IReadOnlyList<PendingBankDebit> pendingDebits, DateOnly through, DateOnly today, CancellationToken cancellationToken)
     {
         var account = snapshot.Accounts.Single();
-        if (account is not { OverdraftCharges: { } terms, OpeningBalanceDate: { } opening } || opening > today) return [];
+        if (account is not { OverdraftCharges: { } terms, OpeningBalanceDate: { } opening } || opening > today) return ([], []);
         var start = OverdraftChargeProjection.UsageStart(today);
         var balances = FinancialCalendarBalanceService.CalculateBalances(new(opening > start ? opening : start, through, account.Id), today, snapshot);
 
@@ -444,16 +449,22 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
         var debited = await db.FinancialTransactions.AsNoTracking()
             .Where(t => t.WorkspaceId == workspaceId && t.AccountId == account.Id && !t.IsCancelled && t.Type == CategoryType.Expense && t.TransactionDate >= start
                 && (EF.Functions.ILike(t.Description, "%juros%") || EF.Functions.ILike(t.Description, "%iof%")))
-            .Select(t => new { t.Description, Date = t.TransactionDate }).ToListAsync(cancellationToken);
+            .Select(t => new { t.Description, Date = t.TransactionDate, t.Amount }).ToListAsync(cancellationToken);
         var planned = await db.PendingPlanned(workspaceId)
             .Where(p => p.AccountId == account.Id && p.Type == CategoryType.Expense && p.DueDate <= through
                 && (EF.Functions.ILike(p.Description, "%juros%") || EF.Functions.ILike(p.Description, "%iof%")))
-            .Select(p => new { p.Description, Date = p.DueDate }).ToListAsync(cancellationToken);
-        var known = debited.Concat(planned)
-            .Concat(virtualPending.Where(o => o.Type == CategoryType.Expense).Select(o => new { o.Description, Date = o.DueDate }))
-            .Concat(pendingDebits.Where(d => d.AccountId == account.Id).Select(d => new { d.Description, d.Date }))
+            .Select(p => new { p.Description, Date = p.DueDate, p.Amount }).ToListAsync(cancellationToken);
+        var upcoming = planned
+            .Concat(virtualPending.Where(o => o.Type == CategoryType.Expense).Select(o => new { o.Description, Date = o.DueDate, Amount = o.PlannedAmount })).ToList();
+        var known = debited.Concat(upcoming)
+            .Concat(pendingDebits.Where(d => d.AccountId == account.Id).Select(d => new { d.Description, d.Date, d.Amount }))
             .Select(item => (Kind: OverdraftChargeProjection.KindOf(item.Description), item.Date))
             .Where(item => item.Kind is not null).Select(item => new KnownOverdraftCharge(item.Kind!.Value, item.Date)).ToList();
-        return OverdraftChargeProjection.Project(account.Id, terms, balances.Days, known, today);
+        var scheduled = (snapshot.PendingBank ?? []).Where(c => c.State == PendingBankCoverageState.Uncovered && c.Debit.AccountId == account.Id)
+            .Select(c => new { c.Debit.Description, c.Debit.Date, c.Debit.Amount });
+        var registered = debited.Select(item => (Item: item, Debited: item.Date <= today)).Concat(upcoming.Concat(scheduled).Select(item => (Item: item, Debited: false)))
+            .Select(x => (Kind: OverdraftChargeProjection.KindOf(x.Item.Description), x.Item.Date, x.Item.Amount, x.Debited))
+            .Where(x => x.Kind is not null).Select(x => new RegisteredOverdraftCharge(account.Id, x.Kind!.Value, x.Date, x.Amount, x.Debited)).ToList();
+        return (OverdraftChargeProjection.Project(account.Id, terms, balances.Days, known, today), registered);
     }
 }

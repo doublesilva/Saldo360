@@ -115,7 +115,9 @@ public sealed partial class DashboardOverviewService
             var period = FinancialDecisionCalculator.Period(first, last, today);
             var input = new BudgetControlInput(month, period, kind, attributable, totalTarget, cardTarget, totals.CardsApplicable, cardsConfirmed, cardsPending, cardsEstimated, foodComplement, cardReasonsList,
                 outsideRealized, outsideCommitted, outsideReasons, totals.FinanceCharges, overTargets, pfAccounts is null ? Dec(decision?.Commitments.Overdue) : 0m, overdueIncome,
-                classification.State == "Complete" ? classification.NeedsReview + classification.NotEvaluated : 0, unconfirmed, pfAccounts is null && decision?.Context.OverdraftUsed is { } used ? Dec(used) : null);
+                classification.State == "Complete" ? classification.NeedsReview + classification.NotEvaluated : 0, unconfirmed,
+                // Só é "não estimável" o uso de conta sem a taxa cadastrada; com ela, os encargos já estão estimados no saldo projetado (FINUX-37).
+                pfAccounts is null && decision is { Context.OverdraftUsed: { } used, OverdraftCost.AccountsWithoutRate.Count: > 0 } ? Dec(used) : null);
             // Horário verificável da origem: a sincronização mais antiga das contas integradas do conjunto (mesma regra de Decision.Context.LastSyncedAt). Sem integração, nulo: nunca inventado.
             var scoped = pfAccounts ?? (selected is null ? [] : [selected]);
             var synced = scoped.Select(a => a.Integration?.LastSyncedAt).Where(v => v is not null).Select(v => v!.Value).ToList();

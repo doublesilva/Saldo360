@@ -1,4 +1,4 @@
-import type { DecisionAccountCoverage, DecisionVerdict, FinancialDecision } from '../../api/overview'
+import type { DecisionAccountCoverage, DecisionOverdraftCost, DecisionVerdict, FinancialDecision } from '../../api/overview'
 
 /** Retratos sintéticos da decisão financeira (T11.1), no formato exato do servidor. */
 export const accountCoverage = (over: Partial<DecisionAccountCoverage> = {}): DecisionAccountCoverage => ({
@@ -12,6 +12,11 @@ export const verdict = (over: Partial<DecisionVerdict> = {}): DecisionVerdict =>
   state: 'Covered', cause: 'OwnFunds', quality: 'Confirmed', qualityReasons: [], accountId: 'a1', accountName: 'Itaú PF', minimumBalance: '400.00', minimumDate: '2026-11-20',
   criticalDate: null, criticalDateKind: null, deficit: null, withoutInferredState: null, withoutInferredAccountName: null, withoutInferredCriticalDate: null, withoutInferredDeficit: null,
   overdraftExitDate: null, hasOverdraftLimit: true, withoutInferredHasOverdraftLimit: true, ...over,
+})
+
+/** Custo do cheque especial (FINUX-37): juros já debitados e IOF ainda estimado. Fora do retrato padrão. */
+export const overdraftCost = (over: Partial<DecisionOverdraftCost> = {}): DecisionOverdraftCost => ({
+  state: 'Calculated', total: '853.15', interest: '809.84', iof: '43.31', debited: '809.84', registered: '0.00', estimated: '43.31', nextDebitDate: '2026-11-27', accountsWithoutRate: [], ...over,
 })
 
 export function decision(over: Partial<FinancialDecision> = {}): FinancialDecision {

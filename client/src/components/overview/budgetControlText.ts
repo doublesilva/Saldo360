@@ -13,7 +13,7 @@ export function pressureText(pressure: BudgetPressure): string {
     case 'OverdueExpenses': return 'Despesas vencidas ainda não liquidadas'
     case 'CardFinanceCharges': return 'Encargos financeiros dos cartões já efetivados'
     case 'IncomeNotReceived': return 'Receitas previstas e não recebidas'
-    case 'OverdraftChargesNotEstimable': return 'Encargos do cheque especial ainda não podem ser estimados'
+    case 'OverdraftChargesNotEstimable': return 'Encargos do cheque especial sem estimativa: falta cadastrar a taxa e o dia do débito na conta'
     default: return pressure.kind
   }
 }

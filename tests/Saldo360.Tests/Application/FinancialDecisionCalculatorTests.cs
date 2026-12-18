@@ -26,6 +26,62 @@ public sealed class FinancialDecisionCalculatorTests
 
     private static DecisionAccountCoverageDto Coverage(DecisionAccountInput account) => FinancialDecisionCalculator.AccountCoverage(account, Today, Last, false);
 
+    // ---- Custo do cheque especial (FINUX-37) ---------------------------------------------------------------------------------------------------------------------
+
+    private static DecisionAccountInput Rated(decimal opening, ProjectedOverdraftCharge[]? projected = null, RegisteredOverdraftCharge[]? registered = null, string name = "Conta")
+    {
+        var id = Guid.NewGuid();
+        var snapshot = new FinancialCalendarBalanceSnapshot([new(id, opening, D(1).AddDays(-1), new OverdraftChargeTerms(8m, 15))], [], []).WithOverdraftCharges(projected ?? [], registered);
+        return new(id, name, "PF", 5000m, snapshot);
+    }
+
+    private static ProjectedOverdraftCharge Estimate(OverdraftChargeKind kind, DateOnly date, decimal amount) => new(Guid.NewGuid(), kind, date, date.AddMonths(-1), date.AddDays(-1), amount);
+    private static RegisteredOverdraftCharge Known(OverdraftChargeKind kind, DateOnly date, decimal amount, bool debited) => new(Guid.NewGuid(), kind, date, amount, debited);
+
+    private static DecisionOverdraftCostDto? Cost(params DecisionAccountInput[] accounts) =>
+        FinancialDecisionCalculator.OverdraftCost(accounts, accounts.Select(Coverage).ToList(), new HashSet<Guid>(), First, Last, Today);
+
+    [Fact]
+    public void TheOverdraftCostAddsWhatWasDebitedWhatIsScheduledAndWhatIsEstimatedInTheMonthOnce()
+    {
+        var cost = Cost(Rated(-1000m,
+            [Estimate(OverdraftChargeKind.Iof, D(26), 5.50m), Estimate(OverdraftChargeKind.Interest, new(2026, 11, 16), 90m)],
+            [
+                Known(OverdraftChargeKind.Interest, D(15), 80.10m, true), Known(OverdraftChargeKind.Iof, new(2026, 9, 2), 4m, true), // setembro já passou
+                Known(OverdraftChargeKind.Iof, D(18), 2.40m, false), // vencido e ainda por debitar: sai hoje
+            ]))!;
+
+        Assert.Equal(("Calculated", "88.00", "80.10", "7.90"), (cost.State, cost.Total, cost.Interest, cost.Iof));
+        Assert.Equal(("80.10", "2.40", "5.50"), (cost.Debited, cost.Registered, cost.Estimated));
+        Assert.Equal(Today, cost.NextDebitDate);
+        Assert.Empty(cost.AccountsWithoutRate);
+    }
+
+    [Fact]
+    public void TheOverdraftCostSaysWhichAccountHasNoRateAndNeverShowsZero()
+    {
+        var withoutRate = Account(Snapshot(-200m), limit: 1000m, name: "Sem taxa");
+        Assert.Equal(("RateNotInformed", (string?)null), (Cost(withoutRate)!.State, Cost(withoutRate)!.Total));
+        Assert.Equal(["Sem taxa"], Cost(withoutRate)!.AccountsWithoutRate);
+
+        var partial = Cost(Rated(-1000m, [Estimate(OverdraftChargeKind.Iof, D(26), 5.50m)]), withoutRate)!;
+        Assert.Equal(("Partial", "5.50"), (partial.State, partial.Total));
+        Assert.Equal(["Sem taxa"], partial.AccountsWithoutRate);
+
+        // Positiva, sem limite e só prevista negativa, ou mês encerrado: não há custo a informar.
+        Assert.Null(Cost(Account(Snapshot(500m), limit: 1000m)));
+        Assert.Null(Cost(Account(Snapshot(100m, pending: [Row(D(25), expense: 300m)]))));
+        var rated = Rated(-1000m, [Estimate(OverdraftChargeKind.Iof, D(26), 5.50m)]);
+        Assert.Null(FinancialDecisionCalculator.OverdraftCost([rated], [Coverage(rated)], new HashSet<Guid>(), First, Last, Last.AddDays(1)));
+    }
+
+    [Fact]
+    public void AnAccountTheBankReportsNegativeUsesTheOverdraftEvenWithoutARegisteredLimit()
+    {
+        var account = Account(Snapshot(500m), name: "Sem limite");
+        Assert.Equal("RateNotInformed", FinancialDecisionCalculator.OverdraftCost([account], [Coverage(account)], new HashSet<Guid> { account.AccountId }, First, Last, Today)!.State);
+    }
+
     private static DecisionSafeMarginDto Margin(DecisionAccountInput account, decimal? opening, OverviewRecoveryDto? recovery, params string[] caveats) =>
         FinancialDecisionCalculator.SafeMargin(account, Today, First, Last, opening, recovery, caveats);
 

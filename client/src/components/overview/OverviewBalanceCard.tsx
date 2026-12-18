@@ -5,6 +5,7 @@ import { formatDate } from '../../money'
 import { OperationalError } from '../OperationalFeedback'
 import type { BlockLoad, Go } from './Overview'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
+import { overdraftCostDetail } from './decisionText'
 import { isNegative, isPositiveAmount, money, percentText, recoveryPendingText } from './overviewText'
 
 // T14.3 — Seção C: saldo bancário e cheque especial num card próprio. O saldo observado é a posição do banco (com data); o limite disponível é crédito do banco e nunca é apresentado como saldo
@@ -66,6 +67,7 @@ function Overdraft({ plan, decision, limit: summary, onOpen }: { plan: PlanActua
   const showRecovery = perAccount || consolidated && (recovered !== null || projected !== null)
   const met = hasTarget && recovery.band !== null && (recovery.band === 'Met' || recovery.band === 'Exceeded')
   // O banco informa o saldo e o limite utilizado em campos separados; o servidor sinaliza quando um não reproduz o outro. Os dois valores são mostrados como vieram, sem escolher nem corrigir.
+  const cost = decision?.overdraftCost ?? null
   const usedByBalance = decision?.context.overdraftUsed ?? null
   const bankFiguresDisagree = used !== null && usedByBalance !== null && used !== usedByBalance && overdraft.reasons.includes('OverdraftNotDerivableFromBalance')
   return <div className="ov-overdraft" aria-label="Cheque especial">
@@ -82,7 +84,8 @@ function Overdraft({ plan, decision, limit: summary, onOpen }: { plan: PlanActua
       <div><dt>Utilização</dt><dd className="ov-mono">{percentText(summary.utilizationPercent) ?? '—'}</dd></div>
       {summary.projectedUsed !== null && <div><dt>Utilizado no fechamento</dt><dd className="ov-mono">{money(summary.projectedUsed)}{summary.projectedPercent !== null && <small> ({percentText(summary.projectedPercent)})</small>}</dd></div>}
       {summary.projectedAvailable !== null && <div><dt>Disponível no fechamento</dt><dd className="ov-mono">{money(summary.projectedAvailable)}</dd></div>}
-      {summary.estimatedCharges && <div><dt>Juros e IOF estimados no mês</dt><dd className="ov-mono">{money(summary.estimatedCharges)}</dd></div>}
+      {cost && cost.total !== null ? <div><dt>Juros e IOF no mês</dt><dd><span className="ov-mono">{money(cost.total)}</span><span className="ov-meta"> ({overdraftCostDetail(cost)})</span></dd></div>
+        : summary.estimatedCharges && <div><dt>Juros e IOF estimados no mês</dt><dd className="ov-mono">{money(summary.estimatedCharges)}</dd></div>}
     </dl>}
     {summary && <p className="ov-note">Limite disponível é crédito do banco, não saldo próprio.{summary.exceedsLimit && <> <span className="ov-tag ov-tag--danger">Acima do limite contratado</span></>}</p>}
     {showRecovery && <dl className="ov-overdraft__recovery">

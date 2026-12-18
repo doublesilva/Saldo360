@@ -140,11 +140,21 @@ export interface DecisionVerdict {
   /** A conta citada tem limite de cheque especial: sem ele, saldo negativo já é insuficiência e as frases não falam em limite. */
   hasOverdraftLimit: boolean; withoutInferredHasOverdraftLimit: boolean
 }
+/**
+ * FINUX-37: custo do cheque especial na competência (juros e IOF), pelo mês do débito. `total` = `interest` + `iof` = `debited` + `registered` (valor conhecido, por debitar) + `estimated`.
+ * `Partial`: alguma conta no cheque especial sem a taxa ficou fora do total. `RateNotInformed`: sem valores. `accountsWithoutRate` nomeia essas contas.
+ */
+export interface DecisionOverdraftCost {
+  state: 'Calculated' | 'Partial' | 'RateNotInformed'; total: string | null; interest: string | null; iof: string | null
+  debited: string | null; registered: string | null; estimated: string | null; nextDebitDate: string | null; accountsWithoutRate: string[]
+}
 export interface FinancialDecision {
   state: 'Complete' | 'Partial'; context: DecisionContext; commitments: DecisionCommitments; coverage: DecisionCoverage; safeMargin: DecisionSafeMargin; recovery: DecisionRecovery
   snapshotConsistent: boolean; notes: string[]
   /** Aditivo (FINUX-34); servidores antigos não enviam. */
   verdict?: DecisionVerdict | null
+  /** Aditivo (FINUX-37): nulo quando nenhuma conta usa o cheque especial ou o saldo projetado está indisponível. */
+  overdraftCost?: DecisionOverdraftCost | null
 }
 
 /** T11.2: consumo do orçamento (aditivo; null quando indisponível). Dois grupos exclusivos (cartões e fora dos cartões); tudo calculado no servidor, null = não definido (nunca zero). */

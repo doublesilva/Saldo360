@@ -18,6 +18,8 @@ export function OverviewOverdraftOutlook({ load, onOpen }: { load: OutlookLoad; 
       <div className="ov-outlook__peak">
         <p className="ov-meta">Maior uso previsto</p>
         <p className="ov-outlook__peak-value">{money(load.outlook.deepest.minimumProjectedBalance.replace('-', ''))} · {shortMonth(load.outlook.deepest.month)}</p>
+        {load.outlook.charges !== null && <><p className="ov-meta ov-outlook__charges">Juros e IOF estimados {load.outlook.exit ? 'até a saída' : `em ${OVERDRAFT_OUTLOOK_MONTHS} meses`}</p>
+          <p className="ov-outlook__peak-value">{money(load.outlook.charges)}</p></>}
         {!load.chargesIncluded && <p className="ov-meta">Sem juros e IOF do cheque especial</p>}
       </div>
       <button type="button" className="ov-link ov-link--action" onClick={onOpen}>Ver recuperação ›</button>

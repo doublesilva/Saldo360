@@ -22,6 +22,19 @@ public sealed partial class PluggyFinancialIntegrationTests
         Assert.Equal(HttpStatusCode.OK, (await PostAsync(c, $"/api/financial-workspaces/{c.Workspace}/transactions/{transaction}/cancel")).StatusCode);
     }
 
+    [Fact]
+    public async Task TheOverdraftChargesAreOnlyNotEstimableWhileTheAccountInUseHasNoRate()
+    {
+        var (c, account) = await ArrangeCleanHistoryAsync("finux37-aviso", observed: -300m);
+        async Task<bool> WarnsAsync() => (await MonthOverviewAsync(c, "account", account)).GetProperty("budgetControl").GetProperty("pressures").EnumerateArray()
+            .Any(p => p.GetProperty("kind").GetString() == "OverdraftChargesNotEstimable");
+        Assert.True(await WarnsAsync());
+
+        await using (var db = Db())
+            await db.FinancialAccounts.Where(a => a.Id == account).ExecuteUpdateAsync(u => u.SetProperty(a => a.OverdraftMonthlyRate, 8m).SetProperty(a => a.OverdraftInterestDay, 15));
+        Assert.False(await WarnsAsync());
+    }
+
     private async Task<JsonElement> MonthOverviewAsync(Ctx c, string scope, Guid? account = null) =>
         await JsonGetAsync(c, $"/api/financial-workspaces/{c.Workspace}/financial-dashboard/overview?competence={MonthStart:yyyy-MM}&scope={scope}" + (account is null ? "" : $"&accountId={account}"));
 

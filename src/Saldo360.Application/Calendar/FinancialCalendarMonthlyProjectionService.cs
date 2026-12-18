@@ -45,6 +45,7 @@ public sealed class FinancialCalendarMonthlyProjectionService(
 
         var realized = snapshot.PeriodRealized ?? [];
         var months = new List<FinancialCalendarMonthlyProjectionMonth>(query.Months);
+        var accumulatedOverdraftCharges = 0m;
         for (var index = 0; index < query.Months; index++)
         {
             var month = query.From.AddMonths(index);
@@ -93,6 +94,7 @@ public sealed class FinancialCalendarMonthlyProjectionService(
             {
                 PjRepasseIncome = (snapshot.PjRepasse ?? []).Where(row => row.Date >= month && row.Date <= monthThrough).Sum(row => row.Income),
                 ProjectedOverdraftCharges = balances.ProjectedOverdraftCharges.Sum(charge => charge.Amount),
+                AccumulatedOverdraftCharges = accumulatedOverdraftCharges += balances.ProjectedOverdraftCharges.Sum(charge => charge.Amount),
             });
         }
 

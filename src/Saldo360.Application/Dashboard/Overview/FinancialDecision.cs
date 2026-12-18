@@ -91,8 +91,17 @@ public sealed record DecisionVerdictDto(string State, string Cause, string Quali
     string? WithoutInferredState, string? WithoutInferredAccountName, DateOnly? WithoutInferredCriticalDate, string? WithoutInferredDeficit, DateOnly? OverdraftExitDate,
     bool HasOverdraftLimit = false, bool WithoutInferredHasOverdraftLimit = false);
 
+/// <summary>
+/// FINUX-37: quanto o cheque especial custa na competência (juros e IOF), pelo mês em que o dinheiro SAI da conta, como no saldo projetado. <c>Total</c> = <c>Interest</c> + <c>Iof</c>
+/// = <c>Debited</c> (já lançado) + <c>Registered</c> (valor conhecido, ainda por debitar) + <c>Estimated</c> (pela taxa da conta). <c>NextDebitDate</c>: o próximo ainda por debitar.
+/// <c>State</c>: Calculated, Partial (alguma conta no cheque especial sem a taxa: o total não a inclui) ou RateNotInformed (há conta sem a taxa e nenhum encargo calculável; sem valores). <c>AccountsWithoutRate</c>: essas contas.
+/// Só informa: nada aqui entra em saldo nem em projeção (os encargos já estão lá).
+/// </summary>
+public sealed record DecisionOverdraftCostDto(string State, string? Total, string? Interest, string? Iof, string? Debited, string? Registered, string? Estimated, DateOnly? NextDebitDate,
+    IReadOnlyList<string> AccountsWithoutRate);
+
 public sealed record FinancialDecisionDto(string State, DecisionContextDto Context, DecisionCommitmentsDto Commitments, DecisionCoverageDto Coverage, DecisionSafeMarginDto SafeMargin,
-    DecisionRecoveryDto Recovery, bool SnapshotConsistent, IReadOnlyList<string> Notes, DecisionVerdictDto? Verdict = null);
+    DecisionRecoveryDto Recovery, bool SnapshotConsistent, IReadOnlyList<string> Notes, DecisionVerdictDto? Verdict = null, DecisionOverdraftCostDto? OverdraftCost = null);
 
 public sealed record DecisionAccountInput(Guid AccountId, string Name, string Scope, decimal? Limit, FinancialCalendarBalanceSnapshot Snapshot);
 
@@ -255,6 +264,38 @@ public static class FinancialDecisionCalculator
         // Fechamento projetado só faz sentido para UMA conta: somar saldos de contas diferentes seria compensá-los.
         return new(worst.State, reliability, period, worst.MinimumBalance, worst.FirstNegativeDate, worst.FirstBeyondLimitDate, worst.Deficit, F(obligationsConsidered), ordered, caveats, worst.UnavailableReason, accounts,
             accounts.Count == 1 ? worst.ProjectedClosing : null);
+    }
+
+    // ---- Custo do cheque especial ------------------------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Custo do cheque especial na competência. Nulo quando nenhuma conta o usa, no mês encerrado ou quando uma conta com taxa não tem saldo projetado (um total incompleto não é
+    /// apresentado como custo). <c>usingNow</c>: contas que o banco informa negativas hoje.
+    /// </summary>
+    public static DecisionOverdraftCostDto? OverdraftCost(IReadOnlyList<DecisionAccountInput> inputs, IReadOnlyList<DecisionAccountCoverageDto> coverage, IReadOnlySet<Guid> usingNow,
+        DateOnly first, DateOnly last, DateOnly today)
+    {
+        if (inputs.Count == 0 || Period(first, last, today) == "Closed") return null;
+        var byAccount = coverage.ToDictionary(a => a.AccountId);
+        bool HasRate(DecisionAccountInput input) => input.Snapshot.Accounts.Any(a => a.Id == input.AccountId && a.OverdraftCharges is not null);
+        // Sem limite, o saldo só PREVISTO negativo é insuficiência, não cheque especial: só conta quando o banco já informa uso.
+        bool Uses(DecisionAccountInput input) => usingNow.Contains(input.AccountId)
+            || input.Limit is > 0m && byAccount.TryGetValue(input.AccountId, out var account) && account.FirstNegativeDate is not null;
+        var withoutRate = inputs.Where(input => !HasRate(input) && Uses(input)).Select(input => input.Name).ToList();
+        var rated = inputs.Where(HasRate).ToList();
+        if (rated.Any(input => !byAccount.TryGetValue(input.AccountId, out var account) || account.State == Unavailable))
+            return withoutRate.Count == 0 ? null : new("RateNotInformed", null, null, null, null, null, null, null, withoutRate);
+
+        // O encargo vencido e ainda não debitado sai, no mínimo, hoje: a mesma regra da projeção.
+        DateOnly Due(DateOnly date, bool debited) => debited || date >= today ? date : today;
+        var rows = rated.SelectMany(input => (input.Snapshot.RegisteredOverdraftCharges ?? []).Select(c => (c.Kind, Date: Due(c.Date, c.Debited), c.Amount, Source: c.Debited ? "Debited" : "Registered"))
+                .Concat((input.Snapshot.ProjectedOverdraftCharges ?? []).Select(c => (c.Kind, c.Date, c.Amount, Source: "Estimated"))))
+            .Where(row => row.Date >= first && row.Date <= last).ToList();
+        if (rows.Count == 0) return withoutRate.Count == 0 ? null : new("RateNotInformed", null, null, null, null, null, null, null, withoutRate);
+        string Sum(Func<(OverdraftChargeKind Kind, DateOnly Date, decimal Amount, string Source), bool> filter) => F(Cents(rows.Where(filter).Sum(row => row.Amount)));
+        var ahead = rows.Where(row => row.Source != "Debited").ToList();
+        return new(withoutRate.Count == 0 ? "Calculated" : "Partial", Sum(_ => true), Sum(r => r.Kind == OverdraftChargeKind.Interest), Sum(r => r.Kind == OverdraftChargeKind.Iof),
+            Sum(r => r.Source == "Debited"), Sum(r => r.Source == "Registered"), Sum(r => r.Source == "Estimated"), ahead.Count == 0 ? null : ahead.Min(row => row.Date), withoutRate);
     }
 
     // ---- Margem segura ---------------------------------------------------------------------------------------------------------------------------------------------

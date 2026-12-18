@@ -12,6 +12,12 @@ public sealed record OverdraftChargeTerms(decimal MonthlyRate, int InterestDay);
 /// <summary>Encargo do cheque especial já conhecido: debitado pelo banco, agendado ou previsto pelo usuário. Substitui a estimativa do mesmo ciclo.</summary>
 public sealed record KnownOverdraftCharge(OverdraftChargeKind Kind, DateOnly Date);
 
+/// <summary>
+/// Encargo do cheque especial que já existe nos dados da conta, com o valor: <c>Debited</c> = lançado na conta; senão, ainda por debitar (previsto pelo usuário ou agendado no banco)
+/// e já somado em <c>Pending</c>. Informativo: é a mesma leitura que tira a estimativa do ciclo.
+/// </summary>
+public sealed record RegisteredOverdraftCharge(Guid AccountId, OverdraftChargeKind Kind, DateOnly Date, decimal Amount, bool Debited);
+
 /// <summary>Encargo ESTIMADO do cheque especial. Já está somado como despesa em <c>Pending</c>; nunca vira lançamento.</summary>
 public sealed record ProjectedOverdraftCharge(Guid AccountId, OverdraftChargeKind Kind, DateOnly Date, DateOnly UsageFrom, DateOnly UsageThrough, decimal Amount)
 {

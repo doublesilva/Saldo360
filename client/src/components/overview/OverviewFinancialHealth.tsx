@@ -4,7 +4,7 @@ import type { Go } from './Overview'
 import { FinancialAmount } from '../FinancialAmount'
 import { SourceLine } from './OverviewProvenance'
 import { money } from './overviewText'
-import { verdictText } from './decisionText'
+import { missingRateText, overdraftCostDetail, verdictText } from './decisionText'
 import { FinancialPosition } from '../FinancialPosition'
 
 export function OverviewFinancialHealth({ data, onNavigate }: { data: DashboardOverview; onNavigate: Go }) {
@@ -12,6 +12,7 @@ export function OverviewFinancialHealth({ data, onNavigate }: { data: DashboardO
   const budget = data.pfBudgetControl
   const coverage = decision?.coverage
   const recovery = decision?.recovery
+  const cost = decision?.overdraftCost ?? null
   const debtPayments = decision?.commitments.byNature.find(line => line.nature === 'Debts')
   const accountId = data.scopeAccountId
   const reserve = data.goals.emergencyFund
@@ -47,6 +48,7 @@ export function OverviewFinancialHealth({ data, onNavigate }: { data: DashboardO
         <button className="ov-link" type="button" onClick={() => onNavigate('budgets', { competence: data.competence })}>Ver orçamento ›</button>
       </article>
       <article><h5>Endividamento</h5><p className="ov-meta">Cheque especial utilizado no fechamento projetado</p><FinancialAmount className="ov-mono" value={recovery?.expectedClosingUsed ?? null} />
+        {cost && <><p className="ov-meta">Juros e IOF do cheque especial no mês</p><FinancialAmount className="ov-mono" value={cost.total} /><p className="ov-meta">{overdraftCostDetail(cost) ?? missingRateText(cost)}</p></>}
         {debtPayments && <><p className="ov-meta">Parcelas de dívidas consideradas na Agenda</p><FinancialAmount className="ov-mono" value={debtPayments.total} /></>}
         {recovery?.projectedExitDate && <p>Saída projetada em {formatDate(recovery.projectedExitDate)}</p>}
         <details><summary>Premissas da recuperação</summary><p className="ov-meta">A data considera as entradas registradas e a permanência fora do limite até o fechamento da competência. O indicador cobre o cheque especial da conta selecionada.</p>

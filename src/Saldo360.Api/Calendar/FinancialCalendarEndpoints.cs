@@ -362,6 +362,9 @@ public sealed record FinancialCalendarMonthlyProjectionMonthResponse(
     /// <summary>Juros e IOF estimados do cheque especial, já incluídos em <c>PendingExpense</c> (aditivo).</summary>
     public string ProjectedOverdraftCharges { get; init; } = "0.00";
 
+    /// <summary>Os mesmos encargos somados do primeiro mês consultado até este, inclusive (aditivo, FINUX-37).</summary>
+    public string AccumulatedOverdraftCharges { get; init; } = "0.00";
+
     public static FinancialCalendarMonthlyProjectionMonthResponse From(
         FinancialCalendarMonthlyProjectionMonth month) => new(
             month.Month.ToString("yyyy-MM", CultureInfo.InvariantCulture),
@@ -381,7 +384,7 @@ public sealed record FinancialCalendarMonthlyProjectionMonthResponse(
             Money.Format(month.TotalIncome), Money.Format(month.TotalExpense),
             FinancialCalendarBalancesResponse.Format(month.BudgetTarget), FinancialCalendarBalancesResponse.Format(month.BudgetConsumption),
             month.BudgetStatus, month.PeriodKind, month.Status, null, month.DebtProjectionComplete)
-        { ProjectedOverdraftCharges = Money.Format(month.ProjectedOverdraftCharges) };
+        { ProjectedOverdraftCharges = Money.Format(month.ProjectedOverdraftCharges), AccumulatedOverdraftCharges = Money.Format(month.AccumulatedOverdraftCharges) };
 }
 
 public sealed record FinancialCalendarItemResponse(

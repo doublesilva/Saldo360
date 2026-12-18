@@ -534,6 +534,7 @@
 .ov-outlook__main, .ov-outlook__peak { display: grid; gap: .2rem; }
 .ov-outlook__month { font-size: 1.5rem; font-weight: 650; line-height: 1.2; }
 .ov-outlook__peak { padding-top: .9rem; border-top: 1px solid var(--ov-border); }
+.ov-outlook__peak .ov-outlook__charges { margin-top: .5rem; }
 .ov-outlook__peak-value { font-size: 1.0625rem; font-weight: 600; }
 
 /* Nível 3: movimentação e orçamento PF. */

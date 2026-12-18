@@ -68,7 +68,8 @@ public sealed partial class DashboardOverviewService
             if (cashFlow?.Reconciliation.Status == "NotVerifiable") notes.Add("BalanceNotVerifiedWithBank");
             var partial = coverage.State == FinancialDecisionCalculator.Unavailable || margin.State == FinancialDecisionCalculator.Unavailable;
             return new(partial ? "Partial" : "Complete", context, commitments, coverage, margin, recovery, cashFlow?.SnapshotConsistent ?? false, notes,
-                FinancialDecisionCalculator.Verdict(coverage, recovery, notes));
+                FinancialDecisionCalculator.Verdict(coverage, recovery, notes),
+                FinancialDecisionCalculator.OverdraftCost(inputs, coverageAccounts, positions.Where(p => Num(p.Amount) < 0m).Select(p => p.AccountId).ToHashSet(), first, last, today));
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {

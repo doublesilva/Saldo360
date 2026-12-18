@@ -71,6 +71,7 @@ public sealed class OverdraftChargeApiTests(PostgresFixture postgres) : Postgres
         var months = (await GetAsync(s, $"financial-calendar/monthly-projection?from=2026-12&months=2&accountId={s.Pf}")).GetProperty("months").EnumerateArray().ToList();
         Assert.Equal([720.00m, 830.85m], months.Select(m => Num(m, "projectedOverdraftCharges")));
         Assert.Equal([720.00m, 830.85m], months.Select(m => Num(m, "pendingExpense")));
+        Assert.Equal([720.00m, 1550.85m], months.Select(m => Num(m, "accumulatedOverdraftCharges")));
 
         await using var db = Db();
         Assert.Empty(await db.FinancialTransactions.ToListAsync());
@@ -100,6 +101,50 @@ public sealed class OverdraftChargeApiTests(PostgresFixture postgres) : Postgres
         Assert.DoesNotContain(Charges(balances), c => c.Date == "2026-12-15");
         Assert.Equal("-9715.30", Closing(balances, "2026-12-15"));
         Assert.Contains(Charges(balances), c => c.Date == "2027-01-15");
+    }
+
+    private static JsonElement Cost(JsonElement overview) => overview.GetProperty("decision").GetProperty("overdraftCost");
+
+    private static (string?, string?, string?, string?, string?) Parts(JsonElement cost) => (cost.GetProperty("state").GetString(), cost.GetProperty("total").GetString(),
+        cost.GetProperty("debited").GetString(), cost.GetProperty("registered").GetString(), cost.GetProperty("estimated").GetString());
+
+    [Fact]
+    public async Task TheMonthCost_KeepsTheInterestAfterTheRealDebit_AndMatchesTheProjection()
+    {
+        var s = await ArrangeAsync("od-custo");
+        Task<JsonElement> Overview(string month, string scope = "") => GetAsync(s, $"financial-dashboard/overview?competence={month}&{(scope.Length > 0 ? scope : $"scope=account&accountId={s.Pf}")}");
+        Assert.Equal(("Calculated", "720.00", "0.00", "0.00", "720.00"), Parts(Cost(await Overview("2026-12"))));
+        // Janeiro: IOF 26,62 e juros 804,23, os mesmos da projeção mensal.
+        var january = Cost(await Overview("2027-01"));
+        Assert.Equal(("Calculated", "830.85", "0.00", "0.00", "830.85"), Parts(january));
+        Assert.Equal(("804.23", "26.62", "2027-01-05"), (january.GetProperty("interest").GetString(), january.GetProperty("iof").GetString(), january.GetProperty("nextDebitDate").GetString()));
+
+        // Previsto pelo usuário: valor conhecido, ainda por debitar. Conta uma vez, sem a estimativa do ciclo.
+        var planned = new { accountId = s.Pf, categoryId = s.Expense, type = "Expense", amount = "715.30", dueDate = "2026-12-15", description = "Juros do limite" };
+        var id = (await JsonAsync(await SendWithCsrfAsync(HttpMethod.Post, $"{s.Root}/planned-transactions", s.Session, planned), HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        Assert.Equal(("Calculated", "715.30", "0.00", "715.30", "0.00"), Parts(Cost(await Overview("2026-12"))));
+        await using (var db = Db()) await db.FinancialPlannedTransactions.Where(p => p.Id == id).ExecuteDeleteAsync();
+
+        // Debitado pelo banco: continua sendo custo do mês, em conta única e no consolidado.
+        await JsonAsync(await SendWithCsrfAsync(HttpMethod.Post, $"{s.Root}/transactions", s.Session, new
+        {
+            accountId = s.Pf, categoryId = s.Expense, type = "Expense", amount = "715.30", transactionDate = "2026-12-15", description = "Saída JUROS LIMITE DA CONTA",
+        }), HttpStatusCode.Created);
+        foreach (var scope in new[] { "", "scope=all" })
+        {
+            var cost = Cost(await Overview("2026-12", scope));
+            Assert.Equal(("Calculated", "715.30", "715.30", "0.00", "0.00"), Parts(cost));
+            Assert.Equal(JsonValueKind.Null, cost.GetProperty("nextDebitDate").ValueKind);
+        }
+    }
+
+    [Fact]
+    public async Task WithoutTheRate_TheMonthCostSaysItIsMissing()
+    {
+        var s = await ArrangeAsync("od-custo-sem-taxa", null, null);
+        var cost = Cost(await GetAsync(s, $"financial-dashboard/overview?competence=2026-12&scope=account&accountId={s.Pf}"));
+        Assert.Equal(("RateNotInformed", (string?)null), (cost.GetProperty("state").GetString(), cost.GetProperty("total").GetString()));
+        Assert.Equal(["Itaú PF"], cost.GetProperty("accountsWithoutRate").EnumerateArray().Select(a => a.GetString()!));
     }
 
     [Fact]

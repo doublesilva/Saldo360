@@ -162,6 +162,8 @@ export interface FinancialCalendarMonthlyProjectionMonth {
   budgetStatus?: string
   /** Juros e IOF estimados do cheque especial no mês, já incluídos em pendingExpense. */
   projectedOverdraftCharges?: string
+  /** Os mesmos encargos somados do primeiro mês consultado até este, inclusive (FINUX-37). */
+  accumulatedOverdraftCharges?: string
   periodKind?: 'Historical' | 'Current' | 'Future'
   status?: string
 }

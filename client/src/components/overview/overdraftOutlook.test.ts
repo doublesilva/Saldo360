@@ -21,6 +21,14 @@ describe('saída do cheque especial', () => {
     expect(outlook?.exit?.month).toBe('2027-03')
   })
 
+  it('os juros e o IOF estimados são o acumulado do mês da saída; sem saída, o do fim do horizonte; sem estimativa, nulo', () => {
+    const charged = (m: string, minimum: string, accumulated: string) => ({ ...month(m, minimum), accumulatedOverdraftCharges: accumulated })
+    const months = [charged('2026-12', '-100.00', '720.10'), charged('2027-01', '-50.00', '1550.95'), charged('2027-02', '10.00', '1951.02'), charged('2027-03', '10.00', '1956.02')]
+    expect(overdraftOutlook(months)?.charges).toBe('1951.02')
+    expect(overdraftOutlook(months.slice(0, 2))?.charges).toBe('1550.95')
+    expect(overdraftOutlook([month('2026-12', '-100.00')])?.charges).toBeNull()
+  })
+
   it('negativo até o fim do horizonte: sem saída; nunca negativo ou saldo indisponível: sem indicador', () => {
     expect(overdraftOutlook([month('2026-12', '-100.00'), month('2027-01', '-50.00')])?.exit).toBeNull()
     expect(overdraftOutlook([month('2026-12', '100.00'), month('2027-01', '50.00')])).toBeNull()

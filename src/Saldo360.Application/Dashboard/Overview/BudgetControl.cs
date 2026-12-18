@@ -38,7 +38,7 @@ public sealed record BudgetControlInput(
     bool CardsApplicable, decimal CardsRealized, decimal CardsCommitted, decimal CardsEstimated, decimal FoodComplement, IReadOnlyList<string> CardReasons,
     decimal OutsideRealized, decimal OutsideCommitted, IReadOnlyList<string> OutsideReasons,
     decimal CardFinanceCharges, IReadOnlyList<BudgetOverTarget> OverTargets, decimal OverdueExpenses, decimal OverdueIncome, int UncategorizedCount,
-    bool IncomeEstimateUnconfirmed, decimal? OverdraftUsed);
+    bool IncomeEstimateUnconfirmed, decimal? OverdraftUsedWithoutRate);
 
 public static class BudgetControlCalculator
 {
@@ -116,7 +116,7 @@ public static class BudgetControlCalculator
         if (x.OverdueExpenses > 0m) Add("OverdueExpenses", null, x.OverdueExpenses, "Overdue", null, "None", "Cash", "Confirmed", "OpenAgenda", null);
         if (x.CardFinanceCharges > 0m) Add("CardFinanceCharges", null, x.CardFinanceCharges, "Charged", null, "None", "BudgetAndCash", "Confirmed", "OpenCards", null);
         if (x.OverdueIncome > 0m) Add("IncomeNotReceived", null, x.OverdueIncome, "Overdue", null, "None", "Cash", "Confirmed", "OpenAgenda", null);
-        if (x.Period != "Closed" && x.OverdraftUsed is > 0m) Add("OverdraftChargesNotEstimable", null, null, "NotEstimable", null, "None", "NotEstimable", "NotEstimable", "OpenAccounts", null);
+        if (x.Period != "Closed" && x.OverdraftUsedWithoutRate is > 0m) Add("OverdraftChargesNotEstimable", null, null, "NotEstimable", null, "None", "NotEstimable", "NotEstimable", "OpenAccounts", null);
 
         // Valor verificável maior primeiro; sem valor por último; empate pela prioridade fixa e, depois, pelo nome.
         return items.OrderBy(i => i.Amount is null ? 1 : 0).ThenByDescending(i => i.Amount ?? 0m).ThenBy(i => Array.IndexOf(KindOrder, i.Kind))

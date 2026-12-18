@@ -1,7 +1,7 @@
 import type { DashboardOverview, FinancialDecision } from '../../api/overview'
 import { formatDate } from '../../money'
 import type { Go } from './Overview'
-import { caveat, verdictText } from './decisionText'
+import { caveat, missingRateText, overdraftCostDetail, verdictText } from './decisionText'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
 import { isPositiveAmount, money, monthTitle, recoveryPendingText } from './overviewText'
 import type { OutlookLoad } from './useOverdraftOutlook'
@@ -63,6 +63,7 @@ export function OverviewToday({ data, loading, outlook, competence, onNavigate }
   const exit = outlook.state === 'ready'
     ? outlook.outlook.exit ? `saída prevista em ${monthTitle(outlook.outlook.exit.month).toLowerCase()}` : 'sem saída prevista nos próximos meses'
     : decision.recovery.projectedExitDate ? `saída prevista em ${formatDate(decision.recovery.projectedExitDate)}` : null
+  const cost = decision.overdraftCost ?? null
   const own = decision.safeMargin.ownFundsAmount ?? null
   const now = current ? ' hoje → ' : ' na referência → '
 
@@ -85,6 +86,9 @@ export function OverviewToday({ data, loading, outlook, competence, onNavigate }
             {exit && <span className="ov-meta"> · {exit}</span>}</dd></div>
         : <div><dt>Saldo</dt>
           <dd><span className="ov-mono">{money(decision.context.bankBalance)}</span><span className="ov-meta">{now}</span><span className="ov-mono">{money(decision.coverage.projectedClosing)}</span><span className="ov-meta"> no fechamento</span></dd></div>}
+      {cost && <div><dt>Custo do cheque especial no mês</dt>
+        <dd>{cost.total !== null ? <><span className="ov-mono">{money(cost.total)}</span><span className="ov-meta"> em juros e IOF · {overdraftCostDetail(cost)}</span></>
+          : <><span>Não estimado</span><span className="ov-meta"> · {missingRateText(cost)}</span></>}</dd></div>}
       <div><dt>Disponível para gastar à vista</dt>
         <dd>{own !== null ? <span className="ov-mono">{money(own)}</span> : <><span>Indisponível</span><span className="ov-meta"> · {availabilityReason(decision)}</span></>}</dd></div>
     </dl>

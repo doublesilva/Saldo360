@@ -55,11 +55,18 @@ public sealed record FinancialCalendarBalanceSnapshot(
     /// <summary>Juros e IOF estimados do cheque especial, já somados como despesa em <c>Pending</c>. Só de contas com a taxa cadastrada; informativo, para as telas dizerem que é estimativa.</summary>
     public IReadOnlyList<ProjectedOverdraftCharge>? ProjectedOverdraftCharges { get; init; }
 
+    /// <summary>
+    /// Juros e IOF do cheque especial que já existem nos dados (debitados, previstos ou agendados), só de contas com a taxa cadastrada (FINUX-37). O saldo já os conta por outro caminho:
+    /// nunca somar aqui. Informativo, para o custo do mês juntar o que já foi cobrado ao que ainda é estimativa.
+    /// </summary>
+    public IReadOnlyList<RegisteredOverdraftCharge>? RegisteredOverdraftCharges { get; init; }
+
     /// <summary>O mesmo snapshot com os encargos estimados do cheque especial entre as despesas previstas.</summary>
-    public FinancialCalendarBalanceSnapshot WithOverdraftCharges(IReadOnlyList<ProjectedOverdraftCharge> charges) => charges.Count == 0 ? this : this with
+    public FinancialCalendarBalanceSnapshot WithOverdraftCharges(IReadOnlyList<ProjectedOverdraftCharge> charges, IReadOnlyList<RegisteredOverdraftCharge>? registered = null) => this with
     {
-        Pending = Pending.Concat(charges.Select(charge => new FinancialCalendarDailyTotals(charge.Date, 0m, charge.Amount, 0m, 0m))).ToList(),
-        ProjectedOverdraftCharges = charges,
+        Pending = charges.Count == 0 ? Pending : Pending.Concat(charges.Select(charge => new FinancialCalendarDailyTotals(charge.Date, 0m, charge.Amount, 0m, 0m))).ToList(),
+        ProjectedOverdraftCharges = charges.Count == 0 ? ProjectedOverdraftCharges : charges,
+        RegisteredOverdraftCharges = registered ?? RegisteredOverdraftCharges,
     };
 
     /// <summary>
