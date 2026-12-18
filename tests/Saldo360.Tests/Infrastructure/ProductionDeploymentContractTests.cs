@@ -30,6 +30,21 @@ public sealed class ProductionDeploymentContractTests
     }
 
     [Fact]
+    public void OnlyTheStaticAssetsAreCompressed()
+    {
+        // Atrás do Caddy toda requisição traz "Via": sem gzip_proxied o arquivo sai sem compressão. As respostas da API ficam fora (dado do usuário).
+        var nginx = File.ReadAllText(Path.Combine(RepositoryRoot, "deploy", "nginx.conf"));
+        var assets = nginx[nginx.IndexOf("location ^~ /assets/", StringComparison.Ordinal)..];
+        assets = assets[..assets.IndexOf('}')];
+        Assert.Contains("gzip on;", assets);
+        Assert.Contains("gzip_proxied any;", assets);
+        Assert.Contains("gzip_vary on;", assets);
+        Assert.Contains("application/javascript", assets);
+        Assert.Contains("text/css", assets);
+        Assert.Equal(1, Count(nginx, "gzip on;"));
+    }
+
+    [Fact]
     public void ProductionComposeRequiresImmutableImageTag()
     {
         var compose = File.ReadAllText(Path.Combine(RepositoryRoot, "docker-compose.production.yml"));

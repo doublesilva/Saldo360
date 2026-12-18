@@ -194,6 +194,19 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     expect(calls.some(url => url.includes('overdraft-recovery') || url.includes('/monthly-plan/projection'))).toBe(false)
   })
 
+  it('o guia de configuração aproveita a meta PF da Visão Geral e só a consulta à parte quando ela não vem', async () => {
+    const now = new Date(); const current = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    const summaryCalls = () => calls.filter(url => url.includes('/budget-summary')).length
+    mockApi({ overview: withSummary({ pfBudgetControl: budgetControl({ scopeKind: 'pf', competence: current }) }) }); renderPage()
+    await loaded()
+    await screen.findByRole('img', { name: /Receitas e despesas de out\/26 a mar\/27/ })
+    expect(summaryCalls()).toBe(0)
+    cleanup()
+    mockApi({ overview: withSummary({ pfBudgetControl: null }) }); renderPage()
+    await loaded()
+    await waitFor(() => expect(summaryCalls()).toBe(1))
+  })
+
   it('usa o Plano × Realizado da própria Visão Geral quando o servidor o inclui', async () => {
     mockApi({ overview: { ...overview, planActual } }); renderPage()
     await loaded()

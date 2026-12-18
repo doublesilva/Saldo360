@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { OverviewSetupGuide } from './OverviewSetupGuide'
+import { OverviewSetupGuide, type SharedPfBudget } from './OverviewSetupGuide'
+import type { BudgetControl } from '../../api/overview'
 import type { OverviewNavigation, OverviewSection } from './Overview'
 import type { FinancialAccount } from '../../api/accounts'
 import type { SixMonthPlan } from '../../api/monthlyPlan'
@@ -9,7 +10,7 @@ import type { PluggyConnection } from '../../api/pluggyPoc'
 import { sixMonths } from '../monthlyPlanFixtures'
 import { useSixMonthPlan } from './useSixMonthPlan'
 
-// P1: guia "Configure seu orçamento" com dados fictícios. Cada etapa tem a sua consulta; nenhuma depende do resumo da Visão Geral.
+// P1: guia "Configure seu orçamento" com dados fictícios. Cada etapa tem a sua consulta; a meta PF aproveita o orçamento da Visão Geral quando ele existe.
 
 const COMPETENCE = '2026-11'
 const now = new Date(); const CURRENT = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
@@ -61,9 +62,10 @@ const count = (part: string) => calls.filter(call => call.url.includes(part)).le
 
 const navigations: { section: OverviewSection; context?: OverviewNavigation }[] = []
 const PRIMARY: PlanActualScopeChoice = { kind: 'primary' } // referência estável, como a seleção da Visão Geral (um objeto novo por render refaria a consulta)
-function Guide({ scope = PRIMARY, competence = COMPETENCE, refreshKey = 0 }) {
+const NO_OVERVIEW: SharedPfBudget = { loading: false, control: null } // Visão Geral sem orçamento PF (ou com falha): o guia consulta a meta por conta própria
+function Guide({ scope = PRIMARY, competence = COMPETENCE, refreshKey = 0, pfBudget = NO_OVERVIEW }) {
   const plan = useSixMonthPlan('w', competence, scope, refreshKey) // a mesma leitura que a Visão Geral compartilha com a Evolução
-  return <OverviewSetupGuide workspaceId="w" competence={competence} scope={scope} refreshKey={refreshKey} plan={plan} onNavigate={(section, context) => { navigations.push({ section, context }) }} />
+  return <OverviewSetupGuide workspaceId="w" competence={competence} scope={scope} refreshKey={refreshKey} plan={plan} pfBudget={pfBudget} onNavigate={(section, context) => { navigations.push({ section, context }) }} />
 }
 const setup = (props: Parameters<typeof Guide>[0] = {}) => { navigations.length = 0; return render(<Guide {...props} />) }
 const step = (name: string) => within(screen.getByRole('list')).getByText(name).closest('li') as HTMLElement
@@ -231,6 +233,48 @@ describe('guia de primeira configuração — falhas, independência e conclusã
     await block()
     await waitFor(() => expect(stateOf('Definir o orçamento')).toBe('Meta ausente'))
     expect(stateOf('Abrir a primeira projeção')).toBe('Consultando')
+  })
+
+  describe('meta PF aproveitada da Visão Geral', () => {
+    const control = (over: object = {}, competence = CURRENT): SharedPfBudget => ({ loading: false, control: { ...summary(over), competence } as unknown as BudgetControl })
+
+    it('usa o orçamento já lido do mês atual, sem consultar a meta de novo', async () => {
+      mockApi({ accounts: [account()], plan: plan(partialMonth) })
+      setup({ pfBudget: control({ targetDefined: true, target: '5000.00' }) })
+      await block()
+      await waitFor(() => expect(stateOf('Definir o orçamento')).toBe('Concluída'))
+      expect(within(step('Definir o orçamento')).getByText(/5\.000,00/)).toBeTruthy()
+      expect(count('budget-summary')).toBe(0)
+    })
+
+    it('meta ausente no orçamento já lido continua pedindo a configuração', async () => {
+      mockApi()
+      setup({ pfBudget: control() })
+      await block()
+      await waitFor(() => expect(stateOf('Definir o orçamento')).toBe('Meta ausente'))
+      expect(count('budget-summary')).toBe(0)
+    })
+
+    it('espera a Visão Geral antes de decidir e, se ela falhar, consulta a meta por conta própria', async () => {
+      mockApi({ accounts: [], summary: defined('5000.00') })
+      navigations.length = 0
+      const view = render(<Guide pfBudget={{ loading: true, control: null }} />)
+      await block()
+      await waitFor(() => expect(stateOf('Conectar uma conta')).toBe('Pendente'))
+      expect(stateOf('Definir o orçamento')).toBe('Consultando')
+      expect(count('budget-summary')).toBe(0)
+      view.rerender(<Guide pfBudget={NO_OVERVIEW} />)
+      await waitFor(() => expect(stateOf('Definir o orçamento')).toBe('Concluída'))
+      expect(count('budget-summary')).toBe(1)
+    })
+
+    it('orçamento de outro mês não responde pela meta do mês atual', async () => {
+      mockApi({ accounts: [], summary: defined('5000.00') })
+      setup({ pfBudget: control({ targetDefined: false }, '2020-01') })
+      await block()
+      await waitFor(() => expect(stateOf('Definir o orçamento')).toBe('Concluída'))
+      expect(count('budget-summary')).toBe(1)
+    })
   })
 
   it('falha na meta: tentar novamente refaz só a meta e preserva as etapas confirmadas', async () => {

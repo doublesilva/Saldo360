@@ -141,7 +141,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
   </>
   const bell = <OverviewBell items={items} state={alertsState} open={bellOpen} onOpenChange={setBellOpen} onNavigate={onNavigate} onReload={reloadAll} />
   const actions = <OverviewAlerts items={items} covered={compact ? todayCovered : coveredKey ? [coveredKey] : []} state={alertsState} onNavigate={onNavigate} onReload={reloadAll} onOpenAll={() => setBellOpen(true)} />
-  const setupGuide = <OverviewSetupGuide workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey} plan={sixMonths} onNavigate={onNavigate} />
+  const setupGuide = <OverviewSetupGuide workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey} plan={sixMonths} pfBudget={{ loading: overviewBlock.loading, control: data?.pfBudgetControl ?? null }} onNavigate={onNavigate} />
   // FINUX-35: no celular a análise do mês fica recolhida abaixo do bloco "Hoje"; no desktop o mesmo conteúdo fica aberto. Os blocos são montados uma vez e só mudam de lugar.
   const analysis = (content: ReactNode) => compact ? <details className="ov-details ov-more ov-analysis"><summary>Análise do mês</summary>{content}</details> : content
   const newEntry = () => onNavigate('transactions', { newTransaction: true })
