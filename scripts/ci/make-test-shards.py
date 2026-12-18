@@ -8,6 +8,7 @@ cai nela em vez de se perder. A classe gigante PluggyFinancialIntegrationTests e
 import collections, json, sys, xml.etree.ElementTree as ET
 
 NS = '{http://microsoft.com/schemas/VisualStudio/TeamTest/2010}'
+RESERVE = 45  # segundos deixados livres na ultima fatia: ela recolhe todo teste novo e, sem folga, e sempre a primeira a estourar o limite do step
 BIG = 'Saldo360.Tests.Pluggy.PluggyFinancialIntegrationTests'
 
 def main(path, n):
@@ -20,7 +21,7 @@ def main(path, n):
         units[name if cls == BIG else cls] += seconds
     shards = [{'seconds': 0.0, 'include': []} for _ in range(n)]
     for name, seconds in sorted(units.items(), key=lambda kv: -kv[1]):
-        target = min(shards, key=lambda s: s['seconds'])
+        target = min(shards, key=lambda s: s['seconds'] + (RESERVE if s is shards[-1] else 0))
         target['include'].append(name)
         target['seconds'] += seconds
     total = sum(units.values())
