@@ -10,8 +10,8 @@ using Saldo360.Tests.Support;
 namespace Saldo360.Tests.Api;
 
 /// <summary>
-/// Toda tabela financeira do orçamento precisa do gatilho saldo360_financial_write_guard: sem ele, uma gravação iniciada antes de "zerar orçamento"
-/// termina depois e deixa sobras. O gatilho não é herdado: cada migration que cria uma tabela financial_* com workspace_id o instala nela.
+/// Toda tabela do orçamento precisa do gatilho saldo360_financial_write_guard: sem ele, uma gravação iniciada antes de "zerar orçamento"
+/// termina depois e deixa sobras. O gatilho não é herdado: cada migration que cria uma tabela com workspace_id o instala nela.
 /// </summary>
 [Collection(PostgresCollection.Name)]
 [Trait("Category", "CORE")]
@@ -22,12 +22,21 @@ public sealed class FinancialWriteGuardCoverageTests(PostgresFixture postgres) :
     /// <summary>Registros do próprio zerar: gravados por ele e preservados depois dele, por isso sem o gatilho.</summary>
     private static readonly string[] Exceptions = ["financial_workspace_reset_audit", "financial_workspace_reset_file_cleanup"];
 
-    private static readonly string[] CreatedAfterTheGuard =
+    private static readonly string[] LaterFinancial =
     [
         "financial_account_balance_anchors", "financial_amount_confirmation_events", "financial_bank_refunds", "financial_budget_rule_changes",
         "financial_food_provisions", "financial_income_forecast_months", "financial_income_forecasts", "financial_non_working_days",
         "financial_obligation_settlements", "financial_plan_history", "financial_plan_lines", "financial_planned_transfers",
     ];
+
+    private static readonly string[] PluggyAndRecovery =
+    [
+        "overdraft_recovery_snapshots", "pluggy_account_links", "pluggy_automation_settings", "pluggy_card_bill_payments", "pluggy_card_bills",
+        "pluggy_categorization_runs", "pluggy_imported_transactions", "pluggy_item_links", "pluggy_postings", "pluggy_recovery_checkpoints",
+        "pluggy_sync_runs", "pluggy_sync_states", "pluggy_transaction_changes", "pluggy_transfer_rejections",
+    ];
+
+    private static readonly string[] CreatedAfterTheGuard = [.. LaterFinancial, .. PluggyAndRecovery];
 
     private static async Task<IEnumerable<string>> UnguardedAsync(Saldo360DbContext db)
     {
@@ -36,7 +45,6 @@ public sealed class FinancialWriteGuardCoverageTests(PostgresFixture postgres) :
             SELECT c.relname::text AS "Value" FROM pg_class c
             JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'workspace_id' AND NOT a.attisdropped
             WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
-              AND (c.relname LIKE 'financial\_%' OR c.relname = 'service_account_bindings')
               AND NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = c.oid AND t.tgfoid = 'saldo360_financial_write_guard'::regproc
                   AND t.tgtype = 31 AND t.tgenabled = 'O' AND t.tgqual IS NULL)
             """).ToListAsync();
@@ -44,7 +52,7 @@ public sealed class FinancialWriteGuardCoverageTests(PostgresFixture postgres) :
     }
 
     [Fact]
-    public async Task EveryFinancialTableWithWorkspace_HasTheWriteGuard_ExceptTheExplicitList()
+    public async Task EveryTableWithWorkspace_HasTheWriteGuard_ExceptTheExplicitList()
     {
         await using var db = Db();
         Assert.Equal(Exceptions, await UnguardedAsync(db));
@@ -113,7 +121,12 @@ public sealed class FinancialWriteGuardCoverageTests(PostgresFixture postgres) :
         var before = await Rows(db);
         Assert.All(before, item => Assert.True(item.Value > 0, item.Key));
 
-        await db.GetService<IMigrator>().MigrateAsync("20261215170051_AddOverdraftCharges");
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261218222833_InstallWriteGuardOnLaterFinancialTables");
+        Assert.Equal(PluggyAndRecovery.Concat(Exceptions).Order(StringComparer.Ordinal), await UnguardedAsync(db));
+        Assert.Equal(before, await Rows(db));
+
+        await migrator.MigrateAsync("20261215170051_AddOverdraftCharges");
         Assert.Equal(CreatedAfterTheGuard.Concat(Exceptions).Order(StringComparer.Ordinal), await UnguardedAsync(db));
         Assert.Equal(before, await Rows(db));
 

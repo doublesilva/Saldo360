@@ -1,3 +1,4 @@
+using Saldo360.Application.Workspaces;
 using Saldo360.Domain.Pluggy;
 
 namespace Saldo360.Application.Pluggy;
@@ -103,6 +104,8 @@ public interface IPluggySyncStateRepository
     Task<bool> TryClaimAsync(Guid workspaceId, Guid connectionId, DateTimeOffset now, DateTimeOffset until, CancellationToken ct);
     /// <summary>Cria o estado, se não existir, e aplica a mudança.</summary>
     Task SaveAsync(Guid workspaceId, Guid connectionId, Action<PluggySyncState> change, DateTimeOffset now, CancellationToken ct);
+    /// <summary>Descarta o que uma conexão que falhou deixou por gravar, para não ser regravado junto com a próxima.</summary>
+    void DiscardPendingChanges();
     /// <summary>Encerra como falha as execuções "em andamento" mais antigas que o limite (processo que morreu no meio).</summary>
     Task<int> RecoverAbandonedAsync(DateTimeOffset now, TimeSpan staleAfter, CancellationToken ct);
     Task<IReadOnlyDictionary<Guid, PluggyConnectionAccounts>> AccountsByConnectionAsync(Guid workspaceId, CancellationToken ct);
@@ -135,9 +138,12 @@ public sealed class PluggyAutoSyncRunner(PluggyOptions pluggy, PluggyAutoSyncOpt
         {
             if (ct.IsCancellationRequested) break;
             var link = candidate.Link;
-            if (!await states.TryClaimAsync(link.WorkspaceId, link.Id, time.GetUtcNow(), time.GetUtcNow().AddMinutes(Math.Max(1, options.ClaimMinutes)), ct)) continue;
+            // Como numa requisição: captura a versão do orçamento antes de começar, para o banco recusar o que terminar depois de um "zerar orçamento".
+            using var writeScope = FinancialWriteScope.Enter(link.WorkspaceId);
+            states.DiscardPendingChanges();
             try
             {
+                if (!await states.TryClaimAsync(link.WorkspaceId, link.Id, time.GetUtcNow(), time.GetUtcNow().AddMinutes(Math.Max(1, options.ClaimMinutes)), ct)) continue;
                 switch (await ProcessAsync(link, candidate.State, ct))
                 {
                     case PluggySyncOutcome.Completed or PluggySyncOutcome.CompletedWithErrors: synced++; break;
@@ -152,13 +158,24 @@ public sealed class PluggyAutoSyncRunner(PluggyOptions pluggy, PluggyAutoSyncOpt
             {
                 // Falha inesperada numa conexão não derruba as outras: fica registrada (sem detalhe) e a conexão volta a ser tentada com espera.
                 failed++;
-                var at = time.GetUtcNow();
-                await states.SaveAsync(link.WorkspaceId, link.Id, s => s.RecordAttempt(at, PluggySyncOutcome.Failed, PluggySyncTrigger.Scheduled, null, "UnexpectedError", true,
-                    PluggyAutoSyncPolicy.AfterFailure(at, s.ConsecutiveFailures + 1, options), null), at, CancellationToken.None);
+                await RecordUnexpectedFailureAsync(link);
             }
             if (options.ConnectionDelaySeconds > 0) await Task.Delay(TimeSpan.FromSeconds(options.ConnectionDelaySeconds), time, ct);
         }
         return new(true, true, due.Count, synced, nothingNew, failed, expired, busy);
+    }
+
+    /// <summary>Melhor esforço: se o orçamento foi zerado no meio, a conexão não existe mais e não há onde registrar; a passada segue para as outras.</summary>
+    private async Task RecordUnexpectedFailureAsync(Domain.Pluggy.PluggyItemLink link)
+    {
+        states.DiscardPendingChanges();
+        var at = time.GetUtcNow();
+        try
+        {
+            await states.SaveAsync(link.WorkspaceId, link.Id, s => s.RecordAttempt(at, PluggySyncOutcome.Failed, PluggySyncTrigger.Scheduled, null, "UnexpectedError", true,
+                PluggyAutoSyncPolicy.AfterFailure(at, s.ConsecutiveFailures + 1, options), null), at, CancellationToken.None);
+        }
+        catch (Exception) { /* a reserva da conexão vence sozinha e a próxima passada tenta de novo */ }
     }
 
     /// <returns>O resultado da tentativa; nulo quando a conexão estava ocupada com outra sincronização.</returns>

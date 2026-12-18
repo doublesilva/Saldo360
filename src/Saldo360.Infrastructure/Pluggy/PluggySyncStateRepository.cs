@@ -36,11 +36,17 @@ internal sealed class PluggySyncStateRepository(Saldo360DbContext db) : IPluggyS
     public async Task<bool> TryClaimAsync(Guid workspaceId, Guid connectionId, DateTimeOffset now, DateTimeOffset until, CancellationToken ct)
     {
         await EnsureAsync(workspaceId, connectionId, now, ct);
+        // Orçamento antes da linha, na mesma ordem do "zerar orçamento": um UPDATE solto travaria a linha e só depois o orçamento (no gatilho), num impasse com ele.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT id FROM financial_workspaces WHERE id = {workspaceId} FOR UPDATE", ct);
         var claimed = await db.PluggySyncStates.Where(s => s.WorkspaceId == workspaceId && s.ConnectionId == connectionId
                 && (s.ClaimedUntil == null || s.ClaimedUntil <= now) && (s.NextAttemptAt == null || s.NextAttemptAt <= now))
             .ExecuteUpdateAsync(set => set.SetProperty(s => s.ClaimedUntil, until).SetProperty(s => s.UpdatedAt, now), ct);
+        await transaction.CommitAsync(ct);
         return claimed == 1;
     }
+
+    public void DiscardPendingChanges() => db.ChangeTracker.Clear();
 
     public async Task SaveAsync(Guid workspaceId, Guid connectionId, Action<PluggySyncState> change, DateTimeOffset now, CancellationToken ct)
     {
