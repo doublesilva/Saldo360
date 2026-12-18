@@ -69,7 +69,8 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
   const plan = useLoad(key, useCallback((signal: AbortSignal) => getPlanActual(workspaceId, competence, scope, signal), [workspaceId, competence, scope]), needsSeparatePlan)
 
   // Fila "Requer sua decisão": mesma fonte da Central de Automação (somente leitura), recarregada junto com a tela depois de qualquer resolução.
-  const sixMonths = useSixMonthPlan(workspaceId, competence, scope, projectionKey)
+  // Seis meses só depois da Visão Geral responder ou falhar: o que está no topo da tela chega primeiro, e a falha dela não esconde a evolução.
+  const sixMonths = useSixMonthPlan(workspaceId, competence, scope, projectionKey, overview.load.state !== 'loading')
   const queue = useLoad(key, useCallback((signal: AbortSignal) => loadDecisionSummary(workspaceId, signal), [workspaceId]))
   const queueData = queue.load.state === 'loaded' ? queue.load.data : null
   const planData = needsSeparatePlan ? (plan.load.state === 'loaded' ? plan.load.data : null) : data?.planActual ?? null

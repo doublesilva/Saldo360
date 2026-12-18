@@ -86,7 +86,7 @@ P0 cobre confiabilidade financeira e precede a liberação dos novos indicadores
 | FINUX-35 | Visão mobile dedicada "Hoje" | P1 | Entregue; faltam telas de investigação próprias | Tela executiva de cerca de uma altura de tela: competência e escopo, veredito, disponibilidade segura, menor saldo projetado com data, cheque especial atual → fechamento → saída prevista, até duas ações e atalhos para Agenda, Orçamento e simulação. Detalhes em telas de investigação, não em rolagem. Mesmo domínio e API do desktop, que continua analítico. Medir com FINUX-32: veredito acima da dobra e compreensão em até 10 segundos. Depende de FINUX-34 e FINUX-36. **Implementado (17/12/2026):** no celular a Visão Geral abre com o bloco "Hoje" (veredito e qualidade, menor saldo previsto com data, cheque especial hoje → fechamento → saída prevista ou saldo hoje → fechamento, disponibilidade segura ou o motivo de não ter valor, atalhos para Agenda, Orçamento e Simular) e as próximas ações sem repetir o veredito; o resto fica recolhido em "Análise do mês". Antes, a página tinha 4,6 telas em 390×844 e o veredito só aparecia recolhido no fim. Sem mudança no servidor nem no desktop. Pendente: levar cada detalhe a telas de investigação próprias e medir com FINUX-32 (compreensão em até 10 segundos, zoom de 200%). |
 | FINUX-36 | Procedência compacta dos indicadores | P1 | Entregue | Substituir as linhas de origem repetidas por card por um selo único de atualização no topo. Exibir origem e horário por indicador apenas quando o dado estiver atrasado, parcial ou indisponível, mantendo o detalhe sob demanda (FINUX-17). **Implementado (17/12/2026):** selo único no cabeçalho e linhas de origem só nos blocos recolhidos (d64b3ff e 497d780, 15/12). Em 17/12 o selo passou a mostrar o horário das contas do recorte exibido (a mais antiga, no consolidado) em vez da conexão sincronizada por último, e as datas e horas passaram a usar o dia de Brasília também entre 21h e 23h59. |
 | FINUX-37 | Custo projetado do cheque especial | P1 | Entregue | Estimar os juros do mês pelo uso diário projetado e pela taxa informada pelo usuário, com premissas explícitas. Sem taxa informada, manter o estado não estimável atual. Mostrar no veredito e na recuperação (FINUX-15). **Implementado (18/12/2026):** os juros e o IOF já entravam estimados no saldo projetado; agora `decision.overdraftCost` (aditivo) informa o custo da competência pelo mês do débito, separado em já debitado, por debitar com valor conhecido e estimado, com a data do próximo débito. O débito real continua contando como custo depois que substitui a estimativa. Aparece no bloco "Hoje", na explicação do veredito, na Saúde financeira e no card do cheque especial; a Recuperação financeira mostra os encargos estimados até o mês da saída (`accumulatedOverdraftCharges` na projeção mensal). O aviso de encargo sem estimativa só aparece quando uma conta no cheque especial não tem a taxa cadastrada (antes aparecia sempre). Nenhum saldo ou projeção muda. Limites: o mês encerrado não mostra custo e os dias sem juros do banco não são considerados. |
-| FINUX-38 | Medir desempenho da Visão Geral com dados reais | P1 | Parcial: medido; compressão e consulta repetida implementadas (18/12/2026); faltam seis meses, consolidado e nova medição | Medir p95 da resposta e LCP mobile p75 contra as metas da memória dos agentes antes de decidir por um contrato resumido para o mobile. Registrar quantas requisições a tela faz e evitar N+1. **Medido (18/12/2026):** ver [Desempenho da Visão Geral](#desempenho-da-visão-geral-finux-38). |
+| FINUX-38 | Medir desempenho da Visão Geral com dados reais | P1 | Parcial: medido; compressão e consulta repetida em produção, seis meses depois da Visão Geral implementado (18/12/2026); faltam consolidado e medição com rede móvel | Medir p95 da resposta e LCP mobile p75 contra as metas da memória dos agentes antes de decidir por um contrato resumido para o mobile. Registrar quantas requisições a tela faz e evitar N+1. **Medido (18/12/2026):** ver [Desempenho da Visão Geral](#desempenho-da-visão-geral-finux-38). |
 | FINUX-39 | Marcação de despesa essencial | P2 | Não iniciado | Natureza "Fixa" não equivale a essencial. Permitir marcar categorias essenciais para calcular a cobertura de despesas essenciais (FINUX-13) e a reserva de emergência (FINUX-26), hoje indisponíveis. |
 | FINUX-40 | Comprometimento da renda | P2 | Não iniciado | Calcular a parcela da renda recorrente comprometida com dívidas, financiamentos e parcelas de cartão, por competência e escopo, sinalizando base insuficiente. |
 
@@ -118,12 +118,32 @@ Medição de 18/12/2026 em produção, só em leitura, pelo navegador, na rede l
 - **Consolidado.** O excesso sobre a conta principal está no Plano × Realizado e no orçamento PF (cerca de 0,4 s a mais).
 - **Contrato resumido para o mobile:** não se justifica agora. Os ganhos acima vêm antes e valem para os dois layouts.
 
-Implementado em 18/12/2026, ainda sem medição em produção:
+Em produção em 18/12/2026 (`1f524f8`):
 
 - **Compressão** em `deploy/nginx.conf`, só para `/assets/`; as respostas da API ficam fora. Em um nginx local com a mesma configuração, JavaScript de 981 para 258 KB e CSS de 137 para 24 KB, com conteúdo idêntico ao original.
 - **Guia sem a consulta repetida:** a etapa da meta usa o orçamento PF que a Visão Geral já trouxe. `budget-summary` só é pedido depois da resposta, e apenas quando ela falha, vem sem orçamento PF ou é de outro mês. As demais etapas continuam independentes.
 
-Falta, nesta ordem: seis meses depois da Visão Geral, consolidado e nova medição com rede móvel simulada.
+Medição depois da publicação, nas mesmas condições (rede local, sem simular 4G):
+
+| Medida | Amostra | Antes | Depois |
+| --- | --- | --- | --- |
+| JavaScript + CSS baixados | 1 | 1.118 KB | 283 KB |
+| Visão Geral com as consultas pesadas da abertura em paralelo | 8 antes, 10 depois | mediana 1,70 s · máximo 2,06 s | mediana 1,46 s · máximo 2,08 s |
+| LCP em 390×844, arquivos em cache | 5 | mediana 2,14 s · p75 2,30 s · máximo 2,52 s | mediana 1,90 s · p75 2,06 s · máximo 2,58 s |
+
+O pior caso não melhorou. A primeira abertura depois do deploy levou 5,8 s na Visão Geral (amostra única, servidor recém-iniciado).
+
+**Seis meses depois da Visão Geral** (implementado em 18/12/2026): a consulta começa quando a Visão Geral responde ou falha. Simulação da nova ordem das chamadas em produção, só em leitura, 10 repetições alternadas:
+
+| Chegada, desde a abertura | Ordem anterior | Nova ordem |
+| --- | --- | --- |
+| Visão Geral | mediana 1,36 s · máximo 1,78 s | mediana 1,23 s · máximo 1,41 s |
+| Saldos e recuperação | mediana 2,04 s | mediana 1,95 s |
+| Evolução de seis meses | mediana 2,43 s · máximo 2,91 s | mediana 3,46 s · máximo 4,59 s |
+
+A evolução fica abaixo da primeira tela no desktop e recolhida no celular.
+
+Falta, nesta ordem: consolidado e nova medição com rede móvel simulada.
 
 ### Referências de layout e design system
 

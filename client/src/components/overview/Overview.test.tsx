@@ -143,10 +143,11 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     mockApi(); renderPage()
     await loaded()
     expect(screen.getByRole('heading', { level: 2 }).textContent).toContain('Outubro de 2026')
-    expect(screen.getAllByRole('heading', { level: 3 }).map(title)).toEqual([
+    // O guia e a recuperação têm consultas próprias: um entra e a outra sai depois do resumo. Vale a composição final.
+    await waitFor(() => expect(screen.getAllByRole('heading', { level: 3 }).map(title)).toEqual([
       'Resumo do mês', 'Evolução do saldo', 'Resultado orçamentário', 'Orçamento PF', 'Próximas ações', 'Configure seu orçamento', 'Orçamento mensal', 'Evolução financeira', 'Últimos lançamentos', 'Contas', 'Próximos compromissos', 'Metas',
       'Investigar', 'Fluxo de caixa PF e PJ', 'Resultado do mês', 'Composição do fluxo de caixa',
-    ])
+    ]))
     const order = ['Resumo do mês', 'Próximas ações', 'Orçamento mensal', 'Evolução financeira', 'Investigar', 'Fluxo de caixa PF e PJ', 'Resultado do mês', 'Composição do fluxo de caixa', 'Saldo e cheque especial'].map(name => document.body.innerHTML.indexOf(name))
     expect(order.every((index, position) => index > 0 && (position === 0 || index > order[position - 1]))).toBe(true)
     expect(within(screen.getByRole('complementary', { name: 'Contas, compromissos e metas' })).getAllByRole('heading').map(title)).toEqual(['Contas', 'Próximos compromissos', 'Metas'])
@@ -157,6 +158,7 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     await loaded()
     for (const legacy of ['Minha situação financeira', 'Meu orçamento', 'Minha recuperação financeira', 'Onde preciso agir', 'Análises detalhadas', 'Fluxo de caixa completo',
       'Vou conseguir pagar minhas contas?', 'Margem segura para gastar à vista', 'Compromissos restantes', 'Recuperação detalhada', 'Receitas e despesas por competência']) expect(screen.queryByText(legacy)).toBeNull()
+    await screen.findByText('Ver valores em tabela') // a evolução chega depois da Visão Geral
     const details = [...document.querySelectorAll('details')]
     expect(details.map(detail => text(detail.querySelector('summary')))).toEqual(expect.arrayContaining(['Consultar fluxo de caixa PF e PJ', 'Saúde financeira e disponibilidade', 'Base da disponibilidade', 'Premissas da recuperação', 'Planejar patrimônio, reserva e renda independente', 'Conciliação do caixa', 'Do saldo observado ao fechamento projetado', 'Entradas · previstas no mês' + 'R$ 2.450,00', 'Saídas · previstas no mês' + 'R$ 1.500,00', 'Ver valores em tabela']))
     expect(details.every(detail => !detail.open)).toBe(true) // o resumo é o topo; o resto começa recolhido
@@ -192,6 +194,28 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     expect(calls.filter(url => url.includes('/six-months'))).toHaveLength(1) // evolução e guia de configuração dividem a mesma leitura
     expect(calls.filter(url => url.includes('/six-months'))[0]).toContain('from=2026-07')
     expect(calls.some(url => url.includes('overdraft-recovery') || url.includes('/monthly-plan/projection'))).toBe(false)
+  })
+
+  it('só pede os seis meses depois que a Visão Geral responde, inclusive quando ela falha', async () => {
+    const sixMonthCalls = () => calls.filter(url => url.includes('/six-months')).length
+    for (const status of [200, 500]) {
+      mockApi()
+      const inner = globalThis.fetch
+      let release = () => {}
+      const gate = new Promise<void>(resolve => { release = resolve })
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(input).includes('/financial-dashboard/overview')) return inner(input, init)
+        await gate
+        return status === 200 ? inner(input, init) : new Response('{}', { status })
+      }))
+      renderPage()
+      await waitFor(() => expect(calls.some(url => url.includes('/pluggy-integration/review'))).toBe(true)) // as demais consultas não esperam
+      expect(sixMonthCalls()).toBe(0)
+      release()
+      await screen.findByRole('img', { name: /Receitas e despesas de out\/26 a mar\/27/ })
+      expect(sixMonthCalls()).toBe(1)
+      cleanup()
+    }
   })
 
   it('o guia de configuração aproveita a meta PF da Visão Geral e só a consulta à parte quando ela não vem', async () => {
@@ -398,7 +422,7 @@ describe('Visão Geral — resultado do mês', () => {
     const budget = within(card('Resultado do mês')).getByLabelText('Resultado orçamentário')
     expect(text(budget)).toContain('Resultado orçamentário (projetado): receitas menos consumo da competência'); expect(text(budget)).toContain('R$ 1.250,00')
     expect(text(budget)).toContain('Não é o resultado de caixa')
-    expect(text(await screen.findByRole('region', { name: /Evolução financeira/ }))).toContain('Resultado orçamentário de Outubro de 2026')
+    await waitFor(() => expect(text(screen.getByRole('region', { name: /Evolução financeira/ }))).toContain('Resultado orçamentário de Outubro de 2026'))
   })
 
   it('mês encerrado destaca o fechamento realizado e não oferece ponte nem previsões; mês futuro não simula realizado', async () => {
