@@ -8,6 +8,11 @@ namespace Saldo360.Infrastructure.Workspaces;
 
 internal sealed class FinancialWriteConnectionInterceptor : DbConnectionInterceptor
 {
+    // Só o gatilho de gravação lê a marcação. Requisição sem orçamento-alvo (GET/HEAD e rotas sem workspaceId) não a repete a cada conexão aberta, que numa Visão Geral
+    // eram 162 idas ao banco (FINUX-38). O início continua capturado na primeira conexão, e toda transação leva a própria marcação (abaixo), inclusive a do SaveChanges:
+    // uma gravação feita por essas requisições segue barrada. Gravação direta em tabela protegida (ExecuteUpdate, SQL) precisa de transação explícita.
+    private static bool MarkedOnlyByTransaction => FinancialWriteScope.Current is { WorkspaceId: null };
+
     private static DbCommand Capture(DbConnection connection, FinancialWriteScope.Context scope)
     {
         var command = connection.CreateCommand();
@@ -32,6 +37,7 @@ internal sealed class FinancialWriteConnectionInterceptor : DbConnectionIntercep
             using var capture = Capture(connection, scope); using var reader = capture.ExecuteReader(); reader.Read();
             scope.DatabaseStartedAt = reader.GetFieldValue<DateTimeOffset>(0); scope.ExpectedVersion = reader.IsDBNull(1) ? null : reader.GetInt64(1);
         }
+        if (MarkedOnlyByTransaction) return;
         using var command = Command(connection); command.ExecuteNonQuery();
     }
     public override async Task ConnectionOpenedAsync(DbConnection connection, ConnectionEndEventData eventData, CancellationToken ct = default)
@@ -42,6 +48,7 @@ internal sealed class FinancialWriteConnectionInterceptor : DbConnectionIntercep
             await using var capture = Capture(connection, scope); await using var reader = await capture.ExecuteReaderAsync(ct); await reader.ReadAsync(ct);
             scope.DatabaseStartedAt = reader.GetFieldValue<DateTimeOffset>(0); scope.ExpectedVersion = reader.IsDBNull(1) ? null : reader.GetInt64(1);
         }
+        if (MarkedOnlyByTransaction) return;
         await using var command = Command(connection); await command.ExecuteNonQueryAsync(ct);
     }
 }
