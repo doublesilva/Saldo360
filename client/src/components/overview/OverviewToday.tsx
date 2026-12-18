@@ -27,6 +27,19 @@ function availabilityReason(decision: FinancialDecision): string {
 
 const tone: Record<string, string> = { Covered: 'ov-positive', CoveredWithCredit: 'ov-warning', Insufficient: 'ov-negative', Unavailable: '' }
 
+/** Linhas de texto de cada dado do bloco pronto no celular (menor saldo, cheque especial, custo, disponibilidade): no meio-termo entre a conta no azul e a que usa o limite. */
+const loadingLines = [1, 2, 2, 2]
+
+/** Esqueleto com a composição do bloco pronto: sem reservar essa altura, a resposta empurrava "Próximas ações" para fora do lugar quando a pessoa já podia tocar nelas. */
+const TodaySkeleton = () => <div className="ov-today__loading" aria-hidden="true">
+  <div className="ov-today__verdict"><Skeleton width="min(16rem, 90%)" height=".95rem" /><Skeleton width="80%" height=".9rem" /></div>
+  <div className="ov-today__facts">{loadingLines.map((lines, row) => <div key={row}>
+    <Skeleton width="45%" height=".65rem" />
+    {Array.from({ length: lines }, (_, line) => <Skeleton key={line} width={line === lines - 1 ? '60%' : '95%'} height=".9rem" />)}
+  </div>)}</div>
+  <div className="ov-today__shortcuts"><Skeleton width="70%" height=".9rem" /></div>
+</div>
+
 /**
  * FINUX-35: o que decidir hoje, numa altura de tela do celular. Só lê o que o servidor já calculou (veredito, cobertura, recuperação, disponibilidade segura)
  * e a projeção mensal já carregada para a saída do cheque especial. O detalhe fica em "Análise do mês" e nas telas de Agenda, Orçamento e Planejamento.
@@ -46,7 +59,7 @@ export function OverviewToday({ data, loading, outlook, competence, onNavigate }
 
   if (!decision) return <section className="ov-card ov-today" aria-labelledby="ov-today-title" aria-busy={loading || undefined}>
     <h3 id="ov-today-title" className="ov-card__title">{heading}</h3>
-    {loading ? <><LoadingNote>Carregando a situação do mês</LoadingNote><Skeleton width="min(16rem, 90%)" height="1.4rem" /><Skeleton width="70%" height=".9rem" /></>
+    {loading ? <><LoadingNote>Carregando a situação do mês</LoadingNote><TodaySkeleton /></>
       : <p className="ov-today__label">Dados insuficientes</p>}
     {!loading && shortcuts}
   </section>

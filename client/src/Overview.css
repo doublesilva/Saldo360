@@ -397,7 +397,7 @@
   .ov-context .ov-bell__panel { width: 100%; box-sizing: border-box; }
   .ov .ov-context__new { display: grid; place-items: center; min-width: 2.75rem; padding: 0; }
   .ov-context > .ov-filters { grid-column: 1 / -1; }
-  .ov-context + .ov-header__title { width: 100%; }
+  .ov-context + .ov-header__title { width: 100%; min-height: 1.9rem; } /* lugar do selo de sincronização, que só chega com os dados */
   .ov-context + .ov-header__title .ov-quality-badge { margin-top: 0; }
   .ov-health__reason, .ov-health__impact, .ov-health__action { flex: 1 1 100%; }
   .ov-health__action { order: 3; }
@@ -530,6 +530,10 @@
 .ov-today__facts dt { color: var(--ov-muted); font-size: .8125rem; }
 .ov-today__facts dd { margin: 0; overflow-wrap: anywhere; }
 .ov-today__shortcuts { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+/* Carregando: cada barra ocupa a altura da linha de texto que vai substituir. */
+.ov-today__loading { display: grid; gap: .75rem; }
+.ov-today__loading .ov-skeleton { margin-block: .3rem; }
+.ov-today__loading .ov-today__shortcuts { min-height: 2.75rem; align-items: center; }
 .ov-analysis > summary { font-weight: 600; }
 .ov-outlook__main, .ov-outlook__peak { display: grid; gap: .2rem; }
 .ov-outlook__month { font-size: 1.5rem; font-weight: 650; line-height: 1.2; }

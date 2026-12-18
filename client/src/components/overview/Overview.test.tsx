@@ -265,6 +265,19 @@ describe('Visão Geral — composição do dashboard Folio', () => {
 
   describe('FINUX-35: bloco "Hoje" no celular', () => {
     const mobile = () => vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+
+    it('enquanto carrega reserva a composição do bloco pronto, sem valores nem atalhos', () => {
+      mobile(); vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
+      renderPage()
+      const today = card('Hoje')
+      expect(today.getAttribute('aria-busy')).toBe('true')
+      expect(within(today).getByRole('status').textContent).toBe('Carregando a situação do mês')
+      const placeholder = today.querySelector('.ov-today__loading')!
+      expect(placeholder.getAttribute('aria-hidden')).toBe('true')
+      expect(placeholder.querySelectorAll('.ov-today__facts > div')).toHaveLength(4) // menor saldo, cheque especial, custo e disponibilidade
+      expect(text(placeholder)).toBe('')
+      expect(within(today).queryByRole('button')).toBeNull()
+    })
     const today = () => card('Hoje')
 
     it('diz o veredito, o menor saldo, o caminho do cheque especial e por que a disponibilidade não tem valor; a ação de cobertura não se repete', async () => {
