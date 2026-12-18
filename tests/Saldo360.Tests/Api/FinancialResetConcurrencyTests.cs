@@ -67,12 +67,15 @@ public sealed class FinancialResetConcurrencyTests(PostgresFixture postgres) : P
         Assert.Null((await db.FinancialWorkspaces.SingleAsync()).LastFinancialResetAt);
     }
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task WriterStartedBeforeReset_CannotLeaveTransactionOrMaterializationBehind(bool materialize)
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    // Requisição sem orçamento-alvo (leitura): a conexão não leva a marcação, e a transação do SaveChanges sozinha precisa barrar a gravação.
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public async Task WriterStartedBeforeReset_CannotLeaveTransactionOrMaterializationBehind(bool materialize, bool targetsWorkspace)
     {
         var (_, w) = await Arrange();
-        using var operation = FinancialWriteScope.Enter(w.Id);
+        using var operation = FinancialWriteScope.Enter(targetsWorkspace ? w.Id : null);
         await using var writer = Db();
         // This DB read captures the original epoch before the reset, as in a long-running import.
         var account = await writer.FinancialAccounts.AsNoTracking().FirstAsync();
@@ -95,6 +98,24 @@ public sealed class FinancialResetConcurrencyTests(PostgresFixture postgres) : P
         var error = await Assert.ThrowsAsync<DbUpdateException>(() => writer.SaveChangesAsync());
         Assert.Equal("FINANCIAL_WORKSPACE_RESET_CONFLICT", Assert.IsType<Npgsql.PostgresException>(error.InnerException).MessageText);
         await AssertEmpty(w.Id);
+    }
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnlyAWriterMarksEveryConnection_ButEveryTransactionIsMarked(bool targetsWorkspace)
+    {
+        var (_, w) = await Arrange();
+        using var operation = FinancialWriteScope.Enter(targetsWorkspace ? w.Id : null);
+        await using var db = Db();
+        async Task<string> Mark() => await db.Database.SqlQueryRaw<string>("SELECT COALESCE(current_setting('saldo360.writer_started_at', true), '') AS \"Value\"").SingleAsync();
+
+        Assert.Equal(targetsWorkspace, (await Mark()).Length > 0);
+        var started = FinancialWriteScope.Current!.DatabaseStartedAt;
+        Assert.NotNull(started); // capturado na primeira conexão mesmo sem marcá-la
+
+        await using (await db.Database.BeginTransactionAsync())
+            Assert.Equal(started, DateTimeOffset.Parse(await Mark(), System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(targetsWorkspace, (await Mark()).Length > 0); // a marca da transação não sobra na conexão
     }
     [Theory]
     [InlineData("transactions","transactionDate")]
