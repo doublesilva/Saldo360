@@ -1,4 +1,5 @@
 using System.Net.Security;
+using System.Net.Sockets;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -26,6 +27,9 @@ public static class AuthenticationSetup
     // apagam a claim "iss" depois do OnTokenValidated, então ela não pode ser relida do principal depois.
     private static readonly object ValidatedIdentityKey = new();
     private static readonly object ProfileAccessKey = new();
+
+    // Marca, no state protegido do login, que ele já é a nova tentativa automática: impede repetição em laço.
+    private const string LoginRetryKey = "saldo360.login.retry";
 
     private const string OidcHandlerLogCategory = "Microsoft.AspNetCore.Authentication.OpenIdConnect";
 
@@ -192,19 +196,34 @@ public static class AuthenticationSetup
                             "TicketReceived", profileAccess?.Token is not null, profileAccess?.DiagnosticCode?.ToString());
                     return Task.CompletedTask;
                 };
-                options.Events.OnRemoteFailure = context =>
+                options.Events.OnRemoteFailure = async context =>
                 {
                     // Nunca registra a mensagem/exceção original: ela pode conter texto livre do provedor.
                     var reason = ClassifyFailure(context.Failure);
                     var correlationId = context.HttpContext.TraceIdentifier;
-                    context.HttpContext.RequestServices
+                    var logger = context.HttpContext.RequestServices
                         .GetRequiredService<ILoggerFactory>()
-                        .CreateLogger(typeof(AuthenticationSetup))
-                        .LogWarning("Login OIDC não concluído. Motivo: {Reason}. Correlação: {CorrelationId}.", reason, correlationId);
+                        .CreateLogger(typeof(AuthenticationSetup));
+
+                    if (ShouldRetryLogin(context.Failure, context.Properties))
+                    {
+                        logger.LogWarning(
+                            "Login OIDC interrompido por falha de comunicação; nova tentativa automática. Motivo: {Reason}. Correlação: {CorrelationId}.",
+                            reason, correlationId);
+
+                        // Recomeça do zero (state, nonce, PKCE e code novos): o code anterior pode já ter sido consumido.
+                        // A sessão aberta no provedor dispensa digitar a senha outra vez.
+                        var retry = new AuthenticationProperties { RedirectUri = context.Properties!.RedirectUri };
+                        retry.Items[LoginRetryKey] = "1";
+                        await context.HttpContext.ChallengeAsync(OidcScheme, retry);
+                        context.HandleResponse();
+                        return;
+                    }
+
+                    logger.LogWarning("Login OIDC não concluído. Motivo: {Reason}. Correlação: {CorrelationId}.", reason, correlationId);
 
                     context.Response.Redirect($"/?login=failed&ref={Uri.EscapeDataString(correlationId)}");
                     context.HandleResponse();
-                    return Task.CompletedTask;
                 };
             });
 
@@ -305,13 +324,41 @@ public static class AuthenticationSetup
             && StandardProviderErrors.Contains(code) => $"provedor:{code}",
         OpenIdConnectProtocolException => "provedor:erro_nao_padronizado",
         SecurityTokenException => "id_token_invalido",
-        HttpRequestException => "provedor_inacessivel",
+        HttpRequestException network => $"provedor_inacessivel:{NetworkFailureDetail(network)}",
         { Message: "Correlation failed." } => "correlacao_invalida",
         { Message: "The oauth state was missing or invalid." } => "state_invalido",
         { Message: "Access was denied by the resource owner or by the remote server." } => "provedor:access_denied",
         null => "falha_nao_informada",
         _ => "falha_nao_classificada",
     };
+
+    /// <summary>
+    /// Só falha de transporte (sem resposta do provedor) e só uma vez por login. Sem o state validado não há
+    /// como saber se já houve tentativa, então não repete.
+    /// </summary>
+    private static bool ShouldRetryLogin(Exception? failure, AuthenticationProperties? properties) =>
+        failure is HttpRequestException { StatusCode: null }
+        && properties is not null
+        && !properties.Items.ContainsKey(LoginRetryKey);
+
+    /// <summary>Tipo da falha de rede em valores fixos (enums e status HTTP), sem a mensagem da exceção.</summary>
+    private static string NetworkFailureDetail(HttpRequestException failure)
+    {
+        if (failure.StatusCode is { } status)
+        {
+            return $"http_{(int)status}";
+        }
+
+        for (var inner = failure.InnerException; inner is not null; inner = inner.InnerException)
+        {
+            if (inner is SocketException socket)
+            {
+                return $"{failure.HttpRequestError}/{socket.SocketErrorCode}";
+            }
+        }
+
+        return failure.HttpRequestError.ToString();
+    }
 
     /// <summary>
     /// Handler que só aceita certificados emitidos pela CA informada (sem cair no repositório do sistema).

@@ -176,7 +176,9 @@ Quando o login não termina, por exemplo por erro do provedor, `state` inválido
 - registra um único `warn` no formato `Login OIDC não concluído. Motivo: <motivo>. Correlação: <id>.`;
 - redireciona para `/?login=failed&ref=<id>`, e o frontend mostra esse código de referência.
 
-O `<motivo>` é uma categoria fixa: `provedor:<código OAuth padronizado>` (ex.: `provedor:invalid_client`), `provedor:erro_nao_padronizado`, `id_token_invalido`, `identidade_invalida`, `state_invalido`, `correlacao_invalida`, `provedor_inacessivel` ou `falha_nao_classificada`. O texto do provedor (`error_description`), a mensagem da exceção, o `code`, tokens e segredos **nunca** são registrados. Os logs próprios do handler OIDC do ASP.NET Core, que incluiriam esses dados, ficam desligados.
+**Nova tentativa automática:** se a comunicação da API com o provedor cair durante o callback (sem resposta HTTP), o login recomeça sozinho **uma única vez**, com `state`, `nonce`, PKCE e `code` novos, e volta para a página de origem. Como a sessão no provedor já está aberta, normalmente não é preciso digitar a senha de novo. Nesse caso o `warn` é `Login OIDC interrompido por falha de comunicação; nova tentativa automática. Motivo: <motivo>. Correlação: <id>.` Se a segunda tentativa também falhar, vale o fluxo acima. Erros respondidos pelo provedor, acesso negado e falhas de validação nunca são repetidos.
+
+O `<motivo>` é uma categoria fixa: `provedor:<código OAuth padronizado>` (ex.: `provedor:invalid_client`), `provedor:erro_nao_padronizado`, `id_token_invalido`, `identidade_invalida`, `state_invalido`, `correlacao_invalida`, `provedor_inacessivel:<tipo>` ou `falha_nao_classificada`. O `<tipo>` é o `HttpRequestError` do .NET, com o código de socket quando houver (ex.: `NameResolutionError`, `SecureConnectionError`, `ConnectionError/ConnectionReset`), ou `http_<status>` quando o provedor respondeu com erro. O texto do provedor (`error_description`), a mensagem da exceção, o `code`, tokens e segredos **nunca** são registrados. Os logs próprios do handler OIDC do ASP.NET Core, que incluiriam esses dados, ficam desligados.
 
 ## O que não vai para logs
 

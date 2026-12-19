@@ -35,6 +35,12 @@ public sealed class FakeOidcProvider : HttpMessageHandler
     /// <summary>Quando definido, o token endpoint responde 400 com este corpo (erro OAuth).</summary>
     public Dictionary<string, object>? TokenError { get; set; }
 
+    /// <summary>Falhas de rede das próximas chamadas ao token endpoint, uma por chamada; depois delas ele responde normalmente.</summary>
+    public Queue<HttpRequestException> TokenNetworkFailures { get; } = new();
+
+    /// <summary>Quando definido, o userinfo responde com este status e sem corpo.</summary>
+    public HttpStatusCode? UserInfoError { get; set; }
+
     /// <summary>Anuncia e atende o endpoint de PAR (como o Authelia do servidor).</summary>
     public bool EnablePushedAuthorization { get; set; }
     public string? ProfileTokenScenario { get; set; }
@@ -70,6 +76,11 @@ public sealed class FakeOidcProvider : HttpMessageHandler
         var body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
         Requests.Enqueue(new ReceivedRequest(path, QueryHelpers.ParseQuery(body), request.Headers.Authorization is not null));
 
+        if (path == "/token" && TokenNetworkFailures.TryDequeue(out var networkFailure))
+        {
+            throw networkFailure;
+        }
+
         return path switch
         {
             "/par" when EnablePushedAuthorization => new HttpResponseMessage(HttpStatusCode.Created)
@@ -91,6 +102,7 @@ public sealed class FakeOidcProvider : HttpMessageHandler
                 ["expires_in"] = 300,
                 ["id_token"] = CreateIdToken(),
             }),
+            "/userinfo" when UserInfoError is { } status => new HttpResponseMessage(status),
             "/userinfo" => Json(UserInfo),
             _ => new HttpResponseMessage(HttpStatusCode.NotFound),
         };

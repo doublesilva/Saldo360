@@ -98,6 +98,12 @@ public abstract class ApiTestBase : IAsyncLifetime
     protected async Task<LoginStart> StartLoginAsync(HttpRequestMessage? request = null)
     {
         var login = await Client.SendAsync(request ?? new HttpRequestMessage(HttpMethod.Get, "/auth/login?returnUrl=%2F"));
+        return ReadLoginStart(login);
+    }
+
+    /// <summary>Lê o início de login de uma resposta que redireciona ao provedor (do /auth/login ou da nova tentativa no callback).</summary>
+    protected LoginStart ReadLoginStart(HttpResponseMessage login)
+    {
         Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
 
         var location = login.Headers.Location!;
