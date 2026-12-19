@@ -17,7 +17,7 @@ public sealed record CreditCardPortfolioDto(int CardCount, string TotalLimit, st
 public sealed record CreditCardPortfolioItemDto(Guid CardId, string CreditLimit, string? UsedLimit, string? AvailableLimit, string? UtilizationPercentage, string InvoiceTotal, int UnlinkedKnownCount, string UnlinkedKnownAmount)
 {
     public string LimitSource { get; init; } = CardInfo.CalculatedLimit;
-    /// <summary>Total do banco nas faturas fechadas e itens já registrados nas abertas, sem estimativas.</summary>
+    /// <summary>Total do banco nas faturas fechadas e o que já se conhece das abertas e futuras, sem estimativas.</summary>
     public string KnownInvoiceTotal { get; init; } = "0.00";
     public string UnlinkedPeriodAmount { get; init; } = "0.00";
     public string KnownPeriodTotal { get; init; } = "0.00";

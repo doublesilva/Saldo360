@@ -46,7 +46,7 @@ public sealed partial class PluggyFinancialIntegrationTests
         Assert.Equal((beforeCard.Transactions, beforeCard.RealizedExpense), (recognized.Transactions, recognized.RealizedExpense)); // a saída já registrada foi preservada, sem outra
         var cardId = cardLink.GetProperty("link").GetProperty("creditCardId").GetGuid();
         var invoices = await JsonGetAsync(c, $"/api/financial-workspaces/{c.Workspace}/credit-cards/{cardId}/invoices?from={Today.AddMonths(-3):yyyy-MM}&through={Today.AddMonths(3):yyyy-MM}");
-        var invoice = invoices.EnumerateArray().Single();
+        var invoice = invoices.EnumerateArray().Single(i => i.GetProperty("id").ValueKind != JsonValueKind.Null);
         Assert.Equal(("230.00", "230.00", "0.00", "Paid"), (invoice.GetProperty("totalAmount").GetString(), invoice.GetProperty("paidAmount").GetString(), invoice.GetProperty("remainingAmount").GetString(), invoice.GetProperty("paymentStatus").GetString()));
 
         await SyncAsync(c); // repetir não duplica

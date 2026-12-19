@@ -160,6 +160,28 @@ describe('FinancialCreditCardsPage — limite e situação calculados no servido
   })
 })
 
+describe('FinancialCreditCardsPage — fatura ainda projetada (FINUX-42)', () => {
+  it('mostra o valor estimado da Agenda, sem pagamento nem consulta de pagamentos', async () => {
+    const invoice = { id: null, creditCardId: card.id, competence: '2026-10', cycleStartDate: '2026-10-09', closingDate: '2026-11-08', dueDate: '2026-11-15', status: 'Open', totalAmount: '300.00', paidAmount: '0.00', remainingAmount: '300.00', creditedAmount: '0.00', registeredAmount: '0.00', knownAmount: '120.00', provisional: true, beforeImport: false, paymentStatus: 'Unpaid', installments: [], installmentCount: 0 }
+    const fetchMock = vi.fn((url: string) => {
+      if (url.includes('/summary?')) return json({ cardCount: 1, totalLimit: '10000.00', invoiceTotal: '300.00', availableLimit: '9000.00', cards: [] })
+      if (url.includes('/credit-cards?')) return json([card])
+      if (url.includes('/invoices?')) return json([invoice])
+      if (url.endsWith('/limit')) return json({ creditLimit: '10000.00', usedLimit: '1000.00', availableLimit: '9000.00', overLimitAmount: '0.00', source: 'Bank' })
+      return json([])
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    render(<FinancialCreditCardsPage workspaceId="family-1" />)
+    const entry = await screen.findByRole('button', { name: /Estimada, ainda sem registro/ })
+    expect(entry.textContent?.replace(/\u00a0/g, ' ')).toContain('Projetada · falta pagar R$ 300,00')
+    fireEvent.click(entry)
+    expect((await screen.findByText(/ainda não foi registrada/)).textContent?.replace(/\u00a0/g, ' ')).toContain('Já conhecido: R$ 120,00')
+    expect(screen.queryByRole('button', { name: 'Registrar pagamento' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Adicionar lançamento' })).toBeNull()
+    expect(fetchMock.mock.calls.some(([url]) => url.includes('/payments'))).toBe(false)
+  })
+})
+
 describe('FinancialCreditCardsPage — conta pagadora padrão (T09.3.3)', () => {
   const acct = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id, name, institution: null, type: 'Checking', financialScope: 'PF', responsible: null, openingBalance: null, openingBalanceDate: null, isActive: true, currency: 'BRL', createdAt: '', ...extra })
   const accounts = [acct('pf', 'Itaú PF', { isPrimary: true }), acct('pj', 'Itaú PJ', { financialScope: 'PJ' }), acct('cash', 'Dinheiro', { type: 'Cash' }), acct('old', 'Conta antiga', { isActive: false })]

@@ -62,7 +62,7 @@ public sealed partial class PluggyFinancialIntegrationTests
     [InlineData("same-payment-partial", 30, 100, "0.00", "200.00", "Partial", "PartiallyPaid")] // pagamento parcial sem estorno que o complete
     public async Task TheSameInvoiceHasTheSameSettlementInEveryScreen(string user, decimal firstRefund, decimal payment, string credited, string remaining, string state, string legacyState)
     {
-        var (c, link, agenda, _) = await PartlyRefundedInvoiceAsync(user, firstRefund, payment);
+        var (c, link, agenda, next) = await PartlyRefundedInvoiceAsync(user, firstRefund, payment);
         var cardId = link.GetProperty("creditCardId").GetGuid();
         var competence = Money(agenda, "competence");
         var root = $"/api/financial-workspaces/{c.Workspace}/credit-cards";
@@ -83,6 +83,17 @@ public sealed partial class PluggyFinancialIntegrationTests
         var account = await JsonGetAsync(c, $"{Integration(c.Workspace)}/links/{link.GetProperty("id").GetGuid()}");
         var bill = account.GetProperty("reconciliation").GetProperty("card").GetProperty("bills").EnumerateArray().Single(b => b.GetProperty("closingDate").GetString() == agenda.GetProperty("closing").GetString());
         Assert.Equal(legacyState, Money(bill, "payment"));
+
+        // A fatura seguinte só existe na projeção: Cartões mostra o mesmo valor da Agenda, estimado e sem registro, em vez de "sem fatura".
+        var later = Money(next, "competence");
+        var projected = Assert.Single((await JsonGetAsync(c, $"{root}/{cardId}/invoices?from={later}&through={later}")).EnumerateArray().ToList());
+        Assert.Equal((JsonValueKind.Null, true, "Unpaid"), (projected.GetProperty("id").ValueKind, projected.GetProperty("provisional").GetBoolean(), Money(projected, "paymentStatus")));
+        Assert.Equal((Money(next, "obligation"), Money(next, "remaining"), "26.90"), (Money(projected, "totalAmount"), Money(projected, "remainingAmount"), Money(projected, "knownAmount")));
+        var laterSummary = await JsonGetAsync(c, $"{root}/summary?competence={later}");
+        var laterOverview = await OverviewAsync(c, later);
+        Assert.Equal((Money(laterOverview, "obligation"), Money(laterOverview, "remaining")), (Money(laterSummary, "periodInvoiceTotal"), Money(laterSummary, "periodOutstandingTotal")));
+        await using var db = Db();
+        Assert.False(await db.FinancialCreditCardInvoices.AnyAsync(i => i.WorkspaceId == c.Workspace && i.Competence == later)); // consultar não grava a fatura
     }
 
     [Fact]

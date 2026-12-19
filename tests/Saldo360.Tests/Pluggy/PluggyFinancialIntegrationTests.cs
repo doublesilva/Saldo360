@@ -621,7 +621,7 @@ public sealed partial class PluggyFinancialIntegrationTests(PostgresFixture post
         var invoicePayment = await db.FinancialCreditCardInvoicePayments.AsNoTracking().SingleAsync();
         Assert.Equal((payment.Id, 230m, FinancialCreditCardInvoicePaymentStatus.Active), (invoicePayment.TransactionId, invoicePayment.Amount, invoicePayment.Status));
         var invoices = await JsonGetAsync(c, $"/api/financial-workspaces/{c.Workspace}/credit-cards/{cardId}/invoices?from={Today.AddMonths(-3):yyyy-MM}&through={Today.AddMonths(3):yyyy-MM}");
-        var invoice = invoices.EnumerateArray().Single();
+        var invoice = invoices.EnumerateArray().Single(i => i.GetProperty("id").ValueKind != JsonValueKind.Null);
         Assert.Equal(("230.00", "230.00", "0.00", "Paid"), (invoice.GetProperty("totalAmount").GetString(), invoice.GetProperty("paidAmount").GetString(), invoice.GetProperty("remainingAmount").GetString(),
             invoice.GetProperty("paymentStatus").GetString()));
         var linkId = cardLink.GetProperty("link").GetProperty("id").GetGuid();
@@ -679,7 +679,7 @@ public sealed partial class PluggyFinancialIntegrationTests(PostgresFixture post
         Assert.Equal(0, await db.FinancialTransfers.CountAsync());
         var invoicePayment = await db.FinancialCreditCardInvoicePayments.AsNoTracking().SingleAsync();
         Assert.Equal((payment.Id, 230m), (invoicePayment.TransactionId, invoicePayment.Amount));
-        var invoice = (await JsonGetAsync(c, $"/api/financial-workspaces/{c.Workspace}/credit-cards/{cardId}/invoices?from={Today.AddMonths(-3):yyyy-MM}&through={Today.AddMonths(3):yyyy-MM}")).EnumerateArray().Single();
+        var invoice = (await JsonGetAsync(c, $"/api/financial-workspaces/{c.Workspace}/credit-cards/{cardId}/invoices?from={Today.AddMonths(-3):yyyy-MM}&through={Today.AddMonths(3):yyyy-MM}")).EnumerateArray().Single(i => i.GetProperty("id").ValueKind != JsonValueKind.Null);
         Assert.Equal(("230.00", "Paid"), (invoice.GetProperty("paidAmount").GetString(), invoice.GetProperty("paymentStatus").GetString()));
         // Consumo por cartão e caixa por conta pagadora são consultas separadas: a PF tem a saída, a PJ nenhuma movimentação.
         Assert.Equal(1, await db.FinancialTransactions.CountAsync(t => t.AccountId == pf));

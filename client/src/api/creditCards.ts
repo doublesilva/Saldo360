@@ -22,9 +22,12 @@ export interface CreditCardPurchase { id: string; creditCardId: string; category
 export interface PurchaseInput { description: string; purchaseDate: string; totalAmount: string; installmentCount: number; categoryId: string; amountMode?: 'Total' | 'Installment'; previouslyPaidInstallments?: number; firstPendingCompetence?: string | null; expenseNature?: ExpenseNature }
 export interface PurchasePreview { totalAmount: string; installmentCount: number; previouslyPaidInstallments: number; remainingAmount: string; installments: { number: number; amount: string; competence: string; dueDate: string }[] }
 export interface InvoiceInstallment { installmentId: string; purchaseId: string; purchaseDescription: string; installmentNumber: number | null; installmentCount: number | null; amount: string }
-export interface CreditCardInvoice { id: string; creditCardId: string; competence: string; cycleStartDate: string; closingDate: string; dueDate: string; status: InvoiceStatus; totalAmount: string; paidAmount: string; remainingAmount: string; paymentStatus: InvoicePaymentStatus; installments: InvoiceInstallment[]; installmentCount: number
+/** `id` nulo: a fatura ainda não foi registrada e existe só na projeção (a mesma da Agenda); não tem itens nem aceita pagamento. */
+export interface CreditCardInvoice { id: string | null; creditCardId: string; competence: string; cycleStartDate: string; closingDate: string; dueDate: string; status: InvoiceStatus; totalAmount: string; paidAmount: string; remainingAmount: string; paymentStatus: InvoicePaymentStatus; installments: InvoiceInstallment[]; installmentCount: number
   /** Soma dos itens listados; difere do total quando o banco informou outro valor ou ainda há estimativas. */
   registeredAmount?: string
+  /** O que já se conhece, sem estimativas. */
+  knownAmount?: string
   /** Parte do total abatida por estornos, já descontada do restante. */
   creditedAmount?: string
   /** Ainda não fechada pelo banco: total e restante são estimativa. */
@@ -86,5 +89,8 @@ export function invoiceStatusText(invoice: CreditCardInvoice): string {
   if (invoice.beforeImport) return 'Anterior à importação'
   if (invoice.paymentStatus === 'Paid') return 'Paga'
   if (invoice.paymentStatus === 'PartiallyPaid') return 'Parcialmente paga'
-  return invoice.status === 'Closed' ? 'Não paga' : 'Aberta'
+  if (invoice.status === 'Closed') return 'Não paga'
+  return isProjectedInvoice(invoice) ? 'Projetada' : 'Aberta'
 }
+export const isProjectedInvoice = (invoice: CreditCardInvoice) => invoice.id === null
+export const invoiceKey = (invoice: CreditCardInvoice) => invoice.id ?? `${invoice.creditCardId}|${invoice.closingDate}`
