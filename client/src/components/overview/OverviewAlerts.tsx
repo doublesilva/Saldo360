@@ -1,7 +1,7 @@
 import type { Go } from './Overview'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
 import { Icon } from '../Icon'
-import { severityText, visibleItems, type PriorityAction, type PriorityItem } from './priorityItems'
+import { severityText, VISIBLE_ITEMS, visibleItems, type PriorityAction, type PriorityItem } from './priorityItems'
 
 // Próximas ações: até duas decisões em linhas compactas que levam direto a onde resolver. As evidências e os demais avisos ficam no sino do cabeçalho, na mesma ordem.
 // A gravidade vem no ícone e em texto (para leitores de tela), além da cor. Cada fonte carrega e falha de forma independente: o que já está confirmado aparece enquanto o resto carrega.
@@ -28,8 +28,8 @@ export function AlertList({ id, items, onNavigate, onReload }: { id?: string; it
 }
 
 /**
- * `covered`: avisos já respondidos por outro bloco da página (a recuperação do cheque especial; no celular, também a situação do bloco "Hoje"); continuam no sino,
- * mas não se repetem aqui.
+ * `covered`: avisos já respondidos por outro bloco da página (a recuperação do cheque especial); continuam no sino, mas não se repetem aqui.
+ * Enquanto carrega, o bloco já ocupa o lugar das duas ações: as respostas chegam em momentos diferentes e empurravam o que está abaixo.
  */
 export function OverviewAlerts({ items, covered = [], state, onNavigate, onReload, onOpenAll }: { items: PriorityItem[]; covered?: readonly string[]; state: AlertsState; onNavigate: Go; onReload: () => void; onOpenAll: () => void }) {
   const shown = visibleItems(items.filter(item => !covered.includes(item.key)), false)
@@ -41,11 +41,13 @@ export function OverviewAlerts({ items, covered = [], state, onNavigate, onReloa
       {item.action ? <button type="button" onClick={() => run(item.action as PriorityAction)}><ActionText item={item} /><span className="visually-hidden">{item.action.label}</span><span className="ov-action__go" aria-hidden="true">›</span></button>
         : <div><ActionText item={item} /></div>}
     </li>)}</ul>}
-    {state.loading && (items.length === 0
-      ? <div className="ov-alerts__loading"><LoadingNote>Verificando pontos de atenção</LoadingNote><Skeleton width="min(22rem, 90%)" height="1rem" /><Skeleton width="min(14rem, 60%)" height=".8rem" /></div>
-      : <p className="ov-meta" role="status">Carregando mais sinais…</p>)}
+    {state.loading && <div className="ov-alerts__loading">
+      <LoadingNote>{items.length === 0 ? 'Verificando pontos de atenção' : 'Carregando mais sinais'}</LoadingNote>
+      {Array.from({ length: VISIBLE_ITEMS - shown.length }, (_, row) => <div key={row} className="ov-alerts__placeholder"><Skeleton width="90%" height="1rem" /><Skeleton width="60%" height=".8rem" /></div>)}
+      {hidden <= 0 && <div className="ov-alerts__placeholder-more" />}
+    </div>}
     {state.failed && !state.loading && <p className="ov-meta ov-alerts__failed" role="alert">Não foi possível carregar todos os sinais, então esta lista pode estar incompleta. <button type="button" className="ov-link" onClick={onReload}>Tentar novamente</button></p>}
-    {!state.loading && !state.failed && shown.length === 0 && <p className="ov-empty ov-alerts__empty">{items.length === 0 ? 'Nenhuma ação prioritária identificada com os dados atuais.' : covered.includes('coverage') ? 'Nenhuma outra ação além da situação mostrada acima.' : 'Nenhuma outra ação além da recuperação do cheque especial.'}</p>}
+    {!state.loading && !state.failed && shown.length === 0 && <p className="ov-empty ov-alerts__empty">{items.length === 0 ? 'Nenhuma ação prioritária identificada com os dados atuais.' : 'Nenhuma outra ação além da recuperação do cheque especial.'}</p>}
     {hidden > 0 && <button type="button" className="ov-link ov-alerts__more" aria-haspopup="dialog" onClick={onOpenAll}>{items.length === 1 ? 'Ver o aviso no sino' : `Ver todas as ${items.length} ações no sino`}</button>}
   </section>
 }

@@ -1,11 +1,12 @@
+import type { ReactNode } from 'react'
 import type { DashboardOverview, FinancialDecision } from '../../api/overview'
-import { formatDate } from '../../money'
+import type { OverdraftScenario } from '../../api/monthlyPlan'
+import { Icon } from '../Icon'
 import type { Go } from './Overview'
 import { caveat, missingRateText, overdraftCostDetail, verdictText } from './decisionText'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
-import { isPositiveAmount, money, recoveryPendingText } from './overviewText'
+import { isPositiveAmount, money, monthTitle, recoveryPendingText } from './overviewText'
 import { OutlookPremises } from './OutlookPremises'
-import { exitSentence } from './outlookText'
 import type { OutlookLoad } from './useOverdraftOutlook'
 
 /** Motivo curto de a disponibilidade segura não ter valor: o código do servidor, na linguagem da tela. */
@@ -20,6 +21,7 @@ function availabilityReason(decision: FinancialDecision): string {
   // Sem meta de recuperação: pendente (o servidor ainda não pôde calculá-la, e diz por quê) não é o mesmo que nunca registrada.
   if (code === 'RecoveryTargetUnavailable') {
     const recovery = decision.recovery
+    if (recovery.state === 'Pending' && recovery.reason === 'CardCoverageIncomplete') return 'Algumas faturas ainda são estimadas ou aguardam fechamento.'
     if (recovery.state === 'Pending') return `A meta de recuperação do cheque especial ainda não pôde ser calculada: ${(recovery.reason && recoveryPendingText[recovery.reason]) || 'faltam dados'}.`
     return recovery.state === 'NotRegistered' ? 'Falta registrar a meta de recuperação do cheque especial.' : 'A meta de recuperação do cheque especial não está disponível.'
   }
@@ -29,85 +31,123 @@ function availabilityReason(decision: FinancialDecision): string {
 
 const tone: Record<string, string> = { Covered: 'ov-positive', CoveredWithCredit: 'ov-warning', Insufficient: 'ov-negative', Unavailable: '' }
 
-/** Linhas de texto de cada dado do bloco pronto no celular (menor saldo, cheque especial, custo, disponibilidade): no meio-termo entre a conta no azul e a que usa o limite. */
-const loadingLines = [1, 2, 2, 2]
+const months = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+/** "24 dez 2026": curta o bastante para ficar ao lado do valor no celular. */
+const shortDate = (isoDate: string) => { const [year, month, day] = isoDate.split('-'); return `${day} ${months[Number(month) - 1]} ${year}` }
+const sentence = (text: string | null) => text ? text.charAt(0).toUpperCase() + text.slice(1) : null
 
-/** Esqueleto com a composição do bloco pronto: sem reservar essa altura, a resposta empurrava "Próximas ações" para fora do lugar quando a pessoa já podia tocar nelas. */
+/** Linhas de cada parte do bloco pronto (menor saldo, uso do cheque especial, saída, disponibilidade): quem abre o "Hoje" antes da resposta não vê a tela saltar. */
+const loadingLines = [2, 3, 3, 3]
 const TodaySkeleton = () => <div className="ov-today__loading" aria-hidden="true">
-  <div className="ov-today__verdict"><Skeleton width="min(16rem, 90%)" height=".95rem" /><Skeleton width="80%" height=".9rem" /></div>
-  <div className="ov-today__facts">{loadingLines.map((lines, row) => <div key={row}>
-    <Skeleton width="45%" height=".65rem" />
-    {Array.from({ length: lines }, (_, line) => <Skeleton key={line} width={line === lines - 1 ? '60%' : '95%'} height=".9rem" />)}
-  </div>)}</div>
-  <div className="ov-today__shortcuts"><Skeleton width="70%" height=".9rem" /></div>
+  {loadingLines.map((lines, part) => <div key={part} className="ov-today__part">
+    {Array.from({ length: lines }, (_, line) => <Skeleton key={line} width={line === lines - 1 ? '60%' : '95%'} height="1.1rem" />)}
+  </div>)}
+</div>
+
+/** Dois valores em sequência: de hoje para o fechamento. */
+const Path = ({ from, fromLabel, to }: { from?: string | null; fromLabel: string; to?: string | null }) => <div className="ov-today__path">
+  <dl><dt>{fromLabel}</dt><dd>{money(from)}</dd></dl>
+  <Icon name="arrow" />
+  <dl><dt>No fechamento</dt><dd>{money(to)}</dd></dl>
+</div>
+
+const Row = ({ label, note, children }: { label: string; note?: string | null; children: ReactNode }) => <div className="ov-today__row">
+  <dt>{label}{note && <small>{note}</small>}</dt><dd>{children}</dd>
 </div>
 
 /**
- * FINUX-35: o que decidir hoje, numa altura de tela do celular. Só lê o que o servidor já calculou (veredito, cobertura, recuperação, disponibilidade segura)
- * e a projeção mensal já carregada para a saída do cheque especial. O detalhe fica em "Análise do mês" e nas telas de Agenda, Orçamento e Planejamento.
+ * FINUX-35: o "Hoje" do celular. Recolhido é uma linha com o veredito, porque a análise do mês é a visão padrão e o risco não pode depender de abrir o bloco.
+ * Aberto, responde o que decidir hoje. Só lê o que o servidor já calculou; o detalhe fica na análise do mês e nas telas de Agenda, Orçamento e Planejamento.
  */
 export function OverviewToday({ data, loading, outlook, competence, onNavigate }: {
   data: DashboardOverview | null; loading: boolean; outlook: OutlookLoad; competence: string; onNavigate: Go
 }) {
   const decision = data?.decision ?? null
-  const current = decision ? decision.context.period === 'Current' : true
-  const heading = current ? 'Hoje' : 'Situação do mês'
-  const accountId = data?.scopeAccountId ?? null
-  const shortcuts = <nav className="ov-today__shortcuts" aria-label="Atalhos de decisão">
-    <button type="button" className="ov-link" onClick={() => onNavigate('calendar', { month: competence, calendarAccount: accountId ?? 'todas' })}>Agenda ›</button>
-    <button type="button" className="ov-link" onClick={() => onNavigate('budgets', { competence })}>Orçamento ›</button>
-    <button type="button" className="ov-link" onClick={() => onNavigate('planning', { planningTab: 'scenarios', competence })}>Simular ›</button>
-  </nav>
-
-  if (!decision) return <section className="ov-card ov-today" aria-labelledby="ov-today-title" aria-busy={loading || undefined}>
-    <h3 id="ov-today-title" className="ov-card__title">{heading}</h3>
-    {loading ? <><LoadingNote>Carregando a situação do mês</LoadingNote><TodaySkeleton /></>
-      : <p className="ov-today__label">Dados insuficientes</p>}
-    {!loading && shortcuts}
-  </section>
-
-  const verdict = decision.verdict ?? null
-  const consolidated = (data?.scopeKind ?? decision.context.scopeKind) === 'all'
+  const verdict = decision?.verdict ?? null
+  const current = !decision || decision.context.period === 'Current'
+  const consolidated = (data?.scopeKind ?? decision?.context.scopeKind) === 'all'
   const said = verdict ? verdictText(verdict, consolidated) : null
+  const label = said?.label ?? (loading && !decision ? 'Carregando…' : 'Dados insuficientes')
+  const color = verdict ? tone[verdict.state] ?? '' : ''
+
+  return <section className="ov-card ov-today" aria-labelledby="ov-today-title" aria-busy={(loading && !decision) || undefined}>
+    <details>
+      <summary>
+        <h3 id="ov-today-title" className="ov-card__title">{current ? 'Hoje' : 'Situação do mês'}</h3>
+        <span className={`ov-today__brief ${color}`}>{label}</span>
+        {verdict?.quality === 'Preliminary' && <span className="ov-tag ov-tag--warning">Preliminar</span>}
+        <Icon name="chevron" />
+      </summary>
+      <div className="ov-today__body">
+        {decision && <>
+          <div className="ov-today__part">
+            <p className={`ov-today__label ${color}`}>{verdict && verdict.state !== 'Covered' && verdict.state !== 'Unavailable' && <Icon name="alert" />}{label}</p>
+            {said && <p>{said.title}</p>}
+            {said?.withoutInferred && <p className="ov-meta">{said.withoutInferred}</p>}
+            <MinimumBalance decision={decision} consolidated={consolidated} />
+          </div>
+          <TodayFacts decision={decision} outlook={outlook} nowLabel={current ? 'Hoje' : 'Na referência'} />
+        </>}
+        {!decision && loading && <><LoadingNote>Carregando a situação do mês</LoadingNote><TodaySkeleton /></>}
+        {!decision && !loading && <p className="ov-today__label">Dados insuficientes</p>}
+        {(decision || !loading) && <nav className="ov-today__shortcuts" aria-label="Atalhos de decisão">
+          <button type="button" className="ov-link" onClick={() => onNavigate('calendar', { month: competence, calendarAccount: data?.scopeAccountId ?? 'todas' })}>Agenda ›</button>
+          <button type="button" className="ov-link" onClick={() => onNavigate('budgets', { competence })}>Orçamento ›</button>
+          <button type="button" className="button--primary" onClick={() => onNavigate('planning', { planningTab: 'scenarios', competence })}>Simular<Icon name="arrow" /></button>
+        </nav>}
+      </div>
+    </details>
+  </section>
+}
+
+function MinimumBalance({ decision, consolidated }: { decision: FinancialDecision; consolidated: boolean }) {
+  const verdict = decision.verdict ?? null
   const minimum = verdict?.minimumBalance ?? decision.coverage.minimumBalance
-  const minimumDate = verdict?.minimumDate ?? null
-  // Cheque especial em uso hoje ou no fechamento: mostra o caminho até a saída; sem uso, o saldo de hoje e o do fechamento.
+  return <dl className="ov-today__minimum">
+    <dt>Menor saldo previsto</dt>
+    <dd><span className={`ov-today__value ${minimum?.startsWith('-') ? 'ov-negative' : ''}`}>{money(minimum)}</span>
+      {verdict?.minimumDate && <span className="ov-today__date"><Icon name="calendar" />{shortDate(verdict.minimumDate)}</span>}</dd>
+    {consolidated && verdict?.accountName && <dd className="ov-meta">{verdict.accountName}</dd>}
+  </dl>
+}
+
+/** Cheque especial em uso hoje ou no fechamento: uso, custo e saída; sem uso, o saldo de hoje e o do fechamento. */
+function TodayFacts({ decision, outlook, nowLabel }: { decision: FinancialDecision; outlook: OutlookLoad; nowLabel: string }) {
   const usedToday = decision.context.overdraftUsed
   const usedAtClosing = decision.recovery.expectedClosingUsed
   const inOverdraft = isPositiveAmount(usedToday) || isPositiveAmount(usedAtClosing)
-  const exit = outlook.state === 'ready'
-    ? exitSentence(outlook.outlook)
-    : outlook.state === 'none' && decision.recovery.projectedExitDate ? `saída prevista em ${formatDate(decision.recovery.projectedExitDate)}, só com o já conhecido` : null
   const cost = decision.overdraftCost ?? null
   const own = decision.safeMargin.ownFundsAmount ?? null
-  const now = current ? ' hoje → ' : ' na referência → '
-
-  return <section className="ov-card ov-today" aria-labelledby="ov-today-title">
-    <h3 id="ov-today-title" className="ov-card__title">{heading}</h3>
-    <div className="ov-today__verdict">
-      <p className={`ov-today__label ${verdict ? tone[verdict.state] ?? '' : ''}`}>{said?.label ?? 'Dados insuficientes'}
-        {verdict?.quality === 'Preliminary' && <span className="ov-tag ov-tag--warning ov-today__quality">Preliminar</span>}</p>
-      {said && <p className="ov-today__title">{said.title}</p>}
-      {said?.withoutInferred && <p className="ov-meta">{said.withoutInferred}</p>}
+  return <>
+    <div className="ov-today__part">
+      <h4>{inOverdraft ? 'Uso do cheque especial' : 'Saldo'}</h4>
+      {inOverdraft ? <Path from={usedToday} fromLabel={nowLabel} to={usedAtClosing} /> : <Path from={decision.context.bankBalance} fromLabel={nowLabel} to={decision.coverage.projectedClosing} />}
     </div>
-    <dl className="ov-today__facts">
-      <div><dt>Menor saldo previsto</dt>
-        <dd><span className={`ov-mono ${minimum && minimum.startsWith('-') ? 'ov-negative' : ''}`}>{money(minimum)}</span>
-          {minimumDate && <span className="ov-meta"> em {formatDate(minimumDate)}</span>}
-          {consolidated && verdict?.accountName && <span className="ov-meta"> · {verdict.accountName}</span>}</dd></div>
-      {inOverdraft
-        ? <div><dt>Cheque especial</dt>
-          <dd><span className="ov-mono">{money(usedToday)}</span><span className="ov-meta">{now}</span><span className="ov-mono">{money(usedAtClosing)}</span><span className="ov-meta"> no fechamento</span>
-            {exit && <span className="ov-meta"> · {exit}</span>}
-            {outlook.state === 'ready' && <OutlookPremises outlook={outlook.outlook} />}</dd></div>
-        : <div><dt>Saldo</dt>
-          <dd><span className="ov-mono">{money(decision.context.bankBalance)}</span><span className="ov-meta">{now}</span><span className="ov-mono">{money(decision.coverage.projectedClosing)}</span><span className="ov-meta"> no fechamento</span></dd></div>}
-      {cost && <div><dt>Custo do cheque especial no mês</dt>
-        <dd>{cost.total !== null ? <><span className="ov-mono">{money(cost.total)}</span><span className="ov-meta"> em juros e IOF · {overdraftCostDetail(cost)}</span></>
-          : <><span>Não estimado</span><span className="ov-meta"> · {missingRateText(cost)}</span></>}</dd></div>}
-      <div><dt>Disponível para gastar à vista</dt>
-        <dd>{own !== null ? <span className="ov-mono">{money(own)}</span> : <><span>Indisponível</span><span className="ov-meta"> · {availabilityReason(decision)}</span></>}</dd></div>
-    </dl>
-    {shortcuts}
-  </section>
+    {cost && <dl className="ov-today__part">
+      <Row label="Juros e IOF no mês" note={cost.total !== null ? sentence(overdraftCostDetail(cost)) : missingRateText(cost)}>{cost.total !== null ? money(cost.total) : 'Não estimado'}</Row>
+    </dl>}
+    {inOverdraft && <OverdraftExit outlook={outlook} knownExitDate={decision.recovery.projectedExitDate} />}
+    <div className="ov-today__available">
+      <Icon name="wallet" />
+      <dl><dt>Disponível para gastar à vista</dt><dd className="ov-today__value">{own !== null ? money(own) : 'Indisponível'}</dd></dl>
+      {own === null && <p className="ov-meta">{availabilityReason(decision)}</p>}
+    </div>
+  </>
+}
+
+/** Os dois cenários lado a lado: uma data só esconderia que gastar até as metas pode adiar a saída. */
+function OverdraftExit({ outlook, knownExitDate }: { outlook: OutlookLoad; knownExitDate?: string | null }) {
+  if (outlook.state === 'none' && !knownExitDate) return null
+  const ready = outlook.state === 'ready' ? outlook.outlook : null
+  const when = (scenario: OverdraftScenario, horizon: number) => scenario.exitMonth
+    ? <span className="ov-positive">{monthTitle(scenario.exitMonth)}</span> : <span className="ov-warning">Sem saída em {horizon} meses</span>
+  return <div className="ov-today__part">
+    <h4><Icon name="trend" />Saída do cheque especial</h4>
+    {outlook.state === 'loading' && <><LoadingNote>Carregando a saída do cheque especial</LoadingNote><Skeleton width="95%" height="1.1rem" /><Skeleton width="95%" height="1.1rem" /></>}
+    {outlook.state !== 'loading' && <dl>
+      <Row label="Projeção atual" note="Só com o já conhecido">{ready ? when(ready.known, ready.horizonMonths) : knownExitDate && <span className="ov-positive">{shortDate(knownExitDate)}</span>}</Row>
+      {ready?.targets && <Row label="Se gastar até as metas">{when(ready.targets, ready.horizonMonths)}</Row>}
+    </dl>}
+    {ready && <OutlookPremises outlook={ready} label="Como calculamos" />}
+  </div>
 }

@@ -246,21 +246,31 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     await waitFor(() => expect(within(actions).getAllByRole('listitem')).toHaveLength(2))
     expect(within(await openBell(actions)).getAllByRole('listitem').length).toBeGreaterThan(2)
     expect(screen.getByText('Consultar fluxo de caixa PF e PJ').closest('details')?.open).toBe(false)
-    // FINUX-35: no celular, "Hoje" e as próximas ações abrem a página; o resto da análise fica recolhido em "Análise do mês", na ordem de antes.
+    // FINUX-35: no celular a análise do mês é a visão padrão, sem nada a tocar; só o "Hoje" fica recolhido, na primeira linha.
     fireEvent.keyDown(window, { key: 'Escape' })
     const headings = screen.getAllByRole('heading', { level: 3 }).map(title)
-    expect(headings.slice(0, 2)).toEqual(['Hoje', 'Próximas ações'])
-    const analysis = screen.getByText('Análise do mês').closest('details')!
-    expect(analysis.open).toBe(false)
-    const inside = within(analysis).getAllByRole('heading', { level: 3 }).map(title)
-    const firsts = ['Resumo do mês', 'Próximos compromissos', 'Últimos lançamentos', 'Orçamento mensal'].map(name => inside.indexOf(name))
+    expect(headings.slice(0, 3)).toEqual(['Hoje', 'Resumo do mês', 'Próximas ações'])
+    expect(card('Hoje').querySelector('details')!.open).toBe(false)
+    for (const name of ['Resumo do mês', 'Próximas ações', 'Próximos compromissos', 'Últimos lançamentos']) expect(screen.getAllByRole('heading', { level: 3 }).find(heading => title(heading) === name)!.closest('details')).toBeNull()
+    const firsts = ['Resumo do mês', 'Próximos compromissos', 'Últimos lançamentos', 'Orçamento mensal'].map(name => headings.indexOf(name))
     expect(firsts.every((index, position) => index >= 0 && (position === 0 || index > firsts[position - 1]))).toBe(true)
     for (const [summary, nested] of [['Orçamento e evolução', 'Orçamento mensal'], ['Contas e metas', 'Contas']]) {
-      const disclosure = within(analysis).getByText(summary).closest('details')!
+      const disclosure = screen.getByText(summary).closest('details')!
       expect(disclosure.open).toBe(false)
       expect(within(disclosure).getAllByRole('heading').map(title)).toContain(nested)
     }
     expect(screen.queryByRole('complementary', { name: 'Contas, compromissos e metas' })).toBeNull()
+  })
+
+  it('enquanto os sinais carregam, "Próximas ações" já ocupa o lugar das duas ações, para não empurrar o que vem abaixo', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
+    renderPage()
+    const actions = card('Próximas ações')
+    expect(within(actions).getByRole('status').textContent).toBe('Verificando pontos de atenção')
+    expect(actions.querySelectorAll('.ov-alerts__placeholder')).toHaveLength(2)
+    cleanup(); mockApi(); renderPage()
+    await waitFor(() => expect(within(card('Próximas ações')).getAllByRole('listitem')).toHaveLength(2))
+    await waitFor(() => expect(card('Próximas ações').querySelector('.ov-alerts__loading')).toBeNull())
   })
 
   describe('FINUX-35: bloco "Hoje" no celular', () => {
@@ -274,13 +284,13 @@ describe('Visão Geral — composição do dashboard Folio', () => {
       expect(within(today).getByRole('status').textContent).toBe('Carregando a situação do mês')
       const placeholder = today.querySelector('.ov-today__loading')!
       expect(placeholder.getAttribute('aria-hidden')).toBe('true')
-      expect(placeholder.querySelectorAll('.ov-today__facts > div')).toHaveLength(4) // menor saldo, cheque especial, custo e disponibilidade
+      expect(placeholder.querySelectorAll('.ov-today__part')).toHaveLength(4) // menor saldo, uso, saída e disponibilidade
       expect(text(placeholder)).toBe('')
       expect(within(today).queryByRole('button')).toBeNull()
     })
     const today = () => card('Hoje')
 
-    it('diz o veredito, o menor saldo, o caminho do cheque especial e por que a disponibilidade não tem valor; a ação de cobertura não se repete', async () => {
+    it('diz o veredito, o menor saldo, o caminho do cheque especial e por que a disponibilidade não tem valor; recolhido, a linha e as ações mantêm o aviso', async () => {
       mobile(); const base = decision()
       mockApi({ overview: withDecision({
         verdict: verdict({ state: 'CoveredWithCredit', cause: 'UsesOverdraft', quality: 'Preliminary', qualityReasons: ['BalanceDivergentFromBank'], minimumBalance: '-10809.28', minimumDate: '2026-11-24',
@@ -292,17 +302,19 @@ describe('Visão Geral — composição do dashboard Folio', () => {
       await waitFor(() => expect(text(today())).toContain('Depende de crédito'))
       expect(text(today())).toContain('Preliminar')
       expect(text(today())).toContain('Os pagamentos dependem do cheque especial.')
-      expect(text(today())).toContain('Menor saldo previsto-R$ 10.809,28 em 24/11/2026')
-      expect(text(today())).toContain('Cheque especialR$ 1.000,00 hoje → R$ 10.809,28 no fechamento · saída prevista em 01/06/2027')
-      expect(text(today())).toContain('Disponível para gastar à vistaIndisponível · O saldo calculado diverge do saldo informado pelo banco.')
-      // O veredito está no "Hoje": as ações não o repetem, mas o sino continua com ele.
-      const actions = card('Próximas ações')
-      await waitFor(() => expect(within(actions).getAllByRole('listitem').length).toBeGreaterThan(0))
-      expect(text(actions)).not.toContain('Os pagamentos dependem do cheque especial')
+      expect(text(today())).toContain('Menor saldo previsto-R$ 10.809,2824 nov 2026')
+      expect(text(today())).toContain('Uso do cheque especialHojeR$ 1.000,00No fechamentoR$ 10.809,28')
+      expect(text(today())).toContain('Saída do cheque especialProjeção atualSó com o já conhecido01 jun 2027')
+      expect(text(today())).toContain('Disponível para gastar à vistaIndisponívelO saldo calculado diverge do saldo informado pelo banco.')
+      // O "Hoje" fica recolhido: a linha dele diz o veredito, e as ações e o sino avisam sem precisar abri-lo.
+      const details = today().querySelector('details')!
+      expect(details.open).toBe(false)
+      expect(text(details.querySelector('summary'))).toBe('HojeDepende de créditoPreliminar')
+      await waitFor(() => expect(text(card('Próximas ações'))).toContain('Os pagamentos dependem do cheque especial'))
       fireEvent.click(screen.getByRole('button', { name: /^Avisos/ }))
       expect(text(screen.getByRole('dialog', { name: 'Todos os avisos' }))).toContain('Os pagamentos dependem do cheque especial')
       fireEvent.keyDown(window, { key: 'Escape' })
-      fireEvent.click(within(today()).getByRole('button', { name: 'Simular ›' }))
+      fireEvent.click(within(today()).getByRole('button', { name: 'Simular' }))
       expect(navigations.at(-1)).toEqual({ section: 'planning', context: { planningTab: 'scenarios', competence: '2026-10' } })
       fireEvent.click(within(today()).getByRole('button', { name: 'Agenda ›' }))
       expect(navigations.at(-1)?.section).toBe('calendar')
@@ -318,36 +330,36 @@ describe('Visão Geral — composição do dashboard Folio', () => {
       })
       mockApi({ overview: { ...all, scopeKind: 'all', scopeAccountId: null } }); renderPage()
       await waitFor(() => expect(text(today())).toContain('Compromissos cobertos'))
-      expect(text(today())).toContain('SaldoR$ 2.500,00 hoje → R$ 900,00 no fechamento'); expect(text(today())).not.toContain('Cheque especial')
-      expect(text(today())).toContain('R$ 400,00 em 20/11/2026 · Itaú PF')
-      expect(text(today())).toContain('Indisponível · Calculada por conta: escolha uma conta para ver.')
+      expect(text(today())).toContain('SaldoHojeR$ 2.500,00No fechamentoR$ 900,00'); expect(text(today())).not.toContain('Cheque especial')
+      expect(text(today())).toContain('R$ 400,0020 nov 2026Itaú PF')
+      expect(text(today())).toContain('IndisponívelCalculada por conta: escolha uma conta para ver.')
     })
 
-    it('meta de recuperação pendente: a disponibilidade diz que a meta ainda não pôde ser calculada e por quê, sem pedir para registrá-la', async () => {
+    it('meta de recuperação pendente: a disponibilidade diz o que falta, sem pedir para registrá-la', async () => {
       mobile(); const base = decision()
       mockApi({ overview: withDecision({
         recovery: { ...base.recovery, state: 'Pending', reason: 'CardCoverageIncomplete', target: null, projectedRecovery: null, gapToTarget: null },
         safeMargin: { ...base.safeMargin, state: 'Unavailable', amount: null, reasons: ['RecoveryTargetUnavailable'], ownFundsAmount: null },
       }) }); renderPage()
-      await waitFor(() => expect(text(today())).toContain('Indisponível · A meta de recuperação do cheque especial ainda não pôde ser calculada: parte das faturas dos cartões ainda é estimativa ou aguarda o fechamento pelo banco.'))
+      await waitFor(() => expect(text(today())).toContain('IndisponívelAlgumas faturas ainda são estimadas ou aguardam fechamento.'))
       expect(text(today())).not.toContain('registrar')
       cleanup(); mobile()
       mockApi({ overview: withDecision({
         recovery: { ...base.recovery, state: 'NotRegistered', reason: null, target: null, projectedRecovery: null, gapToTarget: null },
         safeMargin: { ...base.safeMargin, state: 'Unavailable', amount: null, reasons: ['RecoveryTargetUnavailable'], ownFundsAmount: null },
       }) }); renderPage()
-      await waitFor(() => expect(text(today())).toContain('Indisponível · Falta registrar a meta de recuperação do cheque especial.'))
+      await waitFor(() => expect(text(today())).toContain('IndisponívelFalta registrar a meta de recuperação do cheque especial.'))
     })
 
     it('FINUX-37: mostra o custo do cheque especial no mês; sem a taxa, diz o que falta; sem uso, não mostra a linha', async () => {
       mobile(); mockApi({ overview: withDecision({ overdraftCost: overdraftCost() }) }); renderPage()
-      await waitFor(() => expect(text(today())).toContain('Custo do cheque especial no mêsR$ 853,15 em juros e IOF · R$ 809,84 já debitados + R$ 43,31 estimados · próximo débito em 27/11/2026'))
+      await waitFor(() => expect(text(today())).toContain('Juros e IOF no mêsR$ 809,84 já debitados + R$ 43,31 estimados · próximo débito em 27/11/2026R$ 853,15'))
       cleanup(); mobile()
       mockApi({ overview: withDecision({ overdraftCost: overdraftCost({ state: 'RateNotInformed', total: null, interest: null, iof: null, debited: null, registered: null, estimated: null, nextDebitDate: null, accountsWithoutRate: ['Conta B'] }) }) }); renderPage()
-      await waitFor(() => expect(text(today())).toContain('Não estimado · Para estimar, cadastre em Contas a taxa e o dia do débito dos juros (Conta B).'))
+      await waitFor(() => expect(text(today())).toContain('Para estimar, cadastre em Contas a taxa e o dia do débito dos juros (Conta B).Não estimado'))
       cleanup(); mobile(); mockApi({ overview: withDecision({}) }); renderPage()
       await waitFor(() => expect(text(today())).toContain('Disponível para gastar à vista'))
-      expect(text(today())).not.toContain('Custo do cheque especial')
+      expect(text(today())).not.toContain('Juros e IOF')
     })
 
     it('com fundos próprios conferidos mostra o valor; sem decisão do servidor não conclui nada', async () => {
@@ -364,7 +376,7 @@ describe('Visão Geral — composição do dashboard Folio', () => {
       mockApi(); renderPage()
       await loaded()
       expect(screen.queryByRole('region', { name: 'Hoje' })).toBeNull()
-      expect(screen.queryByText('Análise do mês')).toBeNull()
+      expect(document.querySelector('.ov-today')).toBeNull()
       expect(screen.getAllByRole('heading', { level: 3 }).map(title)[0]).toBe('Resumo do mês')
     })
   })
@@ -1073,15 +1085,18 @@ describe('Visão Geral — faixa de indicadores', () => {
       'A saída é o primeiro mês sem usar o limite em nenhum dia, sem voltar a usá-lo depois.', 'Os juros e o IOF dos gastos até as metas não estão incluídos: a saída pode ser mais tarde.'])
   })
 
-  it('FINUX-43: no celular, o bloco "Hoje" traz a mesma faixa, com as premissas no próprio bloco', async () => {
+  it('FINUX-43: no celular, o bloco "Hoje" traz os dois cenários da saída, com as premissas no próprio bloco', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query, addEventListener: () => {}, removeEventListener: () => {} }))
     const base = decision()
     mockApi({ overview: { ...baseOverview, decision: { ...base, recovery: { ...base.recovery, expectedClosingUsed: '1500.00' } } }, outlook: range() }); renderPage()
     // A saída só é consultada depois do mês e da conta: cada etapa tem a sua espera.
     await screen.findByRole('region', { name: 'Hoje' })
     await waitFor(() => expect(calls.some(url => url.includes('overdraft-outlook'))).toBe(true))
-    await waitFor(() => expect(text(card('Hoje'))).toContain('saída prevista entre maio e agosto de 2027, conforme seus gastos'))
-    expect(within(card('Hoje')).getByText('Como estimamos a saída')).toBeTruthy()
+    await waitFor(() => expect(text(card('Hoje'))).toContain('Saída do cheque especialProjeção atualSó com o já conhecidoMaio de 2027Se gastar até as metasAgosto de 2027'))
+    expect(within(card('Hoje')).getByText('Como calculamos')).toBeTruthy()
+    // Sem saída gastando até as metas: o segundo cenário diz isso, em vez de só a data otimista.
+    cleanup(); mockApi({ overview: { ...baseOverview, decision: { ...base, recovery: { ...base.recovery, expectedClosingUsed: '1500.00' } } }, outlook: { ...range(), targets: { exitMonth: null, deepestMonth: '2027-03', deepestUsed: '2600.00' } } }); renderPage()
+    await waitFor(() => expect(text(card('Hoje'))).toContain('Maio de 2027Se gastar até as metasSem saída em 12 meses'))
   })
 
   it('com a taxa cadastrada não há ressalva de juros; sem saída no horizonte isso é dito', async () => {

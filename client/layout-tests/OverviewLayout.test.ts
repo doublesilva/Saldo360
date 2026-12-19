@@ -75,9 +75,9 @@ describe('Composição Folio', () => {
       expect(order.every(index => index >= 0)).toBe(true)
       expect([...order].sort((a, b) => a - b)).toEqual(order)
     }
-    // FINUX-35: no celular o bloco "Hoje" e as ações vêm antes da análise do mês, que fica recolhida.
-    inOrder(view, ['<OverviewQualityBadge', '<OverviewToday', '{compact && actions}', '{analysis(', 'ov-dashboard-lead', '<OverviewSummary']);
-    expect(page).toMatch(/compact \? <details className="ov-details ov-more ov-analysis"><summary>Análise do mês<\/summary>/)
+    // FINUX-35: no celular o "Hoje" é uma linha recolhida, a análise do mês abre por padrão e as ações vêm logo após o resumo.
+    inOrder(view, ['<OverviewQualityBadge', '<OverviewToday', 'ov-dashboard-lead', '<OverviewSummary', '{compact && actions}', '<OverviewBalanceTrend']);
+    expect(src('components/overview/OverviewToday.tsx')).not.toMatch(/<details[^>]* open/)
     inOrder(view, ['<OverviewQualityBadge', '<OverviewSummary', '<OverviewBalanceTrend', '<OverviewOverdraftOutlook', '<OverviewMovement', '<OverviewBudgetSummary', '{!compact && actions}', 'ov-grid--compact', 'ov-investigate', '<OverviewMonthlyCash', '<OverviewResult', '<OverviewComposition', '<OverviewBalanceCard'])
     // Celular: compromissos e lançamentos antes do orçamento recolhido; desktop: coluna principal e lateral.
     inOrder(view.slice(view.indexOf('ov-grid--compact')), ['{upcoming}', '{recent}', '{budget}', '{evolution}', '{accounts}', '{goals}'])
