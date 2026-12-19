@@ -16,7 +16,10 @@ internal static class CardPixFundingReader
 {
     private static readonly CardPixSpending None = new(new Dictionary<Guid, CardPixMatch>(), new Dictionary<Guid, CardPixMatch>());
 
-    public static async Task<CardPixSpending> LoadAsync(Saldo360DbContext db, Guid workspaceId, CancellationToken ct)
+    public static Task<CardPixSpending> LoadAsync(Saldo360DbContext db, Guid workspaceId, CancellationToken ct) =>
+        RequestReadSharing.ReadAsync(db, (nameof(CardPixFundingReader), workspaceId), () => ReadAsync(db, workspaceId, ct), ct);
+
+    private static async Task<CardPixSpending> ReadAsync(Saldo360DbContext db, Guid workspaceId, CancellationToken ct)
     {
         // Filtro amplo na consulta (qualquer descrição com "pix"); a regra é do CardPixFunding.
         var rows = await (from t in db.PluggyImportedTransactions.AsNoTracking()

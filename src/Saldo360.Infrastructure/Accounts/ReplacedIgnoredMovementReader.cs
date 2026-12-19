@@ -13,15 +13,18 @@ namespace Saldo360.Infrastructure.Accounts;
 /// </summary>
 internal static class ReplacedIgnoredMovementReader
 {
-    public static async Task<IReadOnlySet<Guid>> LoadAsync(Saldo360DbContext db, Guid workspaceId, CancellationToken ct)
+    public static Task<IReadOnlySet<Guid>> LoadAsync(Saldo360DbContext db, Guid workspaceId, CancellationToken ct) =>
+        RequestReadSharing.ReadAsync(db, (nameof(ReplacedIgnoredMovementReader), workspaceId), () => ReadAsync(db, workspaceId, ct), ct);
+
+    private static async Task<IReadOnlySet<Guid>> ReadAsync(Saldo360DbContext db, Guid workspaceId, CancellationToken ct)
     {
         var rows = await (from p in db.PluggyPostings.AsNoTracking()
                           join t in db.PluggyImportedTransactions.AsNoTracking() on p.ImportedTransactionId equals t.Id
                           join l in db.PluggyAccountLinks.AsNoTracking() on p.AccountLinkId equals l.Id
                           where p.WorkspaceId == workspaceId && p.State == PluggyPostingState.Ignored && p.Reason != "BeforeImportFrom"
                              && t.Status == PluggyTransactionStatus.Posted && t.Date != null && l.Kind == PluggyLinkedAccountKind.Bank && l.FinancialAccountId != null
-                          select new { AccountId = l.FinancialAccountId!.Value, Transaction = t }).ToListAsync(ct);
-        var ignored = rows.Select(r => new IgnoredMovementFact(r.Transaction.Id, r.AccountId, PluggyFinancialMapper.BusinessDate(r.Transaction.Date!.Value), SignedAmount(r.Transaction)))
+                          select new { t.Id, AccountId = l.FinancialAccountId!.Value, Date = t.Date!.Value, t.Amount, t.Currency, t.Type }).ToListAsync(ct);
+        var ignored = rows.Select(r => new IgnoredMovementFact(r.Id, r.AccountId, PluggyFinancialMapper.BusinessDate(r.Date), SignedAmount(r.Amount, r.Currency, r.Type)))
             .Where(m => m.SignedAmount is not null).ToList();
         if (ignored.Count == 0) return new HashSet<Guid>();
 
@@ -54,12 +57,12 @@ internal static class ReplacedIgnoredMovementReader
     }
 
     /// <summary>Crédito soma, débito subtrai (valor absoluto). Sem tipo, valor ou em outra moeda não há como assinar com segurança.</summary>
-    public static decimal? SignedAmount(PluggyImportedTransaction t)
+    public static decimal? SignedAmount(decimal? value, string? currency, string? type)
     {
-        if (t.Amount is not { } amount) return null;
-        if (t.Currency is { Length: > 0 } currency && !string.Equals(currency, "BRL", StringComparison.OrdinalIgnoreCase)) return null;
-        if (string.Equals(t.Type, "DEBIT", StringComparison.OrdinalIgnoreCase)) return -Math.Abs(amount);
-        if (string.Equals(t.Type, "CREDIT", StringComparison.OrdinalIgnoreCase)) return Math.Abs(amount);
+        if (value is not { } amount) return null;
+        if (currency is { Length: > 0 } && !string.Equals(currency, "BRL", StringComparison.OrdinalIgnoreCase)) return null;
+        if (string.Equals(type, "DEBIT", StringComparison.OrdinalIgnoreCase)) return -Math.Abs(amount);
+        if (string.Equals(type, "CREDIT", StringComparison.OrdinalIgnoreCase)) return Math.Abs(amount);
         return null;
     }
 }

@@ -148,12 +148,16 @@ internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialC
             .Select(i => new { i.CreditCardId, i.Id, i.Amount, i.DueDate }).ToListAsync(ct);
 
         var connectionIds = links.Select(l => l.ConnectionId).Distinct().ToList();
+        // A conexão também traz as contas bancárias: aqui só interessam os cartões vinculados.
+        var externalCardIds = links.Select(l => l.PluggyAccountId).Distinct().ToList();
         var transactions = connectionIds.Count == 0 ? [] : await db.PluggyImportedTransactions.AsNoTracking()
-            .Where(t => t.WorkspaceId == workspaceId && connectionIds.Contains(t.ConnectionId)
+            .Where(t => t.WorkspaceId == workspaceId && connectionIds.Contains(t.ConnectionId) && externalCardIds.Contains(t.PluggyAccountId)
                 && (t.Status == PluggyTransactionStatus.Pending || (t.TotalInstallments != null && t.TotalInstallments > 1))).ToListAsync(ct);
-        var postedSinglePurchases = connectionIds.Count == 0 ? [] : await db.PluggyImportedTransactions.AsNoTracking()
-            .Where(t => t.WorkspaceId == workspaceId && connectionIds.Contains(t.ConnectionId)
-                && t.Status == PluggyTransactionStatus.Posted && (t.TotalInstallments == null || t.TotalInstallments <= 1)).ToListAsync(ct);
+        // Todas as linhas (estornos E compras: a compra efetiva é a evidência de que uma assinatura já foi cobrada), só com as colunas usadas.
+        var postedSingles = connectionIds.Count == 0 ? [] : await db.PluggyImportedTransactions.AsNoTracking()
+            .Where(t => t.WorkspaceId == workspaceId && connectionIds.Contains(t.ConnectionId) && externalCardIds.Contains(t.PluggyAccountId)
+                && t.Status == PluggyTransactionStatus.Posted && (t.TotalInstallments == null || t.TotalInstallments <= 1))
+            .Select(t => new CardMovement(t.Id, t.ConnectionId, t.PluggyAccountId, t.Date, t.Amount, t.Currency, t.Type, t.ClassificationReason, t.MissingSyncCount, t.Description, t.DescriptionRaw)).ToListAsync(ct);
         var postings = linkIds.Count == 0 ? [] : (await db.PluggyPostings.AsNoTracking().Where(p => p.WorkspaceId == workspaceId && linkIds.Contains(p.AccountLinkId))
             .Select(p => new { p.ImportedTransactionId, p.State, p.Kind, p.AppliedAmount, p.AppliedDate }).ToListAsync(ct)).ToDictionary(p => p.ImportedTransactionId);
         var detectedRecurrences = await db.FinancialRecurrences.AsNoTracking().Where(r => r.WorkspaceId == workspaceId
@@ -246,7 +250,7 @@ internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialC
             }
 
             // Estornos e créditos contratados que o emissor lançou, pendentes ou efetivados; pagamento de fatura e crédito genérico não servem de evidência.
-            var credits = link is null ? [] : transactions.Concat(postedSinglePurchases)
+            var credits = link is null ? [] : transactions.Select(CardMovement.From).Concat(postedSingles)
                 .Where(t => t.ConnectionId == link.ConnectionId && t.PluggyAccountId == link.PluggyAccountId && t.MissingSyncCount == 0 && t.Date is not null && t.Amount is not null and not 0m && t.Type == "CREDIT"
                     && t.Currency is null or "" or "BRL" && t.ClassificationReason is "CardRefund" or "CardCreditOperation" && postings.GetValueOrDefault(t.Id)?.State != PluggyPostingState.Ignored)
                 .Select(t => new CardCreditFact(Math.Abs(t.Amount!.Value), PluggyFinancialMapper.BusinessDate(t.Date!.Value))).ToList();
@@ -260,8 +264,8 @@ internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialC
             var previousCycle = cardSchedule.CycleFor(openCycle.CycleStartDate.AddDays(-1));
             var manualFrom = previousCycle.DueDate >= today ? previousCycle.CycleStartDate : openCycle.CycleStartDate;
             // Cobrança efetiva já importada do banco no mesmo ciclo (mesma descrição) substitui a projeção.
-            bool AlreadyObserved(string description, DateOnly chargeDate) => link is not null && postedSinglePurchases.Any(t => t.ConnectionId == link.ConnectionId && t.PluggyAccountId == link.PluggyAccountId
-                && t.Status == PluggyTransactionStatus.Posted && t.Date is { } date
+            bool AlreadyObserved(string description, DateOnly chargeDate) => link is not null && postedSingles.Any(t => t.ConnectionId == link.ConnectionId && t.PluggyAccountId == link.PluggyAccountId
+                && t.Date is { } date
                 && PluggyFinancialMapper.Normalize(t.Description ?? t.DescriptionRaw) == PluggyFinancialMapper.Normalize(description)
                 && CardCycleSchedule.Resolve([], today, dto.ClosingDay, dto.DueDay).CycleFor(PluggyFinancialMapper.BusinessDate(date)).Competence == cardSchedule.CycleFor(chargeDate).Competence);
             foreach (var recurrence in cardManual)
@@ -284,6 +288,14 @@ internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialC
                 seriesByCard[dto.Id].ToDictionary(x => x.Key, x => x.Category)) { Credits = credits });
         }
         return result;
+    }
+
+    /// <summary>Movimento importado do cartão com o que a projeção usa (estornos e cobranças já efetivadas).</summary>
+    private sealed record CardMovement(Guid Id, Guid ConnectionId, string PluggyAccountId, DateTimeOffset? Date, decimal? Amount, string? Currency, string? Type, string ClassificationReason,
+        int MissingSyncCount, string? Description, string? DescriptionRaw)
+    {
+        public static CardMovement From(PluggyImportedTransaction t) =>
+            new(t.Id, t.ConnectionId, t.PluggyAccountId, t.Date, t.Amount, t.Currency, t.Type, t.ClassificationReason, t.MissingSyncCount, t.Description, t.DescriptionRaw);
     }
 
     /// <summary>Evidência suficiente de que duas definições são a mesma assinatura: mesmo cartão, mensal, descrição normalizada e valor.</summary>

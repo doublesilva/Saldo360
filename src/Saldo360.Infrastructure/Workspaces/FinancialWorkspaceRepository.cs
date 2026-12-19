@@ -19,7 +19,10 @@ internal sealed class FinancialWorkspaceRepository(Saldo360DbContext db, IDefaul
         db.FinancialWorkspaces.Add(workspace);
         await db.SaveChangesAsync(ct);
     }
-    public async Task<FinancialWorkspaceRole?> GetOwnerRoleAsync(Guid workspaceId, Guid userId, CancellationToken ct) =>
+    public Task<FinancialWorkspaceRole?> GetOwnerRoleAsync(Guid workspaceId, Guid userId, CancellationToken ct) =>
+        RequestReadSharing.ReadOnceAsync(db, (nameof(GetOwnerRoleAsync), workspaceId, userId), () => ReadOwnerRoleAsync(workspaceId, userId, ct));
+
+    private async Task<FinancialWorkspaceRole?> ReadOwnerRoleAsync(Guid workspaceId, Guid userId, CancellationToken ct) =>
         await db.FinancialWorkspaces.AsNoTracking().AnyAsync(x => x.Id == workspaceId && x.OwnerUserId == userId
             && x.Type == FinancialWorkspaceType.Personal && x.IsActive, ct) ? FinancialWorkspaceRole.Owner : null;
 

@@ -31,17 +31,13 @@ internal static class FixedObligationReader
     {
         var result = new List<FixedObligation>();
         var currentMonth = Month(today);
-        var settlements = await db.FinancialObligationSettlements.AsNoTracking().Where(s => s.WorkspaceId == workspaceId && s.RemovedAt == null).ToListAsync(ct);
-        var txIds = settlements.Select(s => s.FinancialTransactionId).ToList();
-        var transactions = await db.FinancialTransactions.AsNoTracking()
-            .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && (txIds.Contains(t.Id) || t.PlannedTransactionId != null))
-            .Select(t => new { t.Id, t.Amount, t.TransactionDate, t.PlannedTransactionId }).ToListAsync(ct);
+        var (settlements, transactions, materializations, recurrences, exceptions) =
+            await RequestReadSharing.ReadAsync(db, (nameof(FixedObligationReader), workspaceId), () => LoadBaseAsync(db, workspaceId, ct), ct);
         var txById = transactions.ToDictionary(t => t.Id);
         var txByPlanned = transactions.Where(t => t.PlannedTransactionId != null).GroupBy(t => t.PlannedTransactionId!.Value).ToDictionary(g => g.Key, g => g.First());
         var settleByRecurrence = settlements.Where(s => s.RecurrenceId != null && txById.ContainsKey(s.FinancialTransactionId)).ToDictionary(s => (s.RecurrenceId!.Value, s.Competence));
         var settleByPlanned = settlements.Where(s => s.PlannedTransactionId != null && txById.ContainsKey(s.FinancialTransactionId)).ToDictionary(s => s.PlannedTransactionId!.Value);
 
-        var materializations = await db.FinancialRecurrenceMaterializations.AsNoTracking().Where(m => m.WorkspaceId == workspaceId).ToListAsync(ct);
         var materializedBySeq = materializations.Select(m => (m.RecurrenceId, m.OccurrenceNumber)).ToHashSet();
         var materializationByPlanned = materializations.Where(m => m.PlannedTransactionId != null).GroupBy(m => m.PlannedTransactionId!.Value).ToDictionary(g => g.Key, g => g.First());
         var planned = await db.FinancialPlannedTransactions.AsNoTracking()
@@ -49,8 +45,6 @@ internal static class FixedObligationReader
                 && !db.FinancialPlannedInvoiceReconciliations.Any(r => r.WorkspaceId == p.WorkspaceId && r.PlannedTransactionId == p.Id && r.RemovedAt == null)
                 && !db.FinancialDebtInstallmentReconciliations.Any(r => r.WorkspaceId == p.WorkspaceId && r.PlannedTransactionId == p.Id && r.RemovedAt == null))
             .ToListAsync(ct);
-        var recurrences = await db.FinancialRecurrences.AsNoTracking()
-            .Where(r => r.WorkspaceId == workspaceId && r.FinancialAccountId != null && r.Origin == RecurrenceOrigin.Manual).ToListAsync(ct);
         var baseAmountByRecurrence = recurrences.ToDictionary(r => r.Id, r => r.Amount);
         // Previsões que representam obrigações fixas: exceção de competência, ocorrência materializada, histórica a revisar ou já vinculada.
         foreach (var p in planned.Where(p => !p.IsCancelled))
@@ -75,11 +69,6 @@ internal static class FixedObligationReader
                 p.AmountSourceTransactionId, p.ConfirmedAmount == null ? null : (p.ConfirmationSource ?? Saldo360.Domain.Planning.AmountConfirmationSource.Manual).ToString()));
         }
 
-        // Exceções (inclusive canceladas = mês pulado de propósito) suprimem a ocorrência virtual daquela competência.
-        var exceptions = (await db.FinancialPlannedTransactions.AsNoTracking()
-            .Where(p => p.WorkspaceId == workspaceId && p.ExceptionRecurrenceId != null).Select(p => new { p.ExceptionRecurrenceId, p.ExceptionCompetence }).ToListAsync(ct))
-            .Select(p => (p.ExceptionRecurrenceId!.Value, p.ExceptionCompetence!.Value)).ToHashSet();
-
         foreach (var r in recurrences)
         {
             foreach (var o in FinancialRecurrenceCalendar.CalculateOccurrences(r, from, through))
@@ -100,6 +89,29 @@ internal static class FixedObligationReader
             }
         }
         return result.OrderBy(i => i.DueDate).ThenBy(i => i.Description, StringComparer.Ordinal).ToList();
+    }
+
+    private sealed record LinkedTransaction(Guid Id, decimal Amount, DateOnly TransactionDate, Guid? PlannedTransactionId);
+
+    private sealed record ObligationBase(IReadOnlyList<FinancialObligationSettlement> Settlements, IReadOnlyList<LinkedTransaction> Transactions,
+        IReadOnlyList<FinancialRecurrenceMaterialization> Materializations, IReadOnlyList<FinancialRecurrence> Recurrences, IReadOnlySet<(Guid RecurrenceId, DateOnly Competence)> Exceptions);
+
+    /// <summary>O que não depende do período pedido: igual para todos os blocos que leem obrigações na mesma requisição.</summary>
+    private static async Task<ObligationBase> LoadBaseAsync(Saldo360DbContext db, Guid workspaceId, CancellationToken ct)
+    {
+        var settlements = await db.FinancialObligationSettlements.AsNoTracking().Where(s => s.WorkspaceId == workspaceId && s.RemovedAt == null).ToListAsync(ct);
+        var txIds = settlements.Select(s => s.FinancialTransactionId).ToList();
+        var transactions = await db.FinancialTransactions.AsNoTracking()
+            .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && (txIds.Contains(t.Id) || t.PlannedTransactionId != null))
+            .Select(t => new LinkedTransaction(t.Id, t.Amount, t.TransactionDate, t.PlannedTransactionId)).ToListAsync(ct);
+        var materializations = await db.FinancialRecurrenceMaterializations.AsNoTracking().Where(m => m.WorkspaceId == workspaceId).ToListAsync(ct);
+        var recurrences = await db.FinancialRecurrences.AsNoTracking()
+            .Where(r => r.WorkspaceId == workspaceId && r.FinancialAccountId != null && r.Origin == RecurrenceOrigin.Manual).ToListAsync(ct);
+        // Exceções (inclusive canceladas = mês pulado de propósito) suprimem a ocorrência virtual daquela competência.
+        var exceptions = (await db.FinancialPlannedTransactions.AsNoTracking()
+            .Where(p => p.WorkspaceId == workspaceId && p.ExceptionRecurrenceId != null).Select(p => new { p.ExceptionRecurrenceId, p.ExceptionCompetence }).ToListAsync(ct))
+            .Select(p => (p.ExceptionRecurrenceId!.Value, p.ExceptionCompetence!.Value)).ToHashSet();
+        return new(settlements, transactions, materializations, recurrences, exceptions);
     }
 
     /// <summary>Virtuais ainda pendentes (fluxo futuro). As previsões comuns vêm de <see cref="PlannedObligationQueries.PendingPlanned"/>.</summary>

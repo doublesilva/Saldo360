@@ -16,6 +16,7 @@ public sealed partial class DashboardOverviewService
     {
         using var sharedAccountReads = accountLists.Begin();
         using var sharedIncomeForecasts = incomeForecasts.Begin();
+        using var sharedRepeatedReads = repeatedReads.Begin();
         var resolved = await ResolveAsync(workspaceId, userId, competence, null, null, ct);
         if (resolved.Error is { } error) return new(error.Access, null, error.Errors);
         var (month, today) = (resolved.Month!, resolved.Today);

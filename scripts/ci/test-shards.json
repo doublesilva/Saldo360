@@ -63,6 +63,7 @@
     "Saldo360.Tests.Api.HealthEndpointTests",
     "Saldo360.Tests.Api.OngoingCreditCardPurchaseTests",
     "Saldo360.Tests.Api.OverdraftRecoveryOverviewTests",
+    "Saldo360.Tests.Api.RequestReadSharingTests",
     "Saldo360.Tests.Application.BudgetControlCalculatorTests",
     "Saldo360.Tests.Application.BudgetSpreadsheetMapperTests",
     "Saldo360.Tests.Application.CreditCardBalanceProjectionTests",

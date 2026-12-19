@@ -121,6 +121,7 @@ public sealed partial class DashboardOverviewService(
     Saldo360.Application.CreditCards.Projection.ICardFactsSharing cardFacts,
     IAccountListSharing accountLists,
     Saldo360.Application.MonthlyPlan.IIncomeForecastSharing incomeForecasts,
+    IRequestReadSharing repeatedReads,
     TimeProvider time,
     RequestTimings? requestTimings = null,
     ICalendarSnapshotSharing? calendarSnapshots = null,
@@ -199,6 +200,8 @@ public sealed partial class DashboardOverviewService(
         using var sharedCalendarSnapshots = calendarSnapshots?.Begin();
         // Faturas, Plano × Realizado, vencido agendado e orçamento PF leem os fatos de todos os cartões: uma leitura por requisição.
         using var sharedCardFacts = cardFacts.Begin();
+        // Obrigações fixas, camadas do orçamento e conciliação se repetem entre os blocos: voltam ao banco só se algo foi gravado durante a montagem.
+        using var sharedRepeatedReads = repeatedReads.Begin();
         var resolved = await ResolveAsync(workspaceId, userId, competence, scope, accountId, ct);
         if (resolved.Error is { } error) return new(error.Access, null, error.Errors);
         var (month, requested, selected, kind, all, today) = (resolved.Month!, resolved.Requested!, resolved.Selected, resolved.Kind!, resolved.All, resolved.Today);

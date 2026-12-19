@@ -9,7 +9,10 @@ internal sealed class BudgetLayerReader(Saldo360DbContext db) : IBudgetLayerRead
 {
     public Task<BudgetLayers> ReadAsync(Guid workspaceId, DateOnly from, DateOnly until, CancellationToken cancellationToken) => ReadAsync(db, workspaceId, from, until, cancellationToken);
 
-    internal static async Task<BudgetLayers> ReadAsync(Saldo360DbContext db, Guid workspaceId, DateOnly from, DateOnly until, CancellationToken cancellationToken)
+    internal static Task<BudgetLayers> ReadAsync(Saldo360DbContext db, Guid workspaceId, DateOnly from, DateOnly until, CancellationToken cancellationToken) =>
+        RequestReadSharing.ReadAsync(db, (nameof(BudgetLayerReader), workspaceId, from, until), () => LoadAsync(db, workspaceId, from, until, cancellationToken), cancellationToken);
+
+    private static async Task<BudgetLayers> LoadAsync(Saldo360DbContext db, Guid workspaceId, DateOnly from, DateOnly until, CancellationToken cancellationToken)
     {
         // Padrão: qualquer vigência até o fim do intervalo (a anterior ao início continua valendo). Exceção: só as competências do intervalo.
         var changes = await db.FinancialBudgetRuleChanges.AsNoTracking()
