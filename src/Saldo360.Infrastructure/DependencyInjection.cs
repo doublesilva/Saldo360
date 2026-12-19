@@ -86,6 +86,7 @@ public static class DependencyInjection
         services.AddScoped<IFamilyInvitationRepository, FamilyInvitationRepository>();
         services.AddScoped<RequestReadSharing>();
         services.AddScoped<Saldo360.Application.IRequestReadSharing>(sp => sp.GetRequiredService<RequestReadSharing>());
+        services.AddScoped<Saldo360.Application.IConsistentReads, ConsistentReads>();
         services.AddScoped<AccountListSharing>();
         services.AddScoped<IAccountListSharing>(sp => sp.GetRequiredService<AccountListSharing>());
         services.AddScoped<IFinancialAccountRepository, FinancialAccountRepository>();

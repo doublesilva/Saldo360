@@ -12,8 +12,12 @@ public sealed partial class MonthlyPlanService
     /// O mês selecionado e os cinco seguintes: planejado (plano mensal), projetado e realizado, na MESMA base de cada mês do Dashboard. Receitas e despesas
     /// realizadas e pendentes vêm da projeção mensal da Agenda (T07.5); o consumo dos cartões, da projeção T09.4. Nada é gravado e nenhuma receita ou despesa é
     /// inventada para meses vazios: mês futuro sem compromissos conhecidos mostra projetado zero.
+    /// Todos os blocos leem o mesmo instante do banco: as projeções da conta, da PJ e da PF repetem saldos, cartões e receita prevista.
     /// </summary>
-    public async Task<MonthlyPlanResult<SixMonthPlanDto>> SixMonthsAsync(Guid workspaceId, Guid userId, string? from, string? scope, Guid? accountId, CancellationToken ct)
+    public Task<MonthlyPlanResult<SixMonthPlanDto>> SixMonthsAsync(Guid workspaceId, Guid userId, string? from, string? scope, Guid? accountId, CancellationToken ct) =>
+        consistentReads.RunAsync(() => LoadSixMonthsAsync(workspaceId, userId, from, scope, accountId, ct), ct);
+
+    private async Task<MonthlyPlanResult<SixMonthPlanDto>> LoadSixMonthsAsync(Guid workspaceId, Guid userId, string? from, string? scope, Guid? accountId, CancellationToken ct)
     {
         if (!await IsParticipantAsync(workspaceId, userId, ct)) return MonthlyPlanResult<SixMonthPlanDto>.NotFound;
         var today = Today;

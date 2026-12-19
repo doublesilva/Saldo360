@@ -20,7 +20,7 @@ namespace Saldo360.Application.MonthlyPlan;
 public sealed partial class MonthlyPlanService(
     IFinancialWorkspaceRepository workspaces, IFinancialAccountRepository accounts, IFinancialBudgetRepository budgetRepository, FinancialBudgetService budgetService,
     FinancialBudgetExecutionService budgetExecution, IMonthlyPlanRepository repository, PlanActualService dashboard, FinancialCalendarMonthlyProjectionService monthlyProjection,
-    CardProjectionService cardProjection, IPlanActualRepository planActualRepository, IOverdraftRecoveryRepository recoveryRepository, EffectiveBudgetService effectiveBudgets, TimeProvider time)
+    CardProjectionService cardProjection, IPlanActualRepository planActualRepository, IOverdraftRecoveryRepository recoveryRepository, EffectiveBudgetService effectiveBudgets, IConsistentReads consistentReads, TimeProvider time)
 {
     private const int HistoryLimit = 200;
 
