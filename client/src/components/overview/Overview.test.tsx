@@ -1082,7 +1082,8 @@ describe('Visão Geral — faixa de indicadores', () => {
     const premises = within(exit).getByText('Como estimamos a saída').closest('details')!
     expect(premises.open).toBe(false); expect(within(premises).getAllByRole('listitem', { hidden: true }).map(text)).toEqual([
       'Só com o já conhecido: saída em maio de 2027; maior uso de R$ 1.500,00 em nov/26.', 'Gastando até as metas do orçamento: saída em agosto de 2027; maior uso de R$ 2.300,00 em jan/27.',
-      'A saída é o primeiro mês sem usar o limite em nenhum dia, sem voltar a usá-lo depois.', 'Os juros e o IOF dos gastos até as metas não estão incluídos: a saída pode ser mais tarde.'])
+      'A saída é o primeiro mês sem usar o limite em nenhum dia, sem voltar a usá-lo depois.', 'Os gastos até as metas são distribuídos pelos dias do mês; os dos cartões pesam no vencimento da fatura.',
+      'Os juros e o IOF desses gastos estão incluídos e contam dentro da meta, como no orçamento.'])
   })
 
   it('FINUX-43: no celular, o bloco "Hoje" traz os dois cenários da saída, com as premissas no próprio bloco', async () => {

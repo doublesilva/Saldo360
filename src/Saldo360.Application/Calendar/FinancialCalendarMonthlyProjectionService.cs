@@ -46,12 +46,14 @@ public sealed class FinancialCalendarMonthlyProjectionService(
         var realized = snapshot.PeriodRealized ?? [];
         var months = new List<FinancialCalendarMonthlyProjectionMonth>(query.Months);
         var accumulatedOverdraftCharges = 0m;
+        var days = new List<FinancialCalendarBalanceDay>();
         for (var index = 0; index < query.Months; index++)
         {
             var month = query.From.AddMonths(index);
             var monthThrough = month.AddMonths(1).AddDays(-1);
             var balances = FinancialCalendarBalanceService.CalculateBalances(
                 new FinancialCalendarBalanceQuery(month, monthThrough, query.AccountId), today, snapshot);
+            days.AddRange(balances.Days);
             var realizedTotals = Sum(realized.Where(row => row.Date >= month && row.Date <= monthThrough));
             var pendingRows = (snapshot.Pending ?? []).Concat(snapshot.CreditCardObligations ?? []).Concat(snapshot.DebtObligations ?? []).Where(row => row.Date >= month && row.Date <= monthThrough).ToList();
             var pendingTotals = Sum(pendingRows);
@@ -99,7 +101,8 @@ public sealed class FinancialCalendarMonthlyProjectionService(
         }
 
         return new FinancialCalendarMonthlyProjectionResult(
-            new FinancialCalendarMonthlyProjection(query.From, months), null, false);
+            new FinancialCalendarMonthlyProjection(query.From, months, new(days, query.AccountId is null ? null : snapshot.Accounts.SingleOrDefault()?.OverdraftCharges,
+                (snapshot.RegisteredOverdraftCharges ?? []).Select(charge => new KnownOverdraftCharge(charge.Kind, charge.Date)).ToList())), null, false);
     }
 
     private static decimal PendingBankSum(FinancialCalendarBalanceSnapshot snapshot, PendingBankCoverageState state, DateOnly from, DateOnly through) =>

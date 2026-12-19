@@ -1,3 +1,4 @@
+using Saldo360.Application.Calendar;
 using Saldo360.Application.Dashboard.PlanActual;
 using Saldo360.Domain.Common;
 
@@ -39,8 +40,17 @@ public sealed partial class MonthlyPlanService
         var facts = WithFoodReserve(months.Select((m, i) => ScenarioFactsFor(m, allCards, allCards.Select(c => PlanActualCalculator.Slice(c.Projection, c.Bills, Key(m.Month))).ToList(),
             budgets[i].CardTarget, budgets[i].TotalExpenses)).ToList(), food, first);
         var ceilings = ProjectionScenarios.Ceilings(facts);
-        var targets = OverdraftOutlook.Scenario(OverdraftOutlook.UpToTargets(minimums, facts, ceilings));
+        var dues = allCards.SelectMany(c => c.Projection.Invoices).Select(i => i.Due).ToList();
+        var accumulated = facts.Select((f, i) => f.Closing - ceilings[i].Closing ?? 0m).ToList();
+        var spending = ceilings.Select((c, i) => new SpendingUpToTarget(c.Month, c.OutsideComplement, accumulated[i] - (i == 0 ? 0m : accumulated[i - 1]) - c.OutsideComplement,
+            // A primeira fatura que vence no mês; sem fatura, o dia 1º. Vencimento que já passou pesa hoje.
+            Later(today, dues.Where(due => due.Year == c.Month.Year && due.Month == c.Month.Month).DefaultIfEmpty(c.Month).Min()))).ToList();
+        var daily = projection.Daily;
+        var charges = daily.OverdraftTerms is { } terms ? new OverdraftChargeProjection.ExtraUse(terms, daily.KnownOverdraftCharges, today, daily.Days[^1].Date) : null;
+        var targets = OverdraftOutlook.Scenario(OverdraftOutlook.UpToTargets(daily.Days, spending, charges, today));
         var withoutTargets = ceilings.Where(c => !c.TargetsDefined).Select(c => Key(c.Month)).Where(m => targets?.ExitMonth is not { } exit || string.CompareOrdinal(m, exit) <= 0).ToList();
         return MonthlyPlanResult<OverdraftOutlookDto>.Ok(Result(OverdraftOutlook.Applied, targets, withoutTargets));
     }
+
+    private static DateOnly Later(DateOnly a, DateOnly b) => a > b ? a : b;
 }

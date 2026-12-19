@@ -130,7 +130,7 @@ public sealed class OverdraftChargeApiTests(PostgresFixture postgres) : Postgres
         var before = (await db.FinancialTransactions.CountAsync(), await db.FinancialPlannedTransactions.CountAsync(), await db.FinancialBudgets.CountAsync(), await db.FinancialBudgetRuleChanges.CountAsync());
         var range = await Outlook(s.Pf);
         Assert.Equal(Scenario(alone, "known"), Scenario(range, "known"));
-        Assert.Equal(("2027-06", "2027-01", "11500.00"), Scenario(range, "targets"));
+        Assert.Equal(("2027-06", "2027-01", "10790.34"), Scenario(range, "targets")); // 9.000 + 1.000 de dezembro + 500 de cartão + 9 dias de 32,26, antes da receita do dia 10
         Assert.Equal(("Applied", 0), (range.GetProperty("targetsState").GetString(), range.GetProperty("monthsWithoutTargets").GetArrayLength()));
         Assert.Equal(before, (await db.FinancialTransactions.CountAsync(), await db.FinancialPlannedTransactions.CountAsync(), await db.FinancialBudgets.CountAsync(), await db.FinancialBudgetRuleChanges.CountAsync()));
 

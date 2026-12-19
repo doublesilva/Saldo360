@@ -23,13 +23,6 @@ export function exitHeadline(outlook: ReadyOutlook): { title: string; detail: st
   return when === null ? { title: 'Sem saída prevista', detail: upper(premise), hasExit: false } : { title: upper(when), detail: `Saída prevista do cheque especial, ${premise}`, hasExit: true }
 }
 
-/** A mesma resposta em meia frase, para o bloco "Hoje". */
-export function exitSentence(outlook: ReadyOutlook): string {
-  const { when, premise } = exit(outlook)
-  if (when === null) return `sem saída prevista nos próximos ${outlook.horizonMonths} meses`
-  return `saída prevista ${/^(entre|a partir)/.test(when) ? '' : 'em '}${when}, ${premise}`
-}
-
 const scenario = (label: string, { exitMonth, deepestMonth, deepestUsed }: OverdraftScenario, horizon: number) =>
   `${label}: ${exitMonth ? `saída em ${month(exitMonth)}` : `sem saída em ${horizon} meses`}; maior uso de ${money(deepestUsed)} em ${shortMonth(deepestMonth)}.`
 
@@ -43,7 +36,8 @@ export function outlookPremises(outlook: ReadyOutlook): string[] {
     ...(targetsState === 'OtherAccount' ? ['As metas do orçamento valem para a conta PF principal: aqui, novos gastos não são estimados.'] : []),
     ...(targets && monthsWithoutTargets.length > 0 ? [`Metas incompletas em ${monthsWithoutTargets.map(shortMonth).join(', ')}: parte dos novos gastos desses meses não é estimada.`] : []),
     'A saída é o primeiro mês sem usar o limite em nenhum dia, sem voltar a usá-lo depois.',
+    ...(targets ? ['Os gastos até as metas são distribuídos pelos dias do mês; os dos cartões pesam no vencimento da fatura.'] : []),
     ...(!chargesIncluded ? ['Juros e IOF não estão incluídos: falta a taxa do cheque especial em Contas.']
-      : targets ? ['Os juros e o IOF dos gastos até as metas não estão incluídos: a saída pode ser mais tarde.'] : []),
+      : targets ? ['Os juros e o IOF desses gastos estão incluídos e contam dentro da meta, como no orçamento.'] : []),
   ]
 }

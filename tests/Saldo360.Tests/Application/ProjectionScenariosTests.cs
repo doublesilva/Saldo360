@@ -1,3 +1,4 @@
+using Saldo360.Application.Calendar;
 using Saldo360.Application.MonthlyPlan;
 
 namespace Saldo360.Tests.Application;
@@ -61,20 +62,56 @@ public sealed class ProjectionScenariosTests
         Assert.Null(OverdraftOutlook.Scenario([Minimum(1, -100m), Minimum(2, null)]));           // saldo desconhecido não vira zero
     }
 
+    private static List<FinancialCalendarBalanceDay> Path(DateOnly from, DateOnly through, Func<DateOnly, decimal?> balance, DateOnly today) =>
+        Enumerable.Range(0, through.DayNumber - from.DayNumber + 1).Select(from.AddDays).Select(date => new FinancialCalendarBalanceDay(date,
+            date < today ? FinancialCalendarBalanceKind.Realized : FinancialCalendarBalanceKind.Projected, 0m, 0m, 0m, 0m, balance(date), false, balance(date) < 0m, null, null)).ToList();
+
     [Fact]
-    public void SpendingUpToTheTargetsLowersEveryMinimumByTheAccumulatedExtra_AndNeverAnticipatesTheExit()
+    public void SpendingUpToTheTargets_IsSpreadOverTheDaysThatRemain_AndTheCardsWeighOnTheirDueDate()
     {
-        // Extra de 1.500 em cada mês (1.000 fora dos cartões no próprio mês; 500 de cartão no mês seguinte).
-        ScenarioMonthFacts[] facts = [.. Enumerable.Range(1, 5).Select(m => Facts(m, null, 1000m * m, 0m, 0m, cardTarget: 500m, total: 1500m))];
-        OverdraftOutlookMonth[] known = [Minimum(1, -500m), Minimum(2, 1200m), Minimum(3, 4200m), Minimum(4, 7200m), Minimum(5, 9000m)];
-        var extra = OverdraftOutlook.UpToTargets(known, facts, ProjectionScenarios.Ceilings(facts));
+        // Hoje é 16/04: 1.500 fora dos cartões em 15 dias = 100 por dia. O saldo sobe 2.000 no dia 21: o menor saldo é o do dia 20, com 5 dias de gasto, e não o mês inteiro.
+        DateOnly today = new(2026, 4, 16);
+        var days = Path(M(4), new(2026, 5, 31), date => date < new DateOnly(2026, 4, 21) ? 0m : 2000m, today);
+        SpendingUpToTarget[] spending = [new(M(4), 1500m, 0m, today), new(M(5), 0m, 700m, new(2026, 5, 12))];
 
-        Assert.Equal([-1500m, -1300m, 200m, 1700m, 2000m], extra.Select(m => m.Minimum));
-        Assert.Equal(("2026-02", "2026-03"), (OverdraftOutlook.Scenario(known)!.ExitMonth, OverdraftOutlook.Scenario(extra)!.ExitMonth));
+        Assert.Equal([new(M(4), -500m), new(M(5), -200m)], OverdraftOutlook.UpToTargets(days, spending, null, today)); // maio: 2.000 − 1.500 − 700 a partir do dia 12
+        Assert.Null(OverdraftOutlook.UpToTargets(Path(M(4), new(2026, 4, 30), _ => null, today), spending, null, today)[0].Minimum); // saldo desconhecido não vira zero
+    }
 
-        // Sem metas nada é somado: os dois cenários são o mesmo.
-        ScenarioMonthFacts[] none = [.. facts.Select(f => f with { CardTarget = null, TotalTarget = null })];
-        Assert.Equal(known, OverdraftOutlook.UpToTargets(known, none, ProjectionScenarios.Ceilings(none)));
+    [Fact]
+    public void TheChargesOnTheExtraUse_AreTheSameAsProjectingTheWholeBalance()
+    {
+        DateOnly today = new(2026, 4, 1), last = new(2026, 8, 31); var terms = new OverdraftChargeTerms(8m, 15);
+        decimal Raw(DateOnly date) => date < new DateOnly(2026, 7, 20) ? -1000m : 1500m; // sai do negativo no meio do caminho
+        decimal Charged(IReadOnlyList<ProjectedOverdraftCharge> charges, DateOnly date) => charges.Where(x => x.Date <= date).Sum(x => x.Amount);
+        IReadOnlyList<ProjectedOverdraftCharge> Project(Func<DateOnly, decimal?> balance) => OverdraftChargeProjection.Project(Guid.Empty, terms, Path(new(2026, 3, 31), last, balance, today), [], today);
+
+        var baseline = Project(date => Raw(date));
+        DateOnly due = new(2026, 4, 10);
+        var whole = Project(date => Raw(date) - (date >= due ? 3000m : 0m)); // a mesma conta, com o gasto extra já no saldo
+        var expected = Path(M(4), last, date => Raw(date) - 3000m * (date >= due ? 1 : 0) - Charged(whole, date), today).GroupBy(d => d.Date.Month).Select(g => g.Min(d => d.ClosingBalance!.Value)).ToList();
+        SpendingUpToTarget[] spending = [.. Enumerable.Range(4, 5).Select(m => new SpendingUpToTarget(M(m), 0m, m == 4 ? 3000m : 0m, m == 4 ? due : M(m)))];
+        var actual = OverdraftOutlook.UpToTargets(Path(M(4), last, date => Raw(date) - Charged(baseline, date), today), spending, new(terms, [], today, last), today);
+
+        Assert.True(expected[^1] < -1500m, "o exemplo precisa acumular encargos sobre o gasto extra");
+        Assert.All(expected.Zip(actual), pair => Assert.InRange(pair.Second.Minimum!.Value - pair.First, -0.05m, 0.05m)); // só os centavos do arredondamento de cada débito
+    }
+
+    [Fact]
+    public void TheChargesFitInsideTheTarget_AndOnlyTheExcessIsAdded()
+    {
+        DateOnly today = new(2026, 4, 1), last = new(2026, 5, 31); var terms = new OverdraftChargeTerms(8m, 15);
+        decimal Last(decimal outsideInMay)
+        {
+            var days = Path(M(4), last, _ => -100m, today);
+            SpendingUpToTarget[] spending = [new(M(4), 0m, 3000m, M(4)), new(M(5), outsideInMay, 0m, M(5))];
+            return OverdraftOutlook.UpToTargets(days, spending, new(terms, [], today, last), today)[1].Minimum!.Value;
+        }
+
+        var april = OverdraftOutlook.UpToTargets(Path(M(4), new(2026, 4, 30), _ => -100m, today), [new(M(4), 0m, 3000m, M(4))], new(terms, [], today, new(2026, 4, 30)), today)[0].Minimum!.Value;
+        Assert.True(april < -3100m);                 // sem espaço na meta, o encargo de abril aumenta o gasto
+        Assert.Equal(april - 2000m, Last(2000m));    // em maio os encargos cabem nos 2.000 da meta: o mês gasta exatamente a meta
+        Assert.True(Last(0m) < april);               // sem espaço em maio, somam
     }
 
     [Theory]

@@ -49,9 +49,13 @@ public sealed record FinancialCalendarMonthlyProjectionMonth(
         ? "NegativeProjectedBalance" : BudgetStatus == "Exceeded" ? "AboveTarget" : "WithinKnownCommitments";
 }
 
+/// <summary>O dia a dia por trás dos meses, com os encargos estimados já no saldo. <c>OverdraftTerms</c> nulo: consolidado ou conta sem a taxa cadastrada.</summary>
+public sealed record FinancialCalendarDailyPath(IReadOnlyList<FinancialCalendarBalanceDay> Days, OverdraftChargeTerms? OverdraftTerms, IReadOnlyList<KnownOverdraftCharge> KnownOverdraftCharges);
+
 public sealed record FinancialCalendarMonthlyProjection(
     DateOnly From,
-    IReadOnlyList<FinancialCalendarMonthlyProjectionMonth> Months)
+    IReadOnlyList<FinancialCalendarMonthlyProjectionMonth> Months,
+    FinancialCalendarDailyPath Daily)
 {
     public DateOnly Through => Months[^1].Month;
     public decimal TotalIncome => Months.Sum(x => x.TotalIncome);

@@ -84,6 +84,31 @@ public static partial class OverdraftChargeProjection
         return charges;
     }
 
+    /// <summary>
+    /// Juros e IOF sobre um uso ALÉM do já projetado (FINUX-43): a mesma regra de <see cref="Project"/>, só sobre a diferença entre os dois saldos, que já trazem os seus próprios encargos.
+    /// Para cada dia, em ordem: <see cref="DueOn"/> e depois <see cref="Accrue"/>.
+    /// </summary>
+    public sealed class ExtraUse(OverdraftChargeTerms terms, IReadOnlyCollection<KnownOverdraftCharge> known, DateOnly today, DateOnly through)
+    {
+        private readonly List<Accrual> open = OpenCycles(terms.InterestDay, today, through).Where(cycle => !known.Any(cycle.IsSettledBy)).Select(cycle => new Accrual(cycle)).ToList();
+        private readonly decimal dailyRate = terms.MonthlyRate / 100m / 30m;
+        private (decimal Projected, decimal Extra)? previous;
+
+        public decimal DueOn(DateOnly date) =>
+            open.Where(item => item.Cycle.PaymentDate == date).Sum(item => Math.Max(0m, decimal.Round(item.Amount, Money.MaxScale, MidpointRounding.AwayFromZero)));
+
+        public void Accrue(DateOnly date, decimal projectedBalance, decimal balanceWithExtra)
+        {
+            var projected = Math.Max(0m, -projectedBalance);
+            var extra = Math.Max(0m, -balanceWithExtra);
+            var before = previous ?? (projected, projected); // antes do primeiro dia os dois saldos são o mesmo
+            var increase = Math.Max(0m, extra - before.Extra) - Math.Max(0m, projected - before.Projected);
+            foreach (var accrual in open.Where(item => item.Cycle.From <= date && date <= item.Cycle.Through))
+                accrual.Amount += accrual.Cycle.Kind == OverdraftChargeKind.Interest ? (extra - projected) * dailyRate : (extra - projected) * IofDailyRate + increase * IofAdditionalRate;
+            previous = (projected, extra);
+        }
+    }
+
     /// <summary>Ciclos ainda não vencidos, ou vencidos há no máximo <see cref="GraceDays"/> dias (projetados para hoje), até o horizonte.</summary>
     private static IEnumerable<Cycle> OpenCycles(int interestDay, DateOnly today, DateOnly through)
     {
