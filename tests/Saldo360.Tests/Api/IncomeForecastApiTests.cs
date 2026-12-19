@@ -210,6 +210,28 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
         Assert.Equal(ambiguous, month.GetProperty("quality").EnumerateArray().Any(q => q.GetString() == "IncomeReceiptAmbiguous"));
     }
 
+    [Theory]
+    [InlineData(true, false)] // conta encerrada: a competência antiga foi paga lá e não falta na conta nova
+    [InlineData(false, true)] // conta ainda em uso: nada prova que o recebimento dela era o esperado na conta nova
+    public async Task AMonthPaidIntoAClosedPjAccount_DoesNotDisputeLaterReceipts_WhenTheReadStartsEarlier(bool closed, bool ambiguous)
+    {
+        var s = await ArrangeAsync();
+        await JsonAsync(await SaveForecastAsync(s, day: 10));
+        var first = ThisMonth.AddMonths(-2);
+        var account = new { name = "PJ antiga", type = "Checking", financialScope = "PJ", openingBalance = "0.00", openingBalanceDate = first };
+        var old = (await JsonAsync(await PostAsync(s, "accounts", account), HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        await TransactionAsync(s, old, "Income", "15000.00", first.AddDays(8)); // abaixo do esperado de hoje: o valor da hora era outro
+        if (closed) await JsonAsync(await SendWithCsrfAsync(HttpMethod.Put, $"{s.Root}/accounts/{old}", s.Session, new { account.name, account.type, account.financialScope, account.openingBalance, account.openingBalanceDate, isActive = false }));
+        await TransactionAsync(s, s.Pj, "Income", "20000.00", ThisMonth.AddMonths(-1).AddDays(8)); // primeiro na conta nova
+        await TransactionAsync(s, s.Pj, "Income", "20000.00", ThisMonth.AddDays(8));
+
+        var plan = await JsonAsync(await SendAsync(HttpMethod.Get, $"{s.Plan}/six-months?from={Month(ThisMonth.AddMonths(-1))}", s.Session));
+        var month = Integrated(plan, 1);
+
+        Assert.Equal("Realized", Text(month, "income", "source"));
+        Assert.Equal(ambiguous, month.GetProperty("quality").EnumerateArray().Any(q => q.GetString() == "IncomeReceiptAmbiguous"));
+    }
+
     [Fact]
     public async Task APartialLinkedReceipt_LeavesTheResidualProjected_AndAnUnrelatedDepositSettlesNothing()
     {

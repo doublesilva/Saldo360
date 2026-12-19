@@ -58,7 +58,7 @@ internal static class IncomeForecastLoader
 
         // Cada recebimento vinculado é consumido uma única vez: competências com o mesmo mês de pagamento dividem o que entrou, da mais antiga para a mais nova. O histórico do pagador
         // diz QUEM pagou, não QUAL competência: se há mais de uma competência disputando o mesmo dinheiro (mesmo mês ou valor atrasado anterior), o vínculo é sinalizado como ambíguo.
-        // O valor atrasado que tem o próprio pagamento provável no mês dele (primeiro recebimento numa conta nova) não disputa.
+        // O valor atrasado que tem o próprio pagamento provável no mês dele (primeiro recebimento numa conta nova), ou que foi pago numa conta PJ já encerrada, não disputa.
         var pools = new Dictionary<DateOnly, IncomeReceiptEvidence>();
         var candidates = new List<(DateOnly Worked, DateOnly Payment, IncomeForecastMonthOverride? Adjust)>();
         foreach (var worked in IncomeForecastCalculator.WorkedMonthsFor(settings, taxBasisFrom, through))
@@ -67,6 +67,10 @@ internal static class IncomeForecastLoader
             var payment = adjust?.PaymentDate ?? IncomeForecastCalculator.PaymentDateFor(settings, worked);
             if (payment >= taxBasisFrom && payment <= through) candidates.Add((worked, payment, adjust));
         }
+        var paidInClosedAccount = candidates.Any(c => c.Payment < today)
+            ? await ClosedPjReceiptMonthsAsync(db, workspaceId, settings.AccountId, candidates.Min(c => c.Payment), today, ct) : [];
+        bool Disputes(IncomeForecastOccurrence o) => o.Overdue && !o.ProbablyReceived
+            && !(o.RealizedAmount == 0m && paidInClosedAccount.Contains(new DateOnly(o.PaymentDate.Year, o.PaymentDate.Month, 1)));
         var occurrences = new List<IncomeForecastOccurrence>();
         foreach (var (worked, payment, adjust) in candidates.OrderBy(c => c.Payment).ThenBy(c => c.Worked))
         {
@@ -76,7 +80,7 @@ internal static class IncomeForecastLoader
                     receiptRows.Where(r => r.Date.Year == payment.Year && r.Date.Month == payment.Month),
                     receiptRows.Where(r => r.Date < paymentMonth && r.Date >= paymentMonth.AddMonths(-IncomeInference.WindowMonths)));
             var occurrence = IncomeForecastCalculator.Occurrence(settings, worked, IncomeForecastCalculator.BusinessDays(worked, userNonWorking), adjust, pool, today);
-            var competing = candidates.Count(c => new DateOnly(c.Payment.Year, c.Payment.Month, 1) == paymentMonth) > 1 || occurrences.Any(o => o.Overdue && !o.ProbablyReceived);
+            var competing = candidates.Count(c => new DateOnly(c.Payment.Year, c.Payment.Month, 1) == paymentMonth) > 1 || occurrences.Any(Disputes);
             occurrences.Add(competing && pool.Linked > 0m ? occurrence with { Ambiguous = true } : occurrence);
             pools[paymentMonth] = new(Math.Max(0m, pool.Linked - occurrence.GrossAmount), 0m);
         }
@@ -90,6 +94,19 @@ internal static class IncomeForecastLoader
             : IncomeForecastCalculator.TaxReservesByReceiptMonth(receiptRows, settings.TaxReservePercent, today, noObligation, occurrences);
         return new(settings, occurrences.Where(o => o.PaymentDate >= from).ToList(), taxPaid.Keys.ToHashSet(), inferred is not null, inferred?.MonthsUsed ?? 0, taxReserves, actualTaxReserves)
             { TaxPaidByMonth = taxPaid };
+    }
+
+    /// <summary>Meses em que outra conta PJ, já encerrada (inativa), teve recebimento operacional: evidência de que a competência foi paga antes da troca de conta.</summary>
+    private static async Task<HashSet<DateOnly>> ClosedPjReceiptMonthsAsync(Saldo360DbContext db, Guid workspaceId, Guid accountId, DateOnly firstPayment, DateOnly today, CancellationToken ct)
+    {
+        var from = new DateOnly(firstPayment.Year, firstPayment.Month, 1);
+        var nonRevenue = Saldo360.Infrastructure.Transactions.FinancialTransactionKpi.NonRevenueCategoryIds(db.FinancialCategories.AsNoTracking());
+        var closed = db.FinancialAccounts.AsNoTracking().Where(a => a.WorkspaceId == workspaceId && a.Id != accountId && !a.IsActive && a.Scope == Saldo360.Domain.Accounts.FinancialScope.PJ).Select(a => a.Id);
+        var receipts = await db.FinancialTransactions.AsNoTracking()
+            .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && closed.Contains(t.AccountId) && t.Type == CategoryType.Income && (t.CategoryId == null || !nonRevenue.Contains(t.CategoryId))
+                && t.Origin != Saldo360.Domain.Transactions.FinancialTransactionOrigin.PluggyRefund && t.TransactionDate >= from && t.TransactionDate <= today)
+            .Select(t => new { t.TransactionDate, t.Description }).ToListAsync(ct);
+        return receipts.Where(r => IncomeInference.IsOperational(r.Description)).Select(r => new DateOnly(r.TransactionDate.Year, r.TransactionDate.Month, 1)).ToHashSet();
     }
 
     /// <summary>
