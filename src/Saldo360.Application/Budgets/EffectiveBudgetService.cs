@@ -68,6 +68,13 @@ public sealed class EffectiveBudgetService(
         return EffectiveResult<EffectiveBudgetDto>.Ok(await BuildAsync(workspaceId, month, cancellationToken));
     }
 
+    /// <summary>Metas efetivas de vários meses seguidos numa leitura só, pela mesma resolução de cada mês.</summary>
+    public async Task<IReadOnlyList<EffectiveBudgetMonth>> ResolvePeriodAsync(Guid workspaceId, DateOnly first, int months, CancellationToken cancellationToken)
+    {
+        var layers = await layerReader.ReadAsync(workspaceId, first, first.AddMonths(months), cancellationToken);
+        return Enumerable.Range(0, months).Select(index => EffectiveBudgetResolver.Resolve(workspaceId, layers, first.AddMonths(index))).ToList();
+    }
+
     /// <summary>A mesma visão para outros consumidores (Visão Geral): mesma resolução, sem verificar o usuário de novo.</summary>
     public async Task<EffectiveBudgetDto> BuildAsync(Guid workspaceId, DateOnly month, CancellationToken cancellationToken)
     {

@@ -30,8 +30,7 @@ public sealed partial class MonthlyPlanService
         // A reserva alimentar é submeta da meta dos cartões: só entra a parte que cabe no espaço da meta (nunca além do teto) e nunca em competência encerrada.
         // Com a provisão de consumo já nas faturas dos cartões (mesma configuração), a reserva alimentar não é somada de novo.
         var cardsCarryProvision = allCards.Any(c => c.Projection.HasConsumptionProvision);
-        var foodComplements = facts.Select(f => !cardsCarryProvision && food.Applicable && f.Month >= currentMonth ? ProjectionScenarios.FoodForecastWithinCardTarget(food.AmountFor(f.Month), food.Known.GetValueOrDefault(f.Month), f.CardProjected, f.CardTarget) : 0m).ToList();
-        for (var i = 0; i < facts.Count; i++) facts[i] = facts[i] with { FoodComplement = foodComplements[i] };
+        facts = WithFoodReserve(facts, cardsCarryProvision ? null : food, currentMonth);
         var ceilings = ProjectionScenarios.Ceilings(facts);
         var referenceOpening = facts.Count > 0 ? facts[0].Opening : null;
 
@@ -50,6 +49,10 @@ public sealed partial class MonthlyPlanService
         if (ceilings.Any(x => x.CurrentClosing is { } v && v < 0m)) notes.Add(pf.OverdraftMonthlyRate is null ? "OverdraftChargesNotEstimated" : "OverdraftChargesEstimated");
         return MonthlyPlanResult<FinancialProjectionDto>.Ok(new(Key(first), count, today, pjId, pfId, [new("Current", current), new("Ceilings", ceiling)], notes));
     }
+
+    private static List<ScenarioMonthFacts> WithFoodReserve(IReadOnlyList<ScenarioMonthFacts> facts, FoodProvisionFacts? food, DateOnly currentMonth) =>
+        facts.Select(f => food is { Applicable: true } && f.Month >= currentMonth
+            ? f with { FoodComplement = ProjectionScenarios.FoodForecastWithinCardTarget(food.AmountFor(f.Month), food.Known.GetValueOrDefault(f.Month), f.CardProjected, f.CardTarget) } : f).ToList();
 
     private static ProjectionMonthDto Build(IntegratedMonthDto m, ScenarioMonthFacts f, CeilingMonth c, FinancialAccountDto pf, decimal? referenceOpening, decimal? opening, decimal? closing, bool ceilingScenario)
     {

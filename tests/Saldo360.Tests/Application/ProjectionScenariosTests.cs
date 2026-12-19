@@ -46,6 +46,37 @@ public sealed class ProjectionScenariosTests
         Assert.Null(months[1].Closing); // desconhecido não vira zero nos meses seguintes
     }
 
+    // ---- FINUX-43: saída do cheque especial em faixa --------------------------------------------------------------------------------------------------
+
+    private static OverdraftOutlookMonth Minimum(int month, decimal? minimum) => new(M(month), minimum);
+
+    [Fact]
+    public void TheExitIsTheFirstMonthPositiveFromStartToEnd_AfterTheLastNegativeOne()
+    {
+        // Março volta a ficar positivo, mas abril cai de novo: a saída é maio.
+        Assert.Equal(new OverdraftScenarioDto("2026-05", "2026-02", "300.00"),
+            OverdraftOutlook.Scenario([Minimum(1, -100m), Minimum(2, -300m), Minimum(3, 50m), Minimum(4, -20m), Minimum(5, 10m), Minimum(6, 90m)]));
+        Assert.Null(OverdraftOutlook.Scenario([Minimum(1, -100m), Minimum(2, -50m)])!.ExitMonth); // sem saída no horizonte
+        Assert.Null(OverdraftOutlook.Scenario([Minimum(1, 100m), Minimum(2, 0m)]));              // nunca usa o limite
+        Assert.Null(OverdraftOutlook.Scenario([Minimum(1, -100m), Minimum(2, null)]));           // saldo desconhecido não vira zero
+    }
+
+    [Fact]
+    public void SpendingUpToTheTargetsLowersEveryMinimumByTheAccumulatedExtra_AndNeverAnticipatesTheExit()
+    {
+        // Extra de 1.500 em cada mês (1.000 fora dos cartões no próprio mês; 500 de cartão no mês seguinte).
+        ScenarioMonthFacts[] facts = [.. Enumerable.Range(1, 5).Select(m => Facts(m, null, 1000m * m, 0m, 0m, cardTarget: 500m, total: 1500m))];
+        OverdraftOutlookMonth[] known = [Minimum(1, -500m), Minimum(2, 1200m), Minimum(3, 4200m), Minimum(4, 7200m), Minimum(5, 9000m)];
+        var extra = OverdraftOutlook.UpToTargets(known, facts, ProjectionScenarios.Ceilings(facts));
+
+        Assert.Equal([-1500m, -1300m, 200m, 1700m, 2000m], extra.Select(m => m.Minimum));
+        Assert.Equal(("2026-02", "2026-03"), (OverdraftOutlook.Scenario(known)!.ExitMonth, OverdraftOutlook.Scenario(extra)!.ExitMonth));
+
+        // Sem metas nada é somado: os dois cenários são o mesmo.
+        ScenarioMonthFacts[] none = [.. facts.Select(f => f with { CardTarget = null, TotalTarget = null })];
+        Assert.Equal(known, OverdraftOutlook.UpToTargets(known, none, ProjectionScenarios.Ceilings(none)));
+    }
+
     [Theory]
     [InlineData(2500, 500, 1500, 4000)]   // cabe: 2.000 − 500 = 1.500 de reserva ainda não coberta, e o espaço é 2.500
     [InlineData(4500, 500, 500, 5000)]    // o espaço (500) limita a reserva

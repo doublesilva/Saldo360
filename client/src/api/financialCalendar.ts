@@ -222,22 +222,5 @@ export async function getFinancialCalendarBalances(
   return (await response.json()) as FinancialCalendarBalanceResponse
 }
 
-export async function getFinancialCalendarMonthlyProjection(
-  workspaceId: string,
-  from: string,
-  months = 6,
-  accountId?: string,
-  signal?: AbortSignal,
-): Promise<FinancialCalendarMonthlyProjectionResponse> {
-  const query = new URLSearchParams({ from, months: String(months) })
-  if (accountId) query.set('accountId', accountId)
-  const response = await fetch(
-    `/api/financial-workspaces/${encodeURIComponent(workspaceId)}/financial-calendar/monthly-projection?${query}`,
-    { signal, headers: jsonHeaders },
-  )
-  if (!response.ok) throw new Error(`Falha ao carregar o planejamento financeiro (HTTP ${response.status}).`)
-  return (await response.json()) as FinancialCalendarMonthlyProjectionResponse
-}
-
 /** Contas ativas e históricas podem aparecer na agenda e, portanto, no filtro. */
 export type FinancialCalendarAccount = Pick<FinancialAccount, 'id' | 'name' | 'isActive'>

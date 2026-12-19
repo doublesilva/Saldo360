@@ -3,7 +3,9 @@ import { formatDate } from '../../money'
 import type { Go } from './Overview'
 import { caveat, missingRateText, overdraftCostDetail, verdictText } from './decisionText'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
-import { isPositiveAmount, money, monthTitle, recoveryPendingText } from './overviewText'
+import { isPositiveAmount, money, recoveryPendingText } from './overviewText'
+import { OutlookPremises } from './OutlookPremises'
+import { exitSentence } from './outlookText'
 import type { OutlookLoad } from './useOverdraftOutlook'
 
 /** Motivo curto de a disponibilidade segura não ter valor: o código do servidor, na linguagem da tela. */
@@ -74,8 +76,8 @@ export function OverviewToday({ data, loading, outlook, competence, onNavigate }
   const usedAtClosing = decision.recovery.expectedClosingUsed
   const inOverdraft = isPositiveAmount(usedToday) || isPositiveAmount(usedAtClosing)
   const exit = outlook.state === 'ready'
-    ? outlook.outlook.exit ? `saída prevista em ${monthTitle(outlook.outlook.exit.month).toLowerCase()}` : 'sem saída prevista nos próximos meses'
-    : decision.recovery.projectedExitDate ? `saída prevista em ${formatDate(decision.recovery.projectedExitDate)}` : null
+    ? exitSentence(outlook.outlook)
+    : outlook.state === 'none' && decision.recovery.projectedExitDate ? `saída prevista em ${formatDate(decision.recovery.projectedExitDate)}, só com o já conhecido` : null
   const cost = decision.overdraftCost ?? null
   const own = decision.safeMargin.ownFundsAmount ?? null
   const now = current ? ' hoje → ' : ' na referência → '
@@ -96,7 +98,8 @@ export function OverviewToday({ data, loading, outlook, competence, onNavigate }
       {inOverdraft
         ? <div><dt>Cheque especial</dt>
           <dd><span className="ov-mono">{money(usedToday)}</span><span className="ov-meta">{now}</span><span className="ov-mono">{money(usedAtClosing)}</span><span className="ov-meta"> no fechamento</span>
-            {exit && <span className="ov-meta"> · {exit}</span>}</dd></div>
+            {exit && <span className="ov-meta"> · {exit}</span>}
+            {outlook.state === 'ready' && <OutlookPremises outlook={outlook.outlook} />}</dd></div>
         : <div><dt>Saldo</dt>
           <dd><span className="ov-mono">{money(decision.context.bankBalance)}</span><span className="ov-meta">{now}</span><span className="ov-mono">{money(decision.coverage.projectedClosing)}</span><span className="ov-meta"> no fechamento</span></dd></div>}
       {cost && <div><dt>Custo do cheque especial no mês</dt>

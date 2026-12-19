@@ -166,6 +166,7 @@
 .ov-more > summary::after,
 .ov-summary .ov-details > summary::after,
 .ov-trend .ov-details > summary::after,
+.ov-outlook__premises > summary::after,
 .ov-budget-area .ov-details > summary::after {
   content: '';
   width: .45rem;
@@ -178,6 +179,7 @@
 .ov-more[open] > summary::after,
 .ov-summary .ov-details[open] > summary::after,
 .ov-trend .ov-details[open] > summary::after,
+.ov-outlook__premises[open] > summary::after,
 .ov-budget-area .ov-details[open] > summary::after { transform: rotate(225deg); }
 .ov-table-wrap { overflow-x: auto; margin-top: .5rem; }
 .ov-table { width: 100%; border-collapse: collapse; font-size: .8125rem; }
@@ -539,6 +541,7 @@
 .ov-outlook__month { font-size: 1.5rem; font-weight: 650; line-height: 1.2; }
 .ov-outlook__peak { padding-top: .9rem; border-top: 1px solid var(--ov-border); }
 .ov-outlook__peak .ov-outlook__charges { margin-top: .5rem; }
+.ov-outlook__premises .ov-note-list { margin: .25rem 0 .5rem; padding: 0; list-style: none; gap: .4rem; overflow-wrap: anywhere; }
 .ov-outlook__peak-value { font-size: 1.0625rem; font-weight: 600; }
 
 /* Nível 3: movimentação e orçamento PF. */

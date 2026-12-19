@@ -20,7 +20,7 @@ public sealed partial class MonthlyPlanService
         var monthCount = (last.Year - first.Year) * 12 + last.Month - first.Month + 1;
         var forecast = await repository.LoadIncomeForecastAsync(workspaceId, first, through, today, ct);
         var pj = all.FirstOrDefault(a => a.IsActive && a.Id == forecast.Settings?.AccountId) ?? DefaultPjAccount(all);
-        var pf = all.FirstOrDefault(a => a.IsActive && a.IsPrimary && a.FinancialScope == FinancialScope.PF) ?? all.FirstOrDefault(a => a.IsActive && a.FinancialScope == FinancialScope.PF);
+        var pf = DefaultPfAccount(all);
         if (pj is null || pf is null) return null;
 
         var pjProjection = await monthlyProjection.GetAsync(workspaceId, userId, new(first, monthCount, pj.Id), ct, today);
@@ -64,10 +64,7 @@ public sealed partial class MonthlyPlanService
             var cardTarget = PlanActualService.BuildCardTarget(null, cardSlices, allCards.Select(c => c.Projection).ToList(), basis.CardBudgetTarget, f.CreditCardProjectionComplete);
             if (scenarioFacts is not null)
             {
-                var consumption = PlanActualCalculator.Consumption(f.RealizedExpense, f.CardPayments, f.PendingExpense, f.CreditCardOutstanding, cardSlices, f.PendingBankUncovered);
-                var dues = allCards.SelectMany(c => c.Projection.Invoices).Where(i => i.Competence == Key(f.Month)).Select(i => (DateOnly?)i.Due).ToList();
-                scenarioFacts.Add(new(f.Month, f.OpeningBalance, f.ClosingBalance, cardSlices.Sum(s => s.Projected), consumption.BankExpenses + consumption.PendingNonCard + consumption.PendingBank,
-                    basis.CardBudgetTarget, basis.AggregateTotalExpenses, dues.Count == 0 ? null : new DateOnly(dues.Max()!.Value.Year, dues.Max()!.Value.Month, 1)));
+                scenarioFacts.Add(ScenarioFactsFor(f, allCards, cardSlices, basis.CardBudgetTarget, basis.AggregateTotalExpenses));
             }
             var quality = new List<string>();
             if (!forecast.Effective) quality.Add(MonthlyPlanCalculator.CoverageReasons.IncomeForecastNotConfigured);
@@ -118,6 +115,21 @@ public sealed partial class MonthlyPlanService
         if (firstMonth.OpeningBalance is { } opening && lastMonth.ClosingBalance is { } closing)
             period = MonthlyPlanCalculator.Cents(OverdraftRecoveryRule.Used(opening) - OverdraftRecoveryRule.Used(closing));
         return new(forecast.Effective, pj.Id, pj.Name, pf.Id, pf.Name, period, months, forecast.Inferred);
+    }
+
+    /// <summary>A conta PF das metas e da projeção consolidada: a principal; sem principal, a primeira ativa.</summary>
+    private static FinancialAccountDto? DefaultPfAccount(IReadOnlyList<FinancialAccountDto> all) =>
+        all.FirstOrDefault(a => a.IsActive && a.IsPrimary && a.FinancialScope == FinancialScope.PF) ?? all.FirstOrDefault(a => a.IsActive && a.FinancialScope == FinancialScope.PF);
+
+    /// <summary>Fatos de um mês da conta PF para o cenário Tetos: saldo da Agenda, consumo já projetado e as metas do mês.</summary>
+    private static ScenarioMonthFacts ScenarioFactsFor(FinancialCalendarMonthlyProjectionMonth f,
+        IReadOnlyList<(Saldo360.Application.CreditCards.Projection.CardProjection Projection, IReadOnlyList<Saldo360.Application.Pluggy.PluggyBillFact> Bills)> allCards,
+        IReadOnlyList<CardSlice> cardSlices, decimal? cardTarget, decimal? totalTarget)
+    {
+        var consumption = PlanActualCalculator.Consumption(f.RealizedExpense, f.CardPayments, f.PendingExpense, f.CreditCardOutstanding, cardSlices, f.PendingBankUncovered);
+        var dues = allCards.SelectMany(c => c.Projection.Invoices).Where(i => i.Competence == Key(f.Month)).Select(i => (DateOnly?)i.Due).ToList();
+        return new(f.Month, f.OpeningBalance, f.ClosingBalance, cardSlices.Sum(s => s.Projected), consumption.BankExpenses + consumption.PendingNonCard + consumption.PendingBank,
+            cardTarget, totalTarget, dues.Count == 0 ? null : new DateOnly(dues.Max()!.Value.Year, dues.Max()!.Value.Month, 1));
     }
 
     private static IntegratedIncomeDto IncomeFor(IncomeForecastView forecast, IReadOnlyList<IncomeForecastOccurrence> occurrences, decimal realizedIncome)

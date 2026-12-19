@@ -128,6 +128,20 @@ export function getMonthlyPlan(workspaceId: string, competence: string, scope: P
   })
 }
 
+/** Saída do cheque especial num cenário. `exitMonth` nulo = sem saída no horizonte. Dinheiro como texto decimal exato, sem sinal. */
+export interface OverdraftScenario { exitMonth: string | null; deepestMonth: string; deepestUsed: string }
+/**
+ * FINUX-43: `known` só com o já conhecido (nulo = a conta não usa o limite no horizonte ou falta saldo); `targets` gastando até as metas. `targetsState`: Applied, NotDefined (sem metas) ou
+ * OtherAccount (as metas são da conta PF principal). `charges`: juros e IOF estimados até a saída de `known`, ou no horizonte.
+ */
+export interface OverdraftOutlook {
+  accountId: string; horizonMonths: number; known: OverdraftScenario | null; targets: OverdraftScenario | null; targetsState: 'Applied' | 'NotDefined' | 'OtherAccount'
+  monthsWithoutTargets: string[]; charges: string | null; chargesIncluded: boolean
+}
+
+export const getOverdraftOutlook = (workspaceId: string, accountId: string, signal?: AbortSignal): Promise<OverdraftOutlook> =>
+  requestJson<OverdraftOutlook>(`${base(workspaceId)}/overdraft-outlook?${new URLSearchParams({ accountId })}`, { ...read, signal }, { fallback: 'Falha ao carregar a saída do cheque especial.' })
+
 export function getSixMonthPlan(workspaceId: string, from: string, scope: PlanScopeChoice, signal?: AbortSignal): Promise<SixMonthPlan> {
   const query = new URLSearchParams({ from, scope: scope.kind })
   if (scope.kind === 'account' && scope.accountId) query.set('accountId', scope.accountId)

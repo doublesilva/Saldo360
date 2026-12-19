@@ -10,6 +10,7 @@ namespace Saldo360.Api.MonthlyPlan;
 /// <item><c>GET monthly-plan?competence=yyyy-MM&amp;scope=primary|all|account&amp;accountId=</c>: o mês, com a realização do Dashboard.</item>
 /// <item><c>GET monthly-plan/six-months?from=yyyy-MM&amp;scope=&amp;accountId=</c>: o mês e os cinco seguintes.</item>
 /// <item><c>GET monthly-plan/projection?from=yyyy-MM&amp;months=1..36</c> (Entrega 2): projeção consolidada com os cenários Atual e Tetos.</item>
+/// <item><c>GET monthly-plan/overdraft-outlook?accountId=</c> (FINUX-43): mês de saída do cheque especial só com o já conhecido e gastando até as metas.</item>
 /// <item><c>POST|PUT|DELETE monthly-plan/lines[/{id}]</c>: receitas, despesas e transferências previstas.</item>
 /// <item><c>PUT|DELETE monthly-plan/category-limits</c>: limite mensal por categoria.</item>
 /// <item><c>GET monthly-plan/history?competence=&amp;subjectId=</c>, <c>POST monthly-plan/copy</c>.</item>
@@ -31,6 +32,7 @@ public static class MonthlyPlanEndpoints
         group.MapGet("/six-months", SixMonths);
         group.MapPost("/simulation", Simulate).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapGet("/projection", Projection);
+        group.MapGet("/overdraft-outlook", OverdraftOutlook);
         group.MapGet("/food-provision", FoodProvision);
         group.MapPut("/food-provision", SaveFoodProvision).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapPut("/food-provision/months/{competence}", SaveFoodProvisionMonth).AddEndpointFilter<ValidateCsrfTokenFilter>();
@@ -80,6 +82,9 @@ public static class MonthlyPlanEndpoints
 
     private static Task<IResult> Projection(Guid workspaceId, string? from, int? months, CurrentUser user, MonthlyPlanService service, CancellationToken ct) =>
         Run(user, ct, id => service.ProjectionAsync(workspaceId, id, from, months, ct));
+
+    private static Task<IResult> OverdraftOutlook(Guid workspaceId, Guid accountId, CurrentUser user, MonthlyPlanService service, CancellationToken ct) =>
+        Run(user, ct, id => service.OverdraftOutlookAsync(workspaceId, id, accountId, ct));
 
     private static Task<IResult> History(Guid workspaceId, string? competence, Guid? subjectId, CurrentUser user, MonthlyPlanService service, CancellationToken ct) =>
         Run(user, ct, id => service.HistoryAsync(workspaceId, id, competence, subjectId, ct));

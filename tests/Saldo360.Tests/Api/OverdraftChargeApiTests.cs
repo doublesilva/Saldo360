@@ -103,6 +103,57 @@ public sealed class OverdraftChargeApiTests(PostgresFixture postgres) : Postgres
         Assert.Contains(Charges(balances), c => c.Date == "2027-01-15");
     }
 
+    // ---- FINUX-43: saída em faixa ---------------------------------------------------------------------------------------------------------------------
+
+    private static (string?, string?, string?)? Scenario(JsonElement outlook, string name) => outlook.GetProperty(name) is { ValueKind: JsonValueKind.Object } s
+        ? (s.GetProperty("exitMonth").GetString(), s.GetProperty("deepestMonth").GetString(), s.GetProperty("deepestUsed").GetString()) : null;
+
+    [Fact]
+    public async Task TheExitIsARange_FromTheKnownCommitmentsToTheBudgetTargets_AndReadingWritesNothing()
+    {
+        var s = await ArrangeAsync("od-faixa", null, null);
+        var income = (await JsonAsync(await SendWithCsrfAsync(HttpMethod.Post, $"{s.Root}/categories", s.Session, new { name = "Receitas", type = "Income" }), HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        for (var month = 1; month <= 11; month++)
+            await JsonAsync(await SendWithCsrfAsync(HttpMethod.Post, $"{s.Root}/planned-transactions", s.Session,
+                new { accountId = s.Pf, categoryId = income, type = "Income", amount = "4000.00", dueDate = $"2027-{month:00}-10", description = "Receita prevista" }), HttpStatusCode.Created);
+        Task<JsonElement> Outlook(Guid account) => GetAsync(s, $"monthly-plan/overdraft-outlook?accountId={account}");
+
+        // Sem metas: uma data só, com o motivo. −9.000 + 4.000 por mês: abril é o primeiro mês positivo do início ao fim.
+        var alone = await Outlook(s.Pf);
+        Assert.Equal(("2027-04", "2026-12", "9000.00"), Scenario(alone, "known"));
+        Assert.Equal(("NotDefined", (object?)null, 12, false), (alone.GetProperty("targetsState").GetString(), Scenario(alone, "targets"), alone.GetProperty("horizonMonths").GetInt32(), alone.GetProperty("chargesIncluded").GetBoolean()));
+
+        // Metas de 1.500 por mês (500 nos cartões): o gasto extra acumulado leva a saída para junho.
+        foreach (var (target, amount) in new[] { ("AllCards", 500m), ("TotalExpenses", 1500m) })
+            await JsonAsync(await SendWithCsrfAsync(HttpMethod.Post, $"{s.Root}/budgets/effective/changes", s.Session, new { competence = "2026-12", target, mode = "ThisAndNext", action = "Set", amount }));
+        await using var db = Db();
+        var before = (await db.FinancialTransactions.CountAsync(), await db.FinancialPlannedTransactions.CountAsync(), await db.FinancialBudgets.CountAsync(), await db.FinancialBudgetRuleChanges.CountAsync());
+        var range = await Outlook(s.Pf);
+        Assert.Equal(Scenario(alone, "known"), Scenario(range, "known"));
+        Assert.Equal(("2027-06", "2027-01", "11500.00"), Scenario(range, "targets"));
+        Assert.Equal(("Applied", 0), (range.GetProperty("targetsState").GetString(), range.GetProperty("monthsWithoutTargets").GetArrayLength()));
+        Assert.Equal(before, (await db.FinancialTransactions.CountAsync(), await db.FinancialPlannedTransactions.CountAsync(), await db.FinancialBudgets.CountAsync(), await db.FinancialBudgetRuleChanges.CountAsync()));
+
+        // As metas são da conta PF principal: outra conta tem só o cenário conhecido. Orçamento de outra pessoa não é encontrado.
+        var other = (await JsonAsync(await SendWithCsrfAsync(HttpMethod.Post, $"{s.Root}/accounts", s.Session, new { name = "Conta B", type = "Checking", financialScope = "PF", openingBalance = "-50.00", openingBalanceDate = "2026-10-01" }),
+            HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        var second = await Outlook(other);
+        Assert.Equal(("OtherAccount", (object?)null), (second.GetProperty("targetsState").GetString(), Scenario(second, "targets")));
+        Assert.Equal((null, "2026-12", "50.00"), Scenario(second, "known")); // sem saída nos 12 meses
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, $"{s.Root}/monthly-plan/overdraft-outlook?accountId={s.Pf}", await SignInAsync("od-faixa-outro"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, $"{s.Root}/monthly-plan/overdraft-outlook?accountId={Guid.NewGuid()}", s.Session)).StatusCode);
+    }
+
+    [Fact]
+    public async Task TheEstimatedChargesFollowTheKnownScenario()
+    {
+        var s = await ArrangeAsync("od-faixa-juros");
+        var outlook = await GetAsync(s, $"monthly-plan/overdraft-outlook?accountId={s.Pf}");
+        var last = (await GetAsync(s, $"financial-calendar/monthly-projection?from=2026-12&months=12&accountId={s.Pf}")).GetProperty("months").EnumerateArray().Last();
+        Assert.True(outlook.GetProperty("chargesIncluded").GetBoolean());
+        Assert.Equal(last.GetProperty("accumulatedOverdraftCharges").GetString(), outlook.GetProperty("charges").GetString()); // sem saída: o horizonte todo
+    }
+
     private static JsonElement Cost(JsonElement overview) => overview.GetProperty("decision").GetProperty("overdraftCost");
 
     private static (string?, string?, string?, string?, string?) Parts(JsonElement cost) => (cost.GetProperty("state").GetString(), cost.GetProperty("total").GetString(),
