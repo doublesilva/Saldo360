@@ -7,7 +7,7 @@ import { FinancialAmount } from '../FinancialAmount'
 import { Icon } from '../Icon'
 import { OperationalError } from '../OperationalFeedback'
 import type { ResultBlock } from './OverviewResult'
-import { LoadingNote, Skeleton } from './OverviewSkeleton'
+import { LoadingNote, Skeleton, TextReserve } from './OverviewSkeleton'
 import { balanceTrend, nearestPoint, type BalanceTrend, type TrendPoint } from './balanceTrend'
 import { dayMonth, money, monthTitle, unavailableBalanceReasons } from './overviewText'
 import { useLoad } from './useLoad'
@@ -34,7 +34,7 @@ export function OverviewBalanceTrend({ workspaceId, competence, accountId, refre
         {trend.belowFrom !== null && <li><i className="ov-legend__below" />Abaixo de zero</li>}
       </ul>}
     </header>
-    {loading ? <><LoadingNote>Carregando a evolução do saldo</LoadingNote><Skeleton width="100%" height="12rem" /></>
+    {loading ? <><LoadingNote>Carregando a evolução do saldo</LoadingNote><TrendReserve minimum={competence >= todayInSaoPaulo().slice(0, 7)} /></>
       : block.error ? <p className="ov-empty">Indisponível enquanto o resumo do mês não carrega.</p>
         : load.state === 'error' ? <OperationalError error={load.error} onRetry={retry} retryLabel="Recarregar a evolução do saldo" />
           : trend && balance ? <><TrendChart trend={trend} competence={competence} /><DayTable days={balance.days} /></>
@@ -44,6 +44,13 @@ export function OverviewBalanceTrend({ workspaceId, competence, accountId, refre
     </article>}
   </section>
 }
+
+/** Mesma estrutura do gráfico carregado (área, eixo, tabela recolhida e menor saldo), para o que vem embaixo não descer quando os dados chegam. `minimum`: mês encerrado não mostra o menor saldo. */
+const TrendReserve = ({ minimum }: { minimum: boolean }) => <>
+  <div className="ov-trend__chart" aria-hidden="true"><div className="ov-trend__plot"><Skeleton width="100%" height="100%" /></div><div className="ov-trend__axis" /></div>
+  <div className="ov-trend__details-reserve" aria-hidden="true"><Skeleton width="8rem" height=".8rem" /></div>
+  {minimum && <div className="ov-trend__minimum"><TextReserve like="Menor saldo previsto R$\u00a000.000,00 em 00/00/0000" /></div>}
+</>
 
 /** Dia do menor saldo: só faz sentido numa conta; no consolidado cada conta tem o seu. */
 const minimumWhen = ({ coverage: { accounts } }: FinancialDecision) => accounts.length > 1 ? 'no conjunto das contas' : accounts[0]?.minimumDate ? `em ${formatDate(accounts[0].minimumDate)}` : ''

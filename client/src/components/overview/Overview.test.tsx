@@ -1583,6 +1583,19 @@ describe('Visão Geral — saúde da automação bancária', () => {
     expect(await screen.findByRole('button', { name: /^Sincronizado 14\/10 às 10:33/ })).toBeTruthy()
   })
 
+  it('enquanto carrega, cartões de saldo e gráfico já têm a estrutura final, sem nenhum valor no texto', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {}))); const { unmount } = renderPage('2099-01')
+    const reserves = [...document.querySelectorAll('.ov-kpi-card .ov-skeleton--text')]
+    expect(reserves).toHaveLength(6) // valor e texto de apoio de cada um dos três
+    expect(reserves[5].getAttribute('data-like')).toContain('saldo inicial de') // o que quebra em mais linhas
+    const trend = document.querySelector('.ov-trend')!
+    for (const part of ['.ov-trend__plot', '.ov-trend__axis', '.ov-trend__details-reserve', '.ov-trend__minimum']) expect(trend.querySelector(part)).not.toBeNull()
+    expect(document.querySelector('.ov-dashboard-lead')!.textContent).not.toMatch(/R\$/)
+    expect([...document.querySelectorAll('.ov-skeleton')].every(item => item.getAttribute('aria-hidden') === 'true')).toBe(true)
+    unmount(); renderPage('2020-01')
+    expect(document.querySelector('.ov-trend__minimum')).toBeNull() // mês encerrado não mostra o menor saldo previsto
+  })
+
   it('enquanto carrega, o lugar do selo já existe e não afirma nada; se tudo falhar, ele sai', async () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {}))); renderPage()
     const place = document.querySelector('.ov-quality-badge')!
