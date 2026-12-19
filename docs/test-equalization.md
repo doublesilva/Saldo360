@@ -33,7 +33,7 @@ Meta do usuário: o step de testes do backend em no máximo 5 minutos. Remover t
 
 ### Como funciona
 
-- `scripts/ci/make-test-shards.py <trx> [N]` gera `scripts/ci/test-shards.json` (balanceamento guloso por duração; a classe gigante `PluggyFinancialIntegrationTests` é dividida por método).
+- `scripts/ci/make-test-shards.py N EXECUCAO [EXECUCAO...]` gera `scripts/ci/test-shards.json` (média de uma ou mais execuções; balanceamento guloso por duração; a classe gigante `PluggyFinancialIntegrationTests` é dividida por método). O tempo da fatia é o da sua **fila mais longa**: cada coleção do xUnit roda um teste por vez, e as duas coleções com PostgreSQL correm em paralelo. Equilibrar só a soma deixou uma fatia com 436 s em uma fila e 69 s na outra (19/12/2026).
 - `scripts/ci/test-shard-filter.py N` imprime o filtro do `dotnet test --filter` da fatia N. A última fatia roda as suas unidades **e** a negação de tudo que está listado: **teste novo ou renomeado nunca fica sem fatia**.
 - `ci.yml`: job `backend` com `strategy.matrix.shard` (8 fatias no FULL; 1 fatia fora do FULL, que roda o perfil FAST como antes), `fail-fast: false`, timeout do job 15 min e do step de teste 8 min (teto de segurança; a meta é 5 min), TRX e artefato por fatia. `ci-success` e `ci-full-success` continuam exigindo `backend` com sucesso (resultado agregado das fatias): **a suíte completa e a CI continuam requisito antes do deploy**.
 - `CiShardContractTests` verifica que as fatias são disjuntas, que a última recolhe o não listado e que a matriz do workflow tem o número de fatias do arquivo.
