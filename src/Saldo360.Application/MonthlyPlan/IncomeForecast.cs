@@ -41,6 +41,9 @@ public sealed record IncomeForecastOccurrence(
     /// <summary>Valor que entra no caixa projetado na data do recebimento.</summary>
     public decimal CashAmount => ProjectsCash ? Residual : 0m;
 
+    /// <summary>No mês de pagamento entrou, sem pagador reconhecido, o bastante para cobrir o que falta. Não liquida a competência, mas ela deixa de disputar recebimentos posteriores.</summary>
+    public bool ProbablyReceived => Residual > 0m && UnidentifiedAmount >= Residual;
+
     /// <summary>Recebimento vinculado acima do esperado: o valor efetivo é preservado e a divergência fica visível.</summary>
     public decimal Excess => Status == IncomeForecastStatus.Dismissed ? 0m : Math.Max(0m, RealizedAmount - GrossAmount);
 }

@@ -49,9 +49,9 @@ P0 cobre confiabilidade financeira e precede a liberação dos novos indicadores
 
 | ID | Tarefa | Prioridade | Situação | Referência ou escopo |
 | --- | --- | --- | --- | --- |
-| FINUX-01 | Auditoria integral das projeções PF/PJ | P0 | Parcial: falta registrar a classificação da conta PJ | Reproduzir divergências de dezembro e confirmar a classificação da conta Nubank PJ com evidência. |
+| FINUX-01 | Auditoria integral das projeções PF/PJ | P0 | Entregue, homologado em 19/12/2026 | Reproduzir divergências de dezembro e confirmar a classificação da conta Nubank PJ com evidência. |
 | FINUX-02 | Unificar os motores de cálculo da Visão Geral | P0 | Parcial: leituras compartilhadas, motores não consolidados | Reutilizar T10.1 e PROJ-01. Comparar eventos, escopos e snapshots antes de consolidar. |
-| FINUX-03 | Validar recebimentos PJ por competência trabalhada | P0 | Parcial: regressão sintética; falta registrar a conferência com dados reais | PROJ-06 e 883485f cobrem a previsão. Validar regressão de novembro trabalhado com pagamento em dezembro. |
+| FINUX-03 | Validar recebimentos PJ por competência trabalhada | P0 | Entregue, homologado em 19/12/2026 | PROJ-06 e 883485f cobrem a previsão. Validar regressão de novembro trabalhado com pagamento em dezembro. |
 | FINUX-04 | Validar reserva tributária sobre recebimentos efetivos do mês anterior | P0 | Entregue, homologado em 16/12/2026 | 24f1647 registra validação local no histórico. Reproduzir o valor zerado observado e verificar cobertura da tela. |
 | FINUX-05 | Integrar repasses automáticos ao motor de projeção | P0 | Entregue, homologado em 16/12/2026 | Consolidar com PROJ-06 e item 5. Verificar inclusão nas projeções individuais e neutralização no consolidado. |
 | FINUX-06 | Eliminar diferenças de saldo não explicadas | P0 | Entregue, homologado em 16/12/2026 | Amarrar conciliação, caixa e cheque especial à auditoria 01. Documentar diferenças legítimas de escopo ou referência. |
@@ -94,7 +94,7 @@ P0 cobre confiabilidade financeira e precede a liberação dos novos indicadores
 
 Avaliação conjunta das perspectivas de UX, arquitetura .NET e análise financeira ([memória dos agentes](AGENT-MEMORY.md)), feita sobre o código de `b4e16f9`, este backlog e as [capturas sintéticas de FINUX-32](finux-capturas/RELATORIO.md). A tela em produção não foi inspecionada nesta revisão.
 
-- **Sequência.** Os indicadores P1 e P2 foram liberados antes da homologação P0 com dados reais (FINUX-01, 03 a 06 e issues #8 a #11). Em 16/12/2026 foram homologados FINUX-04, 05 e 06; faltam os registros finais de FINUX-01 e 03. Até lá, os indicadores de decisão devem ser apresentados como preliminares.
+- **Sequência.** Os indicadores P1 e P2 foram liberados antes da homologação P0 com dados reais (FINUX-01, 03 a 06 e issues #8 a #11). Em 16/12/2026 foram homologados FINUX-04, 05 e 06 e, em 19/12/2026, FINUX-01 e 03. Continuam abertos FINUX-02, FINUX-07 e a issue #11; a projeção com cobertura parcial segue identificada como preliminar.
 - **Parciais.** FINUX-07 (contrato de qualidade), FINUX-13 (cobertura de despesas essenciais indisponível), FINUX-17 (composição do fluxo de caixa detalhada item a item; demais indicadores ainda sem detalhamento), FINUX-32 (D9, D10, compreensão em 10 segundos e leitor de tela) e FINUX-33 (demais telas).
 - **UX mobile.** Nas capturas de 390×844, a Visão Geral tem cerca de 5,5 alturas de tela e a primeira ação começa por volta de 1,6 tela. As respostas de decisão (disponibilidade segura, menor saldo projetado, saída do cheque especial) ficam no bloco recolhido "Saúde financeira e disponibilidade". O mobile é a composição desktop empilhada. Decisão proposta: visão mobile dedicada (FINUX-35), sem backend separado.
 - **Novos itens.** FINUX-34 a FINUX-40 acima.
@@ -298,6 +298,14 @@ Resultado em produção em 16/12/2026 (commit `253cd9e`): o conjunto voltou a se
 Pix pago com o cartão e itens antigos cobrados em fatura nova (issue #10): conferidos em produção em 16/12/2026, depois da sincronização automática. O Pix pendente saiu da revisão sem decisão manual e a fatura de outubro do cartão PF passou a fechar com o total do banco.
 
 Pix agendado de R$ 4.200,00 (FINUX-01): conferido em produção em 16/12/2026. O agendamento foi descartado pelo usuário, não aparece mais no banco e está fora das projeções. Nenhuma correção é necessária.
+
+Homologação de 19/12/2026 (FINUX-01 e FINUX-03, issue #42). Leitura em produção, versão `f9d620d`, de dezembro de 2026 a maio de 2027, nos recortes PF, PJ e conjunto.
+
+- **Projeções PF/PJ (FINUX-01).** O fechamento de cada mês é o mesmo, sem diferença de centavos, na Agenda mensal, na evolução diária, no plano de seis meses e no planejamento integrado. PF mais PJ é igual ao conjunto nos seis meses, e o repasse que sai da PJ é o que entra na PF. Na PJ, abertura, recebimento, repasse e tributo pago de dezembro resultam no saldo informado pelo banco.
+- **Classificação da conta Nubank PJ (FINUX-01).** Confirmada como conta da empresa: está cadastrada como PJ, um Pix da conta PF para o QR Code da empresa foi creditado nela, recebe desde novembro, pela data e pelo valor, os pagamentos mensais que antes entravam na conta anterior, e paga os tributos federais e o empréstimo da empresa. A conta PJ anterior, encerrada, está inativa e não participa das projeções.
+- **Recebimento por competência trabalhada (FINUX-03).** O trabalho de novembro foi recebido em dezembro e vinculado à competência certa; a previsão deixou de projetar esse valor, sem duplicar. Os dias úteis das seis competências, de novembro a abril, conferem com o calendário de São Paulo, incluindo o Carnaval e a Sexta-feira Santa. A reserva de cada mês é 11% do recebimento do mês anterior. Nos três últimos pagamentos, o recebido ficou acima do esperado pelos dias úteis e chegou no dia 9 ou 10: a previsão tem sido conservadora.
+- **Divergência corrigida: aviso indevido em dezembro.** A tela dizia que mais de uma competência disputava o recebimento, o que não ocorreu. O pagamento de novembro foi o primeiro na conta nova; sem histórico do pagador, ficou como não identificado, a competência de outubro permaneceu vencida e dezembro foi marcado como ambíguo. Saldos e projeções não mudavam. Agora não disputa a competência vencida que tem, no próprio mês de pagamento, uma entrada não identificada que cobre o que falta ([PROJ-06](PROJ-06-previsao-receita-pj-repasse.md)).
+- **Limitação.** O Nubank descreve toda entrada com o mesmo texto genérico, sem o pagador. Nessa conta, uma entrada de outra origem pode ser tomada como pagamento do cliente, exceto a transferência entre contas próprias já reconhecida.
 
 ### P0 — Baixa automática de débitos recorrentes
 

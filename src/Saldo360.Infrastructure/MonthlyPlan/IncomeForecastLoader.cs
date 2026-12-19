@@ -58,6 +58,7 @@ internal static class IncomeForecastLoader
 
         // Cada recebimento vinculado é consumido uma única vez: competências com o mesmo mês de pagamento dividem o que entrou, da mais antiga para a mais nova. O histórico do pagador
         // diz QUEM pagou, não QUAL competência: se há mais de uma competência disputando o mesmo dinheiro (mesmo mês ou valor atrasado anterior), o vínculo é sinalizado como ambíguo.
+        // O valor atrasado que tem o próprio pagamento provável no mês dele (primeiro recebimento numa conta nova) não disputa.
         var pools = new Dictionary<DateOnly, IncomeReceiptEvidence>();
         var candidates = new List<(DateOnly Worked, DateOnly Payment, IncomeForecastMonthOverride? Adjust)>();
         foreach (var worked in IncomeForecastCalculator.WorkedMonthsFor(settings, taxBasisFrom, through))
@@ -75,7 +76,7 @@ internal static class IncomeForecastLoader
                     receiptRows.Where(r => r.Date.Year == payment.Year && r.Date.Month == payment.Month),
                     receiptRows.Where(r => r.Date < paymentMonth && r.Date >= paymentMonth.AddMonths(-IncomeInference.WindowMonths)));
             var occurrence = IncomeForecastCalculator.Occurrence(settings, worked, IncomeForecastCalculator.BusinessDays(worked, userNonWorking), adjust, pool, today);
-            var competing = candidates.Count(c => new DateOnly(c.Payment.Year, c.Payment.Month, 1) == paymentMonth) > 1 || occurrences.Any(o => o.Overdue);
+            var competing = candidates.Count(c => new DateOnly(c.Payment.Year, c.Payment.Month, 1) == paymentMonth) > 1 || occurrences.Any(o => o.Overdue && !o.ProbablyReceived);
             occurrences.Add(competing && pool.Linked > 0m ? occurrence with { Ambiguous = true } : occurrence);
             pools[paymentMonth] = new(Math.Max(0m, pool.Linked - occurrence.GrossAmount), 0m);
         }

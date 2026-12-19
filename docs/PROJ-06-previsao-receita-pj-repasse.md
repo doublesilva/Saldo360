@@ -51,6 +51,8 @@ Os testes da PROJ-01 que fixavam o saldo da PF com um repasse previsto, a reserv
 
 Residual com data de recebimento anterior a hoje fica `Overdue`: continua identificado, mas **não** vira entrada de caixa hoje e nenhuma data nova é inventada. Cobertura parcial sinaliza `IncomeReceiptOverdue`, `IncomeReceiptUnidentified` (pode duplicar a previsão) e `IncomeReceiptExceedsForecast`. A reserva de tributos incide uma vez sobre o maior entre esperado e recebido.
 
+**Associação ambígua.** `IncomeReceiptAmbiguous` indica que mais de uma competência disputa o mesmo recebimento: duas pagas no mesmo mês, ou uma anterior vencida. A vencida não disputa quando, no próprio mês de pagamento, entrou um valor não identificado que cobre o que falta (`ProbablyReceived`), como no primeiro recebimento de uma conta nova. Ela continua sem liquidação.
+
 **Repasse.** O gatilho é só o recebimento previsto que ainda projeta caixa (o antigo gatilho "hoje" foi removido). A janela de proteção vai do recebimento até a véspera do próximo recebimento esperado (sem próximo, até o fim do mês seguinte); o resultado de uma data não depende da extensão da consulta, e a leitura de dados passa um mês do horizonte para cobrir a janela do último repasse. A PJ nunca fica negativa nem consome reservas. Sem schema novo nem migration.
 
 **Limitações.** O vínculo por pagador exige histórico (sem ele, nada é vinculado e a entrada é sinalizada). Tributo de receita inferida continua não configurado (sinalizado, não inventado).

@@ -190,6 +190,26 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
         Assert.Contains("IncomeReceiptAmbiguous", month.GetProperty("quality").EnumerateArray().Select(q => q.GetString()));
         Assert.False(month.GetProperty("complete").GetBoolean());
     }
+
+    [Theory]
+    [InlineData("20000.00", false)] // cobre o esperado do mês anterior: a competência vencida tem o próprio pagamento provável
+    [InlineData("100.00", true)] // não cobre: o pagamento atrasado ainda pode estar no recebimento deste mês
+    public async Task TheFirstReceiptInANewAccount_OnlyDisputesTheNextMonth_WhenItDoesNotCoverItsOwnCompetence(string firstReceipt, bool ambiguous)
+    {
+        var s = await ArrangeAsync();
+        await JsonAsync(await SaveForecastAsync(s, day: 10));
+        var lastMonth = ThisMonth.AddMonths(-1);
+        await TransactionAsync(s, s.Pj, "Income", firstReceipt, lastMonth.AddDays(8)); // primeiro da conta: sem histórico do pagador, fica não identificado
+        await TransactionAsync(s, s.Pj, "Income", "20000.00", ThisMonth.AddDays(8));
+
+        var month = Integrated(await SixMonthsAsync(s), 0);
+
+        Assert.Equal("Realized", Text(month, "income", "source"));
+        Assert.Equal(20000m, Num(month, "income", "realizedIncome"));
+        Assert.Equal(0m, Num(month, "pj", "pendingIncome"));
+        Assert.Equal(ambiguous, month.GetProperty("quality").EnumerateArray().Any(q => q.GetString() == "IncomeReceiptAmbiguous"));
+    }
+
     [Fact]
     public async Task APartialLinkedReceipt_LeavesTheResidualProjected_AndAnUnrelatedDepositSettlesNothing()
     {
