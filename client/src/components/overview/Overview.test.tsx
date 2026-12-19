@@ -1578,6 +1578,17 @@ describe('Visão Geral — saúde da automação bancária', () => {
       overview: withDecision({ context: { ...base.context, source: { accounts: 1, integrated: 1, synced: 1, oldestSyncAt: '2026-10-14T13:33:00Z' } } }) }); renderPage()
     expect(await screen.findByRole('button', { name: /^Banco sincronizado 14\/10\/2026 às 10:33/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /14:05/ })).toBeNull() // horário da conexão (17:05 UTC) não é o dos dados exibidos
+    // No celular o selo é curto, para caber em uma linha.
+    cleanup(); vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })); renderPage()
+    expect(await screen.findByRole('button', { name: /^Sincronizado 14\/10 às 10:33/ })).toBeTruthy()
+  })
+
+  it('enquanto carrega, o lugar do selo já existe e não afirma nada; se tudo falhar, ele sai', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {}))); renderPage()
+    const place = document.querySelector('.ov-quality-badge')!
+    expect(place.querySelector('.ov-skeleton')).not.toBeNull(); expect(text(place)).toBe('')
+    cleanup(); vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('{}', { status: 500 })))); renderPage()
+    await waitFor(() => expect(document.querySelector('.ov-quality-badge')).toBeNull())
   })
 
   it('em dia: estado em texto, sem ação e sem aviso de impacto', async () => {

@@ -91,6 +91,13 @@ describe('Composição Folio', () => {
     }
   })
 
+  it('os dados que chegam depois não mudam a quebra do cabeçalho: o título tem base fixa, e conta e sino têm largura reservada', () => {
+    expect(css).toMatch(/\.ov-header__title \{ flex: 1 1 100%; min-width: 0; \}/)
+    expect(css).toMatch(/\.ov-filters select \{ width: 16rem; \}/)
+    expect(css).toMatch(/\.ov-bell > button \{ min-width: 3\.75rem; \}/)
+    expect(css).toMatch(/@container ov \(min-width: 72rem\) \{\s*\.ov-header \{ flex-wrap: nowrap; \}/)
+  })
+
   it('a recuperação do cheque especial é compacta, dentro do bloco do saldo, com medidor acessível', () => {
     const hero = src('components/overview/OverviewBalanceCard.tsx')
     expect(existsSync(join(overviewDir, 'OverviewHero.tsx'))).toBe(false)

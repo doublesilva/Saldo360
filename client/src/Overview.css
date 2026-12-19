@@ -386,6 +386,17 @@
 }
 
 /* Alvos de toque no celular (44 px) */
+/* Os dados que chegam depois (conta, selo, avisos) não mudam a quebra do cabeçalho: ela depende só da largura disponível. */
+@media (min-width: 42.01rem) {
+  .ov-header__title { flex: 1 1 100%; min-width: 0; }
+  .ov-filters select { width: 16rem; }
+  .ov .ov-header .ov-bell > button { min-width: 3.75rem; }
+  @container ov (min-width: 72rem) {
+    .ov-header { flex-wrap: nowrap; }
+    .ov-header__title { flex-basis: 0; }
+    .ov-filters { flex: none; }
+  }
+}
 @media (max-width: 42rem) {
   .ov button, .ov .ov-link, .ov .ov-icon-button, .ov-month input, .ov-filters select { min-height: 2.75rem; }
   .ov-filters { width: 100%; }

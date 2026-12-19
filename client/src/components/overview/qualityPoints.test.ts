@@ -24,6 +24,12 @@ describe('FINUX-36: horário do selo pelo recorte exibido', () => {
     expect(syncedLabel(src(0, 0, 0, null), null, true)).toBe('Sem sincronização com o banco')
     expect(syncedLabel(undefined, null, false)).toBe('Sem integração bancária')
   })
+  it('no celular o texto é curto, e com várias contas diz até quando todas estão sincronizadas', () => {
+    expect(syncedLabel(src(1, 1, 1, '2026-12-17T13:33:00Z'), null, true, true)).toBe('Sincronizado 17/12 às 10:33')
+    expect(syncedLabel(src(2, 2, 2, '2026-12-17T13:33:00Z'), '2026-12-17T16:01:00Z', true, true)).toBe('Sincronizado até 17/12 às 10:33')
+    expect(syncedLabel(null, '2026-12-17T16:01:00Z', true, true)).toBe('Sincronizado 17/12 às 13:01')
+    expect(syncedLabel(src(2, 2, 1, '2026-12-17T13:33:00Z'), null, true, true)).toBe('1 de 2 contas sincronizadas')
+  })
 })
 
 describe('dateTime no fuso de Brasília', () => {

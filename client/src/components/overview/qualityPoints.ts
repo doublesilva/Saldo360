@@ -1,6 +1,6 @@
 import type { BankSource, DashboardOverview } from '../../api/overview'
 import type { PlanActualDashboard } from '../../api/planActual'
-import { dateTime, explain } from './overviewText'
+import { dateTime, dayTime, explain } from './overviewText'
 
 /** Nome de cada bloco de qualidade do servidor, na linguagem da tela. */
 const blockLabels: Record<string, string> = {
@@ -33,13 +33,16 @@ export function qualityPoints(quality: DashboardOverview['quality'] | undefined,
 /**
  * Horário do selo: o das contas do recorte exibido (a mais antiga, quando são várias), não o da conexão sincronizada por último, que pode ser de outra conta.
  * Sem a origem do recorte (servidor antigo ou recorte sem contas), usa a última sincronização concluída das conexões.
+ * `short`: no celular, sem o ano, para caber em uma linha; com várias contas, "até" a sincronização mais antiga.
  */
-export function syncedLabel(source: BankSource | null | undefined, latestSuccessAt: string | null | undefined, hasSync: boolean): string {
+export function syncedLabel(source: BankSource | null | undefined, latestSuccessAt: string | null | undefined, hasSync: boolean, short = false): string {
+  const last = (iso: string) => short ? `Sincronizado ${dayTime(iso)}` : `Banco sincronizado ${dateTime(iso)}`
   if (source && source.accounts > 0) {
     if (source.integrated === 0) return 'Sem integração bancária'
     if (source.synced === 0 || !source.oldestSyncAt) return 'Sem sincronização com o banco'
     if (source.synced < source.integrated) return `${source.synced} de ${source.integrated} contas sincronizadas`
-    return `${source.synced > 1 ? 'Sincronização mais antiga' : 'Banco sincronizado'} ${dateTime(source.oldestSyncAt)}`
+    if (source.synced === 1) return last(source.oldestSyncAt)
+    return short ? `Sincronizado até ${dayTime(source.oldestSyncAt)}` : `Sincronização mais antiga ${dateTime(source.oldestSyncAt)}`
   }
-  return latestSuccessAt ? `Banco sincronizado ${dateTime(latestSuccessAt)}` : hasSync ? 'Sem sincronização com o banco' : 'Sem integração bancária'
+  return latestSuccessAt ? last(latestSuccessAt) : hasSync ? 'Sem sincronização com o banco' : 'Sem integração bancária'
 }

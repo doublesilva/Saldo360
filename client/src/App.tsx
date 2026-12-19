@@ -32,7 +32,8 @@ function App() {
   }, [session.state.kind])
 
   return (
-    <main className={`page${financialArea ? ' page--authenticated' : ''}`}>
+    // A chave troca o elemento inteiro quando a sessão chega: a tela de entrada e o orçamento são telas diferentes, não a mesma que mudou de lugar.
+    <main key={financialArea ? 'finance' : 'entry'} className={`page${financialArea ? ' page--authenticated' : ''}`}>
       {!financialArea && <header className="page-header">
         <div className="page-header__brand">
           <img className="saldo360-brand" src="/saldo360-brand.png" width={36} height={36} alt="" />
