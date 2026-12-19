@@ -50,7 +50,7 @@ export interface CardOverviewItem {
   scope: 'PF' | 'PJ' | null
   origin: 'Manual' | 'Pluggy'
   creditLimit: string
-  availableLimit: string
+  availableLimit: string | null
   limitSource: 'Bank' | 'Saldo360'
   payer: PayerInfo | null
   sync: { status: string; lastSyncedAt: string | null }

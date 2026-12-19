@@ -3,6 +3,7 @@ import {
   basisLabels, coverageText, cycleLabels, getInvoiceOverview, paymentStateLabels, syncLabels,
   type CardInvoiceView, type CardOverviewItem, type InvoiceOverview,
 } from '../api/cardProjection'
+import { UNAVAILABLE } from '../api/creditCards'
 import { formatBrlDecimal, formatDate } from '../money'
 import { billReconciliationLabels } from '../pluggyFormat'
 import { todayInSaoPaulo } from '../dates'
@@ -68,7 +69,7 @@ function CardSummary({ card, onOpenCard }: { card: CardOverviewItem; onOpenCard?
     <p className="meta">{card.issuer}{card.lastFour ? ` · •••• ${card.lastFour}` : ''} · {syncLabels[card.sync.status] ?? card.sync.status}{card.sync.lastSyncedAt ? ` em ${formatDate(card.sync.lastSyncedAt.slice(0, 10))}` : ''}</p>
     <dl className="card-overview__facts">
       <div><dt>Conta pagadora</dt><dd>{card.payer ? `${card.payer.name}${card.payer.scope ? ` (${card.payer.scope})` : ''}` : 'Não definida'}</dd></div>
-      <div><dt>Limite disponível</dt><dd>{formatBrlDecimal(card.availableLimit)} <small>({card.limitSource === 'Bank' ? 'informado pelo banco' : 'calculado'}; não é saldo)</small></dd></div>
+      <div><dt>Limite disponível</dt><dd>{card.availableLimit === null ? UNAVAILABLE : <>{formatBrlDecimal(card.availableLimit)} <small>({card.limitSource === 'Bank' ? 'informado pelo banco' : 'calculado'}; não é saldo)</small></>}</dd></div>
       <div><dt>Fatura atual {card.currentInvoice?.provisional ? '(provisória)' : ''}</dt><dd>{card.currentInvoice ? formatBrlDecimal(card.currentInvoice.obligation) : '—'}</dd></div>
       <div><dt>Próximo vencimento</dt><dd>{card.nextDue ? `${formatDate(card.nextDue.due)} · ${formatBrlDecimal(card.nextDue.remaining)}` : 'Nada a vencer'}</dd></div>
       {card.overdueRemaining !== '0.00' && <div><dt>Em atraso</dt><dd>{formatBrlDecimal(card.overdueRemaining)}</dd></div>}

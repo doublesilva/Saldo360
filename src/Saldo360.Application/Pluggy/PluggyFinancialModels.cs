@@ -35,6 +35,8 @@ public sealed record PluggyReconciliationView(string? ObservedBalance, DateTimeO
 public sealed record PluggyCardFiguresView(string? CreditLimit, string? UsedLimit, string? AvailableLimit, string? ObservedBalanceDue, string? ObservedAvailableLimit,
     IReadOnlyList<PluggyBillReconciliationView> Bills)
 {
+    /// <summary>De onde vêm o utilizado e o disponível: Bank (informado), Saldo360 (calculado) ou Unavailable.</summary>
+    public string? LimitSource { get; init; }
     /// <summary>Dia habitual cadastrado no cartão e o sugerido pelo histórico de faturas do banco (quando consistente). Só é alterado com confirmação.</summary>
     public int? CurrentClosingDay { get; init; }
     public int? CurrentDueDay { get; init; }
@@ -51,7 +53,11 @@ public sealed record PluggyCardFiguresView(string? CreditLimit, string? UsedLimi
 /// Uma não depende da outra: fatura fechada pode estar divergente e paga.
 /// </summary>
 public sealed record PluggyBillReconciliationView(DateOnly? ClosingDate, DateOnly? DueDate, string? BankTotal, string? Saldo360Total, string? Difference,
-    string Cycle, string Payment, string Reconciliation, string? ReconciliationReason, string? PaidAmount, string? BankReportedPaid, string? FinanceCharges, string? MinimumPayment);
+    string Cycle, string Payment, string Reconciliation, string? ReconciliationReason, string? PaidAmount, string? BankReportedPaid, string? FinanceCharges, string? MinimumPayment)
+{
+    /// <summary>Parte do total abatida por estornos, com evidência exata.</summary>
+    public string? CreditedAmount { get; init; }
+}
 
 /// <summary>Pagamento informado pelo banco dentro da fatura (<c>payments[]</c>).</summary>
 public sealed record PluggyBillPaymentFact(decimal Amount, DateOnly Date, string? Mode, string? ValueType);

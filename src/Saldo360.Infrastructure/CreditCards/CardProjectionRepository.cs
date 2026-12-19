@@ -15,10 +15,10 @@ namespace Saldo360.Infrastructure.CreditCards;
 /// parcelas devolvidas pela instituição são lidas das transações importadas, pela MESMA regra de decisão que as aplica quando forem lançadas
 /// (<see cref="PluggyFinancialMapper.Decide"/>), para que uma parcela nunca seja interpretada de um jeito aqui e de outro no lançamento.
 /// </summary>
-internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialCreditCardRepository cards, IFinancialCreditCardPurchaseRepository purchases, CardFactsSharing? sharing = null) : ICardProjectionRepository
+internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialCreditCardRepository cards, CardFactsSharing? sharing = null) : ICardProjectionRepository
 {
     /// <summary>Leitor para repositórios que já têm o contexto e não recebem o leitor por injeção.</summary>
-    internal static CardProjectionRepository Create(Saldo360DbContext db) => new(db, new FinancialCreditCardRepository(db), new FinancialCreditCardPurchaseRepository(db), CardFactsSharing.For(db));
+    internal static CardProjectionRepository Create(Saldo360DbContext db) => new(db, new FinancialCreditCardRepository(db), CardFactsSharing.For(db));
     /// <summary>Cobrança recorrente detectada é projetada até o maior horizonte da projeção consolidada (36 meses) mais um mês de folga; a leitura recorta pelo período pedido. Compras futuras nunca são inventadas.</summary>
     public const int RecurringHorizonMonths = 37;
 
@@ -143,6 +143,14 @@ internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialC
             .Where(p => p.WorkspaceId == workspaceId && invoiceIds.Contains(p.InvoiceId) && p.Status == FinancialCreditCardInvoicePaymentStatus.Active)
             .GroupBy(p => p.InvoiceId).Select(g => new { Id = g.Key, Amount = g.Sum(p => p.Amount) }).ToListAsync(ct)).ToDictionary(x => x.Id, x => x.Amount);
 
+        // Parcelas ainda sem fatura: comprometem o limite, mas não são obrigação com vencimento.
+        var unbilled = (await (from i in db.FinancialCreditCardInstallments.AsNoTracking()
+                               join p in db.FinancialCreditCardPurchases.AsNoTracking() on i.PurchaseId equals p.Id
+                               where i.WorkspaceId == workspaceId && p.WorkspaceId == workspaceId && i.InvoiceId == null && cardIds.Contains(p.CreditCardId)
+                                  && i.Status == CreditCardInstallmentStatus.Active && p.Status == CreditCardPurchaseStatus.Active
+                               group i.Amount by p.CreditCardId into g
+                               select new { Id = g.Key, Amount = g.Sum() }).ToListAsync(ct)).ToDictionary(x => x.Id, x => x.Amount);
+
         var known = await db.FinancialCreditCardImportedInstallments.AsNoTracking()
             .Where(i => i.WorkspaceId == workspaceId && cardIds.Contains(i.CreditCardId) && i.InvoiceId == null && i.IsHistorical && i.Status == FinancialCreditCardImportedInstallmentStatus.Active)
             .Select(i => new { i.CreditCardId, i.Id, i.Amount, i.DueDate }).ToListAsync(ct);
@@ -191,17 +199,19 @@ internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialC
         {
             linkByCard.TryGetValue(dto.Id, out var link);
             var cardBills = link is null ? [] : bills.Where(b => b.AccountLinkId == link.Id).ToList();
-            var limit = await purchases.GetLimitAsync(workspaceId, dto.Id, ct);
-            var creditLimit = Parse(dto.CreditLimit);
-            var (available, source) = link?.AvailableCreditLimit is { } bankAvailable ? (bankAvailable, "Bank") : (limit is null ? creditLimit : Parse(limit.AvailableLimit), "Saldo360");
+            // O par limite/disponível vem junto da instituição; o cadastrado só completa quando ela não informa o limite. O cálculo local é do motor.
+            var creditLimit = link is { AvailableCreditLimit: not null, CreditLimit: { } bankLimit } ? bankLimit : Parse(dto.CreditLimit);
+            var source = link?.AvailableCreditLimit is not null ? CardInfo.BankLimit
+                : link is { LastSyncedAt: null } ? CardInfo.UnavailableLimit : CardInfo.CalculatedLimit;
             accounts.TryGetValue(dto.DefaultPaymentAccountId ?? Guid.Empty, out var payer);
-            var info = new CardInfo(dto.Id, dto.Name, dto.Issuer, dto.LastFourDigits, dto.Scope, dto.Origin, dto.ClosingDay, dto.DueDay, creditLimit, available, source,
+            var info = new CardInfo(dto.Id, dto.Name, dto.Issuer, dto.LastFourDigits, dto.Scope, dto.Origin, dto.ClosingDay, dto.DueDay, creditLimit, link?.AvailableCreditLimit, source,
                 payer is null ? null : dto.DefaultPaymentAccountId, payer?.Name, payer?.Scope.ToString(), payer?.IsPrimary ?? false,
                 link?.Status.ToString() ?? "None", link?.LastSyncedAt, dto.IsArchived);
 
             // FAT-01: faturas fechadas antes da data inicial de importação são histórico (fora do corte): o banco as devolve em /bills, mas a composição e os pagamentos anteriores ao corte
             // não são importados, então elas nunca podem ser obrigação a pagar nem vencidas. Só vale para cartão vinculado com data de início.
-            var invoiceFacts = invoices.Where(i => i.CreditCardId == dto.Id && (link?.ImportFrom is not { } importFrom || i.ClosingDate >= importFrom)).Select(i =>
+            var cardInvoices = invoices.Where(i => i.CreditCardId == dto.Id).ToLookup(i => link?.ImportFrom is { } importFrom && i.ClosingDate < importFrom);
+            var invoiceFacts = cardInvoices[false].Select(i =>
             {
                 var matchingBills = cardBills.Where(b => b.ClosingDate == i.ClosingDate).Take(2).ToList();
                 var bill = matchingBills.Count == 1 ? matchingBills[0] : null;
@@ -285,7 +295,10 @@ internal sealed class CardProjectionRepository(Saldo360DbContext db, IFinancialC
             }
             result.Add(new(info, cardBills.Select(BillFactOf).ToList(), invoiceFacts, pending, observations,
                 known.Where(k => k.CreditCardId == dto.Id).Select(k => new KnownImportedFact(k.Id, k.Amount, k.DueDate)).ToList(), recurring,
-                seriesByCard[dto.Id].ToDictionary(x => x.Key, x => x.Category)) { Credits = credits });
+                seriesByCard[dto.Id].ToDictionary(x => x.Key, x => x.Category))
+            {
+                Credits = credits, UnbilledInstallments = unbilled.GetValueOrDefault(dto.Id), InvoicesBeforeImport = cardInvoices[true].Select(i => i.Id).ToHashSet(),
+            });
         }
         return result;
     }

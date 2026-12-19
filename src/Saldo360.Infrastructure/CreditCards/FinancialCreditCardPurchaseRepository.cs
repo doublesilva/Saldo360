@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Saldo360.Application.CreditCards;
+using Saldo360.Application.CreditCards.Projection;
 using Saldo360.Domain.Categories;
 using Saldo360.Domain.Common;
 using Saldo360.Domain.CreditCards;
@@ -69,14 +70,18 @@ internal sealed class FinancialCreditCardPurchaseRepository(Saldo360DbContext db
     public async Task<IReadOnlyList<FinancialCreditCardInvoiceDto>> ListInvoicesAsync(Guid workspaceId, Guid cardId, string from, string through, DateOnly today, CancellationToken cancellationToken)
     {
         var invoices = (await db.FinancialCreditCardInvoices.AsNoTracking().Where(i => i.WorkspaceId == workspaceId && i.CreditCardId == cardId).OrderBy(i => i.ClosingDate).ToListAsync(cancellationToken)).Where(i => string.CompareOrdinal(i.Competence, from) >= 0 && string.CompareOrdinal(i.Competence, through) <= 0).ToList();
-        return await MapInvoicesAsync(invoices, today, cancellationToken);
+        return await SettledAsync(workspaceId, cardId, invoices, today, cancellationToken);
     }
 
     public async Task<FinancialCreditCardInvoiceDto?> GetInvoiceAsync(Guid workspaceId, Guid cardId, Guid invoiceId, DateOnly today, CancellationToken cancellationToken)
     {
         var invoice = await db.FinancialCreditCardInvoices.AsNoTracking().SingleOrDefaultAsync(i => i.WorkspaceId == workspaceId && i.CreditCardId == cardId && i.Id == invoiceId, cancellationToken);
-        return invoice is null ? null : (await MapInvoicesAsync([invoice], today, cancellationToken)).Single();
+        return invoice is null ? null : (await SettledAsync(workspaceId, cardId, [invoice], today, cancellationToken)).Single();
     }
+
+    public async Task<bool> IsInvoiceLockedAsync(FinancialCreditCardInvoice invoice, DateOnly today, CancellationToken cancellationToken) =>
+        invoice.GetStatus(today) == FinancialCreditCardInvoiceStatus.Closed
+        || await FinancialCreditCardInvoiceTotals.PaidAsync(db, invoice.WorkspaceId, invoice.Id, cancellationToken) != 0m;
 
     public async Task<bool> CanCancelAsync(Guid workspaceId, Guid cardId, Guid purchaseId, CancellationToken cancellationToken)
     {
@@ -100,60 +105,47 @@ internal sealed class FinancialCreditCardPurchaseRepository(Saldo360DbContext db
         return await ListInvoicesAsync(workspaceId, cardId, start.ToString("yyyy-MM"), end.ToString("yyyy-MM"), today, cancellationToken);
     }
 
-    public async Task<FinancialCreditCardLimitDto?> GetLimitAsync(Guid workspaceId, Guid cardId, CancellationToken cancellationToken)
-    {
-        var limit = await db.FinancialCreditCards.AsNoTracking().Where(c => c.WorkspaceId == workspaceId && c.Id == cardId).Select(c => c.CreditLimit).SingleOrDefaultAsync(cancellationToken);
-        if (!await db.FinancialCreditCards.AnyAsync(c => c.WorkspaceId == workspaceId && c.Id == cardId, cancellationToken)) return null;
-        var obligations = await (from i in db.FinancialCreditCardInstallments.AsNoTracking()
-                                 join p in db.FinancialCreditCardPurchases.AsNoTracking() on i.PurchaseId equals p.Id
-                                 where i.WorkspaceId == workspaceId && i.Status == CreditCardInstallmentStatus.Active && p.WorkspaceId == workspaceId && p.CreditCardId == cardId && p.Status == CreditCardPurchaseStatus.Active
-                                 select i.Amount).SumAsync(cancellationToken);
-        obligations += await db.FinancialCreditCardImportedInstallments.AsNoTracking()
-            .Where(i => i.WorkspaceId == workspaceId && i.CreditCardId == cardId && i.IsHistorical
-                && i.Status == FinancialCreditCardImportedInstallmentStatus.Active)
-            .SumAsync(i => (decimal?)i.Amount, cancellationToken) ?? 0m;
-        obligations += await db.FinancialCreditCardInvoiceAdjustments.AsNoTracking()
-            .Where(i => i.WorkspaceId == workspaceId && i.CreditCardId == cardId && i.Status == FinancialCreditCardInvoiceAdjustmentStatus.Active)
-            .SumAsync(i => (decimal?)(i.Nature == FinancialCreditCardInvoiceAdjustmentNature.Debit ? i.Amount : -i.Amount), cancellationToken) ?? 0m;
-        var paid = await (from payment in db.FinancialCreditCardInvoicePayments.AsNoTracking()
-                          join invoice in db.FinancialCreditCardInvoices.AsNoTracking() on payment.InvoiceId equals invoice.Id
-                          where payment.WorkspaceId == workspaceId && payment.Status == FinancialCreditCardInvoicePaymentStatus.Active && invoice.WorkspaceId == workspaceId && invoice.CreditCardId == cardId
-                          select payment.Amount).SumAsync(cancellationToken);
-        var used = obligations - paid;
-        return new FinancialCreditCardLimitDto(Money.Format(limit), Money.Format(used), Money.Format(limit - used), Money.Format(Math.Max(0m, used - limit)));
-    }
+    public async Task<FinancialCreditCardLimitDto?> GetLimitAsync(Guid workspaceId, Guid cardId, DateOnly today, CancellationToken cancellationToken) =>
+        (await LoadCardsAsync(workspaceId, cardId, today, cancellationToken)).SingleOrDefault() is { } card ? FinancialCreditCardLimitDto.From(card.Projection.Card) : null;
 
     public async Task<CreditCardPortfolioDto> GetPortfolioAsync(Guid workspaceId, string competence, DateOnly today, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         await db.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY", ct);
-        // Same financial queries as card details; no frontend sums or fabricated invoices.
-        var cards = await db.FinancialCreditCards.AsNoTracking().Where(c => c.WorkspaceId == workspaceId).OrderBy(c => c.Name).ToListAsync(ct);
+        // Mesmos fatos e mesmo motor do detalhe do cartão, da Agenda e da Visão Geral; nada é somado no navegador.
+        var cards = await LoadCardsAsync(workspaceId, null, today, ct);
+        var invoiceRows = await db.FinancialCreditCardInvoices.AsNoTracking().Where(i => i.WorkspaceId == workspaceId && i.Competence == competence).OrderBy(i => i.ClosingDate).ToListAsync(ct);
+        var invoicesByCard = (await MapInvoicesAsync(invoiceRows, today, ct)).ToLookup(i => i.CreditCardId);
+        var knownByCard = (await db.FinancialCreditCardImportedInstallments.AsNoTracking()
+            .Where(i => i.WorkspaceId == workspaceId && i.IsHistorical && i.InvoiceId == null && i.Status == FinancialCreditCardImportedInstallmentStatus.Active)
+            .Select(i => new { i.CreditCardId, Dto = new KnownCardObligationDto(i.Id, i.Description, Money.Format(i.Amount), i.Competence, i.DueDate, i.InstallmentNumber, i.InstallmentCount, i.SourceSystem, i.ExternalReference) })
+            .ToListAsync(ct)).ToLookup(i => i.CreditCardId, i => i.Dto);
         var items = new List<CreditCardPortfolioItemDto>();
         foreach (var card in cards)
         {
-            var limit = (await GetLimitAsync(workspaceId, card.Id, ct))!;
-            var invoices = await ListInvoicesAsync(workspaceId, card.Id, competence, competence, today, ct);
-            var known = await db.FinancialCreditCardImportedInstallments.AsNoTracking()
-                .Where(i => i.WorkspaceId == workspaceId && i.CreditCardId == card.Id && i.IsHistorical && i.InvoiceId == null && i.Status == FinancialCreditCardImportedInstallmentStatus.Active)
-                .Select(i => new KnownCardObligationDto(i.Id, i.Description, Money.Format(i.Amount), i.Competence, i.DueDate, i.InstallmentNumber, i.InstallmentCount, i.SourceSystem, i.ExternalReference)).ToListAsync(ct);
-            var used = Parse(limit.UsedLimit);
-            var percentage = card.CreditLimit <= 0m ? (used > 0m ? 100m : 0m) : Math.Clamp(used / card.CreditLimit * 100m, 0m, 100m);
+            var info = card.Projection.Card;
+            var limit = FinancialCreditCardLimitDto.From(info);
+            var invoices = invoicesByCard[info.Id].Select(card.Settle).ToList();
+            var known = knownByCard[info.Id].ToList();
             var period = known.Where(i => i.Competence?.ToString("yyyy-MM") == competence).ToList();
             var invoiceTotal = invoices.Sum(i => Parse(i.TotalAmount));
+            var knownInvoiceTotal = invoices.Sum(i => Parse(i.Provisional ? i.RegisteredAmount : i.TotalAmount));
             var unlinkedTotal = period.Sum(i => Parse(i.Amount));
-            items.Add(new(card.Id, limit.CreditLimit, limit.UsedLimit, limit.AvailableLimit, decimal.Round(percentage, 2, MidpointRounding.AwayFromZero).ToString("F2", System.Globalization.CultureInfo.InvariantCulture), Money.Format(invoiceTotal), known.Count, Money.Format(known.Sum(i => Parse(i.Amount))))
+            items.Add(new(info.Id, limit.CreditLimit, limit.UsedLimit, limit.AvailableLimit, Utilization(info), Money.Format(invoiceTotal), known.Count, Money.Format(known.Sum(i => Parse(i.Amount))))
             {
-                UnlinkedPeriodAmount = Money.Format(unlinkedTotal), KnownPeriodTotal = Money.Format(invoiceTotal + unlinkedTotal),
+                LimitSource = limit.Source, KnownInvoiceTotal = Money.Format(knownInvoiceTotal),
+                UnlinkedPeriodAmount = Money.Format(unlinkedTotal), KnownPeriodTotal = Money.Format(knownInvoiceTotal + unlinkedTotal),
                 UnlinkedObligations = period.Concat(known.Where(i => i.Competence == null)).ToList(),
-                UnassignedCompetenceCount = known.Count(i => i.Competence == null), IsArchived = card.IsArchived,
+                UnassignedCompetenceCount = known.Count(i => i.Competence == null), IsArchived = info.IsArchived,
                 IncompleteDetailsCount = period.Count(i => i.DueDate == null || i.Number == null || i.Count == null || i.SourceSystem == null),
                 Invoices = invoices, PaidPeriodAmount = Money.Format(invoices.Sum(i => Parse(i.PaidAmount))),
                 OutstandingPeriodAmount = Money.Format(invoices.Sum(i => Parse(i.RemainingAmount)) + unlinkedTotal)
             });
         }
         var active = items.Where(i => !i.IsArchived).ToList();
-        var result = new CreditCardPortfolioDto(active.Count, Money.Format(active.Sum(i => Parse(i.CreditLimit))), Money.Format(active.Sum(i => Parse(i.InvoiceTotal))), Money.Format(active.Sum(i => Parse(i.AvailableLimit))), items)
+        // Um cartão sem limite conhecido deixa o total indisponível: somar só os outros pareceria o total.
+        var available = active.Any(i => i.AvailableLimit is null) ? null : Money.Format(active.Sum(i => Parse(i.AvailableLimit!)));
+        var result = new CreditCardPortfolioDto(active.Count, Money.Format(active.Sum(i => Parse(i.CreditLimit))), Money.Format(active.Sum(i => Parse(i.InvoiceTotal))), available, items)
         {
             PeriodInvoiceTotal = Money.Format(items.Sum(i => Parse(i.InvoiceTotal))),
             PeriodPaidTotal = Money.Format(items.Sum(i => Parse(i.PaidPeriodAmount))),
@@ -162,6 +154,28 @@ internal sealed class FinancialCreditCardPurchaseRepository(Saldo360DbContext db
         };
         await tx.CommitAsync(ct);
         return result;
+    }
+
+    private static string? Utilization(CardInfo card)
+    {
+        if (card.UsedLimit is not { } used) return null;
+        var percentage = card.CreditLimit <= 0m ? (used > 0m ? 100m : 0m) : Math.Clamp(used / card.CreditLimit * 100m, 0m, 100m);
+        return decimal.Round(percentage, 2, MidpointRounding.AwayFromZero).ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private sealed record CardReading(CardProjection Projection, IReadOnlySet<Guid> BeforeImport)
+    {
+        public FinancialCreditCardInvoiceDto Settle(FinancialCreditCardInvoiceDto invoice) => invoice.Settle(Projection, BeforeImport.Contains(invoice.Id));
+    }
+
+    private async Task<IReadOnlyList<CardReading>> LoadCardsAsync(Guid workspaceId, Guid? cardId, DateOnly today, CancellationToken ct) =>
+        (await CardProjectionRepository.Create(db).LoadAsync(workspaceId, today, cardId, ct)).Select(facts => new CardReading(CardProjectionEngine.Compute(facts, today), facts.InvoicesBeforeImport)).ToList();
+
+    private async Task<IReadOnlyList<FinancialCreditCardInvoiceDto>> SettledAsync(Guid workspaceId, Guid cardId, List<FinancialCreditCardInvoice> invoices, DateOnly today, CancellationToken ct)
+    {
+        if (invoices.Count == 0) return [];
+        var card = (await LoadCardsAsync(workspaceId, cardId, today, ct)).Single();
+        return (await MapInvoicesAsync(invoices, today, ct)).Select(card.Settle).ToList();
     }
 
     private static decimal Parse(string value) => decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
@@ -195,7 +209,8 @@ internal sealed class FinancialCreditCardPurchaseRepository(Saldo360DbContext db
                 .Concat(historicalRows.Where(r => r.InvoiceId == invoice.Id)
                     .Select(r => new FinancialCreditCardInvoiceInstallmentDto(r.Id, Guid.Empty, r.Description, r.InstallmentNumber, r.InstallmentCount, Money.Format(r.Amount))))
                 .OrderBy(r => r.InstallmentNumber).ToList();
-            return new FinancialCreditCardInvoiceDto(invoice.Id, invoice.CreditCardId, invoice.Competence, invoice.CycleStartDate, invoice.ClosingDate, invoice.DueDate, invoice.GetStatus(today), Money.Format(total), Money.Format(paid), Money.Format(remaining), paymentStatus, installmentRows, installmentRows.Count);
+            return new FinancialCreditCardInvoiceDto(invoice.Id, invoice.CreditCardId, invoice.Competence, invoice.CycleStartDate, invoice.ClosingDate, invoice.DueDate, invoice.GetStatus(today), Money.Format(total), Money.Format(paid), Money.Format(remaining), paymentStatus, installmentRows, installmentRows.Count)
+                { RegisteredAmount = Money.Format(total), Provisional = invoice.GetStatus(today) != FinancialCreditCardInvoiceStatus.Closed };
         }).ToList();
     }
     public Task<bool> IsActiveCardAsync(Guid workspaceId, Guid cardId, CancellationToken cancellationToken) => db.FinancialCreditCards.AnyAsync(c => c.WorkspaceId == workspaceId && c.Id == cardId && !c.IsArchived, cancellationToken);

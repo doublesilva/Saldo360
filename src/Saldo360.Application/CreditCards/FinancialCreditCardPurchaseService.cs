@@ -1,4 +1,5 @@
 using Saldo360.Domain.Categories;
+using Saldo360.Domain.Common;
 using Saldo360.Application.Workspaces;
 using Saldo360.Domain.CreditCards;
 
@@ -93,8 +94,7 @@ public sealed class FinancialCreditCardPurchaseService(IFinancialWorkspaceReposi
             var invoice = await purchases.FindInvoiceAsync(workspaceId, cardId, cycle.ClosingDate, cancellationToken);
             if (invoice is not null)
             {
-                var details = await purchases.GetInvoiceAsync(workspaceId, cardId, invoice.Id, today, cancellationToken);
-                if (details is not null && (details.Status == FinancialCreditCardInvoiceStatus.Closed || details.PaidAmount != "0.00"))
+                if (await purchases.IsInvoiceLockedAsync(invoice, today, cancellationToken))
                     return new(CreditCardPurchaseAccess.Conflict, null, new Dictionary<string, string[]> { ["purchase"] = ["A fatura de destino está fechada ou possui pagamentos."] });
             }
             if (invoice is null)
@@ -176,7 +176,7 @@ public sealed class FinancialCreditCardPurchaseService(IFinancialWorkspaceReposi
         await IsParticipant(workspaceId, userId, cancellationToken) ? await purchases.ProjectInvoicesAsync(workspaceId, cardId, from, months, today, cancellationToken) : null;
 
     public async Task<FinancialCreditCardLimitDto?> GetLimitAsync(Guid workspaceId, Guid cardId, Guid userId, CancellationToken cancellationToken) =>
-        await IsParticipant(workspaceId, userId, cancellationToken) ? await purchases.GetLimitAsync(workspaceId, cardId, cancellationToken) : null;
+        await IsParticipant(workspaceId, userId, cancellationToken) ? await purchases.GetLimitAsync(workspaceId, cardId, BusinessCalendar.Today(timeProvider.GetUtcNow()), cancellationToken) : null;
 
     public async Task<CreditCardPortfolioDto?> GetPortfolioAsync(Guid workspaceId, Guid userId, string competence, DateOnly today, CancellationToken ct) =>
         await IsParticipant(workspaceId, userId, ct) ? await purchases.GetPortfolioAsync(workspaceId, competence, today, ct) : null;

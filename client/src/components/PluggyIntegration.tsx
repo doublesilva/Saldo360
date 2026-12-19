@@ -10,6 +10,8 @@ import { aiStopLabels, billCycleLabels, billPaymentLabels, billReconciliationLab
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Falha inesperada.')
 
+const limitMoney = (value: string | null) => value === null ? 'Indisponível' : formatBrlDecimal(value)
+
 /**
  * Integração bancária de uma conta: origem, instituição, situação, última sincronização e os saldos SEPARADOS — o informado pelo banco, o calculado
  * pelo Saldo360 e a diferença. Todos os números vêm prontos da API; aqui só são formatados. Sem base consistente, mostra indisponibilidade.
@@ -80,8 +82,8 @@ export function PluggyAccountPanel({ workspaceId, linkId, refreshKey, onChanged,
         : <p className="meta">Sugestão de saldo inicial indisponível: {unavailableReasonLabels[r.suggestionUnavailableReason ?? ''] ?? NOT_INFORMED}.</p>}
     </>}
     {link.kind === 'Card' && r.card && <>
-      <p>Limite do cartão: {money(r.card.creditLimit)} · usado (Saldo360): {money(r.card.usedLimit)} · disponível (Saldo360): {money(r.card.availableLimit)}</p>
-      <p className="meta">Informado pelo banco: saldo devedor {money(r.card.observedBalanceDue)} · limite disponível {money(r.card.observedAvailableLimit)}. Cartão não soma saldo de caixa.</p>
+      <p>Limite do cartão: {money(r.card.creditLimit)} · utilizado: {limitMoney(r.card.usedLimit)} · disponível: {limitMoney(r.card.availableLimit)}{r.card.limitSource === 'Bank' ? ' (informado pelo banco)' : r.card.limitSource === 'Saldo360' ? ' (calculado)' : ''}</p>
+      <p className="meta">Saldo devedor informado pelo banco: {money(r.card.observedBalanceDue)}. Cartão não soma saldo de caixa.</p>
       <p className="meta" aria-label="Fechamento e vencimento habituais">
         Fechamento habitual cadastrado: {r.card.currentClosingDay ?? NOT_INFORMED} · vencimento habitual: {r.card.currentDueDay ?? NOT_INFORMED}.
         {r.card.suggestedClosingDay != null || r.card.suggestedDueDay != null
@@ -96,6 +98,7 @@ export function PluggyAccountPanel({ workspaceId, linkId, refreshKey, onChanged,
           {' '}{billCycleLabels[bill.cycle] ?? bill.cycle} · {billPaymentLabels[bill.payment] ?? bill.payment} · {billReconciliationLabels[bill.reconciliation] ?? bill.reconciliation}.
           {' '}Banco {money(bill.bankTotal)} · importado {money(bill.saldo360Total)}{bill.difference && bill.difference !== '0.00' ? ` · diferença ${money(bill.difference)}` : ''}
           {bill.paidAmount && bill.paidAmount !== '0.00' ? ` · pago (registrado) ${money(bill.paidAmount)}` : ''}
+          {bill.creditedAmount && bill.creditedAmount !== '0.00' ? ` · abatido por estornos ${money(bill.creditedAmount)}` : ''}
           {bill.reconciliationReason && bill.reconciliation !== 'Reconciled' ? ` (${billReconciliationReasonLabels[bill.reconciliationReason] ?? bill.reconciliationReason})` : ''}
         </li>)}
       </ul>}

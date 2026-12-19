@@ -202,13 +202,14 @@ describe('PluggyAccountPanel', () => {
   })
   const cardDetail = (bills: ReturnType<typeof bill>[], extra: Record<string, unknown> = {}) => detail({
     calculatedBalance: null, difference: null, calculatedUnavailableReason: 'CardHasNoCashBalance',
-    card: { creditLimit: '5000.00', usedLimit: '230.00', availableLimit: '4770.00', observedBalanceDue: '200.00', observedAvailableLimit: '800.00', bills, ...extra },
+    card: { limitSource: 'Bank', creditLimit: '5000.00', usedLimit: '4200.00', availableLimit: '800.00', observedBalanceDue: '200.00', observedAvailableLimit: '800.00', bills, ...extra },
   }, { kind: 'Card', financialAccountId: null, creditCardId: 'c1' })
 
   it('cartão mostra limites separados do saldo de caixa e cada fatura em três dimensões independentes: ciclo, pagamento e conciliação', async () => {
     api.getLinkDetail.mockResolvedValue(cardDetail([
       bill(),
       bill({ closingDate: '2026-09-10', dueDate: '2026-09-17', bankTotal: '100.00', saldo360Total: '100.00', difference: '0.00', payment: 'Paid', reconciliation: 'Reconciled', reconciliationReason: null, paidAmount: '100.00' }),
+      bill({ closingDate: '2026-07-10', dueDate: '2026-07-17', bankTotal: '300.00', saldo360Total: '300.00', difference: '0.00', payment: 'Paid', reconciliation: 'Reconciled', reconciliationReason: null, paidAmount: '250.00', creditedAmount: '50.00' }),
       bill({ closingDate: '2026-08-10', dueDate: '2026-08-17', bankTotal: '300.00', saldo360Total: '120.00', difference: '180.00', payment: 'PartiallyPaid', reconciliation: 'Incomplete', reconciliationReason: 'OpenItems', paidAmount: '150.00' }),
       bill({ closingDate: '2026-12-10', dueDate: '2026-12-17', bankTotal: null, saldo360Total: null, difference: null, cycle: 'Open', reconciliation: 'NotVerified', reconciliationReason: 'Open' }),
     ]))
@@ -217,7 +218,8 @@ describe('PluggyAccountPanel', () => {
     const panel = await screen.findByLabelText(/Integração Itaú/)
     const text = (panel.textContent ?? '').replace(/ /g, ' ').replace(/\s+/g, ' ')
     expect(text).toContain('Cartão não soma saldo de caixa')
-    expect(text).toContain('Limite do cartão: R$ 5.000,00 · usado (Saldo360): R$ 230,00 · disponível (Saldo360): R$ 4.770,00')
+    expect(text).toContain('Limite do cartão: R$ 5.000,00 · utilizado: R$ 4.200,00 · disponível: R$ 800,00 (informado pelo banco)')
+    expect(text).toContain('abatido por estornos R$ 50,00')
     // Fechada pelo banco, divergente e não paga: o fechamento não depende da conciliação.
     expect(text).toContain('Fatura com fechamento em 10/10/2026 e vencimento em 17/10/2026: Fechada pelo banco · Não paga · Divergente do total do banco. Banco R$ 235,00 · importado R$ 230,00 · diferença R$ 5,00 (a soma importada difere do total do banco)')
     expect(text).toContain('Fechada pelo banco · Paga · Conciliada com o banco. Banco R$ 100,00 · importado R$ 100,00 · pago (registrado) R$ 100,00')

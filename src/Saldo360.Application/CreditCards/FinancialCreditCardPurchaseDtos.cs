@@ -1,3 +1,4 @@
+using Saldo360.Application.CreditCards.Projection;
 using Saldo360.Domain.CreditCards;
 
 namespace Saldo360.Application.CreditCards;
@@ -6,15 +7,18 @@ public sealed record FinancialCreditCardInstallmentDto(Guid Id, int Number, stri
 public sealed record FinancialCreditCardPurchaseDto(Guid Id, Guid CreditCardId, Guid CategoryId, string Description, DateOnly PurchaseDate, string TotalAmount, int InstallmentCount, CreditCardPurchaseStatus Status, IReadOnlyList<FinancialCreditCardInstallmentDto> Installments, int PreviouslyPaidInstallments = 0, DateOnly? FirstPendingCompetence = null, Saldo360.Domain.Categories.ExpenseNature Nature = Saldo360.Domain.Categories.ExpenseNature.Undefined);
 public sealed record CreditCardPurchaseInput(string? Description, DateOnly? PurchaseDate, decimal? TotalAmount, int? InstallmentCount, Guid? CategoryId,
     string AmountMode = "Total", int PreviouslyPaidInstallments = 0, DateOnly? FirstPendingCompetence = null, string? ExpenseNature = null);
-public sealed record CreditCardPortfolioDto(int CardCount, string TotalLimit, string InvoiceTotal, string AvailableLimit, IReadOnlyList<CreditCardPortfolioItemDto> Cards)
+public sealed record CreditCardPortfolioDto(int CardCount, string TotalLimit, string InvoiceTotal, string? AvailableLimit, IReadOnlyList<CreditCardPortfolioItemDto> Cards)
 {
     public string PeriodInvoiceTotal { get; init; } = "0.00";
     public string PeriodPaidTotal { get; init; } = "0.00";
     public string PeriodOutstandingTotal { get; init; } = "0.00";
     public string PeriodUnlinkedTotal { get; init; } = "0.00";
 }
-public sealed record CreditCardPortfolioItemDto(Guid CardId, string CreditLimit, string UsedLimit, string AvailableLimit, string UtilizationPercentage, string InvoiceTotal, int UnlinkedKnownCount, string UnlinkedKnownAmount)
+public sealed record CreditCardPortfolioItemDto(Guid CardId, string CreditLimit, string? UsedLimit, string? AvailableLimit, string? UtilizationPercentage, string InvoiceTotal, int UnlinkedKnownCount, string UnlinkedKnownAmount)
 {
+    public string LimitSource { get; init; } = CardInfo.CalculatedLimit;
+    /// <summary>Total do banco nas faturas fechadas e itens já registrados nas abertas, sem estimativas.</summary>
+    public string KnownInvoiceTotal { get; init; } = "0.00";
     public string UnlinkedPeriodAmount { get; init; } = "0.00";
     public string KnownPeriodTotal { get; init; } = "0.00";
     public IReadOnlyList<KnownCardObligationDto> UnlinkedObligations { get; init; } = [];

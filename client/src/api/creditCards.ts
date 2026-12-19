@@ -22,11 +22,21 @@ export interface CreditCardPurchase { id: string; creditCardId: string; category
 export interface PurchaseInput { description: string; purchaseDate: string; totalAmount: string; installmentCount: number; categoryId: string; amountMode?: 'Total' | 'Installment'; previouslyPaidInstallments?: number; firstPendingCompetence?: string | null; expenseNature?: ExpenseNature }
 export interface PurchasePreview { totalAmount: string; installmentCount: number; previouslyPaidInstallments: number; remainingAmount: string; installments: { number: number; amount: string; competence: string; dueDate: string }[] }
 export interface InvoiceInstallment { installmentId: string; purchaseId: string; purchaseDescription: string; installmentNumber: number | null; installmentCount: number | null; amount: string }
-export interface CreditCardInvoice { id: string; creditCardId: string; competence: string; cycleStartDate: string; closingDate: string; dueDate: string; status: InvoiceStatus; totalAmount: string; paidAmount: string; remainingAmount: string; paymentStatus: InvoicePaymentStatus; installments: InvoiceInstallment[]; installmentCount: number }
+export interface CreditCardInvoice { id: string; creditCardId: string; competence: string; cycleStartDate: string; closingDate: string; dueDate: string; status: InvoiceStatus; totalAmount: string; paidAmount: string; remainingAmount: string; paymentStatus: InvoicePaymentStatus; installments: InvoiceInstallment[]; installmentCount: number
+  /** Soma dos itens listados; difere do total quando o banco informou outro valor ou ainda há estimativas. */
+  registeredAmount?: string
+  /** Parte do total abatida por estornos, já descontada do restante. */
+  creditedAmount?: string
+  /** Ainda não fechada pelo banco: total e restante são estimativa. */
+  provisional?: boolean
+  /** Fechada antes do início da importação: histórico, sem valor a pagar. */
+  beforeImport?: boolean }
+export type LimitSource = 'Bank' | 'Saldo360' | 'Unavailable'
 export interface InvoicePayment { id: string; invoiceId: string; financialAccountId: string; transactionId: string; operationId: string; paymentDate: string; amount: string; status: PaymentStatus; createdAt: string; cancelledAt: string | null }
-export interface CreditCardLimit { creditLimit: string; usedLimit: string; availableLimit: string; overLimitAmount: string }
-export interface CardPortfolioItem { invoices?: CreditCardInvoice[]; isArchived: boolean; incompleteDetailsCount: number; paidPeriodAmount: string; outstandingPeriodAmount: string; unlinkedPeriodAmount: string; knownPeriodTotal: string; unassignedCompetenceCount: number; unlinkedObligations: { id: string; description: string; amount: string; competence: string | null; dueDate: string | null; number: number | null; count: number | null; sourceSystem: string | null; externalReference: string | null }[]; cardId: string; creditLimit: string; usedLimit: string; availableLimit: string; utilizationPercentage: string; invoiceTotal: string; unlinkedKnownCount: number; unlinkedKnownAmount: string }
-export interface CardPortfolio { periodInvoiceTotal?: string; periodPaidTotal?: string; periodOutstandingTotal?: string; periodUnlinkedTotal?: string; cardCount: number; totalLimit: string; invoiceTotal: string; availableLimit: string; cards: CardPortfolioItem[] }
+/** Nulo = sem base para informar: a tela mostra "Indisponível", nunca zero. */
+export interface CreditCardLimit { creditLimit: string; usedLimit: string | null; availableLimit: string | null; overLimitAmount: string; source?: LimitSource }
+export interface CardPortfolioItem { invoices?: CreditCardInvoice[]; isArchived: boolean; incompleteDetailsCount: number; paidPeriodAmount: string; outstandingPeriodAmount: string; unlinkedPeriodAmount: string; knownPeriodTotal: string; unassignedCompetenceCount: number; unlinkedObligations: { id: string; description: string; amount: string; competence: string | null; dueDate: string | null; number: number | null; count: number | null; sourceSystem: string | null; externalReference: string | null }[]; cardId: string; creditLimit: string; usedLimit: string | null; availableLimit: string | null; utilizationPercentage: string | null; limitSource?: LimitSource; invoiceTotal: string; knownInvoiceTotal?: string; unlinkedKnownCount: number; unlinkedKnownAmount: string }
+export interface CardPortfolio { periodInvoiceTotal?: string; periodPaidTotal?: string; periodOutstandingTotal?: string; periodUnlinkedTotal?: string; cardCount: number; totalLimit: string; invoiceTotal: string; availableLimit: string | null; cards: CardPortfolioItem[] }
 export interface InvoiceProjectionMonth { competence: string; cycleStartDate: string; closingDate: string; dueDate: string; status: InvoiceStatus; totalAmount: string; installmentCount: number }
 export type CreditCardProjection = CreditCardInvoice[]
 export type SaveResult<T> = { ok: true; value: T } | { ok: false; errors: Record<string, string[]> }
@@ -40,7 +50,7 @@ async function mutate<T>(url: string, method: string, body: unknown, expected: n
   throw new Error(`Falha na API (HTTP ${response.status}).`)
 }
 export async function listCreditCards(workspaceId: string, includeArchived = true, signal?: AbortSignal) { const response = await fetch(`${base(workspaceId)}?includeArchived=${includeArchived}`, { signal, headers }); if (!response.ok) throw new Error(`Falha ao carregar cartões (HTTP ${response.status}).`); return await response.json() as FinancialCreditCard[] }
-export async function getCardPortfolio(workspaceId: string, competence: string, signal?: AbortSignal) { const response = await fetch(`${base(workspaceId)}/summary?${new URLSearchParams({ competence })}`, { signal, headers }); if (!response.ok) throw new Error(`Falha ao carregar resumo (HTTP ${response.status}).`); const data = await response.json() as CardPortfolio; if (!data || !Array.isArray(data.cards) || !Number.isInteger(data.cardCount) || [data.totalLimit, data.invoiceTotal, data.availableLimit].some(v => typeof v !== 'string' || !/^-?\d+\.\d{2}$/.test(v))) throw new Error('Resumo de cartões inválido.'); return data }
+export async function getCardPortfolio(workspaceId: string, competence: string, signal?: AbortSignal) { const response = await fetch(`${base(workspaceId)}/summary?${new URLSearchParams({ competence })}`, { signal, headers }); if (!response.ok) throw new Error(`Falha ao carregar resumo (HTTP ${response.status}).`); const data = await response.json() as CardPortfolio; if (!data || !Array.isArray(data.cards) || !Number.isInteger(data.cardCount) || [data.totalLimit, data.invoiceTotal, ...(data.availableLimit === null ? [] : [data.availableLimit])].some(v => typeof v !== 'string' || !/^-?\d+\.\d{2}$/.test(v))) throw new Error('Resumo de cartões inválido.'); return data }
 export async function getCreditCard(workspaceId: string, cardId: string, signal?: AbortSignal) { const response = await fetch(base(workspaceId, cardId), { signal, headers }); if (!response.ok) throw new Error(`Falha ao carregar cartão (HTTP ${response.status}).`); return await response.json() as FinancialCreditCard }
 export function createCreditCard(workspaceId: string, input: CreditCardInput) { return mutate<FinancialCreditCard>(base(workspaceId), 'POST', input, 201) }
 export function updateCreditCard(workspaceId: string, cardId: string, input: CreditCardInput) { return mutate<FinancialCreditCard>(base(workspaceId, cardId), 'PUT', input, 200) }
@@ -68,3 +78,13 @@ export async function createPayment(workspaceId: string, cardId: string, invoice
 export async function cancelPayment(workspaceId: string, cardId: string, invoiceId: string, paymentId: string) { return await requestJson<InvoicePayment>(`${child(workspaceId, cardId, 'invoices')}/${invoiceId}/payments/${paymentId}/cancel`, { method: 'POST', headers: { ...headers, [CSRF_HEADER]: await getCsrfToken() } }, { resultUncertainOnTimeout: true, fallback: 'Falha ao cancelar o pagamento.' }) }
 export async function getCreditCardLimit(workspaceId: string, cardId: string, signal?: AbortSignal) { const response = await fetch(`${base(workspaceId, cardId)}/limit`, { signal, headers }); if (!response.ok) throw new Error(`Falha ao carregar limite (HTTP ${response.status}).`); return await response.json() as CreditCardLimit }
 export async function getCreditCardProjection(workspaceId: string, cardId: string, from: string, months = 6, signal?: AbortSignal) { const query = new URLSearchParams({ from, months: String(months) }); const response = await fetch(`${base(workspaceId, cardId)}/invoice-projection?${query}`, { signal, headers }); if (!response.ok) throw new Error(`Falha ao carregar projeção (HTTP ${response.status}).`); return await response.json() as CreditCardProjection }
+
+export const UNAVAILABLE = 'Indisponível'
+export const limitSourceLabels: Record<LimitSource, string> = { Bank: 'informado pelo banco', Saldo360: 'calculado', Unavailable: 'indisponível' }
+/** Situação da fatura com o resultado do servidor: um só texto em toda a tela Cartões. */
+export function invoiceStatusText(invoice: CreditCardInvoice): string {
+  if (invoice.beforeImport) return 'Anterior à importação'
+  if (invoice.paymentStatus === 'Paid') return 'Paga'
+  if (invoice.paymentStatus === 'PartiallyPaid') return 'Parcialmente paga'
+  return invoice.status === 'Closed' ? 'Não paga' : 'Aberta'
+}

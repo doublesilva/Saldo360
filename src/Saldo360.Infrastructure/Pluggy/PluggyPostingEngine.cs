@@ -168,7 +168,7 @@ internal sealed class PluggyPostingEngine(Saldo360DbContext db, AutomaticDebitSe
                                   select new { link.Id, link.DisplayName, AccountId = account.Id, account.Scope }).ToListAsync(ct);
             var before = await MeasureAsync(workspaceId, accounts.Select(a => (a.Id, a.AccountId)).ToList(), ct);
             var today = BusinessCalendar.Today(now);
-            var cardReader = new CardProjectionRepository(db, new FinancialCreditCardRepository(db), new FinancialCreditCardPurchaseRepository(db));
+            var cardReader = new CardProjectionRepository(db, new FinancialCreditCardRepository(db));
             async Task<Dictionary<(Guid CardId, string Competence), PluggyInvoiceFigures>> CardSnapshotAsync() =>
                 (await cardReader.LoadAsync(workspaceId, today, null, ct)).SelectMany(card => CardProjectionEngine.Compute(card, today).Invoices)
                     .GroupBy(i => (i.CardId, i.Competence)).ToDictionary(g => g.Key, g =>

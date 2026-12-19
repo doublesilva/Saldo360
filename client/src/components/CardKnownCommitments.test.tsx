@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { CardKnownCommitments } from './CardKnownCommitments'
 import { getCardPortfolio, type CardPortfolioItem } from '../api/creditCards'
-vi.mock('../api/creditCards', () => ({ getCardPortfolio: vi.fn() }))
+vi.mock('../api/creditCards', async importOriginal => ({ ...await importOriginal<typeof import('../api/creditCards')>(), getCardPortfolio: vi.fn() }))
 afterEach(() => { cleanup(); vi.resetAllMocks() })
 const card: CardPortfolioItem = { cardId: 'card', isArchived: true, creditLimit: '100.00', usedLimit: '20.00', availableLimit: '80.00', utilizationPercentage: '20.00', invoiceTotal: '0.00', unlinkedKnownCount: 1, unlinkedKnownAmount: '20.00', unlinkedPeriodAmount: '20.00', knownPeriodTotal: '20.00', outstandingPeriodAmount: '20.00', paidPeriodAmount: '0.00', unassignedCompetenceCount: 0, incompleteDetailsCount: 1, unlinkedObligations: [{ id: 'known', description: 'Known synthetic', amount: '20.00', competence: '2030-11-01', dueDate: null, number: null, count: null, sourceSystem: 'Synthetic', externalReference: 'source:1' }] }
 it('consulta seis meses, preserva arquivados e sinaliza complementos ausentes sem oferecer edição', async () => {

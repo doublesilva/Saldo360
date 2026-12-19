@@ -1,6 +1,7 @@
 using System.Globalization;
 using Saldo360.Application.Accounts;
 using Saldo360.Application.CreditCards;
+using Saldo360.Application.CreditCards.Projection;
 using Saldo360.Application.Workspaces;
 using Saldo360.Domain.Accounts;
 using Saldo360.Domain.Common;
@@ -21,7 +22,7 @@ public sealed class PluggyAccountLinkService(
     PluggyOptions options,
     FinancialAccountService accountService,
     IFinancialAccountRepository accounts,
-    IFinancialCreditCardPurchaseRepository cardPurchases,
+    ICardProjectionRepository cardProjections,
     Saldo360.Application.CreditCards.FinancialCreditCardService cardService,
     IPluggyPostingEngine engine,
     TimeProvider time)
@@ -262,14 +263,19 @@ public sealed class PluggyAccountLinkService(
         var notes = new List<string>();
         if (link.Kind == PluggyLinkedAccountKind.Card)
         {
-            var limit = link.CreditCardId is { } cardId ? await cardPurchases.GetLimitAsync(workspaceId, cardId, ct) : null;
+            // Mesmo motor da tela Cartões e da Agenda: limite e situação da fatura não são recalculados aqui.
+            var today = BusinessCalendar.Today(time.GetUtcNow());
+            var projection = link.CreditCardId is { } cardId
+                ? (await cardProjections.LoadAsync(workspaceId, today, cardId, ct)).Select(facts => CardProjectionEngine.Compute(facts, today)).SingleOrDefault() : null;
+            var limit = projection is null ? null : FinancialCreditCardLimitDto.From(projection.Card);
             notes.Add("Cartão não soma saldo de caixa: limite e saldo devedor são exibidos separadamente do saldo bancário.");
             var current = link.CreditCardId is { } id ? await cardService.GetAsync(workspaceId, id, userId, ct) : null;
             var schedule = PluggyCardSchedule.Suggest(await repository.ListBillsAsync(workspaceId, link.Id, ct), BusinessCalendar.Today(time.GetUtcNow()));
             return new(null, link.ObservedAt, null, null, null, "CardHasNoCashBalance", counts.NeedsReview, counts.Waiting, null, null, "CardHasNoCashBalance",
                 new PluggyCardFiguresView(limit?.CreditLimit, limit?.UsedLimit, limit?.AvailableLimit, Format(link.ObservedBalance), Format(link.AvailableCreditLimit),
-                    await BillsAsync(workspaceId, link, ct))
+                    await BillsAsync(workspaceId, link, projection, ct))
                 {
+                    LimitSource = limit?.Source,
                     CurrentClosingDay = current?.ClosingDay, CurrentDueDay = current?.DueDay,
                     // Só sugere o que difere do cadastrado; sem consistência no histórico não há sugestão.
                     SuggestedClosingDay = schedule.ClosingDay is { } sc && sc != current?.ClosingDay ? sc : null,
@@ -315,7 +321,7 @@ public sealed class PluggyAccountLinkService(
     /// Faturas do banco (últimas 12) em três dimensões independentes: ciclo (aberta/fechada pela instituição), pagamento (não paga/parcial/paga) e
     /// conciliação (não verificada/conciliada/divergente/incompleta). O total bancário é preservado como veio; a diferença é só informada.
     /// </summary>
-    private async Task<IReadOnlyList<PluggyBillReconciliationView>> BillsAsync(Guid workspaceId, PluggyAccountLink link, CancellationToken ct)
+    private async Task<IReadOnlyList<PluggyBillReconciliationView>> BillsAsync(Guid workspaceId, PluggyAccountLink link, CardProjection? projection, CancellationToken ct)
     {
         var today = BusinessCalendar.Today(time.GetUtcNow());
         var rows = await repository.ListBillStatesAsync(workspaceId, link.Id, 12, ct);
@@ -326,9 +332,12 @@ public sealed class PluggyAccountLinkService(
             var effectivePaid = Math.Max(row.RecordedPaid, row.ReportedPaid);
             var payment = bill.Total is not { } total || !closed ? "Unpaid"
                 : total > 0m && effectivePaid >= total ? "Paid" : effectivePaid > 0m ? "PartiallyPaid" : total == 0m ? "Paid" : "Unpaid";
+            // Estornos lançados depois do fechamento que quitam exatamente a diferença: paga, como em Cartões e na Agenda.
+            var credited = closed ? projection?.Invoices.FirstOrDefault(i => i.Closing == bill.ClosingDate && i.Credited > 0m)?.Credited : null;
+            if (credited is not null) payment = "Paid";
             string? difference = bill.Total is { } b && row.ComponentsTotal is { } ours ? Format(b - ours) : null;
             return new PluggyBillReconciliationView(bill.ClosingDate, bill.DueDate, Format(bill.Total), Format(row.ComponentsTotal), difference, closed ? "Closed" : "Open", payment,
-                row.Reconciliation.ToString(), row.ReconciliationReason, Format(row.RecordedPaid), Format(row.ReportedPaid), Format(bill.FinanceChargesTotal), Format(bill.MinimumPayment));
+                row.Reconciliation.ToString(), row.ReconciliationReason, Format(row.RecordedPaid), Format(row.ReportedPaid), Format(bill.FinanceChargesTotal), Format(bill.MinimumPayment)) { CreditedAmount = Format(credited) };
         }).ToList();
     }
 

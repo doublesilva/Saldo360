@@ -38,9 +38,11 @@ export interface BillReconciliation {
   closingDate: string | null; dueDate: string | null; bankTotal: string | null; saldo360Total: string | null; difference: string | null
   cycle: 'Open' | 'Closed'; payment: 'Unpaid' | 'PartiallyPaid' | 'Paid'; reconciliation: 'NotVerified' | 'Reconciled' | 'Divergent' | 'Incomplete'
   reconciliationReason: string | null; paidAmount: string | null; bankReportedPaid: string | null; financeCharges: string | null; minimumPayment: string | null
+  /** Parte do total abatida por estornos, com evidência exata. */
+  creditedAmount?: string | null
 }
 export interface CardFigures {
-  creditLimit: string | null; usedLimit: string | null; availableLimit: string | null; observedBalanceDue: string | null; observedAvailableLimit: string | null
+  limitSource?: string | null; creditLimit: string | null; usedLimit: string | null; availableLimit: string | null; observedBalanceDue: string | null; observedAvailableLimit: string | null
   bills: BillReconciliation[]
   /** Dia habitual cadastrado e o sugerido pelo histórico de faturas do banco (só quando consistente). Alterar exige confirmação. */
   currentClosingDay?: number | null; currentDueDay?: number | null; suggestedClosingDay?: number | null; suggestedDueDay?: number | null

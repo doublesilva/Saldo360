@@ -95,7 +95,7 @@ describe('FinancialCreditCardsPage', () => {
     expect(screen.getByText('Manual')).toBeTruthy()
     expect(screen.getAllByText('Cartões').length).toBeGreaterThan(0)
     expect((await screen.findByLabelText('Resumo dos cartões')).textContent).toContain('Faturas da competência')
-    expect(Array.from(screen.getByLabelText('Resumo dos cartões').querySelectorAll('dt')).map(d => d.textContent)).toEqual(['Faturas da competência', 'Pendente conhecido — inclui sem vínculo', 'Pagamentos registrados', 'Limite disponível — ativos'])
+    expect(Array.from(screen.getByLabelText('Resumo dos cartões').querySelectorAll('dt')).map(d => d.textContent)).toEqual(['Faturas da competência', 'Falta pagar — inclui sem vínculo', 'Pagamentos registrados', 'Limite disponível — ativos'])
   })
 
   it('notifica a família após arquivar para invalidar Agenda, Contas e Orçamentos', async () => {
@@ -117,6 +117,46 @@ describe('FinancialCreditCardsPage', () => {
     await screen.findAllByText('Platinum')
     fireEvent.click(screen.getByRole('button', { name: 'Arquivar' }))
     await waitFor(() => expect(changed).toHaveBeenCalled())
+  })
+})
+
+describe('FinancialCreditCardsPage — limite e situação calculados no servidor (FINUX-41 e 42)', () => {
+  const invoice = { id: 'i1', creditCardId: card.id, competence: '2026-10', cycleStartDate: '2026-09-09', closingDate: '2026-10-08', dueDate: '2026-10-15', status: 'Closed', totalAmount: '300.00', paidAmount: '250.00', remainingAmount: '0.00', creditedAmount: '50.00', registeredAmount: '300.00', provisional: false, beforeImport: false, paymentStatus: 'Paid', installments: [], installmentCount: 0 }
+  const open = (invoices: unknown[], limit: Record<string, unknown>, usage: Record<string, unknown> = {}) => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('/summary?')) return json({ cardCount: 1, totalLimit: '10000.00', invoiceTotal: '300.00', availableLimit: limit.availableLimit, cards: [{ cardId: card.id, ...limit, utilizationPercentage: limit.usedLimit === null ? null : '40.00', invoiceTotal: '300.00', outstandingPeriodAmount: '0.00', unlinkedKnownCount: 0, unlinkedKnownAmount: '0.00', unlinkedPeriodAmount: '0.00', knownPeriodTotal: '300.00', paidPeriodAmount: '250.00', unassignedCompetenceCount: 0, incompleteDetailsCount: 0, unlinkedObligations: [], isArchived: false, invoices, ...usage }] })
+      if (url.includes('/credit-cards?')) return json([card])
+      if (url.includes('/invoices?')) return json(invoices)
+      if (url.endsWith('/limit')) return json(limit)
+      return json([])
+    }))
+    render(<FinancialCreditCardsPage workspaceId="family-1" />)
+  }
+  const plain = (element: Element | null) => (element?.textContent ?? '').replace(/\u00a0/g, ' ')
+
+  it('fatura quitada por estorno aparece paga, sem pendência nem botão de pagamento', async () => {
+    open([invoice], { creditLimit: '10000.00', usedLimit: '4000.00', availableLimit: '6000.00', overLimitAmount: '0.00', source: 'Bank' })
+    const entry = await screen.findByRole('button', { name: /Fechada oficial/ })
+    expect(plain(entry)).toContain('Paga · falta pagar R$ 0,00')
+    expect(screen.queryByText(/Parcialmente paga/)).toBeNull()
+    expect(document.body.textContent).toContain('(informado pelo banco)')
+    fireEvent.click(entry)
+    expect(plain(await screen.findByText(/Abatido por estornos/))).toContain('R$ 50,00')
+    expect(screen.queryByRole('button', { name: 'Registrar pagamento' })).toBeNull()
+  })
+
+  it('limite sem base aparece indisponível, nunca zero', async () => {
+    open([], { creditLimit: '10000.00', usedLimit: null, availableLimit: null, overLimitAmount: '0.00', source: 'Unavailable' })
+    await waitFor(() => expect(plain(screen.getByLabelText('Resumo dos cartões'))).toContain('Limite disponível — ativosIndisponível'))
+    expect(plain(document.querySelector('.credit-card-list__usage'))).toContain('Utilizado Indisponível · Disponível Indisponível')
+    expect(screen.queryByRole('progressbar')).toBeNull()
+  })
+
+  it('fatura aberta diz que o total é estimado e quanto já está registrado', async () => {
+    open([{ ...invoice, status: 'Open', paidAmount: '0.00', creditedAmount: '0.00', remainingAmount: '300.00', registeredAmount: '120.00', provisional: true, paymentStatus: 'Unpaid' }], { creditLimit: '10000.00', usedLimit: '120.00', availableLimit: '9880.00', overLimitAmount: '0.00', source: 'Saldo360' })
+    await waitFor(() => expect(plain(document.querySelector('.credit-card-list__usage'))).toContain('Fatura R$ 300,00 (estimada)'))
+    fireEvent.click(await screen.findByRole('button', { name: /Provisória/ }))
+    expect(plain(await screen.findByText(/Itens registrados abaixo/))).toContain('R$ 120,00. O total inclui compras pendentes e estimativas')
   })
 })
 

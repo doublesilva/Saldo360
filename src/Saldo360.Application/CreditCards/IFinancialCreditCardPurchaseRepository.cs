@@ -17,9 +17,11 @@ public interface IFinancialCreditCardPurchaseRepository
     Task AddInvoiceAsync(FinancialCreditCardInvoice invoice, CancellationToken cancellationToken);
     Task<IReadOnlyList<FinancialCreditCardInvoiceDto>> ListInvoicesAsync(Guid workspaceId, Guid cardId, string from, string through, DateOnly today, CancellationToken cancellationToken);
     Task<FinancialCreditCardInvoiceDto?> GetInvoiceAsync(Guid workspaceId, Guid cardId, Guid invoiceId, DateOnly today, CancellationToken cancellationToken);
+    /// <summary>A fatura está fechada ou já tem pagamento registrado: não recebe novas parcelas.</summary>
+    Task<bool> IsInvoiceLockedAsync(FinancialCreditCardInvoice invoice, DateOnly today, CancellationToken cancellationToken);
     Task<bool> CanCancelAsync(Guid workspaceId, Guid cardId, Guid purchaseId, CancellationToken cancellationToken);
     Task<IReadOnlyList<FinancialCreditCardInvoiceDto>> ProjectInvoicesAsync(Guid workspaceId, Guid cardId, string from, int months, DateOnly today, CancellationToken cancellationToken);
-    Task<FinancialCreditCardLimitDto?> GetLimitAsync(Guid workspaceId, Guid cardId, CancellationToken cancellationToken);
+    Task<FinancialCreditCardLimitDto?> GetLimitAsync(Guid workspaceId, Guid cardId, DateOnly today, CancellationToken cancellationToken);
     Task<bool> IsActiveCardAsync(Guid workspaceId, Guid cardId, CancellationToken cancellationToken);
     /// <summary>Categoria de despesa do orçamento disponível para NOVA classificação (ativa e, numa subcategoria, com a principal ativa); a atual da compra pode estar inativa.</summary>
     Task<bool> IsExpenseCategoryAsync(Guid workspaceId, Guid categoryId, Guid? currentCategoryId, CancellationToken cancellationToken);

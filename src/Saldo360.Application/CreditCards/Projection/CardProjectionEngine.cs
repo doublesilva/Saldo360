@@ -74,6 +74,26 @@ public static class CardProjectionEngine
         return sums.Contains(owed);
     }
 
+    /// <summary>
+    /// Limite do cartão numa só regra. Com o disponível informado pela instituição, o utilizado é a diferença para o limite. Sem ele, o utilizado soma o que falta pagar das faturas do
+    /// período importado, as parcelas sem fatura e as obrigações conhecidas; pagamento só abate a própria fatura, então o de uma fatura cujas compras não foram importadas não vira limite.
+    /// </summary>
+    private static CardInfo WithLimit(CardFacts facts, IReadOnlyList<CardInvoiceProjection> invoices)
+    {
+        var card = facts.Card;
+        if (card.LimitSource == CardInfo.UnavailableLimit) return card with { UsedLimit = null, AvailableLimit = null };
+        if (card.LimitSource == CardInfo.BankLimit)
+            return card with { UsedLimit = card.CreditLimit > 0m && card.AvailableLimit is { } available ? Math.Max(0m, card.CreditLimit - available) : null };
+
+        var projected = invoices.Where(i => i.InvoiceId is not null).ToDictionary(i => i.InvoiceId!.Value);
+        decimal Committed(CardInvoiceFact invoice) =>
+            invoice.ClosedByBank ? projected.GetValueOrDefault(invoice.InvoiceId)?.Remaining ?? Math.Max(0m, (invoice.ConfirmedTotal ?? invoice.Composition) - invoice.Paid)
+            : invoice.Paid > 0m ? Math.Max(0m, invoice.Composition - invoice.Paid)
+            : invoice.Composition; // crédito lançado na fatura aberta reduz o comprometido
+        var used = Math.Max(0m, facts.Invoices.Sum(Committed) + facts.UnbilledInstallments + facts.KnownImported.Sum(k => k.Amount));
+        return card with { UsedLimit = used, AvailableLimit = card.CreditLimit > 0m ? card.CreditLimit - used : null };
+    }
+
     public static CardProjection Compute(CardFacts facts, DateOnly today)
     {
         var card = facts.Card;
@@ -171,7 +191,6 @@ public static class CardProjectionEngine
         var unprojectedTotal = chains.Sum(c => c.Unprojected);
         var ambiguousChains = chains.Count(c => c.Status == ChainStatus.Ambiguous);
         var invoices = new List<CardInvoiceProjection>();
-        var externallyPaid = 0m;
         foreach (var cycle in cycles.Values.OrderBy(c => c.Closing))
         {
             var fact = cycle.Fact;
@@ -194,7 +213,6 @@ public static class CardProjectionEngine
             // Os dois totais podem descrever os mesmos pagamentos e não são somados.
             var locallyPaid = fact?.Paid ?? 0m;
             var paid = Math.Max(locallyPaid, closed ? fact?.BankReportedPaid ?? 0m : 0m);
-            externallyPaid += Math.Max(0m, Math.Min(paid, obligation) - locallyPaid);
             var owed = Math.Max(0m, obligation - paid);
             var credited = closed && paid > 0m && SettledByCredits(facts.Credits, cycle, owed) ? owed : 0m;
             var remaining = owed - credited;
@@ -233,8 +251,6 @@ public static class CardProjectionEngine
         if (card.SyncStatus is "ConsentExpired" or "Attention") reasons.Add(CardCoverageReasons.SyncAttention);
         if (card.Origin == "Pluggy" && latestClosed is null) reasons.Add(CardCoverageReasons.NoBankHistory);
         var result = occurrences.Select(o => new CardOccurrence(card.Id, o.Kind, o.Key, o.Description, o.Amount, o.Date, o.Cycle.Closing, o.Cycle.Due, o.Cycle.Competence, o.Number, o.Total, o.Quality, o.CategoryId, o.AlreadySpent)).ToList();
-        if (card.LimitSource == "Saldo360" && externallyPaid > 0m)
-            card = card with { AvailableLimit = card.AvailableLimit + externallyPaid };
-        return new(card, schedule, invoices, chains, items, new(reasons.Count == 0, reasons), result, facts.Provisions is not null);
+        return new(WithLimit(facts, invoices), schedule, invoices, chains, items, new(reasons.Count == 0, reasons), result, facts.Provisions is not null);
     }
 }

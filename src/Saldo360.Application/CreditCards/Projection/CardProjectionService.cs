@@ -31,7 +31,7 @@ public sealed record CardInvoiceViewDto(
     string Source = "LocalProjection", DateTimeOffset? BankObservedAt = null, string? LocalTotal = null, string? Undistributed = null, string Credited = "0.00");
 
 public sealed record CardOverviewItemDto(
-    Guid CardId, string Name, string Issuer, string? LastFour, string? Scope, string Origin, string CreditLimit, string AvailableLimit, string LimitSource,
+    Guid CardId, string Name, string Issuer, string? LastFour, string? Scope, string Origin, string CreditLimit, string? AvailableLimit, string LimitSource,
     PayerDto? Payer, SyncDto Sync, ScheduleDto Schedule, CardInvoiceViewDto? CurrentInvoice, CardInvoiceViewDto? NextDue, string OverdueRemaining,
     IReadOnlyList<CardInvoiceViewDto> Invoices, CoverageDto Coverage);
 
@@ -89,7 +89,7 @@ public sealed class CardProjectionService(IFinancialWorkspaceRepository workspac
             var next = payable.Where(i => i.Due >= today).Select(i => View(i, projection)).FirstOrDefault();
             var overdue = payable.Where(i => i.Due < today && !scheduled.Contains((projection.Card.Id, i.Due))).Sum(i => i.Remaining);
             var card = projection.Card;
-            cards.Add(new(card.Id, card.Name, card.Issuer, card.LastFour, card.Scope, card.Origin, Money.Format(card.CreditLimit), Money.Format(card.AvailableLimit), card.LimitSource,
+            cards.Add(new(card.Id, card.Name, card.Issuer, card.LastFour, card.Scope, card.Origin, Money.Format(card.CreditLimit), card.AvailableLimit is { } available ? Money.Format(available) : null, card.LimitSource,
                 Payer(card), new(card.SyncStatus, card.LastSyncedAt), new(projection.Schedule.ClosingDay, projection.Schedule.DueDay, projection.Schedule.Source, projection.Schedule.Strong),
                 current, next, Money.Format(overdue), invoices, new(projection.Coverage.Complete, projection.Coverage.Reasons)));
         }

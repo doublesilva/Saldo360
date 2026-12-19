@@ -596,7 +596,8 @@ public sealed partial class PluggyFinancialIntegrationTests(PostgresFixture post
         await SyncAsync(c);
         Assert.Equal(2, await db.FinancialCreditCardPurchases.CountAsync(p => p.CreditCardId == cardId));
         var limit = await JsonGetAsync(c, $"/api/financial-workspaces/{c.Workspace}/credit-cards/{cardId}/limit");
-        Assert.Equal("230.00", limit.GetProperty("usedLimit").GetString());
+        // 5000 de limite e 800 disponíveis informados pelo banco: o utilizado é 4200, não só os 230 das compras importadas.
+        Assert.Equal(("5000.00", "4200.00", "800.00", "Bank"), (Money(limit, "creditLimit"), Money(limit, "usedLimit"), Money(limit, "availableLimit"), Money(limit, "source")));
     }
 
     [Fact]
@@ -1087,7 +1088,8 @@ public sealed partial class PluggyFinancialIntegrationTests(PostgresFixture post
         var reconciliation = detail.GetProperty("reconciliation");
         Assert.Equal(JsonValueKind.Null, reconciliation.GetProperty("calculatedBalance").ValueKind);
         var card = reconciliation.GetProperty("card");
-        Assert.Equal(("5000.00", "230.00", "4770.00", "800.00"), (card.GetProperty("creditLimit").GetString(), card.GetProperty("usedLimit").GetString(), card.GetProperty("availableLimit").GetString(),
+        Assert.Equal("Bank", card.GetProperty("limitSource").GetString());
+        Assert.Equal(("5000.00", "4200.00", "800.00", "800.00"), (card.GetProperty("creditLimit").GetString(), card.GetProperty("usedLimit").GetString(), card.GetProperty("availableLimit").GetString(),
             card.GetProperty("observedAvailableLimit").GetString()));
     }
 

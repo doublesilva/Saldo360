@@ -57,8 +57,19 @@ public sealed record CardCreditFact(decimal Amount, DateOnly Date);
 
 public sealed record CardInfo(
     Guid Id, string Name, string Issuer, string? LastFour, string? Scope, string Origin, int ClosingDay, int DueDay,
-    decimal CreditLimit, decimal AvailableLimit, string LimitSource, Guid? PayerAccountId, string? PayerName, string? PayerScope, bool PayerIsPrimary,
-    string SyncStatus, DateTimeOffset? LastSyncedAt, bool IsArchived = false);
+    decimal CreditLimit, decimal? AvailableLimit, string LimitSource, Guid? PayerAccountId, string? PayerName, string? PayerScope, bool PayerIsPrimary,
+    string SyncStatus, DateTimeOffset? LastSyncedAt, bool IsArchived = false)
+{
+    /// <summary>Disponível informado pela instituição: prevalece sobre qualquer cálculo.</summary>
+    public const string BankLimit = "Bank";
+    /// <summary>Calculado com as faturas do período importado, as parcelas sem fatura e as obrigações conhecidas.</summary>
+    public const string CalculatedLimit = "Saldo360";
+    /// <summary>Cartão integrado sem limite informado e ainda sem movimentos para calcular: indisponível, nunca zero.</summary>
+    public const string UnavailableLimit = "Unavailable";
+
+    /// <summary>Limite comprometido, nunca negativo. Nulo = sem base para informar.</summary>
+    public decimal? UsedLimit { get; init; }
+}
 
 /// <summary>Tudo o que o motor precisa sobre um cartão. Os fatos vêm do banco já filtrados pelo orçamento.</summary>
 public sealed record CardFacts(
@@ -72,6 +83,10 @@ public sealed record CardFacts(
 {
     /// <summary>Estornos e créditos do cartão: os lançados entre o fechamento e o vencimento podem ter abatido a fatura fechada.</summary>
     public IReadOnlyList<CardCreditFact> Credits { get; init; } = [];
+    /// <summary>Parcelas ativas ainda sem fatura: já comprometem o limite.</summary>
+    public decimal UnbilledInstallments { get; init; }
+    /// <summary>Faturas fechadas antes do início da importação: histórico, nunca obrigação a pagar nem base do limite.</summary>
+    public IReadOnlySet<Guid> InvoicesBeforeImport { get; init; } = new HashSet<Guid>();
 }
 
 /// <summary>
