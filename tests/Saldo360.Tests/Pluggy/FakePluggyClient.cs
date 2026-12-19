@@ -124,5 +124,6 @@ internal sealed class FakeWorkspaces(params (Guid Workspace, Guid User)[] owners
 {
     public Task<FinancialWorkspaceRole?> GetOwnerRoleAsync(Guid workspaceId, Guid userId, CancellationToken ct) =>
         Task.FromResult(owners.Any(o => o.Workspace == workspaceId && o.User == userId) ? (FinancialWorkspaceRole?)default(FinancialWorkspaceRole) : null);
+    public Task<FinancialWorkspace?> FindPersonalAsync(Guid userId, CancellationToken ct) => throw new NotSupportedException();
     public Task<FinancialWorkspace> EnsurePersonalAsync(Guid userId, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
 }

@@ -17,6 +17,7 @@ public sealed class CardOverdueScheduledBillTests
     private sealed class Owner : IFinancialWorkspaceRepository
     {
         public Task<FinancialWorkspaceRole?> GetOwnerRoleAsync(Guid workspaceId, Guid userId, CancellationToken ct) => Task.FromResult<FinancialWorkspaceRole?>(FinancialWorkspaceRole.Owner);
+        public Task<FinancialWorkspace?> FindPersonalAsync(Guid userId, CancellationToken ct) => throw new NotSupportedException();
         public Task<FinancialWorkspace> EnsurePersonalAsync(Guid userId, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
     }
 

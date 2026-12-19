@@ -80,7 +80,7 @@ describe('Personal finance shell', () => {
       const url = String(input); calls.push(url)
       if (url === '/auth/csrf') return new Response(JSON.stringify({ token: 'csrf' }))
       if (url === '/api/me/financial-workspace') {
-        expect(init?.method).toBe('POST')
+        expect(init?.method ?? 'GET').toBe('GET')
         return new Response(JSON.stringify({ id: 'personal-a', ownerUserId: 'a', name: 'Meu orçamento', type: 'Personal', isActive: true }))
       }
       if (url === '/api/families') return new Response('[]')
@@ -89,6 +89,7 @@ describe('Personal finance shell', () => {
     render(<PersonalFinance />)
     await screen.findByRole('heading', { name: 'Meu orçamento' })
     await waitFor(() => expect(calls.some(url => url.startsWith('/api/financial-workspaces/personal-a/'))).toBe(true))
+    expect(calls).not.toContain('/auth/csrf') // abrir um orçamento que já existe é só leitura
     expect(calls.some(url => url.startsWith('/api/families'))).toBe(false)
     expect(screen.queryByText('Shared')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Família (social)' })).toBeNull()
@@ -98,6 +99,34 @@ describe('Personal finance shell', () => {
     await screen.findByText('Vínculos familiares não compartilham seu orçamento pessoal.')
     await waitFor(() => expect(calls).toContain('/api/families'))
     expect(calls.some(url => /\/api\/families\/[^/]+\/(accounts|financial-dashboard)/.test(url))).toBe(false)
+  })
+
+  it.each([
+    ['primeiro acesso', async () => new Response(null, { status: 204 })],
+    ['API anterior, sem a leitura', async () => new Response(null, { status: 405 })],
+    ['falha de rede na leitura', async () => { throw new TypeError('Failed to fetch') }],
+  ])('creates the personal workspace by POST with the CSRF token: %s', async (_case, read) => {
+    const posts: RequestInit[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url === '/auth/csrf') return Response.json({ token: 'csrf-1' })
+      if (url !== '/api/me/financial-workspace') return new Response('{}', { status: 503 })
+      if (init?.method !== 'POST') return read()
+      posts.push(init)
+      return Response.json({ id: 'personal-a', ownerUserId: 'a', name: 'Orçamento novo', type: 'Personal', isActive: true })
+    }))
+    render(<PersonalFinance />)
+    await screen.findByRole('heading', { name: 'Orçamento novo' })
+    expect(posts).toHaveLength(1)
+    expect((posts[0].headers as Record<string, string>)['X-CSRF-TOKEN']).toBe('csrf-1')
+  })
+
+  it('does not create a workspace when the read says it is inactive', async () => {
+    const methods: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => { methods.push(init?.method ?? 'GET'); return new Response('{}', { status: 409 }) }))
+    render(<PersonalFinance />)
+    expect((await screen.findByRole('alert')).textContent).toContain('HTTP 409')
+    expect(methods).toEqual(['GET'])
   })
 
   it('does not mount financial data when ensure fails', async () => {

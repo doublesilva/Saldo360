@@ -76,6 +76,29 @@ public sealed class FinancialWorkspaceEndpointsTests(PostgresFixture postgres) :
     }
 
     [Fact]
+    [Trait("Profile", "FAST")]
+    public async Task ReadingThePersonalWorkspace_NeedsNoCsrf_NeverCreates_AndReturnsOnlyTheOwnersOne()
+    {
+        const string url = "/api/me/financial-workspace";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Client.GetAsync(url)).StatusCode);
+        var alice = await SignInAsync("alice");
+        var first = await SendAsync(HttpMethod.Get, url, alice);
+        Assert.Equal(HttpStatusCode.NoContent, first.StatusCode);
+        Assert.True(first.Headers.CacheControl!.NoStore);
+        using (var db = Db()) Assert.Empty(await db.FinancialWorkspaces.ToListAsync());
+
+        await CreateWorkspaceAsync(alice);
+        var ensured = await SendWithCsrfAsync(HttpMethod.Post, url, alice);
+        var read = await SendAsync(HttpMethod.Get, url, alice);
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        Assert.True(read.Headers.CacheControl!.NoStore);
+        Assert.Equal(await ensured.Content.ReadAsStringAsync(), await read.Content.ReadAsStringAsync());
+
+        // O orçamento de um usuário nunca aparece para outro.
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Get, url, await SignInAsync("bob"))).StatusCode);
+    }
+
+    [Fact]
     public async Task InactivePersonal_IsNotReplaced_AndStillParticipatesInUniqueness()
     {
         var session = await SignInAsync("inactive-owner");
@@ -84,6 +107,7 @@ public sealed class FinancialWorkspaceEndpointsTests(PostgresFixture postgres) :
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE financial_workspaces SET is_active=false WHERE id={root.Id}");
         var response = await SendWithCsrfAsync(HttpMethod.Post, "/api/me/financial-workspace", session);
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(HttpMethod.Get, "/api/me/financial-workspace", session)).StatusCode);
         using var verify = Db();
         Assert.Single(await verify.FinancialWorkspaces.ToListAsync());
         verify.FinancialWorkspaces.Add(Saldo360.Domain.Workspaces.FinancialWorkspace.CreatePersonal(root.OwnerUserId, DateTimeOffset.UtcNow));

@@ -26,6 +26,9 @@ internal sealed class FinancialWorkspaceRepository(Saldo360DbContext db, IDefaul
         await db.FinancialWorkspaces.AsNoTracking().AnyAsync(x => x.Id == workspaceId && x.OwnerUserId == userId
             && x.Type == FinancialWorkspaceType.Personal && x.IsActive, ct) ? FinancialWorkspaceRole.Owner : null;
 
+    public Task<FinancialWorkspace?> FindPersonalAsync(Guid userId, CancellationToken ct) =>
+        db.FinancialWorkspaces.AsNoTracking().SingleOrDefaultAsync(x => x.OwnerUserId == userId && x.Type == FinancialWorkspaceType.Personal, ct);
+
     public async Task<FinancialWorkspace> EnsurePersonalAsync(Guid userId, DateTimeOffset now, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);

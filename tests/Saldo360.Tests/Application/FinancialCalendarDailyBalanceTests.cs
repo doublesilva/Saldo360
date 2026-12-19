@@ -84,6 +84,7 @@ public sealed class FinancialCalendarDailyBalanceTests
     }
     private sealed class MemberFamily : IFinancialWorkspaceRepository
     {
+        public Task<FinancialWorkspace?> FindPersonalAsync(Guid user, CancellationToken ct) => throw new NotSupportedException();
         public Task<FinancialWorkspace> EnsurePersonalAsync(Guid user, DateTimeOffset now, CancellationToken ct) => throw new NotSupportedException();
         public Task<FinancialWorkspaceRole?> GetOwnerRoleAsync(Guid workspaceId, Guid userId, CancellationToken ct) => Task.FromResult<FinancialWorkspaceRole?>(FinancialWorkspaceRole.Owner);
         public Task AddAsync(Family family, CancellationToken ct) => throw new NotSupportedException();
