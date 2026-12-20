@@ -68,7 +68,7 @@ describe('FinancialCalendarMonthlyPlanning', () => {
     expect(screen.getByText('Meta atingida')).toBeTruthy()
     expect(screen.getByText(/Mês atual · realizado/)).toBeTruthy()
     expect(screen.getByText(/Mês futuro · compromissos/)).toBeTruthy()
-    expect(screen.getByText(/Cobertura parcial/)).toBeTruthy()
+    expect(screen.getByText('Dado parcial.')).toBeTruthy()
     expect(screen.getByText(/40,02/)).toBeTruthy()
   })
 

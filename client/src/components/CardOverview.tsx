@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import {
-  basisLabels, coverageText, cycleLabels, getInvoiceOverview, paymentStateLabels, syncLabels,
+  basisLabels, cycleLabels, getInvoiceOverview, paymentStateLabels, syncLabels,
   type CardInvoiceView, type CardOverviewItem, type InvoiceOverview,
 } from '../api/cardProjection'
 import { UNAVAILABLE } from '../api/creditCards'
 import { formatBrlDecimal, formatDate } from '../money'
 import { billReconciliationLabels } from '../pluggyFormat'
 import { todayInSaoPaulo } from '../dates'
-import { OperationalError, OperationalLoading } from './OperationalFeedback'
+import { OperationalError, OperationalLoading, OperationalPartial } from './OperationalFeedback'
 import '../CardProjection.css'
 
 type Load = { key: string; state: 'loading' } | { key: string; state: 'error'; error: unknown } | { key: string; state: 'loaded'; data: InvoiceOverview }
@@ -39,24 +39,17 @@ export function CardOverview({ workspaceId, refreshKey = 0, onOpenCard }: { work
 }
 
 function Loaded({ data, onOpenCard }: { data: InvoiceOverview; onOpenCard?: (cardId: string) => void }) {
+  const partial = data.cards.filter(card => !card.coverage.complete)
   return <>
     <dl className="credit-card-limit" aria-label="Resumo da competência">
       <div><dt>Obrigação da competência</dt><dd>{formatBrlDecimal(data.obligation)}</dd></div>
       <div><dt>Pagamentos registrados</dt><dd>{formatBrlDecimal(data.paid)}</dd></div>
       <div><dt>Saldo a pagar</dt><dd>{formatBrlDecimal(data.remaining)}</dd></div>
     </dl>
-    <CoverageNotice coverage={data.coverage} />
+    {partial.length > 0 && <OperationalPartial>{`Os totais acima podem mudar por causa de ${partial.map(card => card.name).join(', ')}: o motivo está em cada cartão.`}</OperationalPartial>}
     {data.cards.length === 0 && <p className="meta">Nenhum cartão cadastrado.</p>}
     <div className="card-overview__grid">{data.cards.map(card => <CardSummary key={card.cardId} card={card} onOpenCard={onOpenCard} />)}</div>
   </>
-}
-
-export function CoverageNotice({ coverage }: { coverage: { complete: boolean; reasons: string[] } }) {
-  if (coverage.complete) return null
-  return <div className="notice notice--warning" role="status">
-    <strong>Dados incompletos — os valores abaixo mostram o que é conhecido.</strong>
-    <ul>{coverageText(coverage.reasons).map(text => <li key={text}>{text}</li>)}</ul>
-  </div>
 }
 
 function CardSummary({ card, onOpenCard }: { card: CardOverviewItem; onOpenCard?: (cardId: string) => void }) {
@@ -74,7 +67,7 @@ function CardSummary({ card, onOpenCard }: { card: CardOverviewItem; onOpenCard?
       <div><dt>Próximo vencimento</dt><dd>{card.nextDue ? `${formatDate(card.nextDue.due)} · ${formatBrlDecimal(card.nextDue.remaining)}` : 'Nada a vencer'}</dd></div>
       {card.overdueRemaining !== '0.00' && <div><dt>Em atraso</dt><dd>{formatBrlDecimal(card.overdueRemaining)}</dd></div>}
     </dl>
-    <CoverageNotice coverage={card.coverage} />
+    {!card.coverage.complete && <OperationalPartial reasons={card.coverage.reasons} />}
     {card.invoices.length === 0 ? <p className="meta">Sem fatura nesta competência.</p> : card.invoices.map(invoice => <InvoiceRow key={`${invoice.competence}-${invoice.closing}`} invoice={invoice} />)}
     {onOpenCard && <button type="button" onClick={() => onOpenCard(card.cardId)}>Ver compras e parcelas</button>}
   </article>

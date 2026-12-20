@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { coverageText, getObligationProjection, type MonthlyProjection, type ObligationProjection } from '../api/cardProjection'
+import { getObligationProjection, type MonthlyProjection, type ObligationProjection } from '../api/cardProjection'
 import { formatBrlDecimal } from '../money'
 import { formatMonthYear, todayInSaoPaulo } from '../dates'
-import { OperationalError, OperationalLoading } from './OperationalFeedback'
-import { CoverageNotice } from './CardOverview'
+import { explainByMonth } from './dataQualityText'
+import { OperationalError, OperationalLoading, OperationalPartial } from './OperationalFeedback'
 import '../CardProjection.css'
 
 type Load = { key: string; state: 'loading' } | { key: string; state: 'error'; error: unknown } | { key: string; state: 'loaded'; data: ObligationProjection }
@@ -41,7 +41,6 @@ export function CardPlanning({ workspaceId, refreshKey = 0 }: { workspaceId: str
 function Loaded({ data }: { data: ObligationProjection }) {
   return <>
     {data.carryover !== '0.00' && <p className="notice notice--warning" role="status">Saldo em atraso de meses anteriores: <strong>{formatBrlDecimal(data.carryover)}</strong> (fora da janela, mas ainda a pagar).</p>}
-    <CoverageNotice coverage={data.coverage} />
     <div className="card-planning__scroll">
       <table className="card-planning__table">
         <caption className="visually-hidden">Obrigações mensais dos cartões</caption>
@@ -49,6 +48,7 @@ function Loaded({ data }: { data: ObligationProjection }) {
         <tbody>{data.items.map(item => <Month key={item.month} item={item} />)}</tbody>
       </table>
     </div>
+    {data.items.some(item => !item.coverage.complete) && <OperationalPartial>{explainByMonth(data.items.map(item => ({ competence: item.month, reasons: item.coverage.reasons })))}</OperationalPartial>}
     <h4>Por conta pagadora</h4>
     <Grouping data={data} kind="payer" />
     <h4>Por cartão</h4>
@@ -66,7 +66,7 @@ function Month({ item }: { item: MonthlyProjection }) {
     <td className="estimated">{formatBrlDecimal(item.estimatedCommitments)}</td>
     <td>{formatBrlDecimal(item.paid)}</td>
     <td><strong>{formatBrlDecimal(item.remaining)}</strong></td>
-    <td>{item.coverage.complete ? <span className="badge badge--cycle-closed">Completos</span> : <span className="badge badge--estimated" title={coverageText(item.coverage.reasons).join(' ')}>Incompletos</span>}</td>
+    <td>{item.coverage.complete ? <span className="badge badge--cycle-closed">Completos</span> : <span className="badge badge--estimated">Parciais</span>}</td>
   </tr>
 }
 

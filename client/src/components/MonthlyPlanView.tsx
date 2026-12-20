@@ -5,11 +5,11 @@ import type { FinancialBudgetAlertStatus } from '../api/budgets'
 import { listCategories, type FinancialCategory } from '../api/categories'
 import { toUserMessage } from '../api/apiErrors'
 import { formatMonthYear } from '../dates'
-import { OperationalError, OperationalLoading } from './OperationalFeedback'
+import { OperationalError, OperationalLoading, OperationalPartial } from './OperationalFeedback'
 import { CopyPlanDialog, PlanHistoryPanel, PlanLineForm } from './MonthlyPlanForms'
 import { BudgetTracking } from './budget/BudgetTracking'
 import { groupTitles, statusIcons, statusLabels } from './budget/budgetText'
-import { reasonText } from './overview/overviewText'
+import { dataReasonText } from './dataQualityText'
 import { kindLabels, money, natureLabels, pendencyText, periodLabels, plannedMoney, sourceText } from './monthlyPlanText'
 import '../PlanActual.css'
 import '../MonthlyPlan.css'
@@ -140,7 +140,7 @@ export function MonthlyPlanView({ workspaceId, competence, scope, refreshKey, on
       </table></div>}
     </section>
 
-    {plan.execution.coverage.reasons.length > 0 && !plan.execution.coverage.complete && <p className="meta">A realização do mês tem cobertura parcial; veja os detalhes no painel Planejado × Realizado.</p>}
+    {!plan.execution.coverage.complete && <OperationalPartial reasons={plan.execution.coverage.reasons} />}
   </div>
 }
 
@@ -194,6 +194,6 @@ function ExecutionCard({ title, ariaLabel, indicator, realizedLabel, undefinedTe
       {defined && indicator.projectedPercent !== null && <div><dt>Projetado do planejado</dt><dd>{percent(indicator.projectedPercent)}</dd></div>}
     </dl>
     {!defined && undefinedNote && <p className="meta">{undefinedNote}</p>}
-    {defined && indicator.plannedSource && <p className="meta">Planejado: {sourceText[indicator.plannedSource] ?? indicator.plannedSource}.{indicator.reasons.includes('PlannedBaseIncomplete') && ` ${reasonText.PlannedBaseIncomplete}`}</p>}
+    {defined && indicator.plannedSource && <p className="meta">Planejado: {sourceText[indicator.plannedSource] ?? indicator.plannedSource}.{indicator.reasons.includes('PlannedBaseIncomplete') && ` ${dataReasonText.PlannedBaseIncomplete}`}</p>}
   </article>
 }

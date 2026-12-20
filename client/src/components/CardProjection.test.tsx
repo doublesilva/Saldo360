@@ -68,8 +68,9 @@ describe('CardOverview', () => {
     render(<CardOverview workspaceId="w" />)
 
     await screen.findByRole('article', { name: 'Itaú Empresas Visa' })
-    expect(screen.getAllByText(/Dados incompletos/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Há cartão sem conta pagadora definida.').length).toBeGreaterThan(0)
+    expect(screen.getByText('Dado parcial.', { exact: false, selector: '.card-overview__card *' })).toBeTruthy()
+    expect(text(screen.getByRole('article', { name: 'Itaú Empresas Visa' }))).toContain('Há cartão sem conta pagadora: a fatura dele não entra no orçamento PF nem no saldo projetado.')
+    expect(screen.getByText(/Os totais acima podem mudar por causa de Itaú Empresas Visa/)).toBeTruthy()
     expect(screen.getByText('Não definida')).toBeTruthy()
     const invoice = screen.getByLabelText('Fatura 2026-11')
     expect(text(invoice)).toContain('R$ 130,00')
@@ -121,7 +122,7 @@ describe('CardPlanning', () => {
     expect(text(rows[3])).toContain('R$ 100,00') // parcela futura e estimada, em colunas diferentes
     expect(within(rows[3]).getAllByRole('cell')[3].className).toBe('estimated')
     expect(text(screen.getByText(/Saldo em atraso de meses anteriores/).parentElement)).toContain('R$ 45,50')
-    expect(within(rows[2]).getByText('Incompletos')).toBeTruthy()
+    expect(within(rows[2]).getByText('Parciais')).toBeTruthy()
     expect(within(rows[1]).getByText('Completos')).toBeTruthy()
   })
 

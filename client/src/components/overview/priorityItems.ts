@@ -7,7 +7,8 @@ import { caveat, overdraftCostSentence, unavailableReason, verdictText } from '.
 import { formatDate } from '../../money'
 import { needsIntervention } from '../../api/syncHealth'
 import type { DecisionQueue } from '../decisionQueue/queueModel'
-import { explain, isNegative, isPositiveAmount, money, monthTitle } from './overviewText'
+import { explainReasons } from '../dataQualityText'
+import { isNegative, isPositiveAmount, money, monthTitle } from './overviewText'
 
 // T12.2 / dashboard Folio: pontos de atenção. Escolhe e ordena o que o servidor já entregou (cobertura, recuperação, orçamento, confiabilidade). Nenhum valor é calculado aqui:
 // os valores exibidos são os textos decimais do servidor, e só se compara sinal ou presença.
@@ -289,7 +290,7 @@ function dataReliabilityCauses({ competence, decision, control, pfControl, plan 
   const overdraft = control?.pressures.find(p => p.kind === 'OverdraftChargesNotEstimable')
   if (overdraft) add({ key: 'overdraft-charges', text: pressureText(overdraft), action: { label: actionText.OpenAccounts, to: { section: 'accounts' } } })
   // As explicações das ressalvas só complementam um aviso que já existe: sozinhas não são um alerta.
-  if (causes.length > 0 && plan) for (const text of explain(Array.from(new Set([...plan.situation.reasons, ...plan.coverage.reasons, ...plan.income.reasons, ...plan.expenses.consumption.reasons])))) add({ key: `reason-${text}`, text })
+  if (causes.length > 0 && plan) for (const text of explainReasons([...plan.situation.reasons, ...plan.coverage.reasons, ...plan.income.reasons, ...plan.expenses.consumption.reasons])) add({ key: `reason-${text}`, text })
   return causes
 }
 

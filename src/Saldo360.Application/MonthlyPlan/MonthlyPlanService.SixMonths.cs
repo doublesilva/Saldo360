@@ -1,5 +1,6 @@
 using Saldo360.Application.Dashboard.PlanActual;
 using Saldo360.Application.Accounts;
+using Saldo360.Application.CreditCards.Projection;
 using Saldo360.Domain.Planning;
 
 namespace Saldo360.Application.MonthlyPlan;
@@ -71,7 +72,8 @@ public sealed partial class MonthlyPlanService
             projectedResultSum += projectedResult;
 
             var reasons = new List<string>();
-            if (!m.CreditCardProjectionComplete || cards.Any(c => !c.Projection.Coverage.Complete)) reasons.Add(PlanActualCalculator.Reasons.CardCoverageIncomplete);
+            if (cards.Any(c => c.Projection.CoverageIn(key, today, includeEarlierOpen: true).Reasons.Any(r => r != CardCoverageReasons.MissingPayerAccount))) reasons.Add(PlanActualCalculator.Reasons.CardCoverageIncomplete);
+            if (!m.CreditCardProjectionComplete) reasons.Add(PlanActualCalculator.Reasons.CardObligationUnallocated);
             if (!m.DebtProjectionComplete) reasons.Add(PlanActualCalculator.Reasons.DebtCoverageIncomplete);
             if (m.PendingBankAmbiguous > 0m) reasons.Add(PlanActualCalculator.Reasons.PendingBankAmbiguous);
             if (m.UnavailableReason is { } unavailable) reasons.Add(PlanActualCalculator.Reasons.ProjectionUnavailable + ":" + unavailable);

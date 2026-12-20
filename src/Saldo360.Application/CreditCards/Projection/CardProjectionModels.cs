@@ -151,7 +151,31 @@ public sealed record CardProjection(
     CardInfo Card, CardCycleSchedule Schedule, IReadOnlyList<CardInvoiceProjection> Invoices, IReadOnlyList<InstallmentChain> Chains,
     IReadOnlyList<CardObligationItem> Items, CardCoverage Coverage, IReadOnlyList<CardOccurrence>? Occurrences = null,
     /// <summary>Este cartão carrega a provisão de consumo dos cartões PF (a reserva alimentar do cenário não é somada de novo).</summary>
-    bool HasConsumptionProvision = false);
+    bool HasConsumptionProvision = false)
+{
+    /// <summary>
+    /// Só os motivos que afetam o valor do cartão numa competência (FINUX-07): um ciclo ainda incerto nas faturas futuras não torna parcial um mês já fechado pelo banco.
+    /// <see cref="Coverage"/> continua descrevendo o cartão inteiro. Com <paramref name="includeEarlierOpen"/>, conta também a fatura anterior ainda em aberto, que pesa no saldo do mês.
+    /// </summary>
+    public CardCoverage CoverageIn(string competence, DateOnly today, bool includeEarlierOpen = false)
+    {
+        var month = Invoices.Where(i => i.Competence == competence).ToList();
+        var past = string.CompareOrdinal(competence, today.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture)) < 0;
+        // Fatura fechada tem o total do banco. Sem fatura no mês, só o mês corrente ou futuro ainda pode mudar.
+        var open = month.Count == 0 ? !past : month.Any(i => i.Phase != InvoicePhase.Closed);
+        bool Applies(string reason) => reason switch
+        {
+            CardCoverageReasons.MissingPayerAccount => Items.Any(i => i.Competence == competence && i.Obligation > 0m),
+            CardCoverageReasons.KnownWithoutDueDate => !past, // sem vencimento, não se sabe em qual mês a obrigação cai
+            CardCoverageReasons.SyncAttention => open,
+            CardCoverageReasons.NoBankHistory => !month.Any(i => i.Phase == InvoicePhase.Closed),
+            _ => false, // os demais nascem das faturas (Flags)
+        };
+        var counted = includeEarlierOpen && !past ? Invoices.Where(i => i.Competence == competence || (string.CompareOrdinal(i.Competence, competence) < 0 && i.Remaining > 0m)) : month;
+        var reasons = Coverage.Reasons.Where(Applies).Concat(counted.SelectMany(i => i.Flags)).Distinct().OrderBy(r => r, StringComparer.Ordinal).ToList();
+        return new(reasons.Count == 0, reasons);
+    }
+}
 
 /// <summary>Ocorrência individual que compõe uma fatura ainda não fechada pelo banco (leitura): parcela conhecida ou estimada, compra pendente ou cobrança recorrente. Nada é gravado.</summary>
 public sealed record CardOccurrence(

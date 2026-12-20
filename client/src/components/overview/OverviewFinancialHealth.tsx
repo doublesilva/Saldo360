@@ -44,7 +44,7 @@ export function OverviewFinancialHealth({ data, onNavigate }: { data: DashboardO
         <button className="ov-link" type="button" onClick={() => onNavigate('calendar', { month: data.competence, calendarAccount: accountId ?? 'todas' })}>Ver Agenda ›</button>
       </article>
       <article><h5>Controle orçamentário</h5><p className="ov-meta">Consumo projetado · Todas as contas PF</p><FinancialAmount className="ov-mono" value={budget?.total?.projected ?? null} />
-        {budget?.state === 'Partial' && <p className="ov-meta">Cobertura parcial</p>}
+        {budget?.state === 'Partial' && <p className="ov-meta">Dado parcial: o motivo está em Orçamento mensal</p>}
         <button className="ov-link" type="button" onClick={() => onNavigate('budgets', { competence: data.competence })}>Ver orçamento ›</button>
       </article>
       <article><h5>Endividamento</h5><p className="ov-meta">Cheque especial utilizado no fechamento projetado</p><FinancialAmount className="ov-mono" value={recovery?.expectedClosingUsed ?? null} />

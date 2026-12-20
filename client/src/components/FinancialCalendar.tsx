@@ -20,7 +20,7 @@ import { valuesHidden } from '../privacy'
 import { FinancialCalendarDetails } from './FinancialCalendarDetails'
 import { FinancialCalendarCardInvoices } from './FinancialCalendarCardInvoices'
 import { FinancialCalendarBudgetSummary } from './FinancialCalendarBudgetSummary'
-import { OperationalError, OperationalLoading } from './OperationalFeedback'
+import { OperationalError, OperationalLoading, OperationalPartial, OperationalUnavailable } from './OperationalFeedback'
 
 type Load<T> = { kind: 'loading' } | { kind: 'loaded'; data: T } | { kind: 'error'; message: string }
 type RequestLoad<T> =
@@ -360,7 +360,7 @@ export function FinancialCalendarMonthlyPlanning({
                 </dl>
                 {item.periodKind && <p>{item.periodKind === 'Current' ? 'Mês atual · realizado + pendências restantes' : item.periodKind === 'Future' ? 'Mês futuro · compromissos conhecidos' : 'Mês histórico · realizado'}</p>}
                 <p>{item.budgetStatus === 'Exceeded' ? 'Meta ultrapassada' : item.budgetStatus === 'LimitReached' ? 'Meta atingida' : item.budgetStatus === 'ApproachingLimit' ? 'Próximo da meta' : item.budgetStatus === 'WithinBudget' ? 'Dentro da meta' : 'Sem meta definida'}</p>
-                {(item.creditCardProjectionComplete === false || item.debtProjectionComplete === false) && <p role="status">Cobertura parcial: há obrigações sem conta atribuída.</p>}
+                {(item.creditCardProjectionComplete === false || item.debtProjectionComplete === false) && <OperationalPartial reasons={[...(item.creditCardProjectionComplete === false ? ['CardObligationUnallocated'] : []), ...(item.debtProjectionComplete === false ? ['DebtCoverageIncomplete'] : [])]} />}
                 {item.unavailableReason ? (
                   <p className="monthly-planning-card__status monthly-planning-card__status--unavailable">
                     Saldo indisponível: {balanceUnavailableMessage(item.unavailableReason).toLowerCase()}
@@ -471,9 +471,7 @@ function FinancialCalendarBalanceContent({
 }) {
   if (balance.unavailableReason) {
     return (
-      <p className="notice balance-evolution__unavailable" role="status">
-        {balanceUnavailableMessage(balance.unavailableReason)} Nenhum total parcial é apresentado.
-      </p>
+      <OperationalUnavailable reasons={[balance.unavailableReason]} />
     )
   }
 

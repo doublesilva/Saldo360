@@ -364,7 +364,7 @@ public sealed class FinancialAccountService(
             return new AccountProjectionDto(
                 accountId, baseDate, through, realized, overdue.Sum(row => row.Income), overdue.Sum(row => row.Expense),
                 planned.Sum(row => row.Income), planned.Sum(row => row.Expense), projected, null,
-                balances.CreditCardOutstanding ?? 0m, balances.CreditCardProjectionComplete);
+                balances.CreditCardOutstanding ?? 0m, balances.CreditCardProjectionComplete && balances.DebtProjectionComplete);
         }, cancellationToken);
 
         return projection is null

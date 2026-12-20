@@ -31,7 +31,7 @@ export const recommendationText: Record<string, string> = {
   BudgetTotalNotDefined: 'O orçamento total não foi definido; configure-o para comparar os cenários.',
   CardTargetNotDefined: 'A meta dos cartões não foi definida; configure-a para dividir o orçamento.',
   OverdueExpenses: 'Há despesas vencidas ainda não liquidadas. Confira a Agenda.',
-  CardCoverageIncomplete: 'Há faturas com cobertura incompleta: os valores dos cartões são preliminares.',
+  CardCoverageIncomplete: 'Parte das faturas ainda é estimativa ou aguarda o banco: os valores dos cartões podem mudar.',
 }
 
 /** T12.2: origem da meta total vinda do resolvedor único da T12.1. `from` é a competência (AAAA-MM) em que o padrão começou a valer. */

@@ -122,14 +122,3 @@ export const chainStatusLabels: Record<ChainStatus, string> = {
   Complete: 'Completa', Estimated: 'Com parcelas estimadas', Ambiguous: 'Ambígua — revisar', Interrupted: 'Série interrompida', InsufficientEvidence: 'Sem evidência para estimar', GapDetected: 'Parcela passada ausente',
 }
 export const syncLabels: Record<string, string> = { Active: 'Sincronizado', ConsentExpired: 'Consentimento expirado', Attention: 'Atenção necessária', None: 'Sem integração' }
-export const coverageReasonLabels: Record<string, string> = {
-  AwaitingBankBill: 'O fechamento passou e o banco ainda não informou a fatura.',
-  UnprojectedInstallments: 'Há parcelas restantes sem evidência suficiente para projetar.',
-  AmbiguousInstallments: 'Compras parceladas ambíguas ficaram de fora das estimativas.',
-  WeakSchedule: 'O ciclo do cartão foi deduzido sem um histórico consistente de faturas.',
-  MissingPayerAccount: 'Há cartão sem conta pagadora definida.',
-  KnownWithoutDueDate: 'Há obrigação conhecida sem data de vencimento.',
-  SyncAttention: 'A sincronização de algum cartão precisa de atenção.',
-  NoBankHistory: 'Sem faturas do banco para algum cartão.',
-}
-export const coverageText = (reasons: string[]): string[] => reasons.map(reason => coverageReasonLabels[reason] ?? reason)

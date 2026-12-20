@@ -1,7 +1,9 @@
 import type { IntegratedMonth, IntegratedProjection } from '../api/monthlyPlan'
 import { formatDate } from '../money'
 import { formatMonthYear } from '../dates'
-import { incomeSourceLabels, money, overdraftStateLabels, periodLabels, plannedMoney, qualityText } from './monthlyPlanText'
+import { explainByMonth } from './dataQualityText'
+import { OperationalPartial } from './OperationalFeedback'
+import { incomeSourceLabels, money, overdraftStateLabels, periodLabels, plannedMoney } from './monthlyPlanText'
 
 type Row = { group: string; label: string; cell: (month: IntegratedMonth) => string }
 
@@ -60,12 +62,12 @@ const rows: Row[] = [
  * Tudo vem do backend. Repasse não é receita nem despesa; estimativa não aprovada não entra; fonte ausente é dita como ausente.
  */
 export function IntegratedProjectionView({ projection }: { projection: IntegratedProjection }) {
-  const missing = [...new Set(projection.months.flatMap(month => month.quality))]
+  const reasons = explainByMonth(projection.months.map(month => ({ competence: month.competence, reasons: month.quality })))
   const partial = projection.months.some(month => !month.complete)
   return <section className="monthly-plan__integrated" aria-labelledby="integrated-title">
     <h4 id="integrated-title">Projeção integrada · {projection.pjAccountName ?? 'PJ'} e {projection.pfAccountName ?? 'PF'}</h4>
     {projection.recoveryOverPeriod !== null && <p className="meta">Recuperação do limite no período, pela projeção: <strong>{money(projection.recoveryOverPeriod)}</strong></p>}
-    {partial && <p className="notice notice--warning" role="note">Projeção parcial: faltam fontes (abaixo). O fechamento mostrado considera apenas o que existe no sistema e não representa o fluxo financeiro integral.</p>}
+    {partial && <OperationalPartial>{reasons}</OperationalPartial>}
     <div className="monthly-plan__table-wrap">
       <table className="monthly-plan__table monthly-plan__table--months">
         <caption className="sr-only">Projeção integrada: receita PJ, disponibilidade, repasses, conta PF e cheque especial por competência</caption>
@@ -74,6 +76,5 @@ export function IntegratedProjectionView({ projection }: { projection: Integrate
       </table>
     </div>
     <p className="meta">A meta de cartões é meta de consumo (competência da fatura), compartilhada por todos os cartões: não é fatura prevista nem débito. O desembolso das faturas está em "Cartões (faturas existentes)". Ajuste a meta no Orçamento ("Todos os cartões").</p>
-    {missing.length > 0 && <ul className="plan-card__notes" aria-label="Fontes ausentes da projeção">{missing.map(code => <li key={code}>{qualityText[code] ?? code}</li>)}</ul>}
   </section>
 }

@@ -53,6 +53,8 @@ public static class PlanActualCalculator
         public const string MovementsIgnoredByUser = "MovementsIgnoredByUser";
         public const string PartialPeriod = "PartialPeriod";
         public const string CardCoverageIncomplete = "CardCoverageIncomplete";
+        /// <summary>Fatura sem conta pagadora (ou obrigação sem vencimento): conta no consumo, mas não desconta do saldo projetado.</summary>
+        public const string CardObligationUnallocated = "CardObligationUnallocated";
         public const string DebtCoverageIncomplete = "DebtCoverageIncomplete";
         public const string PlanNotDefined = "PlanNotDefined";
         public const string PlanNotAttributable = "PlanNotAttributable";

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { chainStatusLabels, coverageText, getProjectedInstallments, originLabels, type CardInstallments as CardInstallmentsData, type InstallmentChain } from '../api/cardProjection'
+import { chainStatusLabels, getProjectedInstallments, originLabels, type CardInstallments as CardInstallmentsData, type InstallmentChain } from '../api/cardProjection'
 import { formatBrlDecimal, formatDate } from '../money'
-import { OperationalError, OperationalLoading } from './OperationalFeedback'
+import { OperationalError, OperationalLoading, OperationalPartial } from './OperationalFeedback'
 import '../CardProjection.css'
 
 type Load = { key: string; state: 'loading' } | { key: string; state: 'error'; error: unknown } | { key: string; state: 'loaded'; data: CardInstallmentsData }
@@ -32,7 +32,7 @@ export function CardInstallments({ workspaceId, cardId, refreshKey = 0 }: { work
     {visible.state === 'loaded' && ((visible.data.chains ?? []).length === 0
       ? <p className="meta">Nenhuma compra parcelada com parcelas restantes.</p>
       : <>
-        {!visible.data.coverage.complete && <p className="meta" role="status">{coverageText(visible.data.coverage.reasons).join(' ')}</p>}
+        {!visible.data.coverage.complete && <OperationalPartial reasons={visible.data.coverage.reasons} />}
         <ul className="card-installments__list">{visible.data.chains.map(chain => <Chain key={chain.key} chain={chain} />)}</ul>
       </>)}
   </details>

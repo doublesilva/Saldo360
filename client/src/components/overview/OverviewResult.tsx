@@ -7,7 +7,9 @@ import type { Go } from './Overview'
 import { OverviewCompositionItems } from './OverviewCompositionItems'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
 import { FinancialAmount } from '../FinancialAmount'
-import { bridgeReasonText, componentText, explain, isNegative, isPositiveAmount, money, periodLabels, periodRange, resultReasonText, resultStatusText } from './overviewText'
+import { OperationalUnavailable } from '../OperationalFeedback'
+import { explainReasons, withoutPlanReasons } from '../dataQualityText'
+import { componentText, isNegative, isPositiveAmount, money, periodLabels, periodRange, resultStatusText } from './overviewText'
 
 // T14.3 — Seções A (Resultado do mês) e B (Composição do fluxo de caixa). Nada é calculado aqui: o servidor entrega entradas, saídas, resultados de caixa e orçamentário e a ponte do
 // saldo; este módulo escolhe rótulos, estados e a navegação. Realizado e projetado ficam sempre em linhas rotuladas e distintas, e cor nunca é o único sinal (ícone + texto).
@@ -48,7 +50,7 @@ function ResultBody({ result, decision, plan }: { result: MonthlyResult; decisio
   const main = result.highlight === 'Realized' ? result.result.realized : result.result.projected
   const bank = decision?.context.bankBalance ?? null
   const closing = plan ? plan.situation.projectedClosing : undefined
-  const reasons = [...result.reasons.map(reason => resultReasonText[reason]).filter(Boolean)]
+  const reasons = result.state === 'Complete' ? [] : explainReasons([...result.reasons, ...withoutPlanReasons([...(plan?.income.reasons ?? []), ...(plan?.expenses.cashFlow.reasons ?? [])])])
   return <>
     <div className={`ov-result__main ov-result__main--${statusTone[result.status]}`}>
       <p className="ov-label">{highlightLabel[result.periodKind]}</p>
@@ -75,7 +77,7 @@ function ResultBody({ result, decision, plan }: { result: MonthlyResult; decisio
         <h4 className="ov-label">{past ? 'Saldo no fechamento' : 'Saldo projetado no fechamento'}</h4>
         {closing === undefined ? <Skeleton width="70%" height="1.4rem" />
           : <FinancialAmount className="ov-kpi__value" value={closing} />}
-        <p className="ov-kpi__caption">{closing === null && plan ? explain(plan.situation.reasons)[0] ?? 'Ainda não é possível calcular.' : past ? 'Saldo realizado no último dia do mês' : 'Projeção: não é o saldo do banco'}
+        <p className="ov-kpi__caption">{closing === null && plan ? explainReasons(plan.situation.reasons)[0] ?? 'Ainda não é possível calcular.' : past ? 'Saldo realizado no último dia do mês' : 'Projeção: não é o saldo do banco'}
           {isNegative(closing) && <> · <span className="ov-tag ov-tag--danger">Saldo negativo</span></>}</p>
       </article>
     </div>
@@ -129,7 +131,7 @@ function Bridge({ result, past }: { result: MonthlyResult; past: boolean }) {
   if (past) return null
   return <details className="ov-details ov-bridge">
     <summary>Do saldo observado ao fechamento projetado{bridge.state === 'Partial' && <span className="ov-tag ov-tag--warning">Parcial</span>}</summary>
-    {bridge.state === 'Unavailable' ? <p className="ov-note">{bridge.reasons.map(reason => bridgeReasonText[reason]).filter(Boolean).join(' ') || 'Ponte indisponível.'}</p>
+    {bridge.state === 'Unavailable' ? <OperationalUnavailable reasons={bridge.reasons} />
       : <>
         <dl className="ov-bridge__rows">
           <div><dt>Saldo observado{bridge.observedDate ? ` em ${formatDate(bridge.observedDate)}` : ''}</dt><dd className="ov-mono">{money(bridge.observedBalance)}</dd></div>
@@ -150,7 +152,7 @@ function Bridge({ result, past }: { result: MonthlyResult; past: boolean }) {
             </tr>)}</tbody>
           </table>
         </div>}
-        {bridge.reasons.length > 0 && <p className="ov-note">{bridge.reasons.map(reason => bridgeReasonText[reason]).filter(Boolean).join(' ')}</p>}
+        {bridge.reasons.length > 0 && <p className="ov-note">{explainReasons(bridge.reasons).join(' ')}</p>}
       </>}
   </details>
 }

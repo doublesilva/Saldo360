@@ -409,11 +409,11 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     // Um selo único no cabeçalho conta os pontos parciais; os motivos abrem sob demanda.
     const badge = screen.getByRole('button', { name: /1 ponto parcial$/ })
     expect(badge.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByText('Falta saldo inicial em pelo menos uma conta.')).toBeNull()
+    expect(screen.queryByText('Falta saldo inicial em pelo menos uma conta: ela não está somada.')).toBeNull()
     fireEvent.click(badge)
     const panel = screen.getByRole('dialog', { name: 'Qualidade dos dados' })
     expect(text(panel)).toContain('Fluxo de caixa'); expect(text(panel)).toContain('Parcial')
-    expect(within(panel).getByText('Falta saldo inicial em pelo menos uma conta.')).toBeTruthy()
+    expect(within(panel).getByText('Falta saldo inicial em pelo menos uma conta: ela não está somada.')).toBeTruthy()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: 'Qualidade dos dados' })).toBeNull()
   })
@@ -503,7 +503,7 @@ describe('Visão Geral — resultado do mês', () => {
     mockApi({ overview: withSummary({ monthlyResult: partial }) }); renderPage()
     await loaded()
     const bridge = card('Resultado do mês').querySelector('details.ov-bridge') as HTMLElement
-    expect(text(bridge.querySelector('summary'))).toContain('Parcial'); expect(text(bridge)).toContain('Diferença não explicada pelos dadosR$ 300,00'); expect(text(bridge)).toContain('a projeção é parcial')
+    expect(text(bridge.querySelector('summary'))).toContain('Parcial'); expect(text(bridge)).toContain('Diferença não explicada pelos dadosR$ 300,00'); expect(text(bridge)).toContain('o que falta aparece como diferença não explicada')
     expect(text(bridge)).not.toMatch(/ajuste/i)
   })
 
@@ -1527,9 +1527,9 @@ describe('Visão Geral — origem e atualização dos valores', () => {
     mockApi({ overview: withSource(src(2, 2, 2, '2026-10-14T17:05:00Z'), src(2, 2, 2, '2026-10-14T16:30:00Z'), { state: 'Partial', outsideCards: { ...base.outsideCards, reasons: ['MissingPayerAccount'] } }) }); renderPage()
     await loaded()
     const budget = card('Orçamento mensal')
-    await waitFor(() => expect(text(budget)).toContain('Cobertura parcial · Há cartões sem conta pagadora.'))
+    await waitFor(() => expect(text(budget)).toContain('Dado parcial. Há cartão sem conta pagadora: a fatura dele não entra no orçamento PF'))
     expect(text(budget)).toContain('Sincronização bancária mais antiga em 14/10 às 13:30'); expect(text(budget)).toMatch(/Consultado às \d{2}:\d{2} \(chegada da resposta\)/)
-    expect(budget.querySelector('.ov-coverage')?.textContent).not.toContain('Sincronização'); expect(budget.querySelector('.ov-source')?.textContent).not.toContain('Cobertura')
+    expect(budget.querySelector('.operational-feedback--partial')?.textContent).not.toContain('Sincronização'); expect(budget.querySelector('.ov-source')?.textContent).not.toContain('Cobertura')
   })
 
   it('cobertura parcial, meta ausente, meta zero e falha ficam distintas', async () => {
@@ -1540,11 +1540,11 @@ describe('Visão Geral — origem e atualização dos valores', () => {
     cleanup()
     mockApi({ overview: withSummary({ pfBudgetControl: budgetControl({ scopeKind: 'pf', state: 'TargetNotDefined', total: { ...base.total, targetDefined: false, target: null, margin: null, excess: null, projectedPercent: null, status: 'NoTarget' } }) }) }); renderPage()
     await waitFor(() => expect(text(budgetTop())).toContain('Meta não configurada'))
-    expect(text(budgetTop())).not.toContain('Cobertura parcial')
+    expect(text(budgetTop())).not.toContain('Dado parcial')
     cleanup()
     mockApi({ overview: new Response('{}', { status: 500 }) }); renderPage()
     expect(await within(card('Orçamento mensal')).findByRole('button', { name: 'Recarregar' })).toBeTruthy()
-    expect(text(card('Orçamento mensal'))).not.toContain('Sincronização bancária'); expect(text(card('Orçamento mensal'))).not.toContain('Cobertura parcial')
+    expect(text(card('Orçamento mensal'))).not.toContain('Sincronização bancária'); expect(text(card('Orçamento mensal'))).not.toContain('Dado parcial')
   })
 
   it('ao trocar a competência o bloco volta a carregar e não mistura horário nem valores do recorte anterior', async () => {

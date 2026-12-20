@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { BankSource } from '../../api/overview'
-import { syncedLabel } from './qualityPoints'
+import type { BankSource, DashboardOverview } from '../../api/overview'
+import type { PlanActualDashboard } from '../../api/planActual'
+import { qualityPoints, syncedLabel } from './qualityPoints'
 import { dateTime } from './overviewText'
 
 const src = (accounts: number, integrated: number, synced: number, oldestSyncAt: string | null): BankSource => ({ accounts, integrated, synced, oldestSyncAt })
@@ -39,5 +40,29 @@ describe('dateTime no fuso de Brasília', () => {
   })
   it('valor ausente ou inválido não vira data', () => {
     expect(dateTime(null)).toBeNull(); expect(dateTime('não é data')).toBeNull()
+  })
+})
+
+type Quality = NonNullable<DashboardOverview['quality']>
+const quality = (blocks: Quality['blocks']) => ({ competence: '2026-12', scopeKind: 'primary', scopeAccountId: 'a', asOf: '2026-12-20', calculatedAt: '2026-12-20T12:00:00Z', blocks }) as Quality
+const plan = (income: string[], cash: string[], consumption: string[] = [], cards: string[] = []) => ({
+  income: { reasons: income }, expenses: { cashFlow: { reasons: cash }, consumption: { reasons: consumption } }, cards: { reasons: cards }, coverage: { reasons: [...cash, ...consumption] },
+}) as unknown as PlanActualDashboard
+
+describe('pontos parciais da Visão Geral', () => {
+  it('o resultado do mês leva só o que limita as receitas e o caixa dele, pelo motivo específico', () => {
+    const blocks = quality({ monthlyResult: { state: 'Partial', reasons: ['PlanPartial'] } })
+    const [point] = qualityPoints(blocks, plan(['PlanNotDefined'], ['CardCoverageIncomplete', 'PlannedBaseIncomplete'], ['PendingBankAmbiguous'], ['CardCoverageIncomplete', 'Cards:AwaitingBankBill']))
+    expect(point.reasons).toEqual(['Uma fatura já fechou e o banco ainda não informou o total: o valor usa só as compras conhecidas.'])
+  })
+
+  it('mês encerrado não conta a ponte até o fechamento como dado que falta', () => {
+    expect(qualityPoints(quality({ balanceBridge: { state: 'Unavailable', reasons: ['ClosedMonth'] }, monthlyResult: { state: 'Complete', reasons: [] } }), null)).toEqual([])
+  })
+
+  it('bloco que não pôde ser lido diz que os valores dele não aparecem', () => {
+    const [point] = qualityPoints(quality({ goals: { state: 'Unavailable', reasons: ['GoalCoverage'] } }), null)
+    expect([point.label, point.state]).toEqual(['Metas', 'Unavailable'])
+    expect(point.reasons[0]).toContain('os valores dele não aparecem')
   })
 })

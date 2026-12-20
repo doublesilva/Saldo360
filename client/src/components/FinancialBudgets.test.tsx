@@ -320,10 +320,11 @@ describe('FinancialBudgetsPage — Acompanhamento do mês', () => {
     mockApi({ pf: () => ({ state: 'Partial', cards: { ...budgetControl().cards, reasons: ['CardCoverageIncomplete', 'MissingPayerAccount'] } }) })
     render(<FinancialBudgetsPage workspaceId="f1" initialCompetence="2026-10" />)
     const region = await tracking()
-    expect(await within(region).findByText('Cobertura parcial')).toBeTruthy()
-    const reasons = within(region).getByRole('list', { name: 'Motivos da cobertura parcial' })
-    expect(within(reasons).getAllByRole('listitem').map(item => item.textContent)).toEqual([
-      'Parte das obrigações dos cartões ainda é estimativa ou aguarda a fatura do banco.', 'Há cartões sem conta pagadora.',
+    const notice = await within(region).findByRole('note')
+    expect(notice.textContent).toContain('Dado parcial.')
+    expect(within(notice).getAllByRole('listitem').map(item => item.textContent)).toEqual([
+      'Parte das faturas dos cartões ainda é estimativa ou aguarda o banco: o valor pode mudar quando elas fecharem.',
+      'Há cartão sem conta pagadora: a fatura dele não entra no orçamento PF nem no saldo projetado.',
     ])
     expect(region.textContent).not.toContain('CardCoverageIncomplete')
   })
@@ -332,8 +333,8 @@ describe('FinancialBudgetsPage — Acompanhamento do mês', () => {
     mockApi({ pf: () => ({ state: 'Partial', notes: ['InternalUnknownCode'] }) })
     render(<FinancialBudgetsPage workspaceId="f1" initialCompetence="2026-10" />)
     const region = await tracking()
-    expect(await within(region).findByText(/parte dos dados deste mês ainda não pôde ser calculada/)).toBeTruthy()
-    expect(within(region).queryByRole('list', { name: 'Motivos da cobertura parcial' })).toBeNull()
+    expect(await within(region).findByText(/Parte dos dados ainda não pôde ser conferida: o valor pode mudar/)).toBeTruthy()
+    expect(region.textContent).not.toContain('InternalUnknownCode')
   })
 
   it('erro de carregamento do acompanhamento: mensagem com Tentar novamente, sem valores', async () => {
@@ -384,16 +385,16 @@ describe('FinancialBudgetsPage — Acompanhamento do mês', () => {
     }))
     render(<FinancialBudgetsPage workspaceId="f1" initialCompetence="2026-10" />)
     const region = await tracking()
-    expect(await within(region).findByText('Há cartões sem conta pagadora.')).toBeTruthy()
+    expect(await within(region).findByText(/Há cartão sem conta pagadora/)).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Próxima competência' }))
     await waitFor(() => expect(within(region).getByText('Carregando o acompanhamento…')).toBeTruthy())
-    expect(within(region).queryByText('Há cartões sem conta pagadora.')).toBeNull()
-    expect(within(region).queryByText('Cobertura parcial')).toBeNull()
+    expect(within(region).queryByText(/Há cartão sem conta pagadora/)).toBeNull()
+    expect(within(region).queryByText('Dado parcial.')).toBeNull()
 
     release()
     await waitFor(() => expect(plain(figure(region, 'Meta'))).toContain('R$ 12.500,00'))
-    expect(within(region).queryByText('Há cartões sem conta pagadora.')).toBeNull()
+    expect(within(region).queryByText(/Há cartão sem conta pagadora/)).toBeNull()
   })
 
   it('depois de salvar uma mudança de gestão, o resumo da competência é consultado de novo e substitui o anterior', async () => {

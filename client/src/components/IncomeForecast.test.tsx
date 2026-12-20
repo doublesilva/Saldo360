@@ -44,9 +44,8 @@ describe('IntegratedProjectionView', () => {
 
   it('projeção parcial é dita como parcial, com as fontes ausentes, e não como fechamento integral', () => {
     render(<IntegratedProjectionView projection={projection([month('2026-11', { quality: ['NoCardsRegistered', 'IncomeForecastNotConfigured'] })])} />)
-    expect(text(screen.getByRole('note'))).toContain('Projeção parcial')
-    expect(text(screen.getByRole('note'))).toContain('não representa o fluxo financeiro integral')
-    const missing = screen.getByRole('list', { name: 'Fontes ausentes da projeção' })
+    const missing = screen.getByRole('note')
+    expect(text(missing)).toContain('Dado parcial.')
     expect(text(missing)).toContain('Nenhum cartão cadastrado')
     expect(text(missing)).toContain('sem previsão aprovada')
     expect(text(within(screen.getByRole('table')).getByRole('row', { name: /Qualidade · Cobertura da projeção/ }))).toContain('Parcial')

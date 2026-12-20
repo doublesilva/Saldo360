@@ -136,8 +136,9 @@ public sealed class FinancialPlanningScenarioProjectionService(
                 openingNegative = OverdraftUse.Used(targetOpening.Value); closingNegative = OverdraftUse.Used(targetClosing.Value);
                 initialNegative ??= openingNegative;
             }
-            var complete = item.UnavailableReason is null && item.CreditCardProjectionComplete;
-            var recoveryComplete = scenario.RecoveryAccountId is not null && complete && targetComplete && target!.CreditCardProjectionComplete;
+            var allocated = item.CreditCardProjectionComplete && item.DebtProjectionComplete;
+            var complete = item.UnavailableReason is null && allocated;
+            var recoveryComplete = scenario.RecoveryAccountId is not null && complete && targetComplete && target!.CreditCardProjectionComplete && target.DebtProjectionComplete;
             // Sem projeção confiável da conta, o limite utilizado também fica indisponível: nunca se apresenta um 0,00 fictício.
             if (!recoveryComplete) { openingNegative = closingNegative = baseOpeningNegative = baseClosingNegative = null; }
             decimal? baseRecovery = recoveryComplete ? Math.Min(baseOpeningNegative!.Value, Math.Max(0m, baseOpeningNegative.Value - baseClosingNegative!.Value)) : null;
@@ -170,7 +171,7 @@ public sealed class FinancialPlanningScenarioProjectionService(
             rows.Add(new(item.Month, opening, item.RealizedIncome, item.RealizedExpense, item.PendingIncome, item.PendingExpense,
                 item.CreditCardOutstanding ?? 0m, item.ClosingBalance, additionalIncome, additionalExpense, cumulative, scenarioClosing,
                 reserve, scenarioClosing is { } closing ? closing - reserve : null,
-                complete, parameter is null, !item.CreditCardProjectionComplete, parameter?.RecoveryTargetPercentage ?? 0m,
+                complete, parameter is null, !allocated, parameter?.RecoveryTargetPercentage ?? 0m,
                 scenario.RecoveryAccountId, openingNegative, closingNegative, projectedRecovery, cumulativeRecovery, capacity, recoveryTarget, margin,
                 remaining, status, recoveryComplete, goalSummary.AllocatedToGoals,
                 scenarioClosing is { } protectedClosing ? protectedClosing - goalSummary.AllocatedToGoals - reserve : null,

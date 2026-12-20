@@ -163,16 +163,25 @@ public sealed class PlanActualService(
         if (pendingInMonth > 0) coverageReasons.Add(PlanActualCalculator.Reasons.MovementsInReview);
         if (ignoredInMonth > 0 || cardIgnored > 0) coverageReasons.Add(PlanActualCalculator.Reasons.MovementsIgnoredByUser);
         if (partialPeriod) coverageReasons.Add(PlanActualCalculator.Reasons.PartialPeriod);
-        var cardsIncomplete = !m.CreditCardProjectionComplete || cards.Any(c => !c.Projection.Coverage.Complete);
-        if (cardsIncomplete) coverageReasons.Add(PlanActualCalculator.Reasons.CardCoverageIncomplete);
-        if (!m.DebtProjectionComplete) coverageReasons.Add(PlanActualCalculator.Reasons.DebtCoverageIncomplete);
-        if (m.PendingBankAmbiguous > 0m) coverageReasons.Add(PlanActualCalculator.Reasons.PendingBankAmbiguous);
+        // FINUX-07: cada bloco leva só o que muda o valor dele. O consumo olha a fatura da competência; o caixa, também a anterior ainda em aberto e a obrigação sem conta.
+        bool CardsIncomplete(bool includeEarlierOpen) => cards.Any(c => c.Projection.CoverageIn(competence, today, includeEarlierOpen).Reasons.Any(r => r != CardCoverageReasons.MissingPayerAccount));
+        var consumptionCoverage = new List<string>(); var cashCoverage = new List<string>();
+        if (CardsIncomplete(includeEarlierOpen: false)) consumptionCoverage.Add(PlanActualCalculator.Reasons.CardCoverageIncomplete);
+        if (CardsIncomplete(includeEarlierOpen: true)) cashCoverage.Add(PlanActualCalculator.Reasons.CardCoverageIncomplete);
+        if (!m.CreditCardProjectionComplete) cashCoverage.Add(PlanActualCalculator.Reasons.CardObligationUnallocated);
+        if (!m.DebtProjectionComplete) cashCoverage.Add(PlanActualCalculator.Reasons.DebtCoverageIncomplete);
+        if (m.PendingBankAmbiguous > 0m) { consumptionCoverage.Add(PlanActualCalculator.Reasons.PendingBankAmbiguous); cashCoverage.Add(PlanActualCalculator.Reasons.PendingBankAmbiguous); }
+        coverageReasons.AddRange(cashCoverage.Union(consumptionCoverage));
         var caveats = coverageReasons.Where(r => r is PlanActualCalculator.Reasons.MovementsInReview or PlanActualCalculator.Reasons.MovementsIgnoredByUser or PlanActualCalculator.Reasons.PartialPeriod).ToList();
         var coverage = new CoverageDto(coverageReasons.Count == 0, reviewTotal, reviewInMonth, cardReview, affects, partialPeriod, coverageAccounts, coverageReasons,
             reviewTotal - ignoredTotal, ignoredTotal, pendingInMonth);
 
         // ---- Receitas -------------------------------------------------------------------------------------------------------
-        var incomeReasons = new List<string>(caveats);
+        // Movimentação de cartão em revisão não muda a receita: só as das contas contam aqui.
+        var incomeReasons = new List<string>();
+        if (reviewInMonth - ignoredInMonth > 0) incomeReasons.Add(PlanActualCalculator.Reasons.MovementsInReview);
+        if (ignoredInMonth > 0) incomeReasons.Add(PlanActualCalculator.Reasons.MovementsIgnoredByUser);
+        if (partialPeriod) incomeReasons.Add(PlanActualCalculator.Reasons.PartialPeriod);
         var plannedIncome = MonthlyPlanCalculator.PlannedIncome(plan, facts.Planned);
         if (plannedIncome.Amount is null) incomeReasons.Add(PlanActualCalculator.Reasons.PlanNotDefined);
         var income = PlanActualCalculator.Indicator(plannedIncome, m.RealizedIncome, m.PendingIncome,
@@ -184,11 +193,7 @@ public sealed class PlanActualService(
         var bankExpenses = basis.BankExpenses;
         var cardOutstanding = basis.CardOutstanding;
         var pendingNonCard = basis.PendingNonCard;
-        var expenseReasons = new List<string>(caveats);
-        if (cardsIncomplete) expenseReasons.Add(PlanActualCalculator.Reasons.CardCoverageIncomplete);
-        if (!m.DebtProjectionComplete) expenseReasons.Add(PlanActualCalculator.Reasons.DebtCoverageIncomplete);
-
-        var cashReasons = new List<string>(expenseReasons);
+        var cashReasons = caveats.Concat(cashCoverage).ToList();
         var plannedCash = MonthlyPlanCalculator.PlannedFromTransactions(facts.Planned.Expense, facts.Planned.ExpenseCount);
         if (plannedCash.Amount is null) cashReasons.Add(PlanActualCalculator.Reasons.PlanNotDefined);
         var cash = PlanActualCalculator.Indicator(plannedCash, m.RealizedExpense, m.PendingExpense,
@@ -196,7 +201,7 @@ public sealed class PlanActualService(
              new("PendingCardInvoices", PlanActualCalculator.Cents(cardOutstanding)), new("PendingBank", PlanActualCalculator.Cents(m.PendingBankUncovered)),
              new("PendingBankAmbiguous", PlanActualCalculator.Cents(m.PendingBankAmbiguous))], cashReasons);
 
-        var consumptionReasons = new List<string>(expenseReasons);
+        var consumptionReasons = caveats.Concat(consumptionCoverage).ToList();
         var plannedConsumption = MonthlyPlanCalculator.PlannedConsumption(plan, m.BudgetTarget, facts.AggregateTotalExpenses, selected is null,
             inScope.All(a => a.FinancialScope == FinancialScope.PF));
         // Numa conta específica, sem linhas de despesa dela, o planejado por categoria (consolidado) não é atribuível a ela.
@@ -210,7 +215,7 @@ public sealed class PlanActualService(
         var expenses = new ExpensesDto("Consumption", consumption, cash);
 
         // ---- Meta dos cartões ---------------------------------------------------------------------------------------------
-        var cardsDto = BuildCardTarget(selected, slices, cards.Select(c => c.Projection).ToList(), facts.CardBudgetTarget, m.CreditCardProjectionComplete);
+        var cardsDto = BuildCardTarget(selected, slices, cards.Select(c => c.Projection).ToList(), facts.CardBudgetTarget, competence, today);
 
         // ---- Cheque especial --------------------------------------------------------------------------------------------
         var overdraftResults = new List<OverdraftResult>();
@@ -261,13 +266,13 @@ public sealed class PlanActualService(
             .OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
             .Select(a => new ScopeAccountDto(a.Id, a.Name, a.FinancialScope.ToString(), a.IsPrimary, a.IsActive)).ToList();
 
-    internal static CardTargetDto BuildCardTarget(FinancialAccountDto? selected, IReadOnlyList<CardSlice> slices, IReadOnlyList<CardProjection> projections, decimal? cardBudgetTarget, bool projectionComplete)
+    internal static CardTargetDto BuildCardTarget(FinancialAccountDto? selected, IReadOnlyList<CardSlice> slices, IReadOnlyList<CardProjection> projections, decimal? cardBudgetTarget, string competence, DateOnly today)
     {
         var reasons = new List<string>();
         if (slices.Count == 0) reasons.Add(PlanActualCalculator.Reasons.NoCards);
-        if (slices.Any(s => s.PayerAccountId is null)) reasons.Add(PlanActualCalculator.Reasons.MissingPayerAccount);
-        var cardReasons = projections.SelectMany(p => p.Coverage.Reasons).Where(r => r != CardCoverageReasons.MissingPayerAccount).Distinct().OrderBy(r => r, StringComparer.Ordinal).ToList();
-        if (cardReasons.Count > 0 || !projectionComplete) reasons.Add(PlanActualCalculator.Reasons.CardCoverageIncomplete);
+        // A fatura sem conta pagadora já está neste total: quem fica sem ela é o saldo projetado (CardObligationUnallocated), não o consumo dos cartões.
+        var cardReasons = projections.SelectMany(p => p.CoverageIn(competence, today).Reasons).Where(r => r != CardCoverageReasons.MissingPayerAccount).Distinct().OrderBy(r => r, StringComparer.Ordinal).ToList();
+        if (cardReasons.Count > 0) reasons.Add(PlanActualCalculator.Reasons.CardCoverageIncomplete);
         reasons.AddRange(cardReasons.Select(r => "Cards:" + r));
 
         // Meta única "Todos os cartões" do orçamento do mês (R03). Ela vale para o conjunto dos cartões: numa conta específica não há meta (não existe teto individual).

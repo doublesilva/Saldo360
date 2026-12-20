@@ -118,7 +118,7 @@ public sealed class FinancialEntriesQueryService(
             entries.AddRange(await TransactionEntriesAsync(workspaceId, userId, first, last, query with { IncludeCancelled = query.IncludeCancelled || status == "Cancelled" }, scopeOf, ct));
             projections = await cardProjection.ComputeAsync(workspaceId, today, null, ct);
             var accountNames = accountList.ToDictionary(a => a.Id, a => a.Name);
-            entries.AddRange(ProjectedCardEntries(projections, competence, categories, cards, scopeOf, accountNames));
+            entries.AddRange(ProjectedCardEntries(projections, competence, today, categories, cards, scopeOf, accountNames));
             entries.AddRange(CardEntries(await budgetFacts.ReadFactsAsync(workspaceId, first.AddMonths(-1), first.AddMonths(2), ct), competence, categories, cards, scopeOf, accountList.ToDictionary(a => a.Id, a => a.Name)));
         }
         entries.AddRange(await CalendarEntriesAsync(workspaceId, userId, previous ? first.AddMonths(-OverdueLookbackMonths) : first, previous ? first.AddDays(-1) : last, query.AccountId, previous, scopeOf, ct));
@@ -296,19 +296,20 @@ public sealed class FinancialEntriesQueryService(
     /// </summary>
     private static Guid? RecurrenceIdOf(string key) => Guid.TryParse(key.Split(':')[0], out var id) ? id : null;
 
-    private static IEnumerable<FinancialEntryDto> ProjectedCardEntries(IReadOnlyList<CardProjection> projections, string competence, IReadOnlyDictionary<Guid, FinancialCategoryDto> categories, IReadOnlyDictionary<Guid, FinancialCreditCardDto> cards,
+    private static IEnumerable<FinancialEntryDto> ProjectedCardEntries(IReadOnlyList<CardProjection> projections, string competence, DateOnly today, IReadOnlyDictionary<Guid, FinancialCategoryDto> categories, IReadOnlyDictionary<Guid, FinancialCreditCardDto> cards,
         IReadOnlyDictionary<Guid, string> scopeOf, IReadOnlyDictionary<Guid, string> accountNames)
     {
         foreach (var projection in projections)
         {
             var card = cards.GetValueOrDefault(projection.Card.Id);
             var payer = card?.DefaultPaymentAccountId ?? projection.Card.PayerAccountId;
+            var coverageComplete = projection.CoverageIn(competence, today).Complete;
             foreach (var o in projection.Occurrences ?? [])
             {
                 if (o.Competence != competence) continue;
                 var flags = new List<string> { o.Quality != "Known" ? "Estimated" : o.Kind == "ManualRecurring" ? "Committed" : "KnownImported" };
                 if (o.Kind == "InvoiceFinancing") flags.Add("InvoiceFinancing");
-                if (!projection.Coverage.Complete) flags.Add("PartialCoverage");
+                if (!coverageComplete) flags.Add("PartialCoverage");
                 if (payer is null) flags.Add("NoPayerAccount");
                 var label = o.Number is not null ? InstallmentLabel.Build(o.Description, o.Number, o.Total) : null;
                 if (label is { Inconsistent: true }) flags.Add("InstallmentInconsistent");

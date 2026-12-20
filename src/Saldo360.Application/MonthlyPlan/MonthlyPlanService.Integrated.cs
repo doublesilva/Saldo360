@@ -61,7 +61,7 @@ public sealed partial class MonthlyPlanService
             // Meta única "Todos os cartões" (consumo por competência da fatura): meta de consumo, separada do fluxo de caixa e nunca usada como fatura prevista.
             var cardSlices = allCards.Select(c => PlanActualCalculator.Slice(c.Projection, c.Bills, Key(f.Month))).ToList();
             var basis = await planActualRepository.LoadBasisAsync(workspaceId, f.Month, null, ct);
-            var cardTarget = PlanActualService.BuildCardTarget(null, cardSlices, allCards.Select(c => c.Projection).ToList(), basis.CardBudgetTarget, f.CreditCardProjectionComplete);
+            var cardTarget = PlanActualService.BuildCardTarget(null, cardSlices, allCards.Select(c => c.Projection).ToList(), basis.CardBudgetTarget, Key(f.Month), today);
             if (scenarioFacts is not null)
             {
                 scenarioFacts.Add(ScenarioFactsFor(f, allCards, cardSlices, basis.CardBudgetTarget, basis.AggregateTotalExpenses));
@@ -76,7 +76,7 @@ public sealed partial class MonthlyPlanService
             if (occurrences.Any(o => o.UnidentifiedAmount > 0m)) quality.Add(MonthlyPlanCalculator.CoverageReasons.IncomeReceiptUnidentified);
             if (occurrences.Any(o => o.Excess > 0m)) quality.Add(MonthlyPlanCalculator.CoverageReasons.IncomeReceiptExceedsForecast);
             if (allCards.Count == 0) quality.Add(MonthlyPlanCalculator.CoverageReasons.NoCardsRegistered);
-            if (!f.CreditCardProjectionComplete || !p.CreditCardProjectionComplete) quality.Add(PlanActualCalculator.Reasons.CardCoverageIncomplete);
+            if (!f.CreditCardProjectionComplete || !p.CreditCardProjectionComplete) quality.Add(PlanActualCalculator.Reasons.CardObligationUnallocated);
             if (!f.DebtProjectionComplete || !p.DebtProjectionComplete) quality.Add(PlanActualCalculator.Reasons.DebtCoverageIncomplete);
             if (f.PendingBankAmbiguous > 0m || p.PendingBankAmbiguous > 0m) quality.Add(PlanActualCalculator.Reasons.PendingBankAmbiguous);
             foreach (var unavailable in new[] { f.UnavailableReason, p.UnavailableReason }.OfType<BalanceUnavailableReason>().Distinct()) quality.Add(PlanActualCalculator.Reasons.ProjectionUnavailable + ":" + unavailable);

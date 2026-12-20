@@ -42,7 +42,7 @@ public sealed partial class DashboardOverviewService
             var invoice = projection.Invoices.FirstOrDefault(i => i.Competence == month);
             if (invoice is null && slice.Projected == 0m) continue; // o cartão não tem fatura nem gasto nesta competência
             var state = invoice is null ? "Future" : invoice.Phase == InvoicePhase.Closed ? "Closed" : invoice.AwaitingBankBill ? "ClosingUnconfirmed" : invoice.Phase == InvoicePhase.Open ? "Open" : "Future";
-            var incomplete = !projection.Coverage.Complete || invoice is { Flags.Count: > 0 };
+            var incomplete = !projection.CoverageIn(month, today).Complete;
             var quality = state == "Closed" && !incomplete ? "Confirmed" : incomplete ? "Incomplete" : "Projected";
             var estimated = invoice is { Phase: not InvoicePhase.Closed } && invoice.Flags.Contains(CardCoverageReasons.WeakSchedule);
             cards.Add((new(slice.CardId, slice.Name, PlanActualCalculator.Cents(slice.Projected), PlanActualCalculator.Cents(slice.Confirmed), PlanActualCalculator.Cents(slice.PendingKnown), PlanActualCalculator.Cents(slice.Estimated),

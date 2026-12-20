@@ -291,7 +291,7 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
         var cardPending = new List<FinancialCalendarDailyTotals>();
         var cardDetails = new List<CardObligationDetail>();
         var cardCandidates = new List<PendingBankCandidate>();
-        var allCardObligations = false;
+        var unallocatedCardObligations = false;
         var cardWithoutPayer = false;
         var cardItems = await Saldo360.Infrastructure.CreditCards.CardProjectionRepository.ReadItemsAsync(db, workspaceId, today, cancellationToken);
         // PendingBank (PROJ-03): débito bancário pendente da Pluggy. Lido antes dos cartões porque um agendamento de pagamento de fatura substitui a estimativa dela.
@@ -321,7 +321,9 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
             if (item.DueDate is { } candidateDue && item.PayerAccountId is { } candidatePayer && item.Remaining > 0m) cardCandidates.Add(new(Guid.Empty, candidatePayer, item.Remaining, candidateDue, "CardInvoice"));
             if (item.DueDate is { } itemDue && itemDue > through) continue;
             var allocated = item.PayerAccountId is { } payer && selectedAccountIds.Contains(payer);
-            if (!allocated || (item.Kind == Saldo360.Application.CreditCards.Projection.ObligationKind.KnownImported && item.DueDate is null)) allCardObligations = true;
+            // Só o que ainda é devido e não desconta de nenhuma conta deixa a projeção incompleta: fatura quitada ou paga por outra conta não afeta o saldo da conta escolhida.
+            var withoutAccount = item.PayerAccountId is null || (accountId is null && !allocated);
+            if (item.Remaining > 0m && (withoutAccount || (allocated && item.DueDate is null))) unallocatedCardObligations = true;
             if (allocated && item.DueDate is { } due && item.Remaining > 0m)
             {
                 cardPending.Add(new FinancialCalendarDailyTotals(due, 0m, item.Remaining, 0m, 0m));
@@ -410,7 +412,7 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
                 db, workspaceId, firstPeriodDate, through.AddDays(1), null, cancellationToken, today);
         }
 
-        var snapshot = new FinancialCalendarBalanceSnapshot(accounts, realized, pending, periodRealized, cardPending, allCardObligations, debtPending, hasUnallocatedDebt, cardPayments, budgets, pendingBank, inferred, cardWithoutPayer, debtWithoutResponsible)
+        var snapshot = new FinancialCalendarBalanceSnapshot(accounts, realized, pending, periodRealized, cardPending, unallocatedCardObligations, debtPending, hasUnallocatedDebt, cardPayments, budgets, pendingBank, inferred, cardWithoutPayer, debtWithoutResponsible)
         { PjRepasse = pjRepasse, ProjectedTax = projectedTax, CardObligationDetails = cardDetails };
         if (through < today || accounts.All(account => account.OverdraftCharges is null)) return snapshot;
 

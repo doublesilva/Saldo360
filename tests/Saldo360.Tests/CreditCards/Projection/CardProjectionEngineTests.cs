@@ -239,6 +239,42 @@ public sealed class CardProjectionEngineTests
         Assert.Contains(CardCoverageReasons.WeakSchedule, ByCompetence(projection, "2026-11").Flags);
     }
 
+    /// <summary>FINUX-07: o que está incerto na fatura aberta não torna parcial o mês que o banco já fechou.</summary>
+    [Fact]
+    public void AClosedMonthIsCompleteEvenWhenTheNextInvoiceIsStillUncertain()
+    {
+        var bills = StableBills().Take(1).ToList(); // um só fechamento: ciclo deduzido, sem histórico consistente
+        var facts = Facts([Closed(new DateOnly(2026, 10, 8), 230m, 230m, paid: 230m)], [new PendingPurchaseFact("a", "x", 10m, new DateOnly(2026, 10, 20))], bills: bills, card: Card(status: "Attention"));
+
+        var projection = CardProjectionEngine.Compute(facts, Today);
+
+        Assert.Equal([CardCoverageReasons.SyncAttention, CardCoverageReasons.WeakSchedule], projection.Coverage.Reasons.Order(StringComparer.Ordinal)); // o cartão inteiro
+        Assert.True(projection.CoverageIn("2026-10", Today).Complete);
+        Assert.Equal([CardCoverageReasons.SyncAttention, CardCoverageReasons.WeakSchedule], projection.CoverageIn("2026-11", Today).Reasons);
+    }
+
+    [Fact]
+    public void AnEarlierInvoiceStillOwedOnlyAffectsTheCashOfTheFollowingMonth()
+    {
+        // Outubro fechou e o banco não informou a fatura: ela segue devida e pesa no caixa de novembro, mas não no consumo de novembro.
+        var facts = Facts(pending: [new PendingPurchaseFact("a", "x", 70m, new DateOnly(2026, 10, 3))], bills: StableBills().Skip(1).ToList());
+
+        var projection = CardProjectionEngine.Compute(facts, Today);
+
+        Assert.Equal([CardCoverageReasons.AwaitingBankBill], projection.CoverageIn("2026-10", Today).Reasons);
+        Assert.True(projection.CoverageIn("2026-11", Today).Complete);
+        Assert.Equal([CardCoverageReasons.AwaitingBankBill], projection.CoverageIn("2026-11", Today, includeEarlierOpen: true).Reasons);
+    }
+
+    [Fact]
+    public void AnObligationWithoutDueDateAffectsOnlyTheMonthsThatCanStillChange()
+    {
+        var projection = CardProjectionEngine.Compute(Facts(known: [new KnownImportedFact(Guid.NewGuid(), 10m, null)]), Today);
+
+        Assert.True(projection.CoverageIn("2026-09", Today).Complete);
+        Assert.Equal([CardCoverageReasons.KnownWithoutDueDate], projection.CoverageIn("2026-11", Today).Reasons);
+    }
+
     [Fact]
     public void AnOpenCycleWhoseClosingPassedWithoutABankBillAwaitsTheBankInsteadOfBeingTreatedAsClosed()
     {

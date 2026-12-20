@@ -172,6 +172,42 @@ public sealed class FinancialCreditCardIntegrationAuditTests(PostgresFixture pos
         Assert.Equal("5000.00", Money(projection, "projectedBalance"));
     }
 
+    /// <summary>FINUX-07: a fatura sem conta pagadora não desconta do saldo, mas já está no consumo. Só o caixa é parcial.</summary>
+    [Fact]
+    public async Task AnInvoiceWithoutPayerMakesOnlyTheCashPartial()
+    {
+        await ArrangeAsync(withPreferredAccount: false);
+        await PurchaseAsync();
+
+        var plan = await GetJsonAsync($"/api/financial-workspaces/{_family.Id}/financial-dashboard/plan-actual?competence=2026-11&scope=all");
+
+        Assert.Contains("CardObligationUnallocated", Reasons(plan.GetProperty("expenses").GetProperty("cashFlow")));
+        Assert.Contains("CardObligationUnallocated", Reasons(plan.GetProperty("coverage")));
+        foreach (var block in new[] { plan.GetProperty("expenses").GetProperty("consumption"), plan.GetProperty("income"), plan.GetProperty("cards") })
+            Assert.DoesNotContain("CardObligationUnallocated", Reasons(block));
+    }
+
+    /// <summary>FINUX-07: a fatura paga por outra conta não deixa parcial a projeção da conta que não a paga.</summary>
+    [Fact]
+    public async Task AnInvoicePaidByAnotherAccountDoesNotAffectTheAccountWithoutCards()
+    {
+        await ArrangeAsync();
+        await PurchaseAsync();
+        var other = await CreateAccountAsync("Conta sem cartão", "100.00", OpeningDate);
+
+        var projection = await GetJsonAsync($"/api/financial-workspaces/{_family.Id}/accounts/{other}/projection?through=2026-11-30");
+        var plan = await GetJsonAsync($"/api/financial-workspaces/{_family.Id}/financial-dashboard/plan-actual?competence=2026-11&scope=account&accountId={other}");
+
+        Assert.True(projection.GetProperty("creditCardProjectionComplete").GetBoolean());
+        Assert.Empty(Reasons(plan.GetProperty("coverage")));
+    }
+
+    private async Task PurchaseAsync() =>
+        Assert.Equal(HttpStatusCode.Created, (await SendWithCsrfAsync(HttpMethod.Post, $"/api/financial-workspaces/{_family.Id}/credit-cards/{_card}/purchases", _owner,
+            new { description = "Compra", purchaseDate = PurchaseDate, totalAmount = "80.00", installmentCount = 1, categoryId = _category })).StatusCode);
+
+    private static List<string?> Reasons(JsonElement block) => block.GetProperty("reasons").EnumerateArray().Select(r => r.GetString()).ToList();
+
     private async Task ArrangeAsync(bool withPreferredAccount = true)
     {
         _owner = await SignInAsync("credit-audit-owner");

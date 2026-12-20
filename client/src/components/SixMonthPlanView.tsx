@@ -5,7 +5,8 @@ import { formatMonthYear } from '../dates'
 import { isNegativeDecimal } from '../money'
 import { IncomeForecastEditor } from './IncomeForecastEditor'
 import { IntegratedProjectionView } from './IntegratedProjectionView'
-import { OperationalError, OperationalLoading } from './OperationalFeedback'
+import { explainByMonth } from './dataQualityText'
+import { OperationalError, OperationalLoading, OperationalPartial } from './OperationalFeedback'
 import { coverageLabels, money, periodLabels, plannedMoney, riskLabels, riskReasonText } from './monthlyPlanText'
 import '../MonthlyPlan.css'
 
@@ -47,6 +48,7 @@ export function SixMonthPlanView({ workspaceId, from, scope, refreshKey, onScope
   const plan = visible.data
   const { summary } = plan
   const reasons = [...new Set(plan.months.flatMap(month => month.riskReasons))]
+  const partialReasons = explainByMonth(plan.months.map(month => ({ competence: month.competence, reasons: month.coverage.reasons })))
   const withoutFutureIncome = plan.months.filter(month => month.periodKind === 'Future').some(month => /^-?0+(\.0+)?$/.test(month.projectedIncome))
   return <div className="monthly-plan">
     {showRecovery && <RecoverySummary plan={plan} />}
@@ -67,6 +69,7 @@ export function SixMonthPlanView({ workspaceId, from, scope, refreshKey, onScope
         </tbody>
       </table>
     </div>
+    {partialReasons.length > 0 && <OperationalPartial>{partialReasons}</OperationalPartial>}
     {plan.integrated && <IntegratedProjectionView projection={plan.integrated} />}
     <IncomeForecastEditor workspaceId={workspaceId} from={from} onChanged={() => setReload(value => value + 1)} />
     {withoutFutureIncome && <p className="meta" role="note">A cobertura mostrada é a das obrigações cadastradas, não a do planejamento financeiro integral: há meses futuros sem receitas cadastradas, e faturas de cartão só entram quando existirem no sistema. O saldo projetado desses meses considera apenas despesas.</p>}

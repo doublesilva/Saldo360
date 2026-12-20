@@ -91,10 +91,10 @@ public sealed class CardProjectionService(IFinancialWorkspaceRepository workspac
             var card = projection.Card;
             cards.Add(new(card.Id, card.Name, card.Issuer, card.LastFour, card.Scope, card.Origin, Money.Format(card.CreditLimit), card.AvailableLimit is { } available ? Money.Format(available) : null, card.LimitSource,
                 Payer(card), new(card.SyncStatus, card.LastSyncedAt), new(projection.Schedule.ClosingDay, projection.Schedule.DueDay, projection.Schedule.Source, projection.Schedule.Strong),
-                current, next, Money.Format(overdue), invoices, new(projection.Coverage.Complete, projection.Coverage.Reasons)));
+                current, next, Money.Format(overdue), invoices, Dto(projection.CoverageIn(month, today))));
         }
         var inMonth = projections.SelectMany(p => p.Invoices.Where(i => i.Competence == month)).ToList();
-        var reasons = projections.SelectMany(p => p.Coverage.Reasons).Distinct().OrderBy(r => r, StringComparer.Ordinal).ToList();
+        var reasons = cards.SelectMany(c => c.Coverage.Reasons).Distinct().OrderBy(r => r, StringComparer.Ordinal).ToList();
         return CardProjectionResult<CardInvoiceOverviewDto>.Ok(new(month, today, cards, Money.Format(inMonth.Sum(i => i.Obligation)), Money.Format(inMonth.Sum(i => i.Paid)),
             Money.Format(inMonth.Sum(i => i.Remaining)), new(reasons.Count == 0, reasons)));
     }
@@ -108,7 +108,7 @@ public sealed class CardProjectionService(IFinancialWorkspaceRepository workspac
         var count = months ?? 6;
         if (count is < 1 or > MaxMonths) return CardProjectionResult<CardObligationProjectionDto>.Invalid("months", $"Informe de 1 a {MaxMonths} meses.");
         var projections = await ComputeAsync(workspaceId, today, null, ct);
-        var items = Enumerable.Range(0, count).Select(offset => Month(first.AddMonths(offset), projections)).ToList();
+        var items = Enumerable.Range(0, count).Select(offset => Month(first.AddMonths(offset), projections, today)).ToList();
         // Faturas vencidas antes do primeiro mês e ainda não pagas: nada some só porque saiu da janela.
         var carryover = projections.SelectMany(p => p.Invoices).Where(i => i.Due < first && i.Remaining > 0m).Sum(i => i.Remaining)
             + projections.SelectMany(p => p.Items).Where(i => i.Kind == ObligationKind.KnownImported && i.DueDate is { } due && due < first).Sum(i => i.Remaining);
@@ -122,9 +122,11 @@ public sealed class CardProjectionService(IFinancialWorkspaceRepository workspac
         var today = BusinessCalendar.Today(time.GetUtcNow());
         var projection = (await ComputeAsync(workspaceId, today, cardId, ct)).SingleOrDefault();
         if (projection is null) return CardProjectionResult<CardInstallmentsDto>.NotFound;
+        // Aqui só o que muda as parcelas: conta pagadora, fatura que o banco ainda não informou e obrigação sem vencimento não afetam esta lista.
+        var installmentReasons = projection.Coverage.Reasons.Where(r => r is CardCoverageReasons.UnprojectedInstallments or CardCoverageReasons.AmbiguousInstallments or CardCoverageReasons.WeakSchedule or CardCoverageReasons.SyncAttention).ToList();
         var chains = projection.Chains.Select(c => new InstallmentChainDto(c.Key, InstallmentLabel.Build(c.Description, null, null).Title, c.Total, Money.Format(c.Amount), c.Status.ToString(), c.Reason, c.Estimated, c.Unprojected,
             c.Installments.Select(i => new ProjectedInstallmentDto(i.Number, i.Total, Money.Format(i.Amount), i.Closing, i.Due, i.Origin.ToString(), i.Absorbed)).ToList(), c.Description)).ToList();
-        return CardProjectionResult<CardInstallmentsDto>.Ok(new(cardId, projection.Card.Name, today, chains, new(projection.Coverage.Complete, projection.Coverage.Reasons)));
+        return CardProjectionResult<CardInstallmentsDto>.Ok(new(cardId, projection.Card.Name, today, chains, new(installmentReasons.Count == 0, installmentReasons)));
     }
 
     /// <summary>Fonte única para os consumidores internos (Agenda, saldo projetado): mesmos fatos, mesmo motor, mesma regra.</summary>
@@ -135,7 +137,9 @@ public sealed class CardProjectionService(IFinancialWorkspaceRepository workspac
     public async Task<IReadOnlyList<(CardProjection Projection, IReadOnlyList<Saldo360.Application.Pluggy.PluggyBillFact> Bills)>> ComputeWithBillsAsync(Guid workspaceId, DateOnly today, CancellationToken ct) =>
         (await repository.LoadAsync(workspaceId, today, null, ct)).Select(facts => (CardProjectionEngine.Compute(facts, today), facts.Bills)).ToList();
 
-    private static MonthlyProjectionDto Month(DateOnly month, IReadOnlyList<CardProjection> projections)
+    private static CoverageDto Dto(CardCoverage coverage) => new(coverage.Complete, coverage.Reasons);
+
+    private static MonthlyProjectionDto Month(DateOnly month, IReadOnlyList<CardProjection> projections, DateOnly today)
     {
         var key = month.ToString("yyyy-MM", CultureInfo.InvariantCulture);
         var byCard = new List<MonthlyCardDto>();
@@ -156,8 +160,7 @@ public sealed class CardProjectionService(IFinancialWorkspaceRepository workspac
             var cRemaining = invoices.Sum(i => i.Remaining) + knownHere;
             confirmed += cConfirmed; open += cOpen; future += cFuture; estimatedFuture += cEstimatedFuture; known += knownHere; estimatedAll += cEstimatedAll;
             obligation += cObligation; paid += cPaid; remaining += cRemaining;
-            foreach (var reason in p.Coverage.Reasons) reasons.Add(reason);
-            foreach (var flag in invoices.SelectMany(i => i.Flags)) reasons.Add(flag);
+            reasons.UnionWith(p.CoverageIn(key, today).Reasons);
             byCard.Add(new(p.Card.Id, p.Card.Name, p.Card.Scope, p.Card.PayerAccountId, Money.Format(cObligation), Money.Format(cPaid), Money.Format(cRemaining),
                 Money.Format(cConfirmed), Money.Format(cOpen + cFuture + knownHere), Money.Format(cEstimatedAll)));
             payerRows.Add((p, cObligation, cPaid, cRemaining));

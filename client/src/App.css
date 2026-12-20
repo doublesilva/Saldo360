@@ -199,6 +199,9 @@ button {
 
 .operational-feedback { border-radius:.65rem; padding:.75rem 1rem; margin:.75rem 0; }
 .operational-feedback p { margin:0; }
+.operational-feedback--partial, .operational-feedback--unavailable { overflow-wrap:anywhere; }
+.operational-feedback--partial ul { margin:.35rem 0 0; padding-inline-start:1.25rem; }
+.operational-feedback--partial li { margin-block:.2rem; }
 .operational-feedback button { margin-top:.6rem; }
 .operational-feedback--error { border:1px solid var(--fail); background:color-mix(in srgb, var(--fail) 8%, var(--surface)); color:var(--text); }
 .operational-feedback--loading { background:var(--surface-muted); color:var(--text); }
@@ -1648,7 +1651,6 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
 
 .balance-table__selected { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .balance-table__negative { box-shadow: inset 4px 0 var(--fail); }
-.balance-evolution__unavailable { margin-top: 1rem; }
 
 .sr-only {
   position: absolute;

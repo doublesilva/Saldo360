@@ -641,8 +641,8 @@ describe('FinancialCalendarPage — evolução diária do saldo', () => {
     })))
     render(<FinancialCalendarPage workspaceId="family-1" />)
 
-    expect(await screen.findByText(/existe conta sem saldo inicial configurado/)).toBeTruthy()
-    expect(screen.getByText(/Nenhum total parcial/)).toBeTruthy()
+    expect(await screen.findByText(/Há conta sem saldo inicial configurado: o saldo não pode ser calculado/)).toBeTruthy()
+    expect(screen.getByText('Indisponível.')).toBeTruthy()
     expect(screen.queryByRole('group', { name: /Gráfico da evolução diária/ })).toBeNull()
   })
 

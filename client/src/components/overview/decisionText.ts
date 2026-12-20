@@ -1,5 +1,6 @@
 import type { DecisionOverdraftCost, DecisionVerdict } from '../../api/overview'
 import { formatDate } from '../../money'
+import { explainReasons } from '../dataQualityText'
 import { isPositiveAmount, money, unavailableBalanceReasons } from './overviewText'
 
 // T11.1: textos da decisão financeira usados pelos pontos de atenção. Nenhum valor é calculado aqui: o servidor entrega estados, datas e valores; este módulo só os descreve.
@@ -63,16 +64,16 @@ export const overdraftCostSentence = (cost: DecisionOverdraftCost | null | undef
   cost && isPositiveAmount(cost.total) ? ` Juros e IOF do cheque especial no mês: ${money(cost.total)} (${overdraftCostDetail(cost)}).` : ''
 
 const caveatText: Record<string, string> = {
-  CardCoverageIncomplete: 'Há faturas de cartão sem conta pagadora identificada: a cobertura está incompleta.',
-  DebtCoverageIncomplete: 'Há parcelas de dívida sem conta responsável: a cobertura está incompleta.',
-  PendingBankAmbiguous: 'Há débitos pendentes do banco que não puderam ser associados com segurança a uma obrigação.',
+  CardCoverageIncomplete: 'Há faturas de cartão sem conta pagadora: elas não estão descontadas do saldo projetado.',
+  DebtCoverageIncomplete: 'Há parcelas de dívida sem conta responsável: elas não contam no saldo de nenhuma conta.',
+  PendingBankAmbiguous: 'Há débitos pendentes do banco que não puderam ser associados com segurança a uma obrigação: eles não foram somados e as saídas podem ser maiores.',
   BalanceDivergentFromBank: 'O saldo calculado diverge do saldo informado pelo banco.',
   OverdraftLimitNotInformed: 'O limite do cheque especial não está cadastrado: nenhum crédito foi considerado.',
   DependsOnInferredIncome: 'O resultado depende de receitas estimadas, que não são entradas garantidas.',
   BalanceNotVerifiedWithBank: 'O saldo calculado não pôde ser conferido com o banco.',
   PositionsInconsistent: 'Os dados mudaram durante a leitura. Atualize para ver um retrato consistente.',
 }
-export const caveat = (code: string) => caveatText[code] ?? code
+export const caveat = (code: string) => caveatText[code] ?? explainReasons([code])[0] ?? 'Parte dos dados ainda não pôde ser conferida: o resultado pode mudar.'
 
 export const unavailableReason = (reason: string | null) => reason === null ? null
   : reason === 'ClosedCompetence' ? 'Competência encerrada: a cobertura só é analisada do mês corrente em diante.'

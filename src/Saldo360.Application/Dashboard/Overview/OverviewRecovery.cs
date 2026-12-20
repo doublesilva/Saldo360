@@ -107,7 +107,7 @@ public sealed partial class DashboardOverviewService
                 if (plan.Value is { } dashboard)
                 {
                     var reasons = dashboard.Coverage.Reasons.Concat(dashboard.Overdraft.Accounts.SelectMany(a => a.Reasons)).Distinct().ToArray();
-                    var block = dashboard.Coverage.Reasons.Contains(PlanActualCalculator.Reasons.CardCoverageIncomplete) ? PlanActualCalculator.Reasons.CardCoverageIncomplete : null;
+                    var block = dashboard.Coverage.Reasons.FirstOrDefault(r => r is PlanActualCalculator.Reasons.CardCoverageIncomplete or PlanActualCalculator.Reasons.CardObligationUnallocated);
                     projection = new(dashboard.Situation.ProjectedClosing is { } c ? Num(c) : null, Num(dashboard.Income.Projected), Num(dashboard.Expenses.CashFlow.Projected),
                         dashboard.Coverage.Complete && dashboard.SnapshotConsistent ? "Complete" : "Partial", string.Join(",", reasons), block);
                 }

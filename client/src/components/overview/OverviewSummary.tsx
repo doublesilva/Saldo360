@@ -8,7 +8,8 @@ import { Icon, type IconName } from '../Icon'
 import { OperationalError } from '../OperationalFeedback'
 import type { ResultBlock } from './OverviewResult'
 import { LoadingNote, TextReserve } from './OverviewSkeleton'
-import { dayTime, explain, isPositiveAmount, money, monthName, periodRange } from './overviewText'
+import { explainReasons } from '../dataQualityText'
+import { dayTime, isPositiveAmount, money, monthName, periodRange } from './overviewText'
 
 /**
  * Topo da Visão Geral: quanto tenho, como termino o mês e se estou melhorando. Três números do mesmo tamanho, cada um com uma linha curta; todos vêm do servidor. Mês futuro: o primeiro é o
@@ -34,7 +35,7 @@ export function OverviewSummary({ competence, kind, result, decision, plan, plan
           caption={opening === null ? 'Ainda não é possível calcular' : past ? `Em ${formatDate(`${competence}-01`)} · calculado pelos lançamentos`
             : `Em ${formatDate(endOfMonth(`${addCalendarMonths(`${competence}-01`, -1)}`))} · saldo com que ${monthName(competence)} começa`} />}
       <Figure icon="bars" label={past ? 'Saldo no fechamento' : 'Saldo bancário projetado'} loading={balanceLoading} value={closing}
-        caption={closing === null ? explain(plan?.situation.reasons ?? [])[0] ?? 'Ainda não é possível calcular' : `Em ${formatDate(endOfMonth(`${competence}-01`))}${past ? ' · calculado pelos lançamentos' : ''}`} />
+        caption={closing === null ? explainReasons(plan?.situation.reasons ?? [])[0] ?? 'Ainda não é possível calcular' : `Em ${formatDate(endOfMonth(`${competence}-01`))}${past ? ' · calculado pelos lançamentos' : ''}`} />
       <Figure icon="target" label={past ? 'Resultado de caixa do mês' : 'Resultado de caixa projetado'} loading={loading} value={outcome} signed reserve={`${periodRange(competence)} · saldo inicial de -R$\u00a000.000,00`}
         caption={outcome === null ? 'Ainda não é possível calcular' : <>{periodRange(competence)} · {opening !== null && !balanceLoading
           ? <>saldo inicial de <span className="ov-nowrap">{money(opening)}</span></> : 'entradas menos saídas de caixa'}</>} />

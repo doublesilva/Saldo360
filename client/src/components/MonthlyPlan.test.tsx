@@ -398,7 +398,9 @@ describe('PlanningHub — seis meses', () => {
     expect(reasons).toContain('Despesa projetada acima da planejada')
     expect(reasons).toContain('Cobertura incompleta')
     expect(text(screen.getByText(/nenhuma receita ou despesa é inventada/))).toContain('O plano é meta')
-    expect(text(screen.getByRole('note'))).toContain('não a do planejamento financeiro integral')
+    const notes = screen.getAllByRole('note').map(text)
+    expect(notes.some(note => note.includes('não a do planejamento financeiro integral'))).toBe(true)
+    expect(notes.some(note => note.startsWith('Dado parcial. jan/27 · Parte das faturas dos cartões'))).toBe(true) // só o mês afetado
   })
 
   it('compartilha a conta escolhida e consulta a competência inicial informada', async () => {

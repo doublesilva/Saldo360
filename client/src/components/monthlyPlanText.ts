@@ -30,22 +30,6 @@ export const riskReasonText: Record<string, string> = {
   IncompleteCoverage: 'Cobertura incompleta: parte das obrigações ainda é estimativa.',
 }
 
-/** Fontes ausentes e avisos da projeção integrada (PROJ-01): faltar cartão, receita ou fonte nunca é ausência de despesa ou de receita. */
-export const qualityText: Record<string, string> = {
-  NoCardsRegistered: 'Nenhum cartão cadastrado: faturas e compras de cartão não estão na projeção.',
-  IncomeForecastNotConfigured: 'Receita PJ sem previsão aprovada: nenhuma receita futura entra na projeção.',
-  IncomeForecastDismissed: 'A previsão deste recebimento foi descartada.',
-  IncomeForecastInferred: 'Receita PJ inferida do faturamento recente (mediana de seis meses): estimativa, não garantida.',
-  TaxReserveNotConfigured: 'Reserva de tributos não configurada: a disponibilidade da PJ não desconta tributos.',
-  TransferDependsOnInferredIncome: 'O repasse PJ → PF projetado depende de receita inferida.',
-  IncomeReceiptOverdue: 'Há valor a receber com data vencida: segue identificado, mas não entra no caixa de hoje.',
-  IncomeReceiptUnidentified: 'Há entrada bancária sem pagador reconhecido no mês do recebimento: não liquida a previsão e pode duplicá-la.',
-  IncomeReceiptExceedsForecast: 'Recebimento acima do esperado: o valor efetivo foi preservado.',
-  IncomeReceiptAmbiguous: 'Mais de uma competência disputa o mesmo recebimento: a associação é ambígua e a projeção é parcial.',
-  CardCoverageIncomplete: 'Faturas de cartão ainda não fechadas pelo banco.',
-  DebtCoverageIncomplete: 'Parcelas de dívida sem conta responsável.',
-  PendingBankAmbiguous: 'Há débito bancário pendente que pode já estar na agenda: não foi somado ao saldo projetado.',
-}
 export const incomeSourceLabels: Record<string, string> = {
   Forecast: 'Estimativa aprovada', Realized: 'Realizada (substitui a estimativa)', Dismissed: 'Descartada', NotConfigured: 'Sem previsão aprovada', None: 'Sem recebimento no mês',
 }

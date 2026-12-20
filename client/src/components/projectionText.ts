@@ -1,5 +1,5 @@
 import type { ProjectionMonth, ProjectionScenario, ProjectionScenarioName } from '../api/projection'
-import { qualityText } from './monthlyPlanText'
+import { dataReasonText, explainReasons } from './dataQualityText'
 
 /** Textos da projeção financeira (Entrega 3). Só apresentação: nenhum número é calculado aqui. */
 export const scenarioLabels: Record<ProjectionScenarioName, string> = { Current: 'Atual', Ceilings: 'Tetos' }
@@ -24,12 +24,10 @@ export const projectionQualityText: Record<string, QualityMessage> = {
   CeilingTargetsNotDefined: { severity: 'partial', text: 'Os tetos (metas de cartões e total do orçamento) não estão definidos: o cenário Tetos não complementa nada neste mês.' },
   CardsCeilingExceeded: { severity: 'info', text: 'O consumo de cartões já excede o teto: o excesso é preservado, não reduzido.' },
   OutsideCardsCeilingExceeded: { severity: 'info', text: 'As despesas fora dos cartões já excedem o teto: o excesso é preservado, não reduzido.' },
-  IncomeReceiptAmbiguous: { severity: 'partial', text: 'Mais de uma competência disputa o mesmo recebimento: a associação é ambígua e a projeção é parcial.' },
-  IncomeReceiptOverdue: { severity: 'partial', text: 'Há valor a receber com data vencida: segue identificado, mas não entra no caixa de hoje.' },
 }
 
 export function qualityMessage(code: string): QualityMessage {
-  return projectionQualityText[code] ?? { severity: 'partial', text: qualityText[code] ?? `Aviso da projeção: ${code}.` }
+  return projectionQualityText[code] ?? { severity: 'partial', text: explainReasons([code])[0] ?? dataReasonText.ProjectionUnavailable }
 }
 
 export interface QualityGroup { code: string; message: QualityMessage; competences: string[]; scenarios: ProjectionScenarioName[] }

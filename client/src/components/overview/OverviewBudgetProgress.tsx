@@ -50,9 +50,9 @@ function Body({ control, fixedTarget, queriedAt, onOpenBudget, workspaceId, comp
   return <>
     <ul className="ov-goal-rows">{rows.map(row => <GoalRow key={row.key} row={row} global={global} panel={panel(row)} />)}</ul>
     <details className="ov-details">
-    <summary>{control.state === 'Partial' ? 'Cobertura parcial · ver detalhes' : 'Como o orçamento é calculado'}</summary>
+    <summary>{control.state === 'Partial' ? 'Dado parcial · ver o motivo' : 'Como o orçamento é calculado'}</summary>
     <p className="ov-meta">Meta, realizado, comprometido e estimado: o disponível e os percentuais consideram o projetado (realizado + comprometido + estimado).</p>
-    <CoverageLine partial={control.state === 'Partial'} reasons={[...control.cards.reasons, ...control.outsideCards.reasons, ...control.notes]} />
+    <CoverageLine partial={control.state === 'Partial'} reasons={[...control.cards.reasons, ...control.outsideCards.reasons]} />
     <SourceLine source={control.source} updatedAt={control.dataUpdatedAt} queriedAt={queriedAt} />
     <p className="ov-meta">O orçamento PF considera todas as contas PF, independentemente da conta escolhida no topo. Pagamentos de fatura não entram como novo consumo.</p>
     {global && <p className="ov-meta">A meta mensal vale para todas as contas: aqui aparece só o consumo desta conta.</p>}
