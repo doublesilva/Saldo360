@@ -63,6 +63,8 @@ export function MonthlyPlanView({ workspaceId, competence, scope, refreshKey, on
   const plan = visible.data
   const accounts = plan.scope.accounts
   const allAccounts = plan.scope.kind === 'all'
+  // A meta de gasto é do mês inteiro: numa conta só, “Não definido” contradiria a meta mostrada logo acima.
+  const noExpensePlan = allAccounts ? 'Não definido' : 'Sem plano só desta conta'
 
   return <div className="monthly-plan">
     <p className="meta">{formatMonthYear(`${plan.competence}-01`)} · {periodLabels[plan.periodKind]} · {plan.scope.kind === 'all' ? 'Todas as contas' : plan.scope.accountName ? `${plan.scope.accountName}${plan.scope.accountScope ? ` · ${plan.scope.accountScope}` : ''}` : 'Conta'}</p>
@@ -100,16 +102,18 @@ export function MonthlyPlanView({ workspaceId, competence, scope, refreshKey, on
 
     <div className="plan-actual__grid">
       <ExecutionCard title="Receitas" ariaLabel="Receitas: planejado, projetado e realizado" indicator={plan.execution.income} realizedLabel="Recebido" />
-      <ExecutionCard title="Despesas (consumo)" ariaLabel="Despesas: planejado, projetado e realizado" indicator={plan.execution.consumption} realizedLabel="Efetivo" />
+      <ExecutionCard title="Despesas (consumo)" ariaLabel="Despesas: planejado, projetado e realizado" indicator={plan.execution.consumption} realizedLabel="Efetivo" undefinedText={noExpensePlan}
+        undefinedNote={allAccounts ? undefined : 'A meta de gasto vale para o mês inteiro e está em Metas do Orçamento, acima.'} />
       <article className="card plan-card" aria-label="Resultado e reservas planejados"><header><h5>Resultado planejado</h5></header>
         <p className="plan-card__main"><small>Receita planejada − despesa planejada</small><strong>{plannedMoney(plan.planned.result)}</strong></p>
         <dl className="plan-card__facts">
           <div><dt>Receitas planejadas</dt><dd>{plannedMoney(plan.planned.income)}{plan.planned.incomeSource && <small> · {sourceText[plan.planned.incomeSource] ?? plan.planned.incomeSource}</small>}</dd></div>
-          <div><dt>Despesas planejadas</dt><dd>{plannedMoney(plan.planned.expense)}{plan.planned.expenseSource && <small> · {sourceText[plan.planned.expenseSource] ?? plan.planned.expenseSource}</small>}</dd></div>
+          <div><dt>Despesas planejadas</dt><dd>{plan.planned.expense === null ? noExpensePlan : money(plan.planned.expense)}{plan.planned.expenseSource && <small> · {sourceText[plan.planned.expenseSource] ?? plan.planned.expenseSource}</small>}</dd></div>
           <div><dt>Reservas e provisões</dt><dd>{plan.planned.reserveLines > 0 ? money(plan.planned.reserve) : 'Não definido'}</dd></div>
           {plan.planned.transferCount > 0 && <div><dt>Transferências planejadas (saem · entram)</dt><dd>{money(plan.planned.transfersOut)} · {money(plan.planned.transfersIn)}</dd></div>}
         </dl>
         {plan.planned.result === null && plan.planned.income !== null && plan.planned.expense !== null && <p className="meta">Sem resultado: a receita planejada cobre só parte do mês, e a diferença entre elas enganaria.</p>}
+        {!allAccounts && plan.planned.expense === null && <p className="meta">Sem resultado por conta: a meta de gasto não é dividida entre as contas.</p>}
         <p className="meta">Reservas e transferências ficam fora da comparação com o realizado: não são despesa nem receita consolidada.</p>
       </article>
     </div>
@@ -177,18 +181,19 @@ function GoalStatus({ run }: { run: LimitExecution }) {
     {run.consumedStatus !== 'Exceeded' && run.status === 'Exceeded' && <small className="monthly-plan__warn">excederia em {money(run.exceeded)} com o previsto</small>}</span>
 }
 
-function ExecutionCard({ title, ariaLabel, indicator, realizedLabel }: { title: string; ariaLabel: string; indicator: PlanIndicator; realizedLabel: string }) {
+function ExecutionCard({ title, ariaLabel, indicator, realizedLabel, undefinedText = 'Não definido', undefinedNote }: { title: string; ariaLabel: string; indicator: PlanIndicator; realizedLabel: string; undefinedText?: string; undefinedNote?: string }) {
   const defined = indicator.plannedState === 'Defined'
   return <article className="card plan-card" aria-label={ariaLabel}><header><h5>{title}</h5></header>
     <p className="plan-card__main" aria-label={realizedLabel}><small>{realizedLabel}</small><strong>{money(indicator.realized)}</strong></p>
     <dl className="plan-card__facts">
-      <div><dt>Planejado</dt><dd>{defined ? money(indicator.planned) : 'Não definido'}</dd></div>
+      <div><dt>Planejado</dt><dd>{defined ? money(indicator.planned) : undefinedText}</dd></div>
       <div><dt>Projetado</dt><dd>{money(indicator.projected)}</dd></div>
       <div><dt>Pendente</dt><dd>{money(indicator.pending)}</dd></div>
       {defined && indicator.realizedDifference !== null && <div><dt>Desvio do realizado</dt><dd>{money(indicator.realizedDifference)}</dd></div>}
       {defined && indicator.projectedDifference !== null && <div><dt>Desvio do projetado</dt><dd>{money(indicator.projectedDifference)}</dd></div>}
       {defined && indicator.projectedPercent !== null && <div><dt>Projetado do planejado</dt><dd>{percent(indicator.projectedPercent)}</dd></div>}
     </dl>
+    {!defined && undefinedNote && <p className="meta">{undefinedNote}</p>}
     {defined && indicator.plannedSource && <p className="meta">Planejado: {sourceText[indicator.plannedSource] ?? indicator.plannedSource}.{indicator.reasons.includes('PlannedBaseIncomplete') && ` ${reasonText.PlannedBaseIncomplete}`}</p>}
   </article>
 }

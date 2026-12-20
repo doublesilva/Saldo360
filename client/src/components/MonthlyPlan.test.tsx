@@ -72,11 +72,23 @@ describe('PlanningHub — plano mensal', () => {
     await open({ plan: emptyMonthlyPlan })
 
     expect(text(screen.getByRole('article', { name: 'Receitas: planejado, projetado e realizado' }))).toMatch(/Planejado\s*Não definido/)
-    expect(text(screen.getByRole('article', { name: 'Despesas: planejado, projetado e realizado' }))).toMatch(/Planejado\s*Não definido/)
+    expect(text(screen.getByRole('article', { name: 'Despesas: planejado, projetado e realizado' }))).toMatch(/Planejado\s*Sem plano só desta conta/)
     expect(text(screen.getByRole('article', { name: 'Resultado e reservas planejados' }))).toContain('Não definido')
     expect(text(screen.getByRole('region', { name: 'Pendências do planejamento' }))).toContain('Este mês ainda não tem planejamento')
     expect(screen.getByText('Nenhuma linha neste mês para a conta selecionada.')).toBeTruthy()
     expect(screen.getByText('Nenhuma meta por grupo ou categoria neste mês.')).toBeTruthy()
+  })
+
+  it('numa conta só, explica que a meta é do mês inteiro em vez de dizer “Não definido”; com todas as contas, “Não definido” continua valendo', async () => {
+    await open({ plan: emptyMonthlyPlan })
+    const expenses = text(screen.getByRole('article', { name: 'Despesas: planejado, projetado e realizado' }))
+    expect(expenses).not.toContain('Não definido')
+    expect(expenses).toContain('A meta de gasto vale para o mês inteiro')
+    expect(text(screen.getByRole('article', { name: 'Resultado e reservas planejados' }))).toContain('a meta de gasto não é dividida entre as contas')
+    cleanup()
+
+    await open({ plan: { ...emptyMonthlyPlan, scope: { ...emptyMonthlyPlan.scope, kind: 'all' } } })
+    expect(text(screen.getByRole('article', { name: 'Despesas: planejado, projetado e realizado' }))).toMatch(/Planejado\s*Não definido/)
   })
 
   it('lista linhas com valor original e vigente, conta PF/PJ e categoria', async () => {
