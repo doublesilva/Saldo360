@@ -96,7 +96,7 @@ public sealed partial class MonthlyPlanService
                 new(MonthlyPlanCalculator.CentsOrNull(f.OpeningBalance), MonthlyPlanCalculator.CentsOrNull(f.ClosingBalance), MonthlyPlanCalculator.Cents(pfOwnIncome), MonthlyPlanCalculator.Cents(f.TotalExpense),
                     MonthlyPlanCalculator.Cents(pfOwnIncome - f.TotalExpense), MonthlyPlanCalculator.Cents(fixedAmount), MonthlyPlanCalculator.Cents(cards), MonthlyPlanCalculator.Cents(other),
                     MonthlyPlanCalculator.Cents(plannedTransfer + realizedTransfer + autoTransfer), MonthlyPlanCalculator.Cents(f.PendingBankUncovered), MonthlyPlanCalculator.Cents(f.PendingBankAmbiguous)),
-                overdraft, cardTarget, quality.Count == 0, quality,
+                overdraft, cardTarget, MonthlyPlanCalculator.CoverageReasons.IsComplete(quality), quality,
                 new(MonthlyPlanCalculator.Cents(p.TotalIncome), MonthlyPlanCalculator.Cents(p.TotalExpense),
                     MonthlyPlanCalculator.Cents(pfOwnIncome), MonthlyPlanCalculator.Cents(pfTransfersIn),
                     MonthlyPlanCalculator.Cents(f.TotalTransferOut), MonthlyPlanCalculator.Cents(entries),

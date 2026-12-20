@@ -47,6 +47,9 @@ public static class MonthlyPlanCalculator
         public const string IncomeReceiptExceedsForecast = "IncomeReceiptExceedsForecast";
         /// <summary>Mais de uma competência disputa o mesmo recebimento vinculado: a associação não é certa e a projeção é parcial.</summary>
         public const string IncomeReceiptAmbiguous = "IncomeReceiptAmbiguous";
+
+        /// <summary>Há motivo que deixa a projeção parcial. Receber acima do esperado é só informação: o valor efetivo é conhecido e nada fica de fora.</summary>
+        public static bool IsComplete(IEnumerable<string> reasons) => reasons.All(r => r == IncomeReceiptExceedsForecast);
     }
 
     public static class Pendencies

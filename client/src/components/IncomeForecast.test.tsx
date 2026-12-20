@@ -58,6 +58,14 @@ describe('IntegratedProjectionView', () => {
     expect(text(within(screen.getByRole('table')).getByRole('row', { name: /Reserva de tributos/ }))).toContain('R$ 2.112,00 (pago/cadastrado R$ 1.990,31)')
   })
 
+  it('recebimento acima do esperado é informação: não vira dado parcial, sozinho ou junto de outro motivo', () => {
+    const { rerender } = render(<IntegratedProjectionView projection={projection([month('2026-11', { complete: true, quality: ['IncomeReceiptExceedsForecast'] })])} />)
+    expect(screen.queryByRole('note')).toBeNull()
+    rerender(<IntegratedProjectionView projection={projection([month('2026-11', { quality: ['IncomeReceiptExceedsForecast', 'NoCardsRegistered'] })])} />)
+    expect(text(screen.getByRole('note'))).toContain('Nenhum cartão cadastrado')
+    expect(text(screen.getByRole('note'))).not.toContain('acima do esperado')
+  })
+
   it('meta única de cartões: separa realizado, parcelas futuras, projetado, saldo da meta e excesso', () => {
     const over = month('2026-12', { cards: { ...month('2026-12').cards, target: '2000.00', projected: '3300.00', remaining: '0.00', excessProjected: '1300.00' } })
     render(<IntegratedProjectionView projection={projection([month('2026-11'), over])} />)

@@ -199,4 +199,12 @@ public sealed class IncomeForecastTests
         Assert.Contains(new DateOnly(2026, 10, 1), months); // recebido em 10/11
         Assert.Contains(new DateOnly(2027, 3, 1), months); // recebido em 10/04
     }
+
+    [Fact]
+    public void AReceiptAboveTheForecast_IsInformation_AndDoesNotMakeTheMonthPartial()
+    {
+        Assert.True(MonthlyPlanCalculator.CoverageReasons.IsComplete([]));
+        Assert.True(MonthlyPlanCalculator.CoverageReasons.IsComplete([MonthlyPlanCalculator.CoverageReasons.IncomeReceiptExceedsForecast]));
+        Assert.False(MonthlyPlanCalculator.CoverageReasons.IsComplete([MonthlyPlanCalculator.CoverageReasons.IncomeReceiptExceedsForecast, MonthlyPlanCalculator.CoverageReasons.IncomeReceiptAmbiguous]));
+    }
 }

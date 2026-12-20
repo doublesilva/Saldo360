@@ -23,6 +23,7 @@ export const projectionQualityText: Record<string, QualityMessage> = {
   OverdraftChargesEstimated: { severity: 'info', text: 'Os juros e o IOF do cheque especial são estimados pela taxa cadastrada na conta e já estão no saldo. No cenário Tetos, o custo do uso adicional do limite não é somado.' },
   CeilingTargetsNotDefined: { severity: 'partial', text: 'Os tetos (metas de cartões e total do orçamento) não estão definidos: o cenário Tetos não complementa nada neste mês.' },
   CardsCeilingExceeded: { severity: 'info', text: 'O consumo de cartões já excede o teto: o excesso é preservado, não reduzido.' },
+  IncomeReceiptExceedsForecast: { severity: 'info', text: dataReasonText.IncomeReceiptExceedsForecast },
   OutsideCardsCeilingExceeded: { severity: 'info', text: 'As despesas fora dos cartões já excedem o teto: o excesso é preservado, não reduzido.' },
 }
 

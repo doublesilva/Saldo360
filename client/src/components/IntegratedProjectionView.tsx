@@ -62,7 +62,7 @@ const rows: Row[] = [
  * Tudo vem do backend. Repasse não é receita nem despesa; estimativa não aprovada não entra; fonte ausente é dita como ausente.
  */
 export function IntegratedProjectionView({ projection }: { projection: IntegratedProjection }) {
-  const reasons = explainByMonth(projection.months.map(month => ({ competence: month.competence, reasons: month.quality })))
+  const reasons = explainByMonth(projection.months.map(month => ({ competence: month.competence, reasons: month.complete ? [] : month.quality.filter(code => code !== 'IncomeReceiptExceedsForecast') })))
   const partial = projection.months.some(month => !month.complete)
   return <section className="monthly-plan__integrated" aria-labelledby="integrated-title">
     <h4 id="integrated-title">Projeção integrada · {projection.pjAccountName ?? 'PJ'} e {projection.pfAccountName ?? 'PF'}</h4>
