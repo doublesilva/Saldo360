@@ -78,9 +78,13 @@ public sealed record MonthlyPlanDto(
 public sealed record PlanHistoryDto(
     Guid Id, string Competence, string Subject, Guid SubjectId, string Action, string Label, string? PreviousAmount, string? NewAmount, string? Note, Guid UserId, DateTimeOffset At);
 
-public sealed record NonWorkingDayDto(Guid Id, DateOnly Date, string Kind, string Description, bool Weekend);
+/// <summary>Dia cadastrado pela pessoa. <c>SystemHoliday</c>: o sistema já o conhece como feriado, então ele não muda a contagem.</summary>
+public sealed record NonWorkingDayDto(Guid Id, DateOnly Date, string Kind, string Description, bool Weekend, bool SystemHoliday = false);
 
-public sealed record WorkingDaysDto(string Competence, int CalendarDays, int Weekdays, int NonWorkingWeekdays, int BusinessDays, IReadOnlyList<NonWorkingDayDto> NonWorkingDays);
+public sealed record SystemHolidayDto(DateOnly Date, string Description, bool Weekend);
+
+public sealed record WorkingDaysDto(string Competence, int CalendarDays, int Weekdays, int NonWorkingWeekdays, int BusinessDays, IReadOnlyList<NonWorkingDayDto> NonWorkingDays,
+    IReadOnlyList<SystemHolidayDto> SystemHolidays);
 
 public sealed record HourlyIncomeDto(string Competence, string HourlyRate, string HoursPerDay, int BillableDays, int BusinessDays, string Amount);
 
@@ -88,7 +92,11 @@ public sealed record CopyPlanResultDto(
     string FromCompetence, string ToCompetence, int LinesCopied, int LinesSkipped, IReadOnlyList<Guid> RecalculatedHourlyLines);
 
 /// <summary><c>PendingBankAmbiguous</c> (PROJ-03): débitos bancários pendentes com compromisso candidato mas sem par seguro; fora do saldo, sinalizados e nunca somados como despesa adicional.</summary>
-public sealed record MonthCoverageDto(bool DataComplete, string ObligationsCoverage, IReadOnlyList<string> Reasons, string PendingBankAmbiguous = "0.00");
+/// <summary><c>ObligationsCoverage</c>: os estados do veredito da Visão Geral (Covered, CoveredWithCredit, Insufficient, Unavailable). <c>AccountName</c>: em todas as contas, a que decidiu o estado.</summary>
+public sealed record MonthCoverageDto(bool DataComplete, string ObligationsCoverage, IReadOnlyList<string> Reasons, string PendingBankAmbiguous = "0.00", string? AccountName = null);
+
+/// <summary>Cobertura de um mês pelo saldo projetado, com o motivo quando não é "coberto" e a conta que a decidiu.</summary>
+public sealed record MonthBalanceCoverage(string State, string? Reason = null, string? AccountName = null);
 
 public sealed record PlanMonthDto(
     string Competence, string PeriodKind, string? PlannedIncome, string? PlannedIncomeSource, string ProjectedIncome, string RealizedIncome,

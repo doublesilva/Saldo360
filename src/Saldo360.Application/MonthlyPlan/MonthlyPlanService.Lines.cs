@@ -65,8 +65,7 @@ public sealed partial class MonthlyPlanService
     private async Task<PlanLineDto> ToDtoAsync(Guid workspaceId, FinancialPlanLine line, CancellationToken ct)
     {
         var lookups = await LookupsAsync(workspaceId, [line.CategoryId], ct);
-        var business = MonthlyPlanCalculator.CountDays(line.Competence, await NonWorkingAsync(workspaceId, line.Competence, ct)).BusinessDays;
-        return ToDto(ToFact(line), lookups, business);
+        return ToDto(ToFact(line), lookups, await MonthDaysAsync(workspaceId, line.Competence, ct));
     }
 
     private sealed record Built(PlanLineDetails? Details, Dictionary<string, string[]> Errors, bool NotFound);
@@ -138,8 +137,8 @@ public sealed partial class MonthlyPlanService
             {
                 if (r.HourlyRate is not null) rate = TryDecimal(r.HourlyRate, out var parsedRate) ? parsedRate : null;
                 if (r.HoursPerDay is not null) hours = TryDecimal(r.HoursPerDay, out var parsedHours) ? parsedHours : null;
-                var business = MonthlyPlanCalculator.CountDays(month, await NonWorkingAsync(workspaceId, month, ct)).BusinessDays;
-                foreach (var (field, messages) in MonthlyPlanCalculator.ValidateHourly(rate, hours, days, business)) errors[field] = messages;
+                var (_, workable) = await MonthDaysAsync(workspaceId, month, ct);
+                foreach (var (field, messages) in MonthlyPlanCalculator.ValidateHourly(rate, hours, days, workable)) errors[field] = messages;
                 if (errors.Count == 0)
                 {
                     amount = MonthlyPlanCalculator.HourlyAmount(rate!.Value, hours!.Value, days!.Value);

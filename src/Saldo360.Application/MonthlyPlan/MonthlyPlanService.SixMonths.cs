@@ -1,5 +1,6 @@
 using Saldo360.Application.Dashboard.PlanActual;
 using Saldo360.Application.Accounts;
+using Saldo360.Application.Calendar;
 using Saldo360.Application.CreditCards.Projection;
 using Saldo360.Domain.Planning;
 
@@ -50,6 +51,13 @@ public sealed partial class MonthlyPlanService
         var planAccounts = await repository.AccountsWithPlanAsync(workspaceId, first, last, ct);
 
         var onlyPf = all.All(a => a.FinancialScope == Saldo360.Domain.Accounts.FinancialScope.PF);
+        // Todas as contas: o risco olha cada conta, como o veredito da Visão Geral. O saldo somado esconderia a conta que passa do limite.
+        var byAccount = new Dictionary<Guid, FinancialCalendarMonthlyProjection>();
+        if (selected is not null) byAccount[selected.Id] = projection.Projection;
+        else foreach (var account in all.Where(a => a.IsActive))
+            if ((await monthlyProjection.GetAsync(workspaceId, userId, new(first, 6, account.Id), ct, today)).Projection is { } own) byAccount[account.Id] = own;
+        var judged = (selected is not null ? [selected] : all.Where(a => byAccount.ContainsKey(a.Id))).ToList();
+
         var months = new List<PlanMonthDto>(); var minimums = new Dictionary<string, decimal?>();
         decimal? plannedResultSum = 0m; var projectedResultSum = 0m;
         foreach (var m in projection.Projection.Months)
@@ -81,7 +89,12 @@ public sealed partial class MonthlyPlanService
             if (allCards.Count == 0) reasons.Add(MonthlyPlanCalculator.CoverageReasons.NoCardsRegistered);
             if (!forecast.Effective) reasons.Add(MonthlyPlanCalculator.CoverageReasons.IncomeForecastNotConfigured);
             var complete = reasons.Count == 0;
-            var (risk, riskReasons) = MonthlyPlanCalculator.Risk(m.Status, m.PeriodKind, expenseBase.Complete ? expenseBase.Amount : null, projectedExpense, plannedResult, projectedResult, complete);
+            var coverage = MonthlyPlanCalculator.Worst(judged.Select(a =>
+            {
+                var own = byAccount[a.Id].Months[months.Count];
+                return MonthlyPlanCalculator.ObligationsCoverage(own.ClosingBalance, own.MinimumProjectedBalance, a.EffectiveOverdraftLimit) with { AccountName = a.Name };
+            }).ToList());
+            var (risk, riskReasons) = MonthlyPlanCalculator.Risk(coverage, m.BudgetStatus == "Exceeded", m.PeriodKind, expenseBase.Complete ? expenseBase.Amount : null, projectedExpense, plannedResult, projectedResult, complete);
             minimums[key] = m.MinimumProjectedBalance;
 
             months.Add(new(key, PlanPeriodKind(m.PeriodKind), MonthlyPlanCalculator.CentsOrNull(incomeBase.Amount), incomeBase.Source, MonthlyPlanCalculator.Cents(projectedIncome), MonthlyPlanCalculator.Cents(m.RealizedIncome),
@@ -89,18 +102,21 @@ public sealed partial class MonthlyPlanService
                 totals.ReserveLines > 0 ? MonthlyPlanCalculator.Cents(totals.Reserve) : null, MonthlyPlanCalculator.CentsOrNull(plannedResult), MonthlyPlanCalculator.Cents(projectedResult),
                 MonthlyPlanCalculator.Cents(realizedResult), MonthlyPlanCalculator.Cents(m.PendingExpense), MonthlyPlanCalculator.CentsOrNull(m.ClosingBalance), MonthlyPlanCalculator.CentsOrNull(m.MinimumProjectedBalance),
                 m.FirstNegativeProjectedDate, m.Status, risk, riskReasons,
-                new(complete, MonthlyPlanCalculator.ObligationsCoverage(m.ClosingBalance, m.MinimumProjectedBalance, m.FirstNegativeProjectedDate), reasons, MonthlyPlanCalculator.Cents(m.PendingBankAmbiguous)),
+                new(complete, coverage.State, reasons, MonthlyPlanCalculator.Cents(m.PendingBankAmbiguous),
+                    selected is null && coverage.Reason is not null ? coverage.AccountName : null),
                 MonthlyPlanCalculator.Cents(m.PendingDebtExpense), MonthlyPlanCalculator.Cents(m.PendingOrdinaryExpense)));
         }
 
-        var ranked = months.Where(x => MonthlyPlanCalculator.RiskRank(x.Risk) >= 2)
-            .OrderByDescending(x => MonthlyPlanCalculator.RiskRank(x.Risk)).ThenBy(x => minimums[x.Competence] ?? decimal.MaxValue).ThenBy(x => x.Competence, StringComparer.Ordinal)
+        // Só o pior nível presente: um mês que cabe no limite não aparece ao lado do que passa dele.
+        var worstRank = months.Max(x => MonthlyPlanCalculator.RiskRank(x.Risk));
+        var ranked = months.Where(x => worstRank >= 2 && MonthlyPlanCalculator.RiskRank(x.Risk) == worstRank)
+            .OrderBy(x => minimums[x.Competence] ?? decimal.MaxValue).ThenBy(x => x.Competence, StringComparer.Ordinal)
             .Take(3).Select(x => x.Competence).ToList();
         var summary = new SixMonthSummaryDto(ranked, months.Count(x => x.PlannedIncome is null && x.PlannedExpense is null), months.Count(x => MonthlyPlanCalculator.RiskRank(x.Risk) >= 2),
             MonthlyPlanCalculator.CentsOrNull(plannedResultSum), MonthlyPlanCalculator.Cents(projectedResultSum));
         var scopeDto = new PlanActualScopeDto(requested, kind, selected?.Id, selected?.Name, selected?.FinancialScope.ToString(), primary?.Id, primary?.Name,
             requested == PlanActualScopes.Primary && primary is null, PlanActualService.ScopeOptions(all, planAccounts, selected));
-        var integrated = await IntegratedAsync(workspaceId, userId, first, last, today, all, allCards, ct);
+        var integrated = await IntegratedAsync(workspaceId, userId, first, last, today, all, allCards, ct, known: byAccount);
         return MonthlyPlanResult<SixMonthPlanDto>.Ok(new(Key(first), Key(last), today, scopeDto, months, summary, integrated));
     }
     /// <summary>A projeção da Agenda chama o mês passado de "Historical"; o contrato do plano (e o cliente) usa Past, Current e Future, como o resto do módulo.</summary>

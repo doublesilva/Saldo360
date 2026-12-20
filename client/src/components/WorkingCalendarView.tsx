@@ -8,9 +8,11 @@ import '../MonthlyPlan.css'
 
 type Load = { key: string; state: 'loading' } | { key: string; state: 'error'; error: unknown } | { key: string; state: 'loaded'; data: WorkingDays }
 
+const weekendNote = ' (fim de semana: não altera os dias úteis)'
+
 /**
- * Calendário de dias úteis da receita por hora: o usuário cadastra feriados e dias não trabalhados. O sistema não presume feriados e a contagem de dias
- * úteis (segunda a sexta, sem os dias cadastrados) é feita pelo backend. Nem todo dia útil é faturável: os dias faturáveis são informados em cada receita.
+ * Calendário de dias úteis: segunda a sexta, fora os feriados de São Paulo que o sistema conhece e os dias que a pessoa cadastra. A contagem é do backend e é a mesma da
+ * previsão de receita PJ. Nem todo dia útil é faturável: os dias faturáveis são informados em cada receita.
  */
 export function WorkingCalendarView({ workspaceId, competence }: { workspaceId: string; competence: string }) {
   const [reload, setReload] = useState(0)
@@ -44,7 +46,7 @@ export function WorkingCalendarView({ workspaceId, competence }: { workspaceId: 
   }
 
   return <div className="monthly-plan">
-    <p className="meta">Dias úteis de {formatMonthYear(`${competence}-01`)} para o cálculo da receita por hora. O calendário começa vazio: cadastre os feriados e dias não trabalhados.</p>
+    <p className="meta">Dias úteis de {formatMonthYear(`${competence}-01`)}: de segunda a sexta, fora os feriados de São Paulo que o sistema já conhece e os dias que você cadastrar. É a mesma contagem da previsão de receita PJ.</p>
     {visible.state === 'loading' && <OperationalLoading>Carregando o calendário…</OperationalLoading>}
     {visible.state === 'error' && <OperationalError error={visible.error} onRetry={refresh} />}
     {visible.state === 'loaded' && <>
@@ -54,9 +56,16 @@ export function WorkingCalendarView({ workspaceId, competence }: { workspaceId: 
         <div><dt>Feriados e dias não trabalhados em dia de semana</dt><dd>{visible.data.nonWorkingWeekdays}</dd></div>
         <div><dt>Dias úteis</dt><dd><strong>{visible.data.businessDays}</strong></dd></div>
       </dl>
-      {visible.data.nonWorkingDays.length === 0 ? <p className="meta">Nenhum feriado ou dia não trabalhado cadastrado neste mês.</p>
-        : <ul className="monthly-plan__days-list">{visible.data.nonWorkingDays.map(day => <li key={day.id}>
-          <span>{formatDate(day.date)} · {day.kind === 'Holiday' ? 'Feriado' : 'Dia não trabalhado'} · {day.description}{day.weekend ? ' (fim de semana: não altera os dias úteis)' : ''}</span>
+      <h5 id="system-holidays">Feriados do sistema</h5>
+      {visible.data.systemHolidays.length === 0 ? <p className="meta">Nenhum feriado de São Paulo neste mês.</p>
+        : <ul className="monthly-plan__days-list" aria-labelledby="system-holidays">{visible.data.systemHolidays.map(day => <li key={day.date}>
+          <span>{formatDate(day.date)} · {day.description}{day.weekend ? weekendNote : ''}</span>
+        </li>)}</ul>}
+      <p className="meta">Se trabalhar num feriado do sistema, ajuste os dias faturáveis na previsão de receita.</p>
+      <h5 id="own-days">Dias cadastrados por você</h5>
+      {visible.data.nonWorkingDays.length === 0 ? <p className="meta">Nenhum dia cadastrado por você neste mês.</p>
+        : <ul className="monthly-plan__days-list" aria-labelledby="own-days">{visible.data.nonWorkingDays.map(day => <li key={day.id}>
+          <span>{formatDate(day.date)} · {day.kind === 'Holiday' ? 'Feriado' : 'Dia não trabalhado'} · {day.description}{day.weekend ? weekendNote : day.systemHoliday ? ' (já é feriado do sistema: não altera os dias úteis)' : ''}</span>
           <button type="button" onClick={() => void remove(day.id)} disabled={busy} aria-label={`Remover ${day.description}`}>Remover</button>
         </li>)}</ul>}
     </>}

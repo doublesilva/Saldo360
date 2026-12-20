@@ -181,11 +181,16 @@ public static class FinancialDecisionCalculator
         var minimumDate = days.First(day => day.ClosingBalance == minimum).Date;
         var firstNegative = days.FirstOrDefault(day => day.ClosingBalance < 0m)?.Date;
         var firstBeyond = days.FirstOrDefault(day => day.ClosingBalance < -allowed)?.Date;
-        var state = firstBeyond is not null ? Insufficient : firstNegative is not null ? CoveredWithCredit : Covered;
+        var state = CoverageState(minimum, limit);
         return new(state, balances, minimum, minimumDate, firstNegative, firstBeyond, minimum < 0m ? -minimum : 0m, state == Insufficient ? -allowed - minimum : null, null);
     }
 
-    private static int Severity(string state) => state switch { Insufficient => 3, Unavailable => 2, CoveredWithCredit => 1, _ => 0 };
+    /// <summary>
+    /// Regra única da cobertura pelo menor saldo: zero ainda é coberto, uso igual ao limite ainda cabe nele e só passar do limite é insuficiência. Vale no veredito e no risco dos seis meses.
+    /// </summary>
+    public static string CoverageState(decimal minimum, decimal? limit) => minimum >= 0m ? Covered : minimum < -Math.Max(0m, limit ?? 0m) ? Insufficient : CoveredWithCredit;
+
+    public static int Severity(string state) => state switch { Insufficient => 3, Unavailable => 2, CoveredWithCredit => 1, _ => 0 };
 
     public static DecisionAccountCoverageDto AccountCoverage(DecisionAccountInput account, DateOnly today, DateOnly last, bool bankDivergent)
     {

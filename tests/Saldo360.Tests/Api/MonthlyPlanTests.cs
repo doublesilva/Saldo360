@@ -599,9 +599,9 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
         var line = await LineAsync(s, new { competence = Fixed, kind = "Income", nature = "Recurring", description = "Serviços PJ por hora", accountId = s.Pj, hourlyRate = "150.00", hoursPerDay = "8", billableDays = 20, expectedDate = "2031-12-10" });
         var plan = await PlanAsync(s, Fixed, "account", s.Pj);
 
-        Assert.Equal(("24000.00", 23, 20), (Text(preview, "amount"), preview.GetProperty("businessDays").GetInt32(), preview.GetProperty("billableDays").GetInt32()));
+        Assert.Equal(("24000.00", 22, 20), (Text(preview, "amount"), preview.GetProperty("businessDays").GetInt32(), preview.GetProperty("billableDays").GetInt32()));
         Assert.Equal("24000.00", Text(line, "amount"));
-        Assert.Equal(("150.00", "8", 20, 23, false), (Text(line, "hourly", "hourlyRate"), Text(line, "hourly", "hoursPerDay"), line.GetProperty("hourly").GetProperty("billableDays").GetInt32(), line.GetProperty("hourly").GetProperty("businessDays").GetInt32(), line.GetProperty("hourly").GetProperty("exceedsCalendar").GetBoolean()));
+        Assert.Equal(("150.00", "8", 20, 22, false), (Text(line, "hourly", "hourlyRate"), Text(line, "hourly", "hoursPerDay"), line.GetProperty("hourly").GetProperty("billableDays").GetInt32(), line.GetProperty("hourly").GetProperty("businessDays").GetInt32(), line.GetProperty("hourly").GetProperty("exceedsCalendar").GetBoolean()));
         Assert.Equal("24000.00", Text(plan, "planned", "income"));
         Assert.Equal("2031-12-10", line.GetProperty("expectedDate").GetString());
     }
@@ -618,7 +618,7 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
         var expense = await LineAsync(s, Hourly(kind: "Expense"), HttpStatusCode.BadRequest);
         await LineAsync(s, new { competence = Fixed, kind = "Income", nature = "Variable", description = "Horas", accountId = s.Pj, hourlyRate = "100.00", hoursPerDay = "8" }, HttpStatusCode.BadRequest);
 
-        Assert.Contains("23 dia(s) útil(eis)", tooMany.GetProperty("errors").GetProperty("billableDays")[0].GetString());
+        Assert.Contains("23 dia(s) de segunda a sexta", tooMany.GetProperty("errors").GetProperty("billableDays")[0].GetString());
         Assert.True(mismatch.GetProperty("errors").TryGetProperty("amount", out _));
         Assert.Equal("16000.00", Text(matching, "amount"));
         Assert.True(expense.GetProperty("errors").TryGetProperty("hourlyRate", out _));
@@ -635,19 +635,22 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
         var weekend = await ReadJsonAsync(await SendWithCsrfAsync(HttpMethod.Post, s.Plan + "/non-working-days", s.Session, new { date = "2031-12-20", kind = "NonWorking", description = "Sábado" }), HttpStatusCode.Created);
         var duplicate = await SendWithCsrfAsync(HttpMethod.Post, s.Plan + "/non-working-days", s.Session, new { date = "2031-12-25", kind = "Holiday", description = "Natal de novo" });
         var configured = await GetAsync(s, $"/working-days?competence={Fixed}");
-        // Com o calendário configurado, o limite de dias faturáveis passa a ser 21 e a receita acima dele é recusada.
+        // O limite de dias faturáveis desconta só os dias da pessoa (feriado do sistema pode ter sido trabalhado): passa a ser 21 e a receita acima dele é recusada.
         var tooMany = await LineAsync(s, new { competence = Fixed, kind = "Income", nature = "Recurring", description = "Horas", accountId = s.Pj, hourlyRate = "100.00", hoursPerDay = "8", billableDays = 22 }, HttpStatusCode.BadRequest);
         var allowed = await LineAsync(s, new { competence = Fixed, kind = "Income", nature = "Recurring", description = "Horas", accountId = s.Pj, hourlyRate = "100.00", hoursPerDay = "8", billableDays = 21 });
         var removed = await ReadJsonAsync(await SendWithCsrfAsync(HttpMethod.Delete, $"{s.Plan}/non-working-days/{Text(holiday, "id")}?competence={Fixed}", s.Session));
 
-        Assert.Equal((31, 23, 0, 23), (empty.GetProperty("calendarDays").GetInt32(), empty.GetProperty("weekdays").GetInt32(), empty.GetProperty("nonWorkingWeekdays").GetInt32(), empty.GetProperty("businessDays").GetInt32()));
+        Assert.Equal((31, 23, 1, 22), (empty.GetProperty("calendarDays").GetInt32(), empty.GetProperty("weekdays").GetInt32(), empty.GetProperty("nonWorkingWeekdays").GetInt32(), empty.GetProperty("businessDays").GetInt32()));
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
         Assert.True(weekend.GetProperty("weekend").GetBoolean());
         Assert.Equal((23, 2, 21, 3), (configured.GetProperty("weekdays").GetInt32(), configured.GetProperty("nonWorkingWeekdays").GetInt32(), configured.GetProperty("businessDays").GetInt32(), configured.GetProperty("nonWorkingDays").GetArrayLength()));
-        Assert.Contains("21 dia(s) útil(eis)", tooMany.GetProperty("errors").GetProperty("billableDays")[0].GetString());
+        Assert.Contains("21 dia(s) de segunda a sexta", tooMany.GetProperty("errors").GetProperty("billableDays")[0].GetString());
         Assert.Equal("16800.00", Text(allowed, "amount"));
-        Assert.Equal(22, removed.GetProperty("businessDays").GetInt32());
-        // Com 22 dias úteis a linha de 21 dias cabe; cadastrar mais dois dias não trabalhados depois da linha criada a deixa acima do calendário, sinalizada como pendência.
+        // O Natal já é feriado do sistema: cadastrá-lo de novo ou removê-lo não muda a contagem, e a lista diz de quem é cada dia.
+        Assert.Equal(21, removed.GetProperty("businessDays").GetInt32());
+        Assert.Equal("2031-12-25", Assert.Single(empty.GetProperty("systemHolidays").EnumerateArray()).GetProperty("date").GetString());
+        Assert.Equal([false, true, false], configured.GetProperty("nonWorkingDays").EnumerateArray().Select(d => d.GetProperty("systemHoliday").GetBoolean()));
+        // A linha de 21 dias cabe; cadastrar mais dois dias não trabalhados depois da linha criada a deixa acima do calendário, sinalizada como pendência.
         Assert.False((await PlanAsync(s, Fixed, "account", s.Pj)).GetProperty("lines")[0].GetProperty("hourly").GetProperty("exceedsCalendar").GetBoolean());
         await ReadJsonAsync(await SendWithCsrfAsync(HttpMethod.Post, s.Plan + "/non-working-days", s.Session, new { date = "2031-12-22", kind = "NonWorking", description = "Recesso" }), HttpStatusCode.Created);
         await ReadJsonAsync(await SendWithCsrfAsync(HttpMethod.Post, s.Plan + "/non-working-days", s.Session, new { date = "2031-12-23", kind = "NonWorking", description = "Recesso" }), HttpStatusCode.Created);
@@ -661,13 +664,13 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
     {
         var s = await ArrangeAsync("mp-copy-hourly");
         await LineAsync(s, new { competence = "2031-12", kind = "Income", nature = "Recurring", description = "Horas", accountId = s.Pj, hourlyRate = "100.00", hoursPerDay = "8", billableDays = 22 });
-        // Fevereiro de 2032 (ano bissexto) tem 20 dias de segunda a sexta: os 22 dias faturáveis de origem são limitados a 20.
+        // Fevereiro de 2032 (ano bissexto) tem 20 dias de segunda a sexta e dois de Carnaval: os 22 dias faturáveis de origem são limitados a 18.
         var copy = await ReadJsonAsync(await SendWithCsrfAsync(HttpMethod.Post, s.Plan + "/copy", s.Session, new { fromCompetence = "2031-12", toCompetence = "2032-02", confirm = true }));
         var plan = await PlanAsync(s, "2032-02", "account", s.Pj);
 
         Assert.Equal(1, copy.GetProperty("recalculatedHourlyLines").GetArrayLength());
         var line = plan.GetProperty("lines")[0];
-        Assert.Equal(("16000.00", 20, 20), (Text(line, "amount"), line.GetProperty("hourly").GetProperty("billableDays").GetInt32(), line.GetProperty("hourly").GetProperty("businessDays").GetInt32()));
+        Assert.Equal(("14400.00", 18, 18), (Text(line, "amount"), line.GetProperty("hourly").GetProperty("billableDays").GetInt32(), line.GetProperty("hourly").GetProperty("businessDays").GetInt32()));
     }
 
     // ---- 12–14: recorrências, cartões, parcelas e meta de cartões ----------------------------------------------------------------------------
@@ -797,14 +800,33 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
         Assert.Equal(("5000.00", "1500.00", "3500.00"), (Text(first, "plannedIncome"), Text(first, "plannedExpense"), Text(first, "plannedResult")));
         Assert.Equal(("2000.00", "100.00", "1900.00"), (Text(first, "realizedIncome"), Text(first, "realizedExpense"), Text(first, "realizedResult")));
         Assert.Equal(("MonthlyPlan", "Current"), (Text(first, "plannedIncomeSource"), Text(first, "periodKind")));
-        // Mês sem plano: planejado nulo, nunca zero; mês com despesa projetada acima do plano e saldo negativo é o de maior risco.
+        // Mês sem plano: planejado nulo, nunca zero; saldo negativo sem limite cadastrado não é julgado: faltam dados, e o risco nunca é baixo.
         Assert.True(IsNull(months[1], "plannedIncome") && IsNull(months[1], "plannedExpense") && IsNull(months[1], "plannedResult"));
         Assert.Equal(("800.00", "5000.00"), (Text(months[2], "plannedExpense"), Text(months[2], "projectedExpense")));
-        Assert.NotEqual("Low", Text(months[2], "risk"));
-        Assert.Contains(m2, six.GetProperty("summary").GetProperty("highestRiskMonths").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(("Unavailable", "Unknown"), (Text(months[2], "coverage", "obligationsCoverage"), Text(months[2], "risk")));
+        Assert.Contains("OverdraftLimitNotInformed", months[2].GetProperty("riskReasons").EnumerateArray().Select(x => x.GetString()));
+        Assert.DoesNotContain(m2, six.GetProperty("summary").GetProperty("highestRiskMonths").EnumerateArray().Select(x => x.GetString()));
         Assert.Equal(4, six.GetProperty("summary").GetProperty("monthsWithoutPlan").GetInt32());
         Assert.True(IsNull(six, "summary", "plannedResult"));
-        Assert.All(months, m => Assert.Contains(Text(m, "coverage", "obligationsCoverage"), new[] { "Covered", "Shortfall", "Unknown" }));
+        Assert.All(months, m => Assert.Contains(Text(m, "coverage", "obligationsCoverage"), new[] { "Covered", "CoveredWithCredit", "Insufficient", "Unavailable" }));
+    }
+
+    [Fact]
+    public async Task TheMonthlyRiskGradesTheUseOfTheOverdraftByAccountInsteadOfTheSummedBalance()
+    {
+        var s = await ArrangeAsync("mp-risk-grades");
+        await using (var db = Db()) await db.FinancialAccounts.Where(a => a.Id == s.Pf).ExecuteUpdateAsync(a => a.SetProperty(x => x.OverdraftLimit, 500m));
+        await TransactionAsync(s, s.Pj, "Income", "9000.00", Today); // a sobra da PJ não cobre a PF
+        await PlannedAsync(s, s.Pf, "Expense", "1500.00", ThisMonth.AddMonths(1).AddDays(9)); // -500,00: igual ao limite
+        await PlannedAsync(s, s.Pf, "Expense", "0.01", ThisMonth.AddMonths(2).AddDays(9)); // passa do limite
+
+        var pf = (await SixMonthsAsync(s)).GetProperty("months").EnumerateArray().ToList();
+        var all = await SixMonthsAsync(s, Month(ThisMonth), "all"); var consolidated = all.GetProperty("months").EnumerateArray().ToList();
+
+        Assert.Equal(["Covered", "CoveredWithCredit", "Insufficient"], pf.Take(3).Select(m => Text(m, "coverage", "obligationsCoverage")));
+        Assert.Equal(("Medium", "High"), (Text(pf[1], "risk"), Text(pf[2], "risk")));
+        Assert.Equal(("Insufficient", "Itaú PF"), (Text(consolidated[2], "coverage", "obligationsCoverage"), Text(consolidated[2], "coverage", "accountName")));
+        Assert.DoesNotContain(Month(ThisMonth.AddMonths(1)), all.GetProperty("summary").GetProperty("highestRiskMonths").EnumerateArray().Select(x => x.GetString()));
     }
 
     [Fact]

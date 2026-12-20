@@ -382,7 +382,7 @@ describe('PlanningHub — seis meses', () => {
     expect(rowText(/Despesas · Projetadas/)).toContain('R$ 5.000,00')
     expect(rowText(/Resultado · Projetado/)).toContain('-R$ 5.000,00')
     expect(rowText(/Obrigações · Conhecidas no mês/)).toContain('R$ 300,00')
-    expect(rowText(/Cobertura · Das obrigações/)).toContain('Saldo insuficiente')
+    expect(rowText(/Cobertura · Das obrigações/)).toContain('Insuficiência projetada')
     expect(rowText(/Cobertura · Dos dados/)).toContain('Parcial')
     expect(rowText(/Risco do mês/)).toMatch(/Alto/)
     expect(calls(fetchMock, 'GET', '/monthly-plan/six-months')).toHaveLength(1)
@@ -394,7 +394,7 @@ describe('PlanningHub — seis meses', () => {
     expect(text(screen.getByRole('region', { name: 'Resumo dos seis meses' }))).toContain('Meses de maior risco: Dezembro de 2026')
     expect(text(screen.getByRole('region', { name: 'Resumo dos seis meses' }))).toContain('4 mês(es) sem planejamento')
     const reasons = text(screen.getByRole('region', { name: 'Motivos de risco' }))
-    expect(reasons).toContain('Saldo projetado negativo na Agenda')
+    expect(reasons).toContain('O saldo passa do limite do cheque especial')
     expect(reasons).toContain('Despesa projetada acima da planejada')
     expect(reasons).toContain('Cobertura incompleta')
     expect(text(screen.getByText(/nenhuma receita ou despesa é inventada/))).toContain('O plano é meta')
@@ -410,6 +410,17 @@ describe('PlanningHub — seis meses', () => {
     await waitFor(() => expect(calls(fetchMock, 'GET', '/monthly-plan/six-months').some(([input]) => new URL(String(input), 'http://x').searchParams.get('scope') === 'all')).toBe(true))
     fireEvent.change(screen.getByLabelText('Competência'), { target: { value: '2027-02' } })
     await waitFor(() => expect(calls(fetchMock, 'GET', '/monthly-plan/six-months').some(([input]) => new URL(String(input), 'http://x').searchParams.get('from') === '2027-02')).toBe(true))
+  })
+
+  it('cada estado de cobertura tem o rótulo do veredito; sem limite cadastrado diz que faltam dados', async () => {
+    const states = [['Covered', 'Low', []], ['CoveredWithCredit', 'Medium', ['UsesOverdraft']], ['Insufficient', 'High', ['BeyondOverdraftLimit']], ['Unavailable', 'Unknown', ['OverdraftLimitNotInformed']]] as const
+    await openSix({ six: { ...sixMonths, months: sixMonths.months.map((month, i) => ({ ...month, risk: states[i % 4][1], riskReasons: [...states[i % 4][2]], coverage: { ...month.coverage, obligationsCoverage: states[i % 4][0], accountName: i === 2 ? 'Conta B' : null } })) } })
+    expect(text(screen.getByRole('row', { name: /Das obrigações cadastradas/ }))).toContain('Compromissos cobertosDepende de créditoInsuficiência projetadaDados insuficientes')
+    expect(text(screen.getByRole('row', { name: /Risco do mês/ }))).toContain('BaixoMédioAltoIndefinido')
+    expect(text(screen.getByRole('region', { name: 'Resumo dos seis meses' }))).toContain('Em 1 mês faltam dados para avaliar o risco')
+    const reasons = text(screen.getByRole('region', { name: 'Motivos de risco' }))
+    expect(reasons).toContain('O saldo passa do limite do cheque especial. Conta: Conta B.')
+    expect(reasons).toContain('cadastre o limite em Contas')
   })
 
   it('sem nenhum risco informa isso claramente', async () => {
@@ -428,10 +439,14 @@ describe('PlanningHub — calendário de dias úteis e cenários', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Dias úteis' }))
 
     const counts = await screen.findByLabelText('Contagem de dias do mês')
-    expect(text(counts)).toMatch(/Dias úteis\s*21/)
+    expect(text(counts)).toMatch(/Dias úteis\s*20/)
     expect(text(counts)).toContain('Dias de segunda a sexta22')
-    expect(text(screen.getByText(/Nossa Senhora Aparecida/))).toContain('12/10/2026')
-    expect(text(screen.getByText(/O calendário começa vazio/))).toContain('cadastre os feriados')
+    const system = screen.getByRole('list', { name: 'Feriados do sistema' }); const own = screen.getByRole('list', { name: 'Dias cadastrados por você' })
+    expect(text(system)).toContain('12/10/2026 · Nossa Senhora Aparecida')
+    expect(within(system).queryByRole('button')).toBeNull() // feriado do sistema não se remove
+    expect(text(own)).toContain('13/10/2026 · Dia não trabalhado · Ponte')
+    expect(text(own)).toContain('Feriado repetido (já é feriado do sistema: não altera os dias úteis)')
+    expect(text(screen.getByText(/É a mesma contagem da previsão de receita PJ/))).toContain('fora os feriados de São Paulo')
   })
 
   it('cadastra e remove um dia não trabalhado', async () => {
@@ -453,7 +468,7 @@ describe('PlanningHub — calendário de dias úteis e cenários', () => {
     await waitFor(() => expect(calls(fetchMock, 'POST', '/monthly-plan/non-working-days')).toHaveLength(1))
     expect(bodyOf(calls(fetchMock, 'POST', '/monthly-plan/non-working-days')[0])).toEqual({ date: '2026-10-15', kind: 'NonWorking', description: 'Recesso' })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Remover Nossa Senhora Aparecida' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Remover Ponte' }))
     await waitFor(() => expect(calls(fetchMock, 'DELETE', '/monthly-plan/non-working-days/d1')).toHaveLength(1))
   })
 

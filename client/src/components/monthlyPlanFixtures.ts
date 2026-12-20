@@ -56,15 +56,16 @@ export const sixMonths: SixMonthPlan = {
   months: [
     month('2026-10', { periodKind: 'Current', plannedIncome: '7500.50', plannedIncomeSource: 'MonthlyPlan', projectedIncome: '2000.00', realizedIncome: '2000.00', plannedExpense: '2000.00', plannedExpenseSource: 'MonthlyPlan', projectedExpense: '1500.00', realizedExpense: '1200.00', plannedResult: '5500.50', projectedResult: '500.00', realizedResult: '800.00', knownObligations: '300.00', closingBalance: '2400.00' }),
     month('2026-11'),
-    month('2026-12', { plannedExpense: '800.00', plannedExpenseSource: 'MonthlyPlan', projectedExpense: '5000.00', projectedResult: '-5000.00', knownObligations: '5000.00', closingBalance: '-2100.00', minimumProjectedBalance: '-2100.00', firstNegativeProjectedDate: '2026-12-10', balanceStatus: 'NegativeProjectedBalance', risk: 'High', riskReasons: ['NegativeProjectedBalance', 'ProjectedExpenseAbovePlan'], coverage: { dataComplete: true, obligationsCoverage: 'Shortfall', reasons: [] } }),
+    month('2026-12', { plannedExpense: '800.00', plannedExpenseSource: 'MonthlyPlan', projectedExpense: '5000.00', projectedResult: '-5000.00', knownObligations: '5000.00', closingBalance: '-2100.00', minimumProjectedBalance: '-2100.00', firstNegativeProjectedDate: '2026-12-10', balanceStatus: 'NegativeProjectedBalance', risk: 'High', riskReasons: ['BeyondOverdraftLimit', 'ProjectedExpenseAbovePlan'], coverage: { dataComplete: true, obligationsCoverage: 'Insufficient', reasons: [] } }),
     month('2027-01', { risk: 'Unknown', riskReasons: ['IncompleteCoverage'], coverage: { dataComplete: false, obligationsCoverage: 'Covered', reasons: ['CardCoverageIncomplete'] } }),
     month('2027-02'),
-    month('2027-03', { closingBalance: null, minimumProjectedBalance: null, balanceStatus: 'Unavailable', risk: 'Unknown', riskReasons: ['BalanceUnavailable'], coverage: { dataComplete: true, obligationsCoverage: 'Unknown', reasons: [] } }),
+    month('2027-03', { closingBalance: null, minimumProjectedBalance: null, balanceStatus: 'Unavailable', risk: 'Unknown', riskReasons: ['BalanceUnavailable'], coverage: { dataComplete: true, obligationsCoverage: 'Unavailable', reasons: [] } }),
   ],
   summary: { highestRiskMonths: ['2026-12'], monthsWithoutPlan: 4, monthsWithRisk: 1, plannedResult: null, projectedResult: '-4500.00' },
 }
 
 export const workingDays: WorkingDays = {
-  competence: '2026-10', calendarDays: 31, weekdays: 22, nonWorkingWeekdays: 1, businessDays: 21,
-  nonWorkingDays: [{ id: 'd1', date: '2026-10-12', kind: 'Holiday', description: 'Nossa Senhora Aparecida', weekend: false }],
+  competence: '2026-10', calendarDays: 31, weekdays: 22, nonWorkingWeekdays: 2, businessDays: 20,
+  nonWorkingDays: [{ id: 'd1', date: '2026-10-13', kind: 'NonWorking', description: 'Ponte', weekend: false }, { id: 'd2', date: '2026-10-12', kind: 'Holiday', description: 'Feriado repetido', weekend: false, systemHoliday: true }],
+  systemHolidays: [{ date: '2026-10-12', description: 'Nossa Senhora Aparecida', weekend: false }],
 }

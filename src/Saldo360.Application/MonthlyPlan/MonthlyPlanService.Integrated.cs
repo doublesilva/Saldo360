@@ -14,7 +14,7 @@ public sealed partial class MonthlyPlanService
 
     private async Task<IntegratedProjectionDto?> IntegratedAsync(Guid workspaceId, Guid userId, DateOnly first, DateOnly last, DateOnly today, IReadOnlyList<FinancialAccountDto> all,
         IReadOnlyList<(Saldo360.Application.CreditCards.Projection.CardProjection Projection, IReadOnlyList<Saldo360.Application.Pluggy.PluggyBillFact> Bills)> allCards, CancellationToken ct,
-        List<ScenarioMonthFacts>? scenarioFacts = null)
+        List<ScenarioMonthFacts>? scenarioFacts = null, IReadOnlyDictionary<Guid, FinancialCalendarMonthlyProjection>? known = null)
     {
         var through = last.AddMonths(1).AddDays(-1); // `last` é o primeiro dia do último mês
         var monthCount = (last.Year - first.Year) * 12 + last.Month - first.Month + 1;
@@ -23,18 +23,20 @@ public sealed partial class MonthlyPlanService
         var pf = PlanPfAccount(all);
         if (pj is null || pf is null) return null;
 
-        var pjProjection = await monthlyProjection.GetAsync(workspaceId, userId, new(first, monthCount, pj.Id), ct, today);
-        var pfProjection = await monthlyProjection.GetAsync(workspaceId, userId, new(first, monthCount, pf.Id), ct, today);
-        if (pjProjection.Projection is null || pfProjection.Projection is null) return null;
+        async Task<FinancialCalendarMonthlyProjection?> ProjectionAsync(Guid accountId) => known?.GetValueOrDefault(accountId)
+            ?? (await monthlyProjection.GetAsync(workspaceId, userId, new(first, monthCount, accountId), ct, today)).Projection;
+        var pjProjection = await ProjectionAsync(pj.Id);
+        var pfProjection = await ProjectionAsync(pf.Id);
+        if (pjProjection is null || pfProjection is null) return null;
         var flows = (await repository.TransferFlowsAsync(workspaceId, pj.Id, pf.Id, first, through, ct)).ToDictionary(f => f.Month);
         var fixedPending = await repository.PendingFixedByMonthAsync(workspaceId, pf.Id, first, through, today, ct);
         var autoTransfers = await repository.ProjectedPjTransfersAsync(workspaceId, today, ct, through);
 
         var months = new List<IntegratedMonthDto>();
-        for (var index = 0; index < pfProjection.Projection.Months.Count; index++)
+        for (var index = 0; index < pfProjection.Months.Count; index++)
         {
-            var p = pjProjection.Projection.Months[index];
-            var f = pfProjection.Projection.Months[index];
+            var p = pjProjection.Months[index];
+            var f = pfProjection.Months[index];
             var occurrences = forecast.Occurrences.Where(o => o.PaymentDate.Year == f.Month.Year && o.PaymentDate.Month == f.Month.Month).ToList();
             var income = IncomeFor(forecast, occurrences, p.RealizedIncome);
 
@@ -111,7 +113,7 @@ public sealed partial class MonthlyPlanService
         }
 
         string? period = null;
-        var firstMonth = pfProjection.Projection.Months[0]; var lastMonth = pfProjection.Projection.Months[^1];
+        var firstMonth = pfProjection.Months[0]; var lastMonth = pfProjection.Months[^1];
         if (firstMonth.OpeningBalance is { } opening && lastMonth.ClosingBalance is { } closing)
             period = MonthlyPlanCalculator.Cents(OverdraftUse.Used(opening) - OverdraftUse.Used(closing));
         return new(forecast.Effective, pj.Id, pj.Name, pf.Id, pf.Name, period, months, forecast.Inferred);

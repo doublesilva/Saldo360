@@ -1,6 +1,7 @@
 import type { DecisionOverdraftCost, DecisionVerdict } from '../../api/overview'
 import { formatDate } from '../../money'
 import { explainReasons } from '../dataQualityText'
+import { coverageLabels } from '../monthlyPlanText'
 import { isPositiveAmount, money, unavailableBalanceReasons } from './overviewText'
 
 // T11.1: textos da decisão financeira usados pelos pontos de atenção. Nenhum valor é calculado aqui: o servidor entrega estados, datas e valores; este módulo só os descreve.
@@ -29,17 +30,17 @@ export function verdictText(v: DecisionVerdict, consolidated: boolean): VerdictT
   switch (v.state) {
     case 'Covered': return inferred
       ? { label: 'Cobertos com receita estimada', title: 'Os compromissos estão cobertos, mas dependem da receita estimada.', impact: join(without, withoutAccount) }
-      : { label: 'Compromissos cobertos', title: 'Seus compromissos estão cobertos.', impact: join(minimum, account) }
+      : { label: coverageLabels.Covered, title: 'Seus compromissos estão cobertos.', impact: join(minimum, account) }
     case 'CoveredWithCredit': return inferred
       ? { label: 'Depende de crédito e de receita estimada', title: 'Os pagamentos dependem do cheque especial e da receita estimada.', impact: join(without, withoutAccount, minimum, account) }
-      : { label: 'Depende de crédito', title: 'Os pagamentos dependem do cheque especial.', impact: join('É crédito do banco, não saldo seu.', minimum, account, exit) }
+      : { label: coverageLabels.CoveredWithCredit, title: 'Os pagamentos dependem do cheque especial.', impact: join('É crédito do banco, não saldo seu.', minimum, account, exit) }
     case 'Insufficient': return {
-      label: 'Insuficiência projetada', title: v.criticalDate ? `Há risco de insuficiência em ${formatDate(v.criticalDate)}.` : 'Há risco de insuficiência.',
+      label: coverageLabels.Insufficient, title: v.criticalDate ? `Há risco de insuficiência em ${formatDate(v.criticalDate)}.` : 'Há risco de insuficiência.',
       impact: join(v.deficit === null ? 'O valor do déficit ainda não pode ser calculado.'
         : v.hasOverdraftLimit ? `Déficit estimado de ${money(v.deficit)}: o saldo passa do limite do cheque especial.`
           : `Déficit estimado de ${money(v.deficit)}: o saldo fica negativo e a conta não tem cheque especial.`, account),
     }
-    default: return { label: 'Dados insuficientes', title: 'Não é possível confirmar a cobertura com os dados disponíveis.', impact: unavailableReason(v.cause) ?? '' }
+    default: return { label: coverageLabels.Unavailable, title: 'Não é possível confirmar a cobertura com os dados disponíveis.', impact: unavailableReason(v.cause) ?? '' }
   }
   })()
   return { ...answer, withoutInferred: join(without, withoutAccount) }

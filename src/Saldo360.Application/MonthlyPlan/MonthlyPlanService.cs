@@ -67,11 +67,10 @@ public sealed partial class MonthlyPlanService(
         var facts = await repository.LoadAsync(workspaceId, month, month, ct);
         var totals = MonthlyPlanCalculator.Planned(facts, scopeAccount);
         var lookups = await LookupsAsync(workspaceId, facts, ct);
-        var nonWorking = (await repository.ListNonWorkingDaysAsync(workspaceId, month, month.AddMonths(1).AddDays(-1), ct)).Select(x => x.Date).ToHashSet();
-        var business = MonthlyPlanCalculator.CountDays(month, nonWorking).BusinessDays;
+        var monthDays = await MonthDaysAsync(workspaceId, month, ct);
 
         var visible = facts.Lines.Where(l => scopeAccount is null || l.AccountId == scopeAccount || l.DestinationAccountId == scopeAccount).ToList();
-        var lines = visible.Select(l => ToDto(l, lookups, business)).ToList();
+        var lines = visible.Select(l => ToDto(l, lookups, monthDays)).ToList();
 
         // T12.1: a execução é por competência sobre as metas efetivas (o limite herdado não tem orçamento mensal materializado). É a mesma leitura da página Orçamento.
         var executed = (await budgetExecution.GetByCompetenceAsync(workspaceId, month, userId, ct))?.Targets ?? [];
@@ -101,7 +100,7 @@ public sealed partial class MonthlyPlanService(
             MonthlyPlanCalculator.Cents(totals.Reserve), totals.ReserveLines, MonthlyPlanCalculator.CentsOrNull(MonthlyPlanCalculator.PlannedResult(BaseOf(income), BaseOf(expense))), totals.LimitCount,
             totals.TransferCount, MonthlyPlanCalculator.Cents(totals.TransfersOut), MonthlyPlanCalculator.Cents(totals.TransfersIn), income.PlannedSource, expense.PlannedSource);
         return MonthlyPlanResult<MonthlyPlanDto>.Ok(new(Key(month), d.AsOf, d.PeriodKind, d.Scope, totals.HasPlan, planned, lines, limits, goals,
-            new(d.Income, d.Expenses.Consumption, d.Cards, d.Coverage, d.SnapshotConsistent), business, pendencies));
+            new(d.Income, d.Expenses.Consumption, d.Cards, d.Coverage, d.SnapshotConsistent), monthDays.Business, pendencies));
     }
 
     /// <summary>Realizado + cartão já lançado + comprometido = projetado: as parcelas aparecem separadas para a conta fechar na tela.</summary>
@@ -128,7 +127,7 @@ public sealed partial class MonthlyPlanService(
         return new(map, names);
     }
 
-    private static PlanLineDto ToDto(PlanLineFact l, Lookups lookups, int businessDays)
+    private static PlanLineDto ToDto(PlanLineFact l, Lookups lookups, (int Business, int Workable) monthDays)
     {
         FinancialAccountDto? account = l.AccountId is { } a && lookups.Accounts.TryGetValue(a, out var found) ? found : null;
         FinancialAccountDto? destination = l.DestinationAccountId is { } t && lookups.Accounts.TryGetValue(t, out var other) ? other : null;
@@ -136,13 +135,10 @@ public sealed partial class MonthlyPlanService(
             l.DestinationAccountId, destination?.Name, l.CategoryId, l.CategoryId is { } c && lookups.Categories.TryGetValue(c, out var name) ? name : null,
             MonthlyPlanCalculator.Cents(l.OriginalAmount), MonthlyPlanCalculator.Cents(l.Amount), MonthlyPlanCalculator.Cents(l.Amount - l.OriginalAmount), l.Amount != l.OriginalAmount,
             l.ExpectedDate, l.HourlyRate is { } rate && l.HoursPerDay is { } hours && l.BillableDays is { } days
-                ? new HourlyDto(MonthlyPlanCalculator.Cents(rate), hours.ToString("0.##", CultureInfo.InvariantCulture), days, businessDays, days > businessDays) : null,
+                ? new HourlyDto(MonthlyPlanCalculator.Cents(rate), hours.ToString("0.##", CultureInfo.InvariantCulture), days, monthDays.Business, days > monthDays.Workable) : null,
             l.UpdatedAt);
     }
 
     private static PlanLineFact ToFact(FinancialPlanLine l) => new(l.Id, l.Competence, l.Kind, l.Nature, l.Description, l.AccountId, l.DestinationAccountId, l.CategoryId, l.OriginalAmount,
         l.Amount, l.ExpectedDate, l.HourlyRate, l.HoursPerDay, l.BillableDays, l.UpdatedAt);
-
-    private async Task<HashSet<DateOnly>> NonWorkingAsync(Guid workspaceId, DateOnly month, CancellationToken ct) =>
-        (await repository.ListNonWorkingDaysAsync(workspaceId, month, month.AddMonths(1).AddDays(-1), ct)).Select(d => d.Date).ToHashSet();
 }

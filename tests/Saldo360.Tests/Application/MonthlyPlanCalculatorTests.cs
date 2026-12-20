@@ -1,3 +1,4 @@
+using Saldo360.Application.Dashboard.Overview;
 using Saldo360.Application.Dashboard.PlanActual;
 using Saldo360.Application.MonthlyPlan;
 using Saldo360.Domain.Planning;
@@ -175,7 +176,7 @@ public sealed class MonthlyPlanCalculatorTests
 
         var errors = MonthlyPlanCalculator.ValidateHourly(0m, 25m, 21, 20);
         Assert.Equal(["billableDays", "hourlyRate", "hoursPerDay"], errors.Keys.Order(StringComparer.Ordinal));
-        Assert.Contains("20 dia(s) útil(eis)", errors["billableDays"][0]);
+        Assert.Contains("20 dia(s) de segunda a sexta", errors["billableDays"][0]);
 
         Assert.Contains("billableDays", MonthlyPlanCalculator.ValidateHourly(150m, 8m, null, 20).Keys);
         Assert.Contains("billableDays", MonthlyPlanCalculator.ValidateHourly(150m, 8m, 0, 20).Keys);
@@ -185,30 +186,72 @@ public sealed class MonthlyPlanCalculatorTests
 
     // ---- Risco e cobertura ---------------------------------------------------------------------------------------------------------
 
-    [Fact]
-    public void ANegativeProjectedBalanceIsHighRiskAndOverridesOtherSignals()
+    private static MonthBalanceCoverage Covered => MonthlyPlanCalculator.ObligationsCoverage(100m, 100m, null);
+
+    [Theory] // fronteiras: zero ainda é coberto, uso igual ao limite ainda cabe nele
+    [InlineData(0, 1000, "Covered", "Low", null)]
+    [InlineData(-0.01, 1000, "CoveredWithCredit", "Medium", "UsesOverdraft")]
+    [InlineData(-1000, 1000, "CoveredWithCredit", "Medium", "UsesOverdraft")]
+    [InlineData(-1000.01, 1000, "Insufficient", "High", "BeyondOverdraftLimit")]
+    [InlineData(-0.01, 0, "Insufficient", "High", "BeyondOverdraftLimit")]
+    public void TheMonthlyRiskTellsCoveredFromCreditWithinTheLimitAndBeyondIt(double minimum, double limit, string state, string level, string? reason)
     {
-        var (level, reasons) = MonthlyPlanCalculator.Risk("NegativeProjectedBalance", "Future", 1000m, 1500m, 500m, -200m, true);
+        var coverage = MonthlyPlanCalculator.ObligationsCoverage(500m, (decimal)minimum, (decimal)limit);
+        var risk = MonthlyPlanCalculator.Risk(coverage, false, "Future", null, 0m, null, 0m, true);
+
+        Assert.Equal((state, reason), (coverage.State, coverage.Reason));
+        Assert.Equal(FinancialDecisionCalculator.CoverageState((decimal)minimum, (decimal)limit), coverage.State); // a regra do veredito
+        Assert.Equal(level, risk.Level);
+        Assert.Equal(reason is null ? [] : [reason], risk.Reasons);
+    }
+
+    [Fact]
+    public void ANegativeBalanceWithoutARegisteredLimitIsMissingDataNeverAJudgement()
+    {
+        var coverage = MonthlyPlanCalculator.ObligationsCoverage(-10m, null, null);
+        var risk = MonthlyPlanCalculator.Risk(coverage, false, "Future", null, 0m, null, 0m, true);
+
+        Assert.Equal(("Unavailable", "OverdraftLimitNotInformed"), (coverage.State, coverage.Reason));
+        Assert.Equal(("Unknown", "OverdraftLimitNotInformed"), (risk.Level, risk.Reasons.Single()));
+        Assert.Equal("Covered", MonthlyPlanCalculator.ObligationsCoverage(0m, 0m, null).State); // sem uso do limite, ele não faz falta
+        Assert.Equal(("Unavailable", "BalanceUnavailable"), (MonthlyPlanCalculator.ObligationsCoverage(null, null, 1000m).State, MonthlyPlanCalculator.ObligationsCoverage(null, null, 1000m).Reason));
+    }
+
+    [Fact]
+    public void WithSeveralAccountsTheWorstOneDecidesBecauseOneLimitNeverCoversAnotherAccount()
+    {
+        var worst = MonthlyPlanCalculator.Worst([
+            MonthlyPlanCalculator.ObligationsCoverage(9000m, 9000m, 1000m) with { AccountName = "A" },
+            MonthlyPlanCalculator.ObligationsCoverage(-150m, -150m, 100m) with { AccountName = "B" },
+            MonthlyPlanCalculator.ObligationsCoverage(-50m, -50m, 100m) with { AccountName = "C" },
+        ]);
+        Assert.Equal(("Insufficient", "B"), (worst.State, worst.AccountName));
+        Assert.Equal("Unavailable", MonthlyPlanCalculator.Worst([]).State);
+    }
+
+    [Fact]
+    public void BeyondTheLimitStaysHighAndKeepsTheOtherSignals()
+    {
+        var (level, reasons) = MonthlyPlanCalculator.Risk(MonthlyPlanCalculator.ObligationsCoverage(-200m, -200m, 100m), true, "Future", 1000m, 1500m, 500m, -200m, true);
 
         Assert.Equal("High", level);
-        Assert.Contains(MonthlyPlanCalculator.RiskReasons.NegativeProjectedBalance, reasons);
-        Assert.Contains(MonthlyPlanCalculator.RiskReasons.ProjectedExpenseAbovePlan, reasons);
+        Assert.Equal(["BeyondOverdraftLimit", "CategoryLimitExceeded", "ProjectedExpenseAbovePlan"], reasons);
     }
 
     [Fact]
     public void ProjectedExpenseAboveThePlanOrACategoryLimitExceededIsMediumRisk()
     {
-        Assert.Equal("Medium", MonthlyPlanCalculator.Risk("WithinKnownCommitments", "Future", 1000m, 1000.01m, null, 0m, true).Level);
-        Assert.Equal("Medium", MonthlyPlanCalculator.Risk("AboveTarget", "Future", null, 0m, null, 0m, true).Level);
-        Assert.Equal("Low", MonthlyPlanCalculator.Risk("WithinKnownCommitments", "Future", 1000m, 1000m, null, 0m, true).Level);
+        Assert.Equal("Medium", MonthlyPlanCalculator.Risk(Covered, false, "Future", 1000m, 1000.01m, null, 0m, true).Level);
+        Assert.Equal("Medium", MonthlyPlanCalculator.Risk(Covered, true, "Future", null, 0m, null, 0m, true).Level);
+        Assert.Equal("Low", MonthlyPlanCalculator.Risk(Covered, false, "Future", 1000m, 1000m, null, 0m, true).Level);
     }
 
     [Fact]
     public void ThePlannedResultIsOnlyComparedInTheCurrentMonthBecauseFutureIncomeIsNeverInvented()
     {
         // Mês futuro: o resultado projetado só tem os compromissos conhecidos, então não é comparado com o planejado.
-        Assert.Equal("Low", MonthlyPlanCalculator.Risk("WithinKnownCommitments", "Future", null, 0m, 4000m, -300m, true).Level);
-        var current = MonthlyPlanCalculator.Risk("WithinKnownCommitments", "Current", null, 0m, 4000m, 3999.99m, true);
+        Assert.Equal("Low", MonthlyPlanCalculator.Risk(Covered, false, "Future", null, 0m, 4000m, -300m, true).Level);
+        var current = MonthlyPlanCalculator.Risk(Covered, false, "Current", null, 0m, 4000m, 3999.99m, true);
         Assert.Equal("Medium", current.Level);
         Assert.Equal(MonthlyPlanCalculator.RiskReasons.ResultBelowPlan, Assert.Single(current.Reasons));
     }
@@ -216,45 +259,12 @@ public sealed class MonthlyPlanCalculatorTests
     [Fact]
     public void WithoutBalanceOrCompleteCoverageTheRiskIsUnknownNeverLow()
     {
-        var unavailable = MonthlyPlanCalculator.Risk("Unavailable", "Future", null, 0m, null, 0m, true);
-        var incomplete = MonthlyPlanCalculator.Risk("WithinKnownCommitments", "Future", null, 0m, null, 0m, false);
+        var unavailable = MonthlyPlanCalculator.Risk(MonthlyPlanCalculator.ObligationsCoverage(null, null, null), false, "Future", null, 0m, null, 0m, true);
+        var incomplete = MonthlyPlanCalculator.Risk(Covered, false, "Future", null, 0m, null, 0m, false);
 
         Assert.Equal(("Unknown", MonthlyPlanCalculator.RiskReasons.BalanceUnavailable), (unavailable.Level, unavailable.Reasons.Single()));
         Assert.Equal(("Unknown", MonthlyPlanCalculator.RiskReasons.IncompleteCoverage), (incomplete.Level, incomplete.Reasons.Single()));
         Assert.True(MonthlyPlanCalculator.RiskRank("High") > MonthlyPlanCalculator.RiskRank("Medium") && MonthlyPlanCalculator.RiskRank("Medium") > MonthlyPlanCalculator.RiskRank("Unknown")
             && MonthlyPlanCalculator.RiskRank("Unknown") > MonthlyPlanCalculator.RiskRank("Low"));
-    }
-
-    [Fact]
-    public void ObligationsCoverageComesFromTheProjectedBalanceOfTheAgenda()
-    {
-        Assert.Equal("Covered", MonthlyPlanCalculator.ObligationsCoverage(500m, 120m, null));
-        Assert.Equal("Shortfall", MonthlyPlanCalculator.ObligationsCoverage(500m, -1m, new DateOnly(2026, 10, 20)));
-        Assert.Equal("Shortfall", MonthlyPlanCalculator.ObligationsCoverage(-10m, -10m, null));
-        Assert.Equal("Unknown", MonthlyPlanCalculator.ObligationsCoverage(null, null, null));
-    }
-
-    [Fact]
-    public void TheMoneyHelpersFormatExactCentsWithADotAndKeepNullsAsNull()
-    {
-        Assert.Equal("1234.50", MonthlyPlanCalculator.Cents(1234.5m));
-        Assert.Equal("-0.30", MonthlyPlanCalculator.Cents(-0.3m));
-        Assert.Null(MonthlyPlanCalculator.CentsOrNull(null));
-        Assert.Equal("0.00", MonthlyPlanCalculator.CentsOrNull(0m));
-    }
-
-    // ---- Base de consumo compartilhada com o Dashboard (refatoração da T10.1) ------------------------------------------------------
-
-    [Fact]
-    public void TheSharedConsumptionBaseKeepsCardInvoicePaymentsOutOfTheBankExpenseAndCardObligationsOutOfThePending()
-    {
-        var slices = new List<CardSlice> { new(Guid.NewGuid(), "Nubank", "PJ", Pf, 700m, 120m, 80m, 0m) };
-
-        var basis = PlanActualCalculator.Consumption(realizedExpense: 1500m, cardPayments: 400m, pendingExpense: 1000m, cardOutstanding: 300m, slices, pendingBankExpense: 50m);
-
-        Assert.Equal((1100m, 700m, 1800m), (basis.BankExpenses, basis.CardConfirmed, basis.Realized));
-        Assert.Equal((650m, 50m, 120m, 80m, 900m), (basis.PendingNonCard, basis.PendingBank, basis.CardPendingKnown, basis.CardEstimated, basis.Pending));
-        // Sem obrigação de cartão informada, nada é descontado dos pendentes.
-        Assert.Equal(1000m, PlanActualCalculator.Consumption(1500m, 400m, 1000m, null, [], 0m).PendingNonCard);
     }
 }

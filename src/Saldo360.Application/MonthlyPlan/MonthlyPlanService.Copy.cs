@@ -39,7 +39,7 @@ public sealed partial class MonthlyPlanService
 
         var now = time.GetUtcNow();
         var all = (await accounts.ListAsync(workspaceId, true, ct)).ToDictionary(a => a.Id);
-        var business = MonthlyPlanCalculator.CountDays(to, await NonWorkingAsync(workspaceId, to, ct)).BusinessDays;
+        var (business, _) = await MonthDaysAsync(workspaceId, to, ct);
         var lines = new List<FinancialPlanLine>(); var history = new List<FinancialPlanHistoryEntry>(); var adjusted = new List<Guid>(); var skippedLines = 0;
         var note = "Copiado de " + Key(from);
         foreach (var l in source.Lines)

@@ -40,18 +40,21 @@ export interface PlanHistoryEntry {
   id: string; competence: string; subject: 'Line' | 'CategoryLimit'; subjectId: string; action: 'Created' | 'Revised' | 'Removed' | 'Restored' | 'Copied'
   label: string; previousAmount: string | null; newAmount: string | null; note: string | null; userId: string; at: string
 }
-export interface NonWorkingDay { id: string; date: string; kind: 'Holiday' | 'NonWorking'; description: string; weekend: boolean }
-export interface WorkingDays { competence: string; calendarDays: number; weekdays: number; nonWorkingWeekdays: number; businessDays: number; nonWorkingDays: NonWorkingDay[] }
+export interface NonWorkingDay { id: string; date: string; kind: 'Holiday' | 'NonWorking'; description: string; weekend: boolean; /** O sistema já o conhece como feriado: não muda a contagem. */ systemHoliday?: boolean }
+export interface SystemHoliday { date: string; description: string; weekend: boolean }
+export interface WorkingDays { competence: string; calendarDays: number; weekdays: number; nonWorkingWeekdays: number; businessDays: number; nonWorkingDays: NonWorkingDay[]; systemHolidays: SystemHoliday[] }
 export interface HourlyIncomePreview { competence: string; hourlyRate: string; hoursPerDay: string; billableDays: number; businessDays: number; amount: string }
 export interface CopyResult { fromCompetence: string; toCompetence: string; linesCopied: number; linesSkipped: number; recalculatedHourlyLines: string[] }
 
+/** Os estados do veredito da Visão Geral. */
+export type CoverageState = 'Covered' | 'CoveredWithCredit' | 'Insufficient' | 'Unavailable'
 export type RiskLevel = 'High' | 'Medium' | 'Unknown' | 'Low'
 export interface PlanMonth {
   competence: string; periodKind: 'Past' | 'Current' | 'Future'; plannedIncome: string | null; plannedIncomeSource: string | null; projectedIncome: string; realizedIncome: string
   plannedExpense: string | null; plannedExpenseSource: string | null; projectedExpense: string; realizedExpense: string; plannedReserve: string | null
   plannedResult: string | null; projectedResult: string; realizedResult: string; knownObligations: string; closingBalance: string | null; minimumProjectedBalance: string | null
   firstNegativeProjectedDate: string | null; balanceStatus: string; risk: RiskLevel; riskReasons: string[]
-  coverage: { dataComplete: boolean; obligationsCoverage: 'Covered' | 'Shortfall' | 'Unknown'; reasons: string[] }
+  coverage: { dataComplete: boolean; obligationsCoverage: CoverageState; reasons: string[]; /** Todas as contas: a que decidiu o estado. */ accountName?: string | null }
 }
 /** PROJ-01: projeção integrada das contas PJ e PF. Cada valor é calculado pelo backend; o navegador só apresenta. */
 export type IncomeSource = 'Forecast' | 'Realized' | 'Dismissed' | 'NotConfigured' | 'None'

@@ -28,7 +28,7 @@ const summary = (over: object = {}) => ({ state: 'TargetNotDefined', competence:
 const defined = (target: string) => ({ ...summary({ targetDefined: true, target, status: 'WithinBudget' }), state: 'Complete' })
 const plan = (patch: Partial<SixMonthPlan['months'][number]> = {}): SixMonthPlan => ({ ...sixMonths, from: COMPETENCE, months: sixMonths.months.map(m => m.competence === COMPETENCE ? { ...m, ...patch } : m) })
 const partialMonth = { coverage: { dataComplete: false, obligationsCoverage: 'Covered' as const, reasons: ['CardCoverageIncomplete'] } }
-const noData = { coverage: { dataComplete: false, obligationsCoverage: 'Unknown' as const, reasons: [] }, closingBalance: null, minimumProjectedBalance: null }
+const noData = { coverage: { dataComplete: false, obligationsCoverage: 'Unavailable' as const, reasons: [] }, closingBalance: null, minimumProjectedBalance: null }
 
 type Reply = unknown
 interface Routes { accounts: Reply; status: Reply; connections: Reply; runs: Reply; summary: Reply; plan: Reply }

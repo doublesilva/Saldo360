@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Saldo360.Application.MonthlyPlan;
 using Saldo360.Domain.Common;
 using Saldo360.Tests.Support;
 
@@ -124,6 +125,14 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
         Assert.Equal(new DateOnly(Today.Year, Today.Month, PaymentDay).ToString("yyyy-MM-dd"), Text(first, "paymentDate"));
         var days = first.GetProperty("billableDays").GetInt32();
         Assert.Equal(days, first.GetProperty("businessDays").GetInt32());
+        // FINUX-47: a aba Dias úteis mostra a mesma contagem, também com um dia cadastrado pela pessoa.
+        async Task<int> TabAsync() => (await JsonAsync(await SendAsync(HttpMethod.Get, $"{s.Plan}/working-days?competence={Month(worked)}", s.Session))).GetProperty("businessDays").GetInt32();
+        Assert.Equal(days, await TabAsync());
+        var holidays = SaoPauloHolidays.Dates(worked, worked.AddMonths(1).AddDays(-1));
+        var weekday = Enumerable.Range(0, 28).Select(worked.AddDays).First(d => d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) && !holidays.Contains(d));
+        await JsonAsync(await SendWithCsrfAsync(HttpMethod.Post, $"{s.Plan}/non-working-days", s.Session, new { date = weekday, kind = "NonWorking", description = "Folga" }), HttpStatusCode.Created);
+        Assert.Equal(days - 1, await TabAsync());
+        Assert.Equal(days - 1, Integrated(await SixMonthsAsync(s), 0).GetProperty("income").GetProperty("businessDays").GetInt32());
         Assert.Equal(days * 8m * 100m, Num(first, "expectedGross"));
         // Cada mês tem os seus dias úteis: o valor muda conforme a competência trabalhada.
         var gross = Enumerable.Range(0, 6).Select(i => Num(Integrated(plan, i), "income", "expectedGross")).Distinct().Count();

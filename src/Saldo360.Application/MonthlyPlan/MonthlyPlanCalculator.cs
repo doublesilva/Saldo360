@@ -1,3 +1,4 @@
+using Saldo360.Application.Dashboard.Overview;
 using Saldo360.Application.Dashboard.PlanActual;
 using Saldo360.Domain.Common;
 using Saldo360.Domain.Planning;
@@ -20,7 +21,11 @@ public static class MonthlyPlanCalculator
 
     public static class RiskReasons
     {
-        public const string NegativeProjectedBalance = "NegativeProjectedBalance";
+        /// <summary>O saldo fica negativo, mas cabe no limite do cheque especial.</summary>
+        public const string UsesOverdraft = "UsesOverdraft";
+        public const string BeyondOverdraftLimit = "BeyondOverdraftLimit";
+        /// <summary>O saldo fica negativo e a conta não tem limite cadastrado: não dá para dizer se cabe nele.</summary>
+        public const string OverdraftLimitNotInformed = "OverdraftLimitNotInformed";
         public const string CategoryLimitExceeded = "CategoryLimitExceeded";
         public const string ProjectedExpenseAbovePlan = "ProjectedExpenseAbovePlan";
         public const string ResultBelowPlan = "ResultBelowPlan";
@@ -151,7 +156,8 @@ public static class MonthlyPlanCalculator
     public static decimal HourlyAmount(decimal hourlyRate, decimal hoursPerDay, int billableDays) =>
         decimal.Round(hourlyRate * hoursPerDay * billableDays, Money.MaxScale, MidpointRounding.AwayFromZero);
 
-    public static Dictionary<string, string[]> ValidateHourly(decimal? hourlyRate, decimal? hoursPerDay, int? billableDays, int businessDays)
+    /// <summary><c>workableDays</c>: dias de segunda a sexta que a pessoa não marcou. Feriado do sistema não limita: pode ter sido trabalhado.</summary>
+    public static Dictionary<string, string[]> ValidateHourly(decimal? hourlyRate, decimal? hoursPerDay, int? billableDays, int workableDays)
     {
         var errors = new Dictionary<string, string[]>();
         if (hourlyRate is not { } rate || rate <= 0m) errors["hourlyRate"] = ["Informe o valor por hora, maior que zero."];
@@ -159,35 +165,49 @@ public static class MonthlyPlanCalculator
         if (hoursPerDay is not { } hours || hours <= 0m || hours > 24m) errors["hoursPerDay"] = ["Informe as horas por dia, maiores que zero e até 24."];
         else if (decimal.Round(hours, 2) != hours) errors["hoursPerDay"] = ["As horas por dia devem ter no máximo duas casas decimais."];
         if (billableDays is not { } days || days <= 0) errors["billableDays"] = ["Informe a quantidade prevista de dias faturáveis, maior que zero."];
-        else if (days > businessDays) errors["billableDays"] = [$"O mês tem {businessDays} dia(s) útil(eis) no calendário configurado; os dias faturáveis não podem exceder esse total."];
+        else if (days > workableDays) errors["billableDays"] = [$"O mês tem {workableDays} dia(s) de segunda a sexta, sem os dias que você cadastrou; os dias faturáveis não podem exceder esse total."];
         return errors;
     }
 
     // ---- Seis meses ----------------------------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Risco do mês, a partir do que o motor financeiro já decidiu. Alto: saldo projetado negativo na Agenda. Médio: meta por categoria excedida, despesa
-    /// projetada acima da planejada ou (no mês corrente) resultado projetado abaixo do planejado. Desconhecido: saldo indisponível ou cobertura incompleta
-    /// sem outro sinal (nunca "baixo" sem dados). Baixo: nenhum sinal e cobertura completa. Meses futuros não comparam resultado: a receita ainda não
-    /// realizada não é inventada, então o resultado projetado só tem os compromissos conhecidos.
+    /// Risco do mês, a partir do que o motor financeiro já decidiu. Alto: o saldo passa do limite do cheque especial. Médio: depende do cheque especial dentro do limite, meta por
+    /// categoria excedida, despesa projetada acima da planejada ou (no mês corrente) resultado projetado abaixo do planejado. Desconhecido: saldo ou limite não informado, ou cobertura
+    /// incompleta, sem outro sinal (nunca "baixo" sem dados). Baixo: nenhum sinal e cobertura completa. Meses futuros não comparam resultado: a receita ainda não realizada não é inventada,
+    /// então o resultado projetado só tem os compromissos conhecidos.
     /// </summary>
     public static (string Level, IReadOnlyList<string> Reasons) Risk(
-        string balanceStatus, string periodKind, decimal? plannedExpense, decimal projectedExpense, decimal? plannedResult, decimal projectedResult, bool dataComplete)
+        MonthBalanceCoverage coverage, bool categoryLimitExceeded, string periodKind, decimal? plannedExpense, decimal projectedExpense, decimal? plannedResult, decimal projectedResult, bool dataComplete)
     {
-        var reasons = new List<string>(); var level = "Low";
-        if (balanceStatus == "NegativeProjectedBalance") { level = "High"; reasons.Add(RiskReasons.NegativeProjectedBalance); }
-        if (balanceStatus == "AboveTarget") { if (level == "Low") level = "Medium"; reasons.Add(RiskReasons.CategoryLimitExceeded); }
-        if (plannedExpense is { } planned && projectedExpense > planned) { if (level == "Low") level = "Medium"; reasons.Add(RiskReasons.ProjectedExpenseAbovePlan); }
-        if (periodKind == "Current" && plannedResult is { } result && projectedResult < result) { if (level == "Low") level = "Medium"; reasons.Add(RiskReasons.ResultBelowPlan); }
-        if (balanceStatus == "Unavailable") reasons.Add(RiskReasons.BalanceUnavailable);
+        var reasons = new List<string>();
+        if (coverage.Reason is { } reason) reasons.Add(reason);
+        var level = coverage.State switch { FinancialDecisionCalculator.Insufficient => "High", FinancialDecisionCalculator.CoveredWithCredit => "Medium", _ => "Low" };
+        void Signal(string signal) { if (level == "Low") level = "Medium"; reasons.Add(signal); }
+        if (categoryLimitExceeded) Signal(RiskReasons.CategoryLimitExceeded);
+        if (plannedExpense is { } planned && projectedExpense > planned) Signal(RiskReasons.ProjectedExpenseAbovePlan);
+        if (periodKind == "Current" && plannedResult is { } result && projectedResult < result) Signal(RiskReasons.ResultBelowPlan);
         if (!dataComplete) reasons.Add(RiskReasons.IncompleteCoverage);
-        if (level == "Low" && (balanceStatus == "Unavailable" || !dataComplete)) level = "Unknown";
+        if (level == "Low" && (coverage.State == FinancialDecisionCalculator.Unavailable || !dataComplete)) level = "Unknown";
         return (level, reasons);
     }
 
     public static int RiskRank(string level) => level switch { "High" => 3, "Medium" => 2, "Unknown" => 1, _ => 0 };
 
-    /// <summary>Cobertura das obrigações conhecidas pelo saldo projetado da Agenda: sem saldo negativo = Covered; negativo = Shortfall; indisponível = Unknown.</summary>
-    public static string ObligationsCoverage(decimal? closing, decimal? minimumProjected, DateOnly? firstNegative) =>
-        closing is null ? "Unknown" : firstNegative is not null || closing < 0m || minimumProjected < 0m ? "Shortfall" : "Covered";
+    /// <summary>
+    /// Cobertura das obrigações conhecidas de uma conta no mês, com os mesmos estados e fronteiras do veredito da Visão Geral. O menor saldo é o de qualquer dia que falta, não só o do
+    /// fechamento. Saldo negativo sem limite cadastrado não é julgado: faltam dados.
+    /// </summary>
+    public static MonthBalanceCoverage ObligationsCoverage(decimal? closing, decimal? minimumProjected, decimal? overdraftLimit)
+    {
+        if (closing is not { } balance) return new(FinancialDecisionCalculator.Unavailable, RiskReasons.BalanceUnavailable);
+        var minimum = Math.Min(balance, minimumProjected ?? balance);
+        if (minimum < 0m && overdraftLimit is null) return new(FinancialDecisionCalculator.Unavailable, RiskReasons.OverdraftLimitNotInformed);
+        var state = FinancialDecisionCalculator.CoverageState(minimum, overdraftLimit);
+        return new(state, state switch { FinancialDecisionCalculator.Insufficient => RiskReasons.BeyondOverdraftLimit, FinancialDecisionCalculator.CoveredWithCredit => RiskReasons.UsesOverdraft, _ => null });
+    }
+
+    /// <summary>Várias contas: vale a pior, porque o saldo ou o limite de uma não cobre a outra.</summary>
+    public static MonthBalanceCoverage Worst(IReadOnlyCollection<MonthBalanceCoverage> accounts) =>
+        accounts.Count == 0 ? new(FinancialDecisionCalculator.Unavailable, RiskReasons.BalanceUnavailable) : accounts.MaxBy(a => FinancialDecisionCalculator.Severity(a.State))!;
 }

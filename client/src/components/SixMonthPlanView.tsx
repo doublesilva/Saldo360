@@ -47,6 +47,7 @@ export function SixMonthPlanView({ workspaceId, from, scope, refreshKey, onScope
   if (visible.state === 'error') return <OperationalError error={visible.error} onRetry={() => setReload(value => value + 1)} />
   const plan = visible.data
   const { summary } = plan
+  const unknown = plan.months.filter(month => month.risk === 'Unknown').length
   const reasons = [...new Set(plan.months.flatMap(month => month.riskReasons))]
   const partialReasons = explainByMonth(plan.months.map(month => ({ competence: month.competence, reasons: month.coverage.reasons })))
   const withoutFutureIncome = plan.months.filter(month => month.periodKind === 'Future').some(month => /^-?0+(\.0+)?$/.test(month.projectedIncome))
@@ -57,6 +58,7 @@ export function SixMonthPlanView({ workspaceId, from, scope, refreshKey, onScope
       {summary.highestRiskMonths.length > 0
         ? <p role="status"><strong>Meses de maior risco:</strong> {summary.highestRiskMonths.map(month => formatMonthYear(`${month}-01`)).join(', ')}.</p>
         : <p role="status">Nenhum mês com risco alto ou médio identificado.</p>}
+      {unknown > 0 && <p>Em {unknown} {unknown === 1 ? 'mês' : 'meses'} faltam dados para avaliar o risco: veja “O que sinaliza risco”, abaixo.</p>}
       <p className="meta">{summary.monthsWithoutPlan} mês(es) sem planejamento · resultado projetado no período: <strong>{money(summary.projectedResult)}</strong>{summary.plannedResult !== null ? ` · planejado: ${money(summary.plannedResult)}` : ''}</p>
     </section>
     <div className="monthly-plan__table-wrap">
@@ -74,7 +76,7 @@ export function SixMonthPlanView({ workspaceId, from, scope, refreshKey, onScope
     <IncomeForecastEditor workspaceId={workspaceId} from={from} onChanged={() => setReload(value => value + 1)} />
     {withoutFutureIncome && <p className="meta" role="note">A cobertura mostrada é a das obrigações cadastradas, não a do planejamento financeiro integral: há meses futuros sem receitas cadastradas, e faturas de cartão só entram quando existirem no sistema. O saldo projetado desses meses considera apenas despesas.</p>}
     {reasons.length > 0 && <section aria-label="Motivos de risco"><h5>O que sinaliza risco</h5><ul className="plan-card__notes">{plan.months.filter(month => month.riskReasons.length > 0).map(month =>
-      <li key={month.competence}><strong>{formatMonthYear(`${month.competence}-01`)}:</strong> {month.riskReasons.map(reason => riskReasonText[reason] ?? reason).join(' ')}</li>)}</ul></section>}
+      <li key={month.competence}><strong>{formatMonthYear(`${month.competence}-01`)}:</strong> {month.riskReasons.map(reason => riskReasonText[reason]).filter(Boolean).join(' ')}{month.coverage.accountName ? ` Conta: ${month.coverage.accountName}.` : ''}</li>)}</ul></section>}
     <p className="meta">Meses futuros mostram apenas os compromissos já conhecidos (faturas, parcelas, previsões e recorrências materializadas): nenhuma receita ou despesa é inventada para preencher o período. O plano é meta e não altera o saldo projetado da Agenda.</p>
   </div>
 }
