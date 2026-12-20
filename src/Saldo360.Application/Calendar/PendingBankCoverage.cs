@@ -74,6 +74,9 @@ public static class PendingBankCoverage
             .GroupBy(c => c.CoveredBy!.Value).ToDictionary(g => g.Key, g => g.First().Debit);
     }
 
+    /// <summary>Dia em que o dinheiro de um débito já no banco sai da conta: a data agendada, ou hoje se ela passou e o pagamento ainda está em processamento.</summary>
+    public static DateOnly LeavesOn(DateOnly bankDate, DateOnly today) => bankDate < today ? today : bankDate;
+
     private static bool IsCandidate(PendingBankDebit d, PendingBankCandidate c) =>
         c.AccountId == d.AccountId && c.Amount > 0m
         && Math.Abs(c.Date.DayNumber - d.Date.DayNumber) <= CandidateDays

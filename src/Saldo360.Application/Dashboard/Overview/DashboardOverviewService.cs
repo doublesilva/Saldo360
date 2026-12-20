@@ -475,7 +475,7 @@ public sealed partial class DashboardOverviewService(
             if (result.Calendar is null) return new("Unavailable", today, through, HorizonDays, empty, empty);
             var pending = result.Calendar.Items.Where(i => i.Type == CategoryType.Expense && i.Status is FinancialCalendarStatus.Pending or FinancialCalendarStatus.Overdue).ToList();
             // Vencida com débito já no banco: entra entre os próximos, na data agendada (ou hoje, se o pagamento está em processamento). Não está atrasada.
-            DateOnly When(FinancialCalendarItemDto i) => i.BankScheduledDate is { } bank ? (bank < today ? today : bank) : i.Date;
+            DateOnly When(FinancialCalendarItemDto i) => i.CashDate(today);
             OverviewCommitmentGroupDto Group(IEnumerable<FinancialCalendarItemDto> source)
             {
                 var list = source.OrderBy(When).ThenBy(i => i.Description, StringComparer.CurrentCultureIgnoreCase).ThenBy(i => i.Id).ToList();

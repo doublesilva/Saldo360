@@ -58,8 +58,8 @@ public sealed class OverdraftRecoveryService(IFinancialWorkspaceRepository works
         var asOf = today < month ? month : today > end ? end : today;
         var balanceResult = await accounts.GetBalanceAsync(workspaceId, accountId, userId, asOf, ct);
         if (balanceResult.Balance?.Balance is not { } balance) return PlanActualResult<OverdraftRecoveryView>.Invalid("balance", "Saldo indisponível para acompanhar a recuperação.");
-        var openingUsed = Math.Max(0m, -snapshot.OpeningBalance);
-        var currentUsed = Math.Max(0m, -balance);
+        var openingUsed = OverdraftUse.Used(snapshot.OpeningBalance);
+        var currentUsed = OverdraftUse.Used(balance);
         var recovered = Math.Min(openingUsed, openingUsed - currentUsed);
         decimal? projectedRecovery = null, deviation = null;
         if (asOf == today && PlanActualCalculator.PeriodKind(month, today) == "Current")
@@ -67,12 +67,13 @@ public sealed class OverdraftRecoveryService(IFinancialWorkspaceRepository works
             var plan = await planActual.GetAsync(workspaceId, userId, competence, PlanActualScopes.Account, accountId, ct);
             if (plan.Value?.Situation.ProjectedClosing is { } closing)
             {
-                projectedRecovery = Math.Min(openingUsed, openingUsed - Math.Max(0m, -Parse(closing)));
+                projectedRecovery = Math.Min(openingUsed, openingUsed - OverdraftUse.Used(Parse(closing)));
                 deviation = projectedRecovery - snapshot.RecoveryTarget;
             }
         }
-        var available = account.OverdraftLimit is { } limit ? Math.Max(0m, limit - currentUsed) : (decimal?)null;
-        var excess = account.OverdraftLimit is { } known ? Math.Max(0m, currentUsed - known) : (decimal?)null;
+        var limit = account.EffectiveOverdraftLimit;
+        var available = OverdraftUse.Available(limit, currentUsed);
+        var excess = OverdraftUse.Excess(limit, currentUsed);
         var reasons = string.IsNullOrWhiteSpace(snapshot.Composition) ? [] : snapshot.Composition.Split(',', StringSplitOptions.RemoveEmptyEntries);
         // Estados (o texto em português é da tela): a recuperação termina quando a utilização zera; saldo positivo aparece em PositiveBalance.
         var state = currentUsed == 0m ? (openingUsed == 0m ? "NoUsage" : "FullyRecovered") : excess > 0m ? "AboveLimit" : recovered < 0m ? "Worsening"
@@ -80,9 +81,9 @@ public sealed class OverdraftRecoveryService(IFinancialWorkspaceRepository works
         var kind = PlanActualCalculator.PeriodKind(month, today);
         // Referência tardia: a meta foi registrada depois do primeiro dia da competência; a abertura usada é a do ReferenceDate, nunca um histórico inventado.
         var late = BusinessCalendar.Today(snapshot.CapturedAt) > month;
-        var attainment = snapshot.RecoveryTarget > 0m ? PlanActualCalculator.Percent(recovered / snapshot.RecoveryTarget * 100m) : null;
+        var attainment = Overview.OverdraftRecoveryRule.Achievement(recovered, snapshot.RecoveryTarget);
         return PlanActualResult<OverdraftRecoveryView>.Ok(new(account.Id, account.Name, competence, kind, state,
-            F(account.OverdraftLimit), F(openingUsed)!, F(currentUsed)!, F(available), F(excess), F(snapshot.RecoveryTarget)!, F(recovered)!, F(projectedRecovery), F(deviation),
+            F(limit), F(openingUsed)!, F(currentUsed)!, F(available), F(excess), F(snapshot.RecoveryTarget)!, F(recovered)!, F(projectedRecovery), F(deviation),
             balance > 0m ? F(balance) : null, snapshot.ReferenceDate, snapshot.CapturedAt, time.GetUtcNow(), reasons,
             kind == "Past", late, attainment, asOf));
     }

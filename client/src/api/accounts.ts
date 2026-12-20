@@ -187,6 +187,8 @@ export interface AccountBalance {
   overdraftUsed?: string | null
   overdraftAvailable?: string | null
   overdraftExcess?: string | null
+  /** De onde veio o limite: cadastro do usuário ou informado pelo banco (usado só quando não há cadastro). */
+  overdraftLimitSource?: 'Manual' | 'Bank' | null
 }
 
 /** Saldo realizado até hoje (America/Sao_Paulo, definido pela API). */

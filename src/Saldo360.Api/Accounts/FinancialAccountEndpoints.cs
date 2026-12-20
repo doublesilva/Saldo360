@@ -267,7 +267,8 @@ public sealed record AccountBalanceResponse(
     string? OverdraftLimit = null,
     string? OverdraftUsed = null,
     string? OverdraftAvailable = null,
-    string? OverdraftExcess = null)
+    string? OverdraftExcess = null,
+    string? OverdraftLimitSource = null)
 {
     public static AccountBalanceResponse From(AccountBalanceDto dto) => new(
         dto.AccountId,
@@ -284,7 +285,8 @@ public sealed record AccountBalanceResponse(
         Format(dto.OverdraftLimit),
         Format(dto.OverdraftUsed),
         Format(dto.OverdraftAvailable),
-        Format(dto.OverdraftExcess));
+        Format(dto.OverdraftExcess),
+        dto.OverdraftLimitSource);
 
     private static string? Format(decimal? amount) => amount is { } value ? Money.Format(value) : null;
 }

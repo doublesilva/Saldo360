@@ -399,15 +399,14 @@ public sealed class FinancialAccountService(
         var totals = await accounts.SumMovementsAsync(workspaceId, accountId, referenceDate, date, cancellationToken);
         var balance = FinancialBalanceCalculator.ApplyMovements(
             amount, totals.Income, totals.Expense, totals.TransferIn, totals.TransferOut);
-        var used = Math.Max(0m, -balance);
-        decimal? available = account.OverdraftLimit is { } limit ? Math.Max(0m, limit - used) : null;
-        decimal? excess = account.OverdraftLimit is { } knownLimit ? Math.Max(0m, used - knownLimit) : null;
+        var limit = account.EffectiveOverdraftLimit;
+        var used = OverdraftUse.Used(balance);
         return new AccountBalanceDto(
             accountId, date, amount, referenceDate, totals.Income, totals.Expense, totals.TransferIn, totals.TransferOut,
-            balance, null, opening.Source, account.OverdraftLimit, used, available, excess);
+            balance, null, opening.Source, limit, used, OverdraftUse.Available(limit, used), OverdraftUse.Excess(limit, used), account.OverdraftLimitSource);
 
         AccountBalanceDto Unavailable(BalanceUnavailableReason reason) =>
-            new(accountId, date, opening.Amount, opening.Date, null, null, null, null, null, reason, opening.Source, account.OverdraftLimit);
+            new(accountId, date, opening.Amount, opening.Date, null, null, null, null, null, reason, opening.Source, account.EffectiveOverdraftLimit, OverdraftLimitSource: account.OverdraftLimitSource);
     }
 
     private async Task<bool> IsParticipantAsync(Guid workspaceId, Guid userId, CancellationToken cancellationToken) =>

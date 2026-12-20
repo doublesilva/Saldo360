@@ -243,7 +243,7 @@ internal sealed class FinancialAccountRepository(Saldo360DbContext db, AccountLi
             account.OverdraftMonthlyRate,
             account.OverdraftInterestDay,
             link == null ? null : new AccountIntegrationDto(link.Id, link.ConnectionId, link.DisplayName, link.InstitutionName, link.Status.ToString(), link.LastSyncedAt,
-                link.ImportFrom, link.ObservedBalance, link.ObservedAt));
+                link.ImportFrom, link.ObservedBalance, link.ObservedAt, link.OverdraftContractedLimit));
 
     private static FinancialAccountDto ToDto(AccountRow row) => new(
         row.Id,

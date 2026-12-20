@@ -351,7 +351,7 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
                 var row = shifted.FindIndex(r => r.Date == obligation.DueDate && r.Expense >= obligation.PlannedAmount);
                 if (row < 0) continue;
                 shifted[row] = shifted[row] with { Expense = shifted[row].Expense - obligation.PlannedAmount };
-                shifted.Add(new FinancialCalendarDailyTotals(debit.Date < today ? today : debit.Date, 0m, obligation.PlannedAmount, 0m, 0m));
+                shifted.Add(new FinancialCalendarDailyTotals(PendingBankCoverage.LeavesOn(debit.Date, today), 0m, obligation.PlannedAmount, 0m, 0m));
             }
             pending = shifted;
             pending = pending.Concat(pendingBank.Where(c => c.State == PendingBankCoverageState.Uncovered).GroupBy(c => c.Debit.Date)
@@ -453,7 +453,7 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
         var planned = await db.PendingPlanned(workspaceId)
             .Where(p => p.AccountId == account.Id && p.Type == CategoryType.Expense && p.DueDate <= through
                 && (EF.Functions.ILike(p.Description, "%juros%") || EF.Functions.ILike(p.Description, "%iof%")))
-            .Select(p => new { p.Description, Date = p.DueDate, p.Amount }).ToListAsync(cancellationToken);
+            .Select(p => new { p.Description, Date = p.DueDate, Amount = p.ConfirmedAmount ?? p.Amount }).ToListAsync(cancellationToken);
         var upcoming = planned
             .Concat(virtualPending.Where(o => o.Type == CategoryType.Expense).Select(o => new { o.Description, Date = o.DueDate, Amount = o.PlannedAmount })).ToList();
         var known = debited.Concat(upcoming)

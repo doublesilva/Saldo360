@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Saldo360.Application.MonthlyPlan;
+using Saldo360.Domain.Accounts;
 using Saldo360.Domain.Common;
 
 namespace Saldo360.Application.Calendar;
@@ -99,8 +100,8 @@ public static partial class OverdraftChargeProjection
 
         public void Accrue(DateOnly date, decimal projectedBalance, decimal balanceWithExtra)
         {
-            var projected = Math.Max(0m, -projectedBalance);
-            var extra = Math.Max(0m, -balanceWithExtra);
+            var projected = OverdraftUse.Used(projectedBalance);
+            var extra = OverdraftUse.Used(balanceWithExtra);
             var before = previous ?? (projected, projected); // antes do primeiro dia os dois saldos são o mesmo
             var increase = Math.Max(0m, extra - before.Extra) - Math.Max(0m, projected - before.Projected);
             foreach (var accrual in open.Where(item => item.Cycle.From <= date && date <= item.Cycle.Through))

@@ -20,7 +20,7 @@ public sealed partial class MonthlyPlanService
         var monthCount = (last.Year - first.Year) * 12 + last.Month - first.Month + 1;
         var forecast = await repository.LoadIncomeForecastAsync(workspaceId, first, through, today, ct);
         var pj = all.FirstOrDefault(a => a.IsActive && a.Id == forecast.Settings?.AccountId) ?? DefaultPjAccount(all);
-        var pf = DefaultPfAccount(all);
+        var pf = PlanPfAccount(all);
         if (pj is null || pf is null) return null;
 
         var pjProjection = await monthlyProjection.GetAsync(workspaceId, userId, new(first, monthCount, pj.Id), ct, today);
@@ -113,13 +113,16 @@ public sealed partial class MonthlyPlanService
         string? period = null;
         var firstMonth = pfProjection.Projection.Months[0]; var lastMonth = pfProjection.Projection.Months[^1];
         if (firstMonth.OpeningBalance is { } opening && lastMonth.ClosingBalance is { } closing)
-            period = MonthlyPlanCalculator.Cents(OverdraftRecoveryRule.Used(opening) - OverdraftRecoveryRule.Used(closing));
+            period = MonthlyPlanCalculator.Cents(OverdraftUse.Used(opening) - OverdraftUse.Used(closing));
         return new(forecast.Effective, pj.Id, pj.Name, pf.Id, pf.Name, period, months, forecast.Inferred);
     }
 
-    /// <summary>A conta PF das metas e da projeção consolidada: a principal; sem principal, a primeira ativa.</summary>
-    private static FinancialAccountDto? DefaultPfAccount(IReadOnlyList<FinancialAccountDto> all) =>
-        all.FirstOrDefault(a => a.IsActive && a.IsPrimary && a.FinancialScope == FinancialScope.PF) ?? all.FirstOrDefault(a => a.IsActive && a.FinancialScope == FinancialScope.PF);
+    /// <summary>A conta PF das metas e da projeção consolidada: a mesma que recebe o repasse (<see cref="DefaultPfAccount"/>).</summary>
+    private static FinancialAccountDto? PlanPfAccount(IReadOnlyList<FinancialAccountDto> all)
+    {
+        var chosen = DefaultPfAccount.Choose(all.Where(a => a.IsActive && a.FinancialScope == FinancialScope.PF).Select(a => new DefaultPfAccount.Candidate(a.Id, a.Name, a.IsPrimary)));
+        return all.FirstOrDefault(a => a.Id == chosen);
+    }
 
     /// <summary>Fatos de um mês da conta PF para o cenário Tetos: saldo da Agenda, consumo já projetado e as metas do mês.</summary>
     private static ScenarioMonthFacts ScenarioFactsFor(FinancialCalendarMonthlyProjectionMonth f,
@@ -162,11 +165,11 @@ public sealed partial class MonthlyPlanService
     private async Task<IntegratedOverdraftDto?> OverdraftAsync(Guid workspaceId, FinancialAccountDto pf, FinancialCalendarMonthlyProjectionMonth month, DateOnly today, CancellationToken ct)
     {
         if (month.OpeningBalance is not { } opening || month.ClosingBalance is not { } closing) return null;
-        var usedStart = OverdraftRecoveryRule.Used(opening); var usedEnd = OverdraftRecoveryRule.Used(closing);
+        var usedStart = OverdraftUse.Used(opening); var usedEnd = OverdraftUse.Used(closing);
         var recovery = usedStart - usedEnd;
-        var limit = pf.OverdraftLimit;
-        var available = limit is { } l ? Math.Max(0m, l - usedEnd) : (decimal?)null;
-        var excess = limit is { } c ? Math.Max(0m, usedEnd - c) : 0m;
+        var limit = pf.EffectiveOverdraftLimit;
+        var available = OverdraftUse.Available(limit, usedEnd);
+        var excess = OverdraftUse.Excess(limit, usedEnd) ?? 0m;
         decimal? target = null; var state = "None";
         if (usedStart > 0m)
         {

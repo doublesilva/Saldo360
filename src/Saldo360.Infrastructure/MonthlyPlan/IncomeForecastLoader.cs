@@ -1,9 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Saldo360.Application.MonthlyPlan;
-using Saldo360.Application.Recurrences;
 using Saldo360.Domain.Categories;
-using Saldo360.Domain.Recurrences;
 using Saldo360.Infrastructure.Persistence;
+using Saldo360.Infrastructure.Recurrences;
 
 namespace Saldo360.Infrastructure.MonthlyPlan;
 
@@ -143,7 +142,6 @@ internal static class IncomeForecastLoader
         return TaxWords.Any(word => text.Contains(word.StartsWith("DAS") ? " DAS " : word, StringComparison.Ordinal));
     }
 
-    /// <summary>Meses em que a conta de recebimento já tem despesa tributária cadastrada (recorrência ativa ou previsão): a reserva de tributos não se aplica de novo.</summary>
     /// <summary>
     /// Tributos da conta PJ por mês: pagos (lançamentos realizados no mês todo) mais os ainda a pagar já cadastrados (previstos e recorrências de hoje em diante, para não
     /// somar de novo um previsto vencido que já virou pagamento). O DAS pago por Pix chega só com o favorecido ("MINISTERIO DA FAZENDA"), por isso ele conta como tributo.
@@ -152,12 +150,12 @@ internal static class IncomeForecastLoader
         CancellationToken ct)
     {
         var items = new List<(DateOnly Date, decimal Amount)>();
-        var recurrences = await db.FinancialRecurrences.AsNoTracking().Where(r => r.WorkspaceId == workspaceId && r.FinancialAccountId == accountId && r.Type == CategoryType.Expense
-            && r.Status == RecurrenceStatus.Active && r.ArchivedAt == null).ToListAsync(ct);
-        foreach (var r in recurrences.Where(r => IsTax(r.Description)))
-            items.AddRange(FinancialRecurrenceCalendar.CalculateOccurrences(r, from, through).Where(o => o.Date >= today).Select(o => (o.Date, o.Amount)));
-        var planned = await db.FinancialPlannedTransactions.AsNoTracking().Where(p => p.WorkspaceId == workspaceId && p.AccountId == accountId && p.Type == CategoryType.Expense && !p.IsCancelled
-            && p.DueDate >= from && p.DueDate >= today && p.DueDate <= through).Select(p => new { p.Description, p.DueDate, p.Amount }).ToListAsync(ct);
+        // A pagar: a MESMA regra de pendência do saldo projetado (previsão sem pagamento vinculado, valor confirmado quando há, e recorrência só no mês sem previsão própria).
+        var pendingFrom = from > today ? from : today;
+        var upcoming = await FixedObligationReader.LoadVirtualPendingAsync(db, workspaceId, pendingFrom, through, today, ct);
+        items.AddRange(upcoming.Where(o => o.AccountId == accountId && o.Type == CategoryType.Expense && IsTax(o.Description)).Select(o => (o.DueDate, o.PlannedAmount)));
+        var planned = await db.PendingPlanned(workspaceId).Where(p => p.AccountId == accountId && p.Type == CategoryType.Expense && p.DueDate >= pendingFrom && p.DueDate <= through)
+            .Select(p => new { p.Description, p.DueDate, Amount = p.ConfirmedAmount ?? p.Amount }).ToListAsync(ct);
         items.AddRange(planned.Where(p => IsTax(p.Description)).Select(p => (p.DueDate, p.Amount)));
         var paid = await db.FinancialTransactions.AsNoTracking().Where(t => t.WorkspaceId == workspaceId && t.AccountId == accountId && t.Type == CategoryType.Expense && !t.IsCancelled
             && t.TransactionDate >= from && t.TransactionDate <= through).Select(t => new { t.Description, t.TransactionDate, t.Amount }).ToListAsync(ct);

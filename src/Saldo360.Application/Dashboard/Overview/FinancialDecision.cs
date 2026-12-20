@@ -1,5 +1,6 @@
 using System.Globalization;
 using Saldo360.Application.Calendar;
+using Saldo360.Domain.Accounts;
 using Saldo360.Domain.Common;
 
 namespace Saldo360.Application.Dashboard.Overview;
@@ -366,7 +367,7 @@ public static class FinancialDecisionCalculator
         var measured = parse(recovery.ProjectedRecovery ?? recovery.FinalRecovery);
         var target = parse(recovery.Target);
         var gap = measured is { } m && target is { } t ? F(m - t) : null;
-        var expectedClosing = parse(recovery.ProjectedClosing) is { } pc ? F(OverdraftRecoveryRule.Used(pc)) : recovery.FinalRecovery is not null ? F(OverdraftRecoveryRule.Used(parse(recovery.CurrentBalance)!.Value)) : null;
+        var expectedClosing = parse(recovery.ProjectedClosing) is { } pc ? F(OverdraftUse.Used(pc)) : recovery.FinalRecovery is not null ? F(OverdraftUse.Used(parse(recovery.CurrentBalance)!.Value)) : null;
         return new(recovery.TargetState, recovery.PendingReason, recovery.OpeningUsed, recovery.Target, recovery.TargetFixedAt, recovery.LegacyTarget, recovery.RecoveryCurrent,
             recovery.ProjectedRecovery, gap, expectedClosing, recovery.Band);
     }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Saldo360.Application.CreditCards.Projection;
 using Saldo360.Application.Pluggy;
+using Saldo360.Domain.Accounts;
 using Saldo360.Domain.Common;
 
 namespace Saldo360.Application.Dashboard.PlanActual;
@@ -9,7 +10,7 @@ namespace Saldo360.Application.Dashboard.PlanActual;
 public sealed record OverdraftObservation(DateOnly AsOf, decimal Balance, DateTimeOffset ObservedAt)
 {
     /// <summary>Utilização derivada do saldo observado: saldo negativo é cheque especial usado; saldo positivo, nenhum.</summary>
-    public decimal Used => Math.Max(0m, -Balance);
+    public decimal Used => OverdraftUse.Used(Balance);
 }
 
 public sealed record OverdraftInput(
@@ -135,7 +136,7 @@ public static class PlanActualCalculator
         if (!hasObservation) reasons.Add(Reasons.NoBankObservation);
 
         // O histórico só é comparável quando o saldo observado reproduz a utilização informada pelo banco (a utilização atual confere com o saldo negativo).
-        var derivable = hasObservation && input.LatestBalance is { } balance && Math.Abs(latestUsed - Math.Max(0m, -balance)) <= 0.01m;
+        var derivable = hasObservation && input.LatestBalance is { } balance && Math.Abs(latestUsed - OverdraftUse.Used(balance)) <= 0.01m;
         if (hasObservation && !derivable) reasons.Add(Reasons.NotDerivableFromBalance);
         var history = derivable ? input.History : [];
 
@@ -162,7 +163,7 @@ public static class PlanActualCalculator
             if (input.LedgerProjectedClosing is { } closing)
             {
                 projectedBalance = closing;
-                projectedEnd = Math.Max(0m, -projectedBalance.Value);
+                projectedEnd = OverdraftUse.Used(projectedBalance.Value);
                 if (input.Difference is { } difference)
                 {
                     fromNow = latestUsed - projectedEnd.Value;

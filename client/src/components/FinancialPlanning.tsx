@@ -6,8 +6,6 @@ import { decimalToInput, formatBrlDecimal, parseAmount } from '../money'
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Falha inesperada.'
 const money = (value: string | null) => value === null ? 'Indisponível' : formatBrlDecimal(value)
 const signed = (value: string | null | undefined) => value == null ? 'Indisponível' : formatBrlDecimal(value)
-const cents = (value: string | null | undefined) => Math.round(Number.parseFloat(value ?? '0') * 100)
-const fromCents = (value: number) => (value / 100).toFixed(2)
 const recoveryLabels: Record<RecoveryStatus, string> = { NotConfigured: 'Não configurada', NoNegativeBalance: 'Sem saldo negativo', Recovering: 'Em recuperação', Stable: 'Estável', Worsening: 'Deterioração', Recovered: 'Recuperado', IncompleteProjection: 'Projeção incompleta' }
 
 export function FinancialPlanning({ workspaceId, refreshKey = 0 }: { workspaceId: string; refreshKey?: number }) {
@@ -30,7 +28,7 @@ type RecoveryView = 'simulated' | 'base'
 
 /**
  * Tabela mensal compacta da recuperação da conta-alvo. "Simulado" aplica os ajustes atribuídos à conta; "Base" mostra a projeção sem ajustes. Valores vêm da API (decimal);
- * o cliente só soma componentes do mesmo mês para exibição. Dados incompletos aparecem como "Indisponível": nenhuma recuperação é inventada.
+ * as somas do mês também (FINUX-02): o navegador não faz conta de dinheiro. Dados incompletos aparecem como "Indisponível": nenhuma recuperação é inventada.
  */
 function RecoveryTable({ items }: { items: PlanningProjectionMonth[] }) {
   const [view, setView] = useState<RecoveryView>('simulated'); const [open, setOpen] = useState<string | null>(null)
@@ -48,26 +46,19 @@ function RecoveryTable({ items }: { items: PlanningProjectionMonth[] }) {
 }
 
 function RecoveryRows({ item, simulated, expanded, onToggle }: { item: PlanningProjectionMonth; simulated: boolean; expanded: boolean; onToggle: () => void }) {
-  const adjIncome = simulated && item.targetAdjustment && cents(item.targetAdjustment) > 0 ? cents(item.targetAdjustment) : 0
-  const adjExpense = simulated && item.targetAdjustment && cents(item.targetAdjustment) < 0 ? -cents(item.targetAdjustment) : 0
-  const income = cents(item.targetRealizedIncome) + cents(item.targetPendingIncome) + adjIncome
-  const expense = cents(item.targetRealizedExpense) + cents(item.targetPendingExpense) + adjExpense
+  const month = simulated ? item.targetSimulated : item.targetBase
   const closing = simulated ? item.targetClosingBalance : item.targetBaseClosingBalance
   const used = simulated ? item.closingNegativeBalance : item.baseClosingNegativeBalance
   const recovery = simulated ? item.projectedRecovery : item.baseProjectedRecovery
-  const deviation = simulated ? item.recoveryDeviation : recovery != null && item.recoveryTarget != null ? fromCents(cents(recovery) - cents(item.recoveryTarget)) : null
-  const hasTarget = item.recoveryAccountId != null && item.targetClosingBalance != null
-  const opening = item.targetOpeningBalance == null ? null : simulated ? item.targetOpeningBalance : fromCents(cents(item.targetOpeningBalance) - (cents(item.targetCumulativeAdjustment) - cents(item.targetAdjustment)))
-  const netFlow = hasTarget && opening != null && closing != null ? cents(closing) - cents(opening) - income + expense : null
   return <>
-    <tr><th scope="row">{item.competence}</th><td>{hasTarget ? formatBrlDecimal(fromCents(income)) : 'Indisponível'}</td><td>{hasTarget ? formatBrlDecimal(fromCents(expense)) : 'Indisponível'}</td><td>{signed(closing)}</td><td>{signed(used)}{item.contractedLimit ? <small> de {formatBrlDecimal(item.contractedLimit)}</small> : null}</td><td>{signed(recovery)}</td><td>{signed(item.recoveryTarget)}</td><td>{signed(deviation)}</td>
+    <tr><th scope="row">{item.competence}</th><td>{signed(month?.income)}</td><td>{signed(month?.expense)}</td><td>{signed(closing)}</td><td>{signed(used)}{item.contractedLimit ? <small> de {formatBrlDecimal(item.contractedLimit)}</small> : null}</td><td>{signed(recovery)}</td><td>{signed(item.recoveryTarget)}</td><td>{signed(month?.recoveryDeviation)}</td>
       <td><span className={`planning-status planning-status--${item.recoveryStatus}`}>{recoveryLabels[item.recoveryStatus]}</span></td>
       <td><button type="button" aria-expanded={expanded} aria-label={`Detalhar ${item.competence}`} onClick={onToggle}>{expanded ? '−' : '+'}</button></td></tr>
     {expanded && <tr className="planning-detail"><td colSpan={10}><dl className="planning-detail__grid">
-      <div><dt>Saldo inicial da conta</dt><dd>{signed(opening)}</dd></div>
+      <div><dt>Saldo inicial da conta</dt><dd>{signed(month?.opening)}</dd></div>
       <div><dt>Receitas realizadas</dt><dd>{signed(item.targetRealizedIncome)}</dd></div><div><dt>Receitas previstas</dt><dd>{signed(item.targetPendingIncome)}</dd></div>
       <div><dt>Despesas realizadas</dt><dd>{signed(item.targetRealizedExpense)}</dd></div><div><dt>Despesas previstas</dt><dd>{signed(item.targetPendingExpense)}</dd></div>
-      <div><dt>Outros impactos no saldo (não discriminados)</dt><dd>{netFlow == null ? 'Indisponível' : formatBrlDecimal(fromCents(netFlow))}</dd></div>
+      <div><dt>Outros impactos no saldo (não discriminados)</dt><dd>{signed(month?.otherImpact)}</dd></div>
       <div><dt>Ajuste atribuído à conta (simulado)</dt><dd>{signed(item.targetAdjustment)}</dd></div>
       <div><dt>Ajuste que não chega à conta</dt><dd>{signed(item.unattributedAdjustment)}</dd></div>
       <div><dt>Faturas de cartão (estimado)</dt><dd>{signed(item.creditCardOutstanding)}</dd></div>

@@ -190,6 +190,21 @@ public sealed class OverdraftChargeApiTests(PostgresFixture postgres) : Postgres
     }
 
     [Fact]
+    public async Task TheMonthCost_UsesTheConfirmedAmountOfAPlannedCharge_LikeTheBalance()
+    {
+        var s = await ArrangeAsync("od-custo-confirmado");
+        var recurrence = (await JsonAsync(await SendWithCsrfAsync(HttpMethod.Post, $"{s.Root}/recurrences", s.Session, new
+        {
+            accountId = s.Pf, categoryId = s.Expense, type = "Expense", description = "Juros do limite", amount = 700m, isEstimated = true, frequency = "Monthly", interval = 1, startDate = "2026-12-15", dayOfMonth = 15,
+        }), HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        await JsonAsync(await SendWithCsrfAsync(HttpMethod.Put, $"{s.Root}/recurrences/{recurrence}/competences/2026-12/confirmed-amount", s.Session, new { amount = 715.30m }));
+
+        Assert.Equal("-9715.30", Closing(await BalancesAsync(s), "2026-12-15"));
+        var cost = Cost(await GetAsync(s, $"financial-dashboard/overview?competence=2026-12&scope=account&accountId={s.Pf}"));
+        Assert.Equal(("Calculated", "715.30", "0.00", "715.30", "0.00"), Parts(cost));
+    }
+
+    [Fact]
     public async Task WithoutTheRate_TheMonthCostSaysItIsMissing()
     {
         var s = await ArrangeAsync("od-custo-sem-taxa", null, null);

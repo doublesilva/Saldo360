@@ -124,4 +124,23 @@ public sealed partial class PluggyFinancialIntegrationTests
         Assert.Equal(("Complete", "40.00", "40.00"), (Text(planned, "state"), Text(planned, "total"), Text(planned, "official")));
         Assert.Equal("Planned", Text(Assert.Single(planned.GetProperty("items").EnumerateArray()), "kind"));
     }
+
+    [Fact]
+    public async Task AnOverdueExpenseScheduledInTheBankIsAnItemOfTheMonthInWhichTheBalanceDiscountsIt()
+    {
+        // FINUX-02: venceu no último dia do mês anterior e o débito está no banco neste mês. O saldo a desconta neste mês; a lista de itens precisa mostrá-la no mesmo mês.
+        var c = await ArrangeAsync("finux02-agendada", seed: false);
+        Pluggy.TransactionsByAccount[BankA] = [BankTx("salary", PreviousMonthStart, 1000m, "SALARIO"), Tx("pending", BankA, DaysAgo(MonthStart), -40m, "PENDING", "PIX", "PADARIA CENTRAL")];
+        Pluggy.AccountsByItem[ItemA] = [BankAccount(BankA, ItemA, 1000m), FakePluggyClient.Account(CardA, ItemA, "CREDIT", "5555444433332222")];
+        var account = (await LinkBankAsync(c)).GetProperty("link").GetProperty("financialAccountId").GetGuid();
+        var category = await CreateCategoryAsync(c, "Mercado", "Expense");
+        Assert.Equal(HttpStatusCode.Created, (await PostAsync(c, $"/api/financial-workspaces/{c.Workspace}/planned-transactions",
+            new { accountId = account, categoryId = category, type = "Expense", description = "Padaria central", amount = "40.00", dueDate = MonthStart.AddDays(-1).ToString("yyyy-MM-dd") })).StatusCode);
+        await SyncAsync(c);
+
+        var part = await JsonGetAsync(c, $"/api/financial-workspaces/{c.Workspace}/financial-dashboard/composition-items?competence={MonthStart:yyyy-MM}&scope=account&accountId={account}&code=PendingPlanned");
+
+        Assert.Equal(("Complete", "40.00", "40.00"), (Text(part, "state"), Text(part, "total"), Text(part, "official")));
+        Assert.Equal(Today.ToString("yyyy-MM-dd"), Text(Assert.Single(part.GetProperty("items").EnumerateArray()), "date")); // em processamento no banco: sai hoje, como no saldo
+    }
 }

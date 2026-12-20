@@ -1,4 +1,5 @@
 using Saldo360.Domain.Common;
+using Saldo360.Domain.Accounts;
 
 namespace Saldo360.Application.MonthlyPlan;
 
@@ -74,15 +75,12 @@ public static class ProjectionScenarios
         return result;
     }
 
-    /// <summary>Uso e recuperação do limite. <paramref name="referenceOpening"/> é a abertura do primeiro mês consultado (posição de referência). Sem saldo, nada é calculado.</summary>
+    /// <summary>Uso e recuperação do limite. <paramref name="referenceOpening"/> é a abertura do primeiro mês consultado (posição de referência). Sem saldo, nada é calculado.
+    /// De −3.000 para +2.000 recupera 3.000 e deixa 2.000 positivos (não 5.000 de recuperação).</summary>
     public static OverdraftView? Overdraft(decimal? opening, decimal? closing, decimal? referenceOpening, decimal? limit)
     {
         if (opening is not { } start || closing is not { } end || referenceOpening is not { } reference) return null;
-        var usedStart = Used(start); var usedEnd = Used(end);
-        return new(usedStart, usedEnd, limit is { } l ? Math.Max(0m, l - usedEnd) : null, usedStart - usedEnd, Used(reference) - usedEnd, Math.Max(0m, end));
+        var usedStart = OverdraftUse.Used(start); var usedEnd = OverdraftUse.Used(end);
+        return new(usedStart, usedEnd, OverdraftUse.Available(limit, usedEnd), usedStart - usedEnd, OverdraftUse.Used(reference) - usedEnd, Math.Max(0m, end));
     }
-
-    /// <summary>Saldo positivo que excede a recuperação: de −3.000 para +2.000 recupera 3.000 e deixa 2.000 positivos (não 5.000 de recuperação).</summary>
-    public static decimal Used(decimal balance) => Math.Max(0m, -balance);
-
 }

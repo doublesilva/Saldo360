@@ -4,6 +4,7 @@ using Saldo360.Application.Dashboard;
 using Saldo360.Application.Dashboard.Overview;
 using Saldo360.Application.Workspaces;
 using Saldo360.Application.Goals;
+using Saldo360.Domain.Accounts;
 
 namespace Saldo360.Application.Planning;
 
@@ -55,7 +56,23 @@ public sealed record PlanningScenarioProjectionMonth(
     decimal? ContractedLimit = null,
     decimal? RecoveryDeviation = null,             // recuperação do cenário − meta
     decimal? OfficialRecoveryTarget = null,        // meta oficial já fixada (somente leitura; simulação nunca a altera)
-    string RecoveryTargetSource = "None");         // Official | BaseProjection | None
+    string RecoveryTargetSource = "None",          // Official | BaseProjection | None
+    TargetAccountMonth? TargetSimulated = null,    // mês da conta-alvo com os ajustes atribuídos a ela
+    TargetAccountMonth? TargetBase = null);        // o mesmo mês sem ajustes
+
+/// <summary>
+/// Mês da conta-alvo já somado, pronto para a tabela (o navegador não faz conta de dinheiro). <c>OtherImpact</c> é o que muda o saldo e não é receita nem despesa listada
+/// (transferências, exceto o repasse PJ → PF, que é receita da PF): fechamento − abertura − receitas + despesas. <c>RecoveryDeviation</c> = recuperação − meta; nulo sem as duas.
+/// </summary>
+public sealed record TargetAccountMonth(decimal Opening, decimal Income, decimal Expense, decimal Closing, decimal OtherImpact, decimal? RecoveryDeviation)
+{
+    /// <param name="adjustment">Ajuste líquido atribuído à conta: positivo entra nas receitas, negativo nas despesas.</param>
+    public static TargetAccountMonth Create(decimal opening, decimal closing, decimal income, decimal expense, decimal adjustment, decimal? recoveryDeviation)
+    {
+        income += Math.Max(0m, adjustment); expense += Math.Max(0m, -adjustment);
+        return new(opening, income, expense, closing, closing - opening - income + expense, recoveryDeviation);
+    }
+}
 
 public sealed record PlanningScenarioProjection(Guid ScenarioId, DateOnly From, int Months, IReadOnlyList<PlanningScenarioProjectionMonth> Items);
 public sealed record PlanningScenarioProjectionResult(PlanningScenarioProjection? Projection, IDictionary<string, string[]>? Errors, bool NotFound)
@@ -90,7 +107,7 @@ public sealed class FinancialPlanningScenarioProjectionService(
         var cumulative = 0m;
         var targetCumulative = 0m;
         decimal? initialNegative = null;
-        decimal? contractedLimit = scenario.RecoveryAccountId is { } limitAccount ? (await accounts.GetAsync(workspaceId, limitAccount, userId, ct))?.OverdraftLimit : null;
+        decimal? contractedLimit = scenario.RecoveryAccountId is { } limitAccount ? (await accounts.GetAsync(workspaceId, limitAccount, userId, ct))?.EffectiveOverdraftLimit : null;
         var rows = new List<PlanningScenarioProjectionMonth>(scenario.Months);
         foreach (var item in baseResult.Projection!.Months)
         {
@@ -107,16 +124,16 @@ public sealed class FinancialPlanningScenarioProjectionService(
             var reserve = parameter?.ContingencyReserve ?? 0m;
             var target = accountProjection?.Months.FirstOrDefault(x => x.Month == item.Month);
             var targetComplete = scenario.RecoveryAccountId is { } && target is not null && target.UnavailableReason is null && target.OpeningBalance is not null && target.ClosingBalance is not null;
-            decimal? openingNegative = null, closingNegative = null, baseOpeningNegative = null, baseClosingNegative = null, targetOpening = null, targetClosing = null, targetBaseClosing = null;
+            decimal? openingNegative = null, closingNegative = null, baseOpeningNegative = null, baseClosingNegative = null, targetBaseOpening = null, targetOpening = null, targetClosing = null, targetBaseClosing = null;
             if (targetComplete)
             {
                 var previousTarget = accountProjection!.Months.FirstOrDefault(x => x.Month == item.Month.AddMonths(-1));
-                var targetBaseOpening = previousTarget?.ClosingBalance ?? target!.OpeningBalance ?? 0m;
+                targetBaseOpening = previousTarget?.ClosingBalance ?? target!.OpeningBalance ?? 0m;
                 targetBaseClosing = target!.ClosingBalance ?? 0m;
                 // Só o que foi atribuído à conta-alvo muda o saldo dela; o saldo-base (inclusive transferências previstas) é o da Agenda.
                 targetOpening = targetBaseOpening + previousTargetCumulative; targetClosing = targetBaseClosing + targetCumulative;
-                baseOpeningNegative = OverdraftRecoveryRule.Used(targetBaseOpening); baseClosingNegative = OverdraftRecoveryRule.Used(targetBaseClosing.Value);
-                openingNegative = OverdraftRecoveryRule.Used(targetOpening.Value); closingNegative = OverdraftRecoveryRule.Used(targetClosing.Value);
+                baseOpeningNegative = OverdraftUse.Used(targetBaseOpening.Value); baseClosingNegative = OverdraftUse.Used(targetBaseClosing.Value);
+                openingNegative = OverdraftUse.Used(targetOpening.Value); closingNegative = OverdraftUse.Used(targetClosing.Value);
                 initialNegative ??= openingNegative;
             }
             var complete = item.UnavailableReason is null && item.CreditCardProjectionComplete;
@@ -138,6 +155,13 @@ public sealed class FinancialPlanningScenarioProjectionService(
             }
             decimal? margin = recoveryComplete ? capacity - recoveryTarget : null;
             decimal? deviation = recoveryComplete ? projectedRecovery - recoveryTarget : null;
+            TargetAccountMonth? simulatedMonth = null, baseMonth = null;
+            if (targetComplete)
+            {
+                var income = target!.RealizedIncome + target.PendingIncome; var expense = target.RealizedExpense + target.PendingExpense;
+                simulatedMonth = TargetAccountMonth.Create(targetOpening!.Value, targetClosing!.Value, income, expense, attributed ? net : 0m, deviation);
+                baseMonth = TargetAccountMonth.Create(targetBaseOpening!.Value, targetBaseClosing!.Value, income, expense, 0m, baseRecovery - recoveryTarget);
+            }
             var remaining = recoveryComplete ? closingNegative : null;
             var status = scenario.RecoveryAccountId is null ? RecoveryStatus.NotConfigured : !recoveryComplete ? RecoveryStatus.IncompleteProjection :
                 openingNegative == 0m && closingNegative == 0m ? RecoveryStatus.NoNegativeBalance :
@@ -153,7 +177,7 @@ public sealed class FinancialPlanningScenarioProjectionService(
                 goalSummary.CoverageComplete,
                 attributed ? net : 0m, targetCumulative, attributed ? 0m : net, targetOpening, targetClosing, targetBaseClosing,
                 target?.RealizedIncome ?? 0m, target?.RealizedExpense ?? 0m, target?.PendingIncome ?? 0m, target?.PendingExpense ?? 0m,
-                baseClosingNegative, baseRecovery, contractedLimit, deviation, officialTarget, targetSource));
+                baseClosingNegative, baseRecovery, contractedLimit, deviation, officialTarget, targetSource, simulatedMonth, baseMonth));
         }
         return new(new(scenario.Id, scenario.StartMonth, scenario.Months, rows), null, false);
     }

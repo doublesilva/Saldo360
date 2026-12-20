@@ -462,7 +462,7 @@ function RealizedBalance({ workspaceId, accountId, refreshKey, onLoaded }: { wor
       </p>
       {negative && balance.overdraftLimit == null && <p className="meta">Saldo negativo de {formatBrlDecimal(balance.balance)}. O limite de cheque especial não foi informado; o Saldo360 não afirma que exista limite contratado. Use “Editar” (Informar limite) para cadastrá-lo.</p>}
       {balance.overdraftLimit != null && <p className="meta">
-        Cheque especial · Limite contratado {formatBrlDecimal(balance.overdraftLimit)} · usado pelo saldo calculado {balance.overdraftUsed == null ? 'indisponível' : formatBrlDecimal(balance.overdraftUsed)} · limite disponível estimado {balance.overdraftAvailable == null ? 'indisponível' : formatBrlDecimal(balance.overdraftAvailable)}
+        Cheque especial · Limite contratado {formatBrlDecimal(balance.overdraftLimit)}{balance.overdraftLimitSource === 'Bank' ? ' (informado pelo banco)' : ''} · usado pelo saldo calculado {balance.overdraftUsed == null ? 'indisponível' : formatBrlDecimal(balance.overdraftUsed)} · limite disponível estimado {balance.overdraftAvailable == null ? 'indisponível' : formatBrlDecimal(balance.overdraftAvailable)}
         {balance.overdraftExcess != null && balance.overdraftExcess !== '0.00' ? ` · acima do limite ${formatBrlDecimal(balance.overdraftExcess)}` : ''}
       </p>}
       {balance.openingSource === 'BalanceAnchor' && (

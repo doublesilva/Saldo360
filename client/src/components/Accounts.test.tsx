@@ -412,6 +412,15 @@ describe('Accounts — saldo realizado', () => {
     expect(screen.getByText(/saldo negativo: valor devido, não é crédito disponível/)).toBeTruthy()
   })
 
+  it('limite que só o banco informou aparece com a origem, sem pedir para cadastrar', async () => {
+    const negative = { ...realizado, balance: '-800.00', overdraftLimit: '2000.00', overdraftUsed: '800.00', overdraftAvailable: '1200.00', overdraftExcess: '0.00', overdraftLimitSource: 'Bank' as const }
+    mockApi([comSaldo], { [comSaldo.id]: negative })
+    render(<Accounts workspaceId="f1" members={members} />)
+
+    expect((await screen.findByText(/Cheque especial · Limite contratado/)).textContent).toMatch(/R\$\s2\.000,00 \(informado pelo banco\) · usado pelo saldo calculado R\$\s800,00/)
+    expect(screen.queryByText(/não foi informado/)).toBeNull()
+  })
+
   it('sem saldo inicial orienta a configurar e não mostra zero', async () => {
     mockApi([itauPf])
     render(<Accounts workspaceId="f1" members={members} />)

@@ -63,6 +63,9 @@ public sealed record FinancialCalendarItemDto(
     DateOnly? SettledCompetence = null,
     DateOnly? BankScheduledDate = null)
 {
+    /// <summary>Dia em que o item mexe no saldo: o vencimento ou, com o débito já no banco, a data em que o banco o desconta (<see cref="PendingBankCoverage.LeavesOn"/>).</summary>
+    public DateOnly CashDate(DateOnly today) => BankScheduledDate is { } bank ? PendingBankCoverage.LeavesOn(bank, today) : Date;
+
     // Advisory capabilities only. Existing commands revalidate state under their own locks.
     public IReadOnlyList<string> AllowedActions => Source switch
     {

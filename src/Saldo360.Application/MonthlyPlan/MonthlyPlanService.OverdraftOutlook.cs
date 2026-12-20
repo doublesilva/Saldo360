@@ -29,7 +29,7 @@ public sealed partial class MonthlyPlanService
             return new(accountId, horizon, known, targets, state, withoutTargets ?? [], charges > 0m ? Money.Format(charges) : null, chargesIncluded);
         }
 
-        var pf = DefaultPfAccount(await accounts.ListAsync(workspaceId, true, ct));
+        var pf = PlanPfAccount(await accounts.ListAsync(workspaceId, true, ct));
         if (pf?.Id != accountId) return MonthlyPlanResult<OverdraftOutlookDto>.Ok(Result(OverdraftOutlook.OtherAccount));
         var budgets = await effectiveBudgets.ResolvePeriodAsync(workspaceId, first, horizon, ct);
         if (budgets.All(b => b.CardTarget is null)) return MonthlyPlanResult<OverdraftOutlookDto>.Ok(Result(OverdraftOutlook.NotDefined));

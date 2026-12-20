@@ -119,7 +119,16 @@ public sealed partial class DashboardOverviewService
         {
             var type = part == "IncomePending" ? CategoryType.Income : CategoryType.Expense;
             var agenda = await CalendarOnceAsync(workspaceId, userId, new(first, last, selected?.Id, null), ct);
-            foreach (var item in agenda.Calendar?.Items ?? [])
+            var pending = (agenda.Calendar?.Items ?? []).AsEnumerable();
+            // Vencida antes deste mês com débito já no banco: o saldo a desconta no mês em que o dinheiro sai, então ela é item deste mês.
+            var overdueFrom = today.AddDays(-OverdueLookbackDays);
+            var overdueThrough = first <= today ? first.AddDays(-1) : today.AddDays(-1);
+            if (type == CategoryType.Expense && last >= today && overdueThrough >= overdueFrom)
+            {
+                var overdue = await CalendarOnceAsync(workspaceId, userId, new(overdueFrom, overdueThrough, selected?.Id, null), ct);
+                pending = pending.Concat((overdue.Calendar?.Items ?? []).Where(i => i.BankScheduledDate is not null));
+            }
+            foreach (var item in pending)
             {
                 if (item.Type != type || item.Status is not (FinancialCalendarStatus.Pending or FinancialCalendarStatus.Overdue)) continue;
                 var kind = item.Source switch
@@ -130,8 +139,7 @@ public sealed partial class DashboardOverviewService
                     _ => null,
                 };
                 if (kind is null) continue;
-                // Vencida com débito já agendado no banco: o saldo a desconta na data do agendamento (ou hoje), como o saldo projetado faz.
-                var date = item.Status == FinancialCalendarStatus.Overdue && item.BankScheduledDate is { } scheduled ? (scheduled < today ? today : scheduled) : item.Date;
+                var date = item.CashDate(today); // com débito já no banco, o dia em que o saldo projetado a desconta
                 if (!InMonth(date)) continue;
                 items.Add(new($"{item.Source}:{item.Id}:{item.OccurrenceNumber}", date, item.Description, item.Category?.Name, item.Account?.Name, Money.Format(item.Amount), kind));
             }

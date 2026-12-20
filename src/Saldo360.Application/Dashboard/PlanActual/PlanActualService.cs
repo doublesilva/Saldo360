@@ -216,7 +216,7 @@ public sealed class PlanActualService(
         foreach (var account in inScope)
         {
             if (!history.TryGetValue(account.Id, out var accountFacts)) continue;
-            var effectiveLimit = account.OverdraftLimit ?? accountFacts.OverdraftContractedLimit;
+            var effectiveLimit = account.EffectiveOverdraftLimit;
             // Limite zero (informado pelo usuário ou pelo banco) é "sem limite": sem limite positivo nem utilização não há indicador de cheque especial.
             var eligible = (effectiveLimit ?? 0m) > 0m || (accountFacts.OverdraftUsedLimit ?? 0m) > 0m;
             if (!eligible) continue;

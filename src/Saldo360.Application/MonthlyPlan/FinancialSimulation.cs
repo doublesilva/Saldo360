@@ -1,4 +1,5 @@
 using System.Globalization;
+using Saldo360.Domain.Accounts;
 using Saldo360.Domain.Common;
 
 namespace Saldo360.Application.MonthlyPlan;
@@ -49,8 +50,8 @@ public static class FinancialSimulation
             var scenarioConsumption = completePath && baseConsumption - delta is >= 0m ? baseConsumption - delta : null;
             rows.Add(new(month.Competence, Money.Format(delta), debt ? null : Money.Format(-delta), Format(baseConsumption), Format(scenarioConsumption),
                 debt ? null : month.PlannedExpense, Format(closing), Format(simulated),
-                single && closing.HasValue ? Money.Format(Math.Max(0m, -closing.Value)) : null,
-                single && simulated.HasValue ? Money.Format(Math.Max(0m, -simulated.Value)) : null, completePath));
+                single && closing.HasValue ? Money.Format(OverdraftUse.Used(closing.Value)) : null,
+                single && simulated.HasValue ? Money.Format(OverdraftUse.Used(simulated.Value)) : null, completePath));
         }
         var total = input.Kind == "purchase" ? amount : (decimal?)null;
         if (debt) total = amount * input.Months + upfront;

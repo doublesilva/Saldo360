@@ -75,8 +75,8 @@ public sealed partial class MonthlyPlanService
             MonthlyPlanCalculator.CentsOrNull(c.OutsideTarget), MonthlyPlanCalculator.Cents(outsideProjected),
             c.OutsideTarget is { } outsideTarget ? MonthlyPlanCalculator.Cents(Math.Max(0m, outsideTarget - outsideProjected)) : null,
             c.OutsideTarget is { } outsideCeiling ? MonthlyPlanCalculator.Cents(Math.Max(0m, outsideProjected - outsideCeiling)) : null);
-        var overdraft = ProjectionScenarios.Overdraft(opening, closing, referenceOpening, pf.OverdraftLimit);
-        var overdraftDto = overdraft is null ? null : new ProjectionOverdraftDto(MonthlyPlanCalculator.CentsOrNull(pf.OverdraftLimit), MonthlyPlanCalculator.Cents(overdraft.UsedStart),
+        var overdraft = ProjectionScenarios.Overdraft(opening, closing, referenceOpening, pf.EffectiveOverdraftLimit);
+        var overdraftDto = overdraft is null ? null : new ProjectionOverdraftDto(MonthlyPlanCalculator.CentsOrNull(pf.EffectiveOverdraftLimit), MonthlyPlanCalculator.Cents(overdraft.UsedStart),
             MonthlyPlanCalculator.Cents(overdraft.UsedEnd), MonthlyPlanCalculator.CentsOrNull(overdraft.Available), MonthlyPlanCalculator.Cents(overdraft.MonthlyRecovery),
             MonthlyPlanCalculator.Cents(overdraft.CumulativeRecovery), MonthlyPlanCalculator.Cents(overdraft.PositiveBalance));
         return new(m.Competence, m.PeriodKind, m.Income, m.Pj, m.Transfers, pfDto, budget, overdraftDto, quality.Count == 0, quality);

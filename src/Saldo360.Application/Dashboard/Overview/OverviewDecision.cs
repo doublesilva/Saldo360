@@ -1,5 +1,6 @@
 using System.Globalization;
 using Saldo360.Application.Accounts;
+using Saldo360.Domain.Accounts;
 using Saldo360.Domain.Common;
 
 namespace Saldo360.Application.Dashboard.Overview;
@@ -26,7 +27,7 @@ public sealed partial class DashboardOverviewService
                 foreach (var account in scoped)
                 {
                     var read = await calendarBalances.ReadSnapshotAsync(workspaceId, account.Id, last, today, ct);
-                    if (read is { } value) inputs.Add(new(account.Id, account.Name, account.FinancialScope.ToString(), account.OverdraftLimit, value.Snapshot));
+                    if (read is { } value) inputs.Add(new(account.Id, account.Name, account.FinancialScope.ToString(), account.EffectiveOverdraftLimit, value.Snapshot));
                 }
             }
             // Compromissos: o mesmo conjunto da análise (uma conta ou o consolidado). Em conta única reaproveita a leitura já feita.
@@ -57,7 +58,7 @@ public sealed partial class DashboardOverviewService
             // Posição do banco (observada, não calculada). O cheque especial usado soma o uso de CADA conta: saldos positivos de uma não reduzem o uso de outra.
             var bankComplete = cashFlow?.BankPosition is { State: "Complete" } && positions.Count > 0;
             var bankBalance = bankComplete ? positions.Sum(p => Num(p.Amount)) : (decimal?)null;
-            var overdraftUsed = bankComplete ? positions.Sum(p => OverdraftRecoveryRule.Used(Num(p.Amount))) : (decimal?)null;
+            var overdraftUsed = bankComplete ? positions.Sum(p => OverdraftUse.Used(Num(p.Amount))) : (decimal?)null;
             var context = new DecisionContextDto(month, currentCompetence, period, kind, selected?.Id, selected?.Name, selected?.FinancialScope.ToString(), today,
                 positions.Count == 0 ? null : positions.Min(p => p.AsOfDate), positions.Count == 0 ? null : positions.Min(p => p.ObservedAt), integrated.Count == 0 ? null : integrated.Min(),
                 all.Select(a => new DecisionAccountRefDto(a.Id, a.Name, a.FinancialScope.ToString(), a.IsPrimary)).ToList(),

@@ -44,6 +44,30 @@ public sealed partial class PluggyFinancialIntegrationTests
     // ---- 18–21: cheque especial -----------------------------------------------------------------------------------------------
 
     [Fact]
+    public async Task TheLimitInformedByTheBankIsTheSameInEveryScreen_AndTheOneRegisteredByTheUserPrevails()
+    {
+        // FINUX-02: o limite só existe no banco. Contas, veredito, planejamento e Plano × Realizado respondem com o mesmo limite.
+        var (c, account) = await ArrangeOverdraftAsync("finux02-limite", used: 800m);
+        var root = $"/api/financial-workspaces/{c.Workspace}";
+        async Task<(string?, string?, string?, string?, string?)> LimitsAsync()
+        {
+            var balance = await JsonGetAsync(c, $"{root}/accounts/{account}/balance");
+            var decision = (await JsonGetAsync(c, $"{root}/financial-dashboard/overview?competence={MonthStart:yyyy-MM}&scope=account&accountId={account}")).GetProperty("decision").GetProperty("coverage").GetProperty("accounts")[0];
+            Assert.DoesNotContain("OverdraftLimitNotInformed", decision.GetProperty("caveats").EnumerateArray().Select(x => x.GetString()));
+            var plan = await PlanActualAsync(c, $"?scope=account&accountId={account}");
+            return (balance.GetProperty("overdraftLimit").GetString(), balance.GetProperty("overdraftAvailable").GetString(), balance.GetProperty("overdraftLimitSource").GetString(),
+                decision.GetProperty("limit").GetString(), Text(Overdraft(plan), "contractedLimit"));
+        }
+
+        Assert.Equal(("2000.00", "1200.00", "Bank", "2000.00", "2000.00"), await LimitsAsync());
+        // O cadastro continua vazio: o limite do banco nunca é gravado como se o usuário o tivesse informado.
+        Assert.Equal(JsonValueKind.Null, (await JsonGetAsync(c, $"{root}/accounts/{account}")).GetProperty("overdraftLimit").ValueKind);
+
+        await using (var db = Db()) await db.FinancialAccounts.Where(a => a.Id == account).ExecuteUpdateAsync(x => x.SetProperty(a => a.OverdraftLimit, 1500m));
+        Assert.Equal(("1500.00", "700.00", "Manual", "1500.00", "1500.00"), await LimitsAsync());
+    }
+
+    [Fact]
     public async Task OverdraftRecoveryIsTheReductionOfTheUsedLimitSinceTheStartOfTheMonth()
     {
         var (c, account) = await ArrangeOverdraftAsync("t101-recovery", used: 800m);

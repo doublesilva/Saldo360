@@ -34,9 +34,8 @@ public static class OverdraftRecoveryRule
     public const int FixDay = 10;
 
     public static DateOnly FixDate(DateOnly first) => new(first.Year, first.Month, FixDay);
-    public static decimal Used(decimal balance) => Math.Max(0m, -balance);
     /// <summary>Recuperação integral projetada, nunca negativa: o que a conta deixaria de usar do cheque especial até o fechamento projetado.</summary>
-    public static decimal Capacity(decimal openingUsed, decimal projectedClosing) => Math.Max(0m, openingUsed - Used(projectedClosing));
+    public static decimal Capacity(decimal openingUsed, decimal projectedClosing) => Math.Max(0m, openingUsed - OverdraftUse.Used(projectedClosing));
     /// <summary>Mesmo modo de arredondamento do restante do dinheiro (centavos, metade afastada de zero).</summary>
     public static decimal Target(decimal capacity) => decimal.Round(capacity * TargetFactor, Money.MaxScale, MidpointRounding.AwayFromZero);
 
@@ -53,7 +52,7 @@ public static class OverdraftRecoveryRule
 
     public static RecoveryBuild? Build(DateOnly first, DateOnly last, DateOnly today, decimal opening, decimal closing, OverdraftRecoverySnapshot? snapshot, RecoveryProjectionInput? projection)
     {
-        var openingUsed = Used(opening);
+        var openingUsed = OverdraftUse.Used(opening);
         if (openingUsed == 0m || today < first) return null;
         var inProgress = today <= last;
         var asOf = inProgress ? today : last;
@@ -79,8 +78,8 @@ public static class OverdraftRecoveryRule
                 else { state = "Fixed"; shouldFix = true; }
             }
         }
-        var recoveryCurrent = openingUsed - Used(closing);
-        decimal? recoveryProjected = inProgress && projectedClosing is { } p ? openingUsed - Used(p) : null;
+        var recoveryCurrent = openingUsed - OverdraftUse.Used(closing);
+        decimal? recoveryProjected = inProgress && projectedClosing is { } p ? openingUsed - OverdraftUse.Used(p) : null;
         var measure = inProgress ? recoveryProjected : recoveryCurrent; // mês encerrado: o fechamento efetivo; em andamento: o previsto para o encerramento
         var percent = measure is { } m ? Achievement(m, target) : null;
         var dto = new OverviewRecoveryDto(Money.Format(openingUsed), target is { } t ? Money.Format(t) : null, state, factor, capacityText, fixedAt, fixDate, legacy, pending,

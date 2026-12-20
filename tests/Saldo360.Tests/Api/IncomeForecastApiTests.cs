@@ -347,6 +347,46 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
         Assert.Equal(Num(projected, "transfers", "autoProjectedPjToPf"), Num(partial, "transfers", "autoProjectedPjToPf"));
     }
 
+    [Fact]
+    public async Task ATaxSettledBeforeItsDueDateIsCountedOnce()
+    {
+        var s = await ArrangeAsync();
+        await TransactionAsync(s, s.Pj, "Income", "12000.00", ThisMonth.AddDays(-5));
+        await JsonAsync(await SaveForecastAsync(s));
+        var due = new DateOnly(Today.Year, Today.Month, 28);
+        var planned = (await JsonAsync(await PostAsync(s, "planned-transactions", new { accountId = s.Pj, categoryId = s.Expense, type = "Expense", amount = "1500.00", dueDate = due, description = "DAS Simples Nacional" }),
+            HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        var pending = Integrated(await SixMonthsAsync(s), 0);
+
+        // Pago antes do vencimento: a previsão já virou lançamento e não conta de novo (FINUX-02).
+        await JsonAsync(await PostAsync(s, $"planned-transactions/{planned}/realize", new { amount = "1500.00", transactionDate = Today }), HttpStatusCode.Created);
+        var settled = Integrated(await SixMonthsAsync(s), 0);
+
+        Assert.Equal((1500m, 1500m), (Num(pending, "pj", "taxPaid"), Num(settled, "pj", "taxPaid")));
+        Assert.Equal(Num(pending, "transfers", "autoProjectedPjToPf"), Num(settled, "transfers", "autoProjectedPjToPf"));
+        Assert.Equal(Num(pending, "pj", "closing"), Num(settled, "pj", "closing"));
+    }
+
+    [Fact]
+    public async Task ARecurringTaxWithAConfirmedAmountUsesTheConfirmedAmountOnce()
+    {
+        var s = await ArrangeAsync();
+        await TransactionAsync(s, s.Pj, "Income", "12000.00", ThisMonth.AddDays(-5));
+        await JsonAsync(await SaveForecastAsync(s));
+        var recurrence = (await JsonAsync(await PostAsync(s, "recurrences", new
+        {
+            accountId = s.Pj, categoryId = s.Expense, type = "Expense", description = "DAS Simples Nacional", amount = 1000m, isEstimated = true, frequency = "Monthly", interval = 1,
+            startDate = new DateOnly(Today.Year, Today.Month, 28), dayOfMonth = 28,
+        }), HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        Assert.Equal(1000m, Num(Integrated(await SixMonthsAsync(s), 0), "pj", "taxPaid"));
+
+        await JsonAsync(await SendWithCsrfAsync(HttpMethod.Put, $"{s.Root}/recurrences/{recurrence}/competences/{Month(ThisMonth)}/confirmed-amount", s.Session, new { amount = 1400m }));
+
+        // O valor confirmado substitui o da recorrência naquele mês: nem a soma dos dois, nem o valor-base.
+        var plan = await SixMonthsAsync(s);
+        Assert.Equal((1400m, 1000m), (Num(Integrated(plan, 0), "pj", "taxPaid"), Num(Integrated(plan, 1), "pj", "taxPaid")));
+    }
+
     // ---- Transferências PJ → PF ----------------------------------------------------------------------------------------------------------------
 
     [Fact]
@@ -367,6 +407,26 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
         var after = await SixMonthsAsync(s);
         Assert.Equal(JsonValueKind.Null, after.GetProperty("integrated").ValueKind);
         Assert.Equal(Num(before.GetProperty("months")[0], "closingBalance") - transferred, Num(after.GetProperty("months")[0], "closingBalance"));
+    }
+
+    [Fact]
+    public async Task WithoutAPrimaryAccount_TheTransferGoesToTheSamePfAccountThatThePlanShows()
+    {
+        var s = await ArrangeAsync();
+        await JsonAsync(await SaveForecastAsync(s));
+        // Duas contas PF, nenhuma principal: a criada depois vem antes no nome.
+        var opening = ThisMonth.AddMonths(-1);
+        await JsonAsync(await PostAsync(s, "accounts", new { name = "Banco Alfa PF", type = "Checking", financialScope = "PF", openingBalance = "0.00", openingBalanceDate = opening }), HttpStatusCode.Created);
+        await JsonAsync(await SendWithCsrfAsync(HttpMethod.Put, $"{s.Root}/accounts/{s.Pf}", s.Session, new
+        {
+            name = "Itaú PF", type = "Checking", financialScope = "PF", isActive = true, isPrimary = false, openingBalance = "-5000.00", openingBalanceDate = opening, overdraftLimit = "16100.00",
+        }));
+
+        var plan = await SixMonthsAsync(s);
+        var month = Integrated(plan, 0);
+        Assert.Equal("Banco Alfa PF", Text(plan.GetProperty("integrated"), "pfAccountName"));
+        Assert.True(Num(month, "transfers", "autoProjectedPjToPf") > 0m);
+        Assert.Equal(Num(month, "transfers", "autoProjectedPjToPf"), Num(month, "monthlyCash", "pfTransfersIn"));
     }
 
     [Fact]

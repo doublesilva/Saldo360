@@ -23,7 +23,17 @@ public sealed record FinancialAccountDto(
     AccountIntegrationDto? Integration = null,
     bool IsPrimary = false,
     decimal? OverdraftMonthlyRate = null,
-    int? OverdraftInterestDay = null);
+    int? OverdraftInterestDay = null)
+{
+    /// <summary>
+    /// Limite do cheque especial usado em TODOS os cálculos (FINUX-02): o cadastrado pelo usuário (inclusive zero); sem cadastro, o informado pelo banco. Zero vindo do banco
+    /// não comprova ausência de limite e conta como não informado. <see cref="OverdraftLimit"/> continua sendo só o cadastro, para edição.
+    /// </summary>
+    public decimal? EffectiveOverdraftLimit => OverdraftLimit ?? (Integration?.OverdraftContractedLimit is > 0m and var bank ? bank : null);
+
+    /// <summary>De onde veio <see cref="EffectiveOverdraftLimit"/>: <c>Manual</c>, <c>Bank</c> ou nulo (sem limite informado).</summary>
+    public string? OverdraftLimitSource => OverdraftLimit is not null ? "Manual" : EffectiveOverdraftLimit is not null ? "Bank" : null;
+}
 
 /// <summary>Origem do cadastro: digitado pelo usuário ou integrado a uma conta externa (T09.3). A origem é derivada do vínculo.</summary>
 public static class AccountOrigins
@@ -42,7 +52,8 @@ public sealed record AccountIntegrationDto(
     DateTimeOffset? LastSyncedAt,
     DateOnly? ImportFrom,
     decimal? ObservedBalance,
-    DateTimeOffset? ObservedAt);
+    DateTimeOffset? ObservedAt,
+    decimal? OverdraftContractedLimit = null);
 
 /// <summary>Responsável: somente UserId e nome de exibição, sem vínculo familiar obrigatório.</summary>
 public sealed record AccountResponsibleDto(Guid UserId, string DisplayName);
@@ -167,7 +178,8 @@ public sealed record AccountBalanceDto(
     decimal? OverdraftLimit = null,
     decimal? OverdraftUsed = null,
     decimal? OverdraftAvailable = null,
-    decimal? OverdraftExcess = null);
+    decimal? OverdraftExcess = null,
+    string? OverdraftLimitSource = null);
 
 public enum BalanceAccess
 {

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Saldo360.Application.Accounts;
 using Saldo360.Application.Calendar;
 using Saldo360.Application.MonthlyPlan;
 using Saldo360.Domain.Accounts;
@@ -35,8 +36,8 @@ internal static class PjTransferProjection
         var pjId = forecast.Settings!.AccountId;
         // Conta da receita PJ desativada (ex.: encerrada no banco): sem ela não há recebimento nem repasse a projetar para a PF.
         if (!await db.FinancialAccounts.AsNoTracking().AnyAsync(a => a.WorkspaceId == workspaceId && a.Id == pjId && a.IsActive, ct)) return null;
-        var pfId = await db.FinancialAccounts.AsNoTracking().Where(a => a.WorkspaceId == workspaceId && a.IsActive && a.Scope == FinancialScope.PF)
-            .OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Id).Select(a => (Guid?)a.Id).FirstOrDefaultAsync(ct);
+        var pfId = DefaultPfAccount.Choose(await db.FinancialAccounts.AsNoTracking().Where(a => a.WorkspaceId == workspaceId && a.IsActive && a.Scope == FinancialScope.PF)
+            .Select(a => new DefaultPfAccount.Candidate(a.Id, a.Name, a.IsPrimary)).ToListAsync(ct));
         if (pfId is null || pfId == pjId) return null;
 
         // Saldo diário da PJ SEM o repasse projetado (já líquido de despesas pendentes, recebimentos previstos e repasses previstos).

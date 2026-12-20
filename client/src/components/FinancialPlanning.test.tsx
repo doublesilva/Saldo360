@@ -8,7 +8,9 @@ const projection = { scenarioId: 'scenario-1', from: '2026-11', months: 1, items
 // T14.1: mês com +R$ 500 atribuídos à conta-alvo: limite utilizado 1.000 → 200 no simulado, 700 na base.
 const recoveryMonth = { ...projection.items[0], openingNegativeBalance: '1000.00', closingNegativeBalance: '200.00', projectedRecovery: '800.00', recoveryStatus: 'Recovering' as const, recoveryTarget: '240.00', recoveryDeviation: '560.00', recoveryTargetSource: 'BaseProjection' as const,
   targetAdjustment: '500.00', targetCumulativeAdjustment: '500.00', unattributedAdjustment: '0.00', targetOpeningBalance: '-1000.00', targetClosingBalance: '-200.00', targetBaseClosingBalance: '-700.00',
-  targetRealizedIncome: '0.00', targetRealizedExpense: '0.00', targetPendingIncome: '300.00', targetPendingExpense: '0.00', baseClosingNegativeBalance: '700.00', baseProjectedRecovery: '300.00', contractedLimit: '2000.00', officialRecoveryTarget: null }
+  targetRealizedIncome: '0.00', targetRealizedExpense: '0.00', targetPendingIncome: '300.00', targetPendingExpense: '0.00', baseClosingNegativeBalance: '700.00', baseProjectedRecovery: '300.00', contractedLimit: '2000.00', officialRecoveryTarget: null,
+  targetSimulated: { opening: '-1000.00', income: '800.00', expense: '0.00', closing: '-200.00', otherImpact: '7.00', recoveryDeviation: '560.00' },
+  targetBase: { opening: '-1000.00', income: '300.00', expense: '0.00', closing: '-700.00', otherImpact: '7.00', recoveryDeviation: '60.00' } }
 
 const plain = (text: string | null) => (text ?? '').replace(/\s/g, ' ')
 
@@ -56,7 +58,7 @@ describe('FinancialPlanning', () => {
     expect(plain(row.textContent)).toContain('R$ 200,00'); expect(plain(row.textContent)).toContain('R$ 800,00'); expect(plain(row.textContent)).toContain('R$ 240,00'); expect(plain(row.textContent)).toContain('R$ 560,00'); expect(plain(row.textContent)).toContain('Em recuperação')
     fireEvent.click(screen.getByLabelText('Cenário-base'))
     const base = within(table).getByRole('row', { name: /2026-11/ })
-    expect(plain(base.textContent)).toContain('R$ 700,00'); expect(plain(base.textContent)).toContain('R$ 300,00'); expect(plain(base.textContent)).not.toContain('R$ 800,00')
+    expect(plain(base.textContent)).toContain('R$ 700,00'); expect(plain(base.textContent)).toContain('R$ 300,00'); expect(plain(base.textContent)).not.toContain('R$ 800,00'); expect(plain(base.textContent)).toContain('R$ 60,00')
   })
 
   it('detalha os componentes do mês: realizado, previsto, ajuste atribuído e o que não chega à conta', async () => {
@@ -65,7 +67,7 @@ describe('FinancialPlanning', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Detalhar 2026-11' }))
     const detail = screen.getByText('Ajuste atribuído à conta (simulado)').closest('dl')!
     expect(plain(detail.textContent)).toContain('R$ 500,00'); expect(plain(detail.textContent)).toContain('R$ 120,00'); expect(plain(detail.textContent)).toContain('regra sobre a projeção-base')
-    expect(plain(detail.textContent)).toContain('Outros impactos no saldo (não discriminados)')
+    expect(plain(detail.textContent)).toContain('Outros impactos no saldo (não discriminados)R$ 7,00')
   })
 
   it('oferece a conta do ajuste em cada competência, sem distribuição automática', async () => {
@@ -76,7 +78,7 @@ describe('FinancialPlanning', () => {
   })
 
   it('não inventa recuperação quando a projeção da conta está incompleta', async () => {
-    mockPlanning([{ ...recoveryMonth, recoveryProjectionComplete: false, recoveryStatus: 'IncompleteProjection' as const, projectedRecovery: null, baseProjectedRecovery: null, recoveryDeviation: null, recoveryTarget: null, closingNegativeBalance: null, baseClosingNegativeBalance: null, targetClosingBalance: null, targetBaseClosingBalance: null }])
+    mockPlanning([{ ...recoveryMonth, recoveryProjectionComplete: false, recoveryStatus: 'IncompleteProjection' as const, projectedRecovery: null, baseProjectedRecovery: null, recoveryDeviation: null, recoveryTarget: null, closingNegativeBalance: null, baseClosingNegativeBalance: null, targetClosingBalance: null, targetBaseClosingBalance: null, targetSimulated: null, targetBase: null }])
     render(<FinancialPlanning workspaceId="family-1" />)
     const table = await screen.findByRole('table', { name: /Projeção-base/ })
     const row = within(table).getByRole('row', { name: /2026-11/ })

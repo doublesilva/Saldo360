@@ -29,8 +29,8 @@ public sealed class OverdraftRecoverySnapshot : Entity
     public static OverdraftRecoverySnapshot Create(Guid workspaceId, Guid accountId, DateOnly competence, decimal openingBalance,
         DateOnly referenceDate, decimal plannedIncome, decimal plannedExpense, decimal plannedClosingBalance, string quality, string composition, DateTimeOffset capturedAt)
     {
-        var openingUsed = Math.Max(0m, -openingBalance);
-        var closingUsed = Math.Max(0m, -plannedClosingBalance);
+        var openingUsed = OverdraftUse.Used(openingBalance);
+        var closingUsed = OverdraftUse.Used(plannedClosingBalance);
         return new OverdraftRecoverySnapshot
         {
             WorkspaceId = workspaceId, AccountId = accountId, Competence = new(competence.Year, competence.Month, 1),

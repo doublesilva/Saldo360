@@ -103,6 +103,32 @@ public sealed class FinancialPlanningRecoveryTests(PostgresFixture postgres) : P
     }
 
     [Fact]
+    public async Task TheTargetAccountMonthComesAddedUpFromTheServer_WithAndWithoutTheAdjustments()
+    {
+        await ArrangeAsync("finux02-cenario");
+        await PlannedAsync(_pf, "Income", "300.10", First.AddDays(4));
+        await PlannedAsync(_pf, "Expense", "100.03", First.AddDays(5));
+        await CreateAsync("planned-transfers", new { sourceAccountId = _pf, destinationAccountId = _pj, amount = 50m, dueDate = First.AddDays(6), description = "PF → PJ" });
+        var scenario = await ScenarioAsync();
+        await ParameterAsync(scenario, 0, "500.00", "0.00", _pf);
+        await ParameterAsync(scenario, 1, "0.00", "20.00", _pf);
+        static (string, string, string, string, string, string?) Row(JsonElement month, string view)
+        {
+            var row = month.GetProperty(view);
+            return (S(row, "opening"), S(row, "income"), S(row, "expense"), S(row, "closing"), S(row, "otherImpact"), row.GetProperty("recoveryDeviation").GetString());
+        }
+
+        var first = await ProjectionAsync(scenario, 0); var second = await ProjectionAsync(scenario, 1);
+
+        // A transferência enviada de 50 não é receita nem despesa: aparece em "outros impactos". Base: recupera 150,07; meta 80% = 120,06.
+        Assert.Equal(("-1000.00", "800.10", "100.03", "-349.93", "-50.00", "530.01"), Row(first, "targetSimulated"));
+        Assert.Equal(("-1000.00", "300.10", "100.03", "-849.93", "-50.00", "30.01"), Row(first, "targetBase"));
+        // Mês seguinte: a base abre no fechamento-base; o ajuste negativo entra nas despesas só no simulado.
+        Assert.Equal(("-349.93", "0.00", "20.00", "-369.93", "0.00", "0.00"), Row(second, "targetSimulated"));
+        Assert.Equal(("-849.93", "0.00", "0.00", "-849.93", "0.00", "0.00"), Row(second, "targetBase"));
+    }
+
+    [Fact]
     public async Task AdditionalIncomeOnThePjAccountDoesNotRecoverThePfLimitWithoutATransfer()
     {
         await ArrangeAsync("t141-pj");
