@@ -117,7 +117,7 @@ export function RecurringBudgetPanel({ workspaceId, competence, categories, refr
             <span className={`ov-tag${target.origin === 'Inherited' ? ' ov-tag--ok' : target.origin === 'Customized' ? ' ov-tag--warning' : ''}`}>{originText(target)}</span>
           </div>
           {targetHint[target.target] && <p className="meta">{targetHint[target.target]}</p>}
-          {run && defined && <p className="meta">Consumido {formatBrlDecimal(run.consumed)} · {isPositiveAmount(run.exceededAmount) ? `Excedido em ${formatBrlDecimal(run.exceededAmount)}` : `Disponível ${formatBrlDecimal(run.available)}`}</p>}
+          {run && defined && <p className="meta">Consumo {formatBrlDecimal(run.consumed)} · {isPositiveAmount(run.exceededAmount) ? `Excedido em ${formatBrlDecimal(run.exceededAmount)}` : `Disponível ${formatBrlDecimal(run.available)}`}</p>}
           <div className="rbp__buttons">
             <button type="button" aria-label={`${defined ? 'Editar' : 'Definir'} ${label}`} onClick={() => { setMessage(null); setEditing({ target: target.target, categoryId: target.categoryId, name: label, amount: defined ? decimalToInput(target.amount!) : '', mode: 'ThisMonth' }) }}>{defined ? 'Editar' : 'Definir'}</button>
             {defined && <button type="button" aria-label={`Suspender ${label} neste mês`} disabled={saving} onClick={() => void submit({ target: target.target, categoryId: target.categoryId, mode: 'ThisMonth', action: 'Remove' }, `${label} suspensa neste mês.`)}>Suspender neste mês</button>}

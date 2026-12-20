@@ -160,13 +160,13 @@ function GoalsTable({ plan }: { plan: MonthlyPlan }) {
   return <>
     <div className="monthly-plan__table-wrap"><table className="monthly-plan__table">
       <caption className="sr-only">Metas do Orçamento e consumo do mês</caption>
-      <thead><tr><th scope="col">Meta</th><th scope="col">Limite</th><th scope="col">Consumido</th><th scope="col">Previsto adicional</th><th scope="col">Projetado</th><th scope="col">Disponível projetado</th><th scope="col">Situação</th></tr></thead>
+      <thead><tr><th scope="col">Grupo ou categoria</th><th scope="col">Meta</th><th scope="col">Consumo</th><th scope="col">Previsto adicional</th><th scope="col">Projetado</th><th scope="col">Disponível projetado</th><th scope="col">Situação</th></tr></thead>
       <tbody>{goals.map(({ id, title, note, amount, run }) => <tr key={id}>
-        <th scope="row" data-label="Meta"><span>{title}{note && <small className="monthly-plan__warn">{note}</small>}</span></th>
-        <td data-label="Limite">{money(amount)}</td>
-        <td data-label="Consumido">{run ? <span>{money(run.consumed)}<small>conta {money(run.realized)} + cartão {money(run.cardCommitted)}</small></span> : '—'}</td>
+        <th scope="row" data-label="Grupo ou categoria"><span>{title}{note && <small className="monthly-plan__warn">{note}</small>}</span></th>
+        <td data-label="Meta">{money(amount)}</td>
+        <td data-label="Consumo">{run ? <span>{money(run.consumed)}<small>conta {money(run.realized)} + cartão {money(run.cardCommitted)}</small></span> : '—'}</td>
         <td data-label="Previsto adicional">{run ? money(run.committed) : '—'}</td>
-        <td data-label="Projetado">{run ? <span>{money(run.projected)}{percent(run.percent) && <small>{percent(run.percent)} do limite</small>}</span> : '—'}</td>
+        <td data-label="Projetado">{run ? <span>{money(run.projected)}{percent(run.percent) && <small>{percent(run.percent)} da meta</small>}</span> : '—'}</td>
         <td data-label="Disponível projetado">{run ? money(run.available) : '—'}</td>
         <td data-label="Situação">{run ? <GoalStatus run={run} /> : '—'}</td>
       </tr>)}</tbody>

@@ -29,6 +29,16 @@ function mockApi(items: unknown[] = [], occurrences: unknown[] = [], loadedSumma
 }
 
 describe('FinancialRecurrences', () => {
+  it('página-piloto do design system: sem repetir o título, um só botão principal e o filtro no cabeçalho', async () => {
+    mockApi([recurrence])
+    render(<FinancialRecurrences workspaceId="f1" />)
+    await screen.findByRole('button', { name: 'Internet' })
+    expect(screen.queryByRole('heading', { name: 'Recorrências' })).toBeNull() // o título fica só na barra superior
+    const header = screen.getByRole('group', { name: 'Filtro e ações das recorrências' })
+    expect(within(header).getByLabelText('Exibir')).toBeTruthy()
+    expect(Array.from(document.querySelectorAll('.button--primary')).map(b => b.textContent)).toEqual(['Nova recorrência'])
+  })
+
   it('exibe estado vazio e abre o cadastro', async () => {
     mockApi()
     render(<FinancialRecurrences workspaceId="f1" />)

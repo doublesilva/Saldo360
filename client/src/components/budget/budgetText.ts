@@ -16,10 +16,10 @@ export const groupHints: Record<BudgetGroupingType, string> = {
 
 /** O texto sempre diz o estado: ícone e cor só reforçam. */
 export const statusLabels: Record<FinancialBudgetAlertStatus, string> = {
-  WithinBudget: 'Dentro do limite',
-  ApproachingLimit: 'Perto do limite',
-  LimitReached: 'Limite atingido',
-  Exceeded: 'Limite excedido',
+  WithinBudget: 'Dentro da meta',
+  ApproachingLimit: 'Perto da meta',
+  LimitReached: 'Meta atingida',
+  Exceeded: 'Acima da meta',
 }
 
 export const statusIcons: Record<FinancialBudgetAlertStatus, string> = { WithinBudget: '✓', ApproachingLimit: '!', LimitReached: '●', Exceeded: '×' }

@@ -31,7 +31,7 @@ export function OverviewMovement({ data, loading, competence, kind }: { data: Da
     {loading ? <><LoadingNote>Carregando a movimentação</LoadingNote><Skeleton width="100%" height="1.4rem" /><Skeleton width="80%" height="1rem" /><Skeleton width="100%" height="1.4rem" /></> : <>
       <div className="ov-movement__totals">
         <Total side="in" label={future ? 'Receitas previstas' : 'Receitas recebidas'} value={income} />
-        <Total side="out" label={future ? 'Consumo previsto' : 'Consumo realizado'} value={consumption} />
+        <Total side="out" label={future ? 'Consumo previsto' : 'Consumo até hoje'} value={consumption} />
       </div>
       <Bar income={income} consumption={consumption} />
       {fromPj && <div role="group" aria-label="Composição das receitas">
@@ -40,7 +40,7 @@ export function OverviewMovement({ data, loading, competence, kind }: { data: Da
       </div>}
       <article className="ov-movement__result" aria-label="Receitas menos consumo">
         <p className="ov-movement__row"><span>Receitas menos consumo</span><FinancialAmount as="strong" value={result} signed tone={isPositiveAmount(result) ? 'income' : undefined} /></p>
-        <p className="ov-meta">Compras no cartão contam pelo consumo, não pelo pagamento da fatura: não é o resultado de caixa.</p>
+        <p className="ov-meta">Três resultados, três perguntas: o de caixa é o que entrou menos o que saiu da conta; este conta as compras no cartão pela data da compra; o Orçamento PF compara o consumo com a meta.</p>
       </article>
       {notIncome && <article className="ov-movement__other" aria-label="Entradas que não são receita"><Row label="Outras entradas (resgates, crédito para Pix)" value={notIncome} /></article>}
     </>}

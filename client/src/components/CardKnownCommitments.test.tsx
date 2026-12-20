@@ -11,7 +11,7 @@ it('consulta seis meses, preserva arquivados e sinaliza complementos ausentes se
   await screen.findAllByText(/Known synthetic/)
   expect(getCardPortfolio).toHaveBeenCalledTimes(6)
   expect(vi.mocked(getCardPortfolio).mock.calls.map(c => c[1])).toEqual(['2030-11', '2030-12', '2031-01', '2031-02', '2031-03', '2031-04'])
-  expect(screen.getAllByText(/Cobertura parcial de informações/)).toHaveLength(6)
+  expect(screen.getAllByText(/faltam detalhes/)).toHaveLength(6)
   expect(screen.getAllByText(/Cartão arquivado/)).toHaveLength(6)
   expect(screen.queryByRole('button')).toBeNull()
   expect(Array.from(document.querySelectorAll('details')).map(d => d.open)).toEqual([true, false, false, false, false, false])

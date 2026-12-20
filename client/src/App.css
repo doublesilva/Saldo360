@@ -212,7 +212,6 @@ button {
   margin-top: 1rem;
 }
 
-.budgets__header,
 .budget-heading,
 .budgets__section-header,
 .budget-target__header {
@@ -223,10 +222,9 @@ button {
   gap: 0.75rem;
 }
 
-.budgets__header h3,
 .budget-heading h4,
-.budgets__section-header h4,
-.budget-target h5 {
+.budgets__section-header h2,
+.budget-target h3 {
   margin: 0;
 }
 
@@ -372,7 +370,7 @@ button {
   border-radius: 0.75rem;
 }
 
-.budget-target-form h5 {
+.budget-target-form h2 {
   margin: 0;
 }
 

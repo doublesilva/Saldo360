@@ -1,12 +1,5 @@
 /* R03: orçamento com três grupos de metas (fixas, todos os cartões e categorias) e a composição de cada meta. */
 
-.budgets__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
 .budget-group {
   display: flex;
   flex-direction: column;
@@ -108,10 +101,6 @@
 }
 
 @media (max-width: 640px) {
-  .budgets__actions {
-    width: 100%;
-  }
-
   .budget-composition__main {
     flex-direction: column;
     gap: 0.15rem;

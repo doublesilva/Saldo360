@@ -1,0 +1,20 @@
+/* Componentes-base do design system (FINUX-50). Só tokens de index.css. */
+.page-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
+.page-header__context, .page-header__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
+.page-header__context > label { display: inline-flex; align-items: center; gap: var(--space-2); }
+
+.month-navigator { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.month-navigator__step { min-width: 2.75rem; min-height: 2.75rem; padding: 0; font-size: var(--text-lg); line-height: 1; border-radius: var(--radius-control); }
+.month-navigator__name { min-height: 2.75rem; min-width: 11rem; padding: 0 var(--space-3); font-weight: 600; background: transparent; border: 1px solid transparent; border-radius: var(--radius-control); }
+.month-navigator__name:hover { border-color: var(--border); }
+.month-navigator__name::first-letter { text-transform: uppercase; }
+.month-navigator__choice input { min-height: 2.75rem; min-width: 11rem; }
+.month-navigator__today { min-height: 2.75rem; }
+
+@media (max-width: 40rem) {
+  .page-header { align-items: stretch; }
+  .page-header__actions { width: 100%; justify-content: space-between; }
+  .page-header__actions > .button--primary { flex: 1 1 auto; }
+  .month-navigator__name, .month-navigator__choice input { min-width: 0; flex: 1 1 auto; }
+  .month-navigator { width: 100%; }
+}

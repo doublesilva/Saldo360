@@ -10,7 +10,7 @@ const navigationGroups = [
   { id: 'overview', label: 'Início', items: [['overview', 'Visão Geral']] },
   { id: 'agenda', label: 'Agenda', items: [['calendar', 'Agenda']] },
   { id: 'movement', label: 'Movimentações', items: [['transactions', 'Lançamentos'], ['accounts', 'Contas'], ['cards', 'Cartões'], ['transfers', 'Transferências']] },
-  { id: 'planning', label: 'Planejamento', items: [['planning', 'Plano mensal'], ['budgets', 'Orçamento'], ['goals', 'Metas'], ['planned', 'Previsões'], ['recurrences', 'Recorrências'], ['debts', 'Dívidas']] },
+  { id: 'planning', label: 'Planejamento', items: [['planning', 'Plano mensal'], ['budgets', 'Orçamento'], ['goals', 'Objetivos'], ['planned', 'Previsões'], ['recurrences', 'Recorrências'], ['debts', 'Dívidas']] },
   { id: 'settings', label: 'Mais', items: [['categories', 'Categorias'], ['settings', 'Configurações']] },
 ] as const
 

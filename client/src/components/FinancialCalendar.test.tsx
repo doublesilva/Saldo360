@@ -298,8 +298,8 @@ describe('FinancialCalendarPage — mês, calendário e compromissos', () => {
     const monthlySummary = await screen.findByLabelText('Resumo financeiro do mês')
     expect(within(monthlySummary).getAllByText(/R\$\s0,00/)).toHaveLength(6)
     for (const label of [
-      'Receitas realizadas',
-      'Despesas realizadas',
+      'Entrou na conta em receitas',
+      'Saiu da conta em despesas',
       'Receitas pendentes',
       'Despesas pendentes',
       'Receitas vencidas',
@@ -325,10 +325,10 @@ describe('FinancialCalendarPage — mês, calendário e compromissos', () => {
     render(<FinancialCalendarPage workspaceId="family-1" />)
 
     const monthlySummary = await screen.findByLabelText('Resumo financeiro do mês')
-    expect(within(monthlySummary).getByText(/Total de entradas/).parentElement?.textContent).toMatch(/R\$\s12\.792,00/)
-    expect(within(monthlySummary).getByText(/Total de saídas/).parentElement?.textContent).toMatch(/R\$\s40,00/)
+    expect(within(monthlySummary).getByText(/Total que entrou na conta/).parentElement?.textContent).toMatch(/R\$\s12\.792,00/)
+    expect(within(monthlySummary).getByText(/Total que saiu da conta/).parentElement?.textContent).toMatch(/R\$\s40,00/)
     expect(within(monthlySummary).getByText(/Transferências recebidas/).parentElement?.textContent).toMatch(/R\$\s12\.692,00/)
-    expect(within(monthlySummary).getByText('Receitas realizadas').parentElement?.textContent).toMatch(/R\$\s100,00/)
+    expect(within(monthlySummary).getByText('Entrou na conta em receitas').parentElement?.textContent).toMatch(/R\$\s100,00/)
   })
 })
 
@@ -351,7 +351,7 @@ describe('FinancialCalendarPage — navegação e filtros', () => {
     expect(await screen.findByText('Janeiro de 2027')).toBeTruthy()
     await waitFor(() => expect(calendarCalls(calls).at(-1)!.url).toContain('from=2027-01-01&through=2027-01-31'))
     await waitFor(() => expect(balanceCalls(calls).at(-1)!.url).toContain('from=2027-01-01&through=2027-01-31'))
-    await waitFor(() => expect(within(screen.getByText('Receitas realizadas').parentElement!).getByText(/↑ R\$\s101,01/)).toBeTruthy())
+    await waitFor(() => expect(within(screen.getByText('Entrou na conta em receitas').parentElement!).getByText(/↑ R\$\s101,01/)).toBeTruthy())
 
     fireEvent.click(screen.getByRole('button', { name: 'Mês anterior' }))
     expect(await screen.findByText('Dezembro de 2026')).toBeTruthy()
@@ -397,8 +397,8 @@ describe('FinancialCalendarPage — navegação e filtros', () => {
 
     fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: 'Expense' } })
 
-    await waitFor(() => expect(within(screen.getByText('Despesas realizadas').parentElement!).getByText(/↓ R\$\s765,43/)).toBeTruthy())
-    expect(within(screen.getByText('Receitas realizadas').parentElement!).getByText(/↑ R\$\s0,00/)).toBeTruthy()
+    await waitFor(() => expect(within(screen.getByText('Saiu da conta em despesas').parentElement!).getByText(/↓ R\$\s765,43/)).toBeTruthy())
+    expect(within(screen.getByText('Entrou na conta em receitas').parentElement!).getByText(/↑ R\$\s0,00/)).toBeTruthy()
   })
 
   it('abre próximos meses, respeita a conta e retorna ao calendário da competência escolhida', async () => {
@@ -486,7 +486,7 @@ describe('FinancialCalendarPage — erros, família e concorrência', () => {
 
     const navigation = await screen.findByRole('navigation', { name: 'Navegação do orçamento pessoal' })
     expect(Array.from(navigation.querySelectorAll<HTMLButtonElement>('.app-sidebar__items > button')).map((button) => button.textContent)).toEqual([
-      'Visão Geral', 'Agenda', 'Lançamentos', 'Contas', 'Cartões', 'Transferências', 'Plano mensal', 'Orçamento', 'Metas', 'Previsões', 'Recorrências', 'Dívidas', 'Categorias', 'Configurações',
+      'Visão Geral', 'Agenda', 'Lançamentos', 'Contas', 'Cartões', 'Transferências', 'Plano mensal', 'Orçamento', 'Objetivos', 'Previsões', 'Recorrências', 'Dívidas', 'Categorias', 'Configurações',
     ])
     fireEvent.click(within(navigation).getByRole('button', { name: 'Agenda' }))
 

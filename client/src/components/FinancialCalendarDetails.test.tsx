@@ -518,7 +518,7 @@ describe('FinancialCalendarDetails', () => {
     expect((screen.getByLabelText('Conta') as HTMLSelectElement).value).toBe(inactiveAccount.id)
     expect((screen.getByLabelText('Tipo') as HTMLSelectElement).value).toBe('Expense')
     expect(screen.getByRole('gridcell', { name: /20\/12\/2026/ }).getAttribute('aria-pressed')).toBe('true')
-    expect(await within(screen.getByText('Despesas realizadas').parentElement!).findByText(/R\$\s999,99/)).toBeTruthy()
+    expect(await within(screen.getByText('Saiu da conta em despesas').parentElement!).findByText(/R\$\s999,99/)).toBeTruthy()
     expect(await within(screen.getByText('Saldo no início do período').parentElement!).findByText(/R\$\s777,77/)).toBeTruthy()
   })
 
@@ -587,7 +587,7 @@ describe('FinancialCalendarDetails', () => {
 
     expect(await within(dialog).findByRole('alert')).toHaveProperty('textContent', 'Falha ao salvar a previsão (HTTP 503).')
     expect(within(dialog).getByText('Conta vencida')).toBeTruthy()
-    expect(screen.getByText('Receitas realizadas')).toBeTruthy()
+    expect(screen.getByText('Entrou na conta em receitas')).toBeTruthy()
     expect(screen.getByRole('grid')).toBeTruthy()
   })
 })

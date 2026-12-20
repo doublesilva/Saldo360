@@ -1,6 +1,6 @@
 /* Acompanhamento do mês: Meta, Consumido e Disponível lado a lado no desktop; empilhados (nessa ordem) em telas estreitas. */
 .budget-tracking { display: grid; gap: .5rem; margin: 1rem 0; padding: 1rem; border: 1px solid var(--border); border-radius: .5rem; min-width: 0; }
-.budget-tracking__head h4, .budget-tracking__head p { margin: 0; }
+.budget-tracking__head :is(h2, h4), .budget-tracking__head p { margin: 0; }
 .budget-tracking__figures { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
 .budget-figure { display: grid; gap: .15rem; align-content: start; min-width: 0; overflow-wrap: anywhere; }
 .budget-figure__label { font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }

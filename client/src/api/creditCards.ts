@@ -88,8 +88,8 @@ export const limitSourceLabels: Record<LimitSource, string> = { Bank: 'informado
 export function invoiceStatusText(invoice: CreditCardInvoice): string {
   if (invoice.beforeImport) return 'Anterior à importação'
   if (invoice.paymentStatus === 'Paid') return 'Paga'
-  if (invoice.paymentStatus === 'PartiallyPaid') return 'Parcialmente paga'
-  if (invoice.status === 'Closed') return 'Não paga'
+  if (invoice.paymentStatus === 'PartiallyPaid') return 'Paga em parte'
+  if (invoice.status === 'Closed') return 'Fechada'
   return isProjectedInvoice(invoice) ? 'Projetada' : 'Aberta'
 }
 export const isProjectedInvoice = (invoice: CreditCardInvoice) => invoice.id === null

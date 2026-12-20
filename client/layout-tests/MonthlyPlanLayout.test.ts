@@ -21,7 +21,7 @@ describe('Responsividade e contrato visual do planejamento mensal', () => {
     expect(css).toMatch(/@media \(max-width: 40rem\)/)
     expect(css).toContain('content: attr(data-label)')
     const view = read('components/MonthlyPlanView.tsx')
-    for (const label of ['Meta', 'Limite', 'Consumido', 'Projetado', 'Situação', 'Descrição', 'Vigente', 'Ações']) expect(view).toContain(`data-label="${label}"`)
+    for (const label of ['Grupo ou categoria', 'Meta', 'Consumo', 'Projetado', 'Situação', 'Descrição', 'Vigente', 'Ações']) expect(view).toContain(`data-label="${label}"`)
   })
 
   it('mantém a tabela de seis meses legível: primeira coluna fixa e células com largura mínima', () => {

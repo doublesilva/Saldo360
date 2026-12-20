@@ -131,6 +131,6 @@ describe('Contrato financeiro da Visão Geral', () => {
   it('a navegação não oferece destinos retirados na R00 nem páginas vazias', () => {
     const shell = src('components/AppShell.tsx')
     for (const retired of ['Documentos', 'Inbox', 'Importa', 'Concilia', 'Confer', 'Relatórios']) expect(shell).not.toContain(retired)
-    for (const kept of ['Visão Geral', 'Lançamentos', 'Contas', 'Cartões', 'Orçamento', 'Agenda', 'Metas']) expect(shell).toContain(`'${kept}'`)
+    for (const kept of ['Visão Geral', 'Lançamentos', 'Contas', 'Cartões', 'Orçamento', 'Agenda', 'Objetivos']) expect(shell).toContain(`'${kept}'`)
   })
 })

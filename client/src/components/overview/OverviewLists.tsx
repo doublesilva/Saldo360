@@ -86,7 +86,7 @@ export function OverviewUpcoming({ commitments, onOpenAgenda, onOpenCards, ...bl
 export function OverviewGoals({ goals, onOpen, onOpenGoal }: { goals: OverviewGoals; onOpen: () => void; onOpenGoal: (goalId: string) => void }) {
   const today = todayInSaoPaulo()
   return <section className="ov-card ov-goals" aria-labelledby="ov-goals-title">
-    <header className="ov-card__head"><h3 id="ov-goals-title">Metas</h3><button type="button" className="ov-link" onClick={onOpen}>Ver metas ›</button></header>
+    <header className="ov-card__head"><h3 id="ov-goals-title">Objetivos</h3><button type="button" className="ov-link" onClick={onOpen}>Ver objetivos ›</button></header>
     <ul className="ov-goals__list">{goals.items.map(goal => <li key={goal.goalId}>
       <div className="ov-budget__row"><button type="button" className="ov-link ov-goals__name" onClick={() => onOpenGoal(goal.goalId)}>{goal.name}</button>
         <span className="ov-goals__pct">{exceedsHundred(goal.progressPercent) || goal.funded ? 'Alvo atingido' : percentText(goal.progressPercent)}</span></div>

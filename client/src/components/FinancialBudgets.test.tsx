@@ -94,26 +94,37 @@ const body = (call: Call) => JSON.parse(String(call.init!.body)) as Record<strin
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers() })
 
 describe('FinancialBudgetsPage — metas fixas, todos os cartões e categorias', () => {
-  it('apresenta os três grupos, cada meta com limite, consumido e disponível, e navega entre competências', async () => {
+  it('apresenta os três grupos, cada meta com meta, consumo e disponível, e navega entre competências', async () => {
     const calls = mockApi()
     render(<FinancialBudgetsPage workspaceId="f1" initialCompetence="2026-10" />)
 
     const fixedCard = await screen.findByRole('article', { name: 'Meta Despesas fixas' })
-    const headings = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent)
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
     expect(headings.slice(0, 4)).toEqual(['Acompanhamento do mês', 'Despesas fixas', 'Todos os cartões', 'Categorias'])
-    expect(within(fixedCard).getByText('Limite R$ 600,00')).toBeTruthy()
-    expect(fixedCard.textContent).toMatch(/Consumido\s*R\$\s540,00/)
+    expect(within(fixedCard).getByText('Meta R$ 600,00')).toBeTruthy()
+    expect(fixedCard.textContent).toMatch(/Consumo\s*R\$\s540,00/)
     expect(fixedCard.textContent).toMatch(/Disponível\s*R\$\s60,00/)
-    expect(within(fixedCard).getByText('Perto do limite')).toBeTruthy() // o estado é texto, não só cor
+    expect(within(fixedCard).getByText('Perto da meta')).toBeTruthy() // o estado é texto, não só cor
     expect(within(fixedCard).getByRole('progressbar', { name: 'Consumo de Despesas fixas' }).getAttribute('aria-valuenow')).toBe('90')
     const cards = screen.getByRole('article', { name: 'Meta Todos os cartões' })
-    expect(cards.textContent).toMatch(/Consumido\s*R\$\s4\.200,00/)
+    expect(cards.textContent).toMatch(/Consumo\s*R\$\s4\.200,00/)
     expect(cards.textContent).toMatch(/Disponível\s*R\$\s800,00/)
     expect(screen.getByText(/Faturas com vencimento em/)).toBeTruthy()
     expect(screen.getByText(/olham os mesmos gastos por ângulos diferentes/)).toBeTruthy() // as perspectivas não são somadas
 
-    fireEvent.click(screen.getByRole('button', { name: 'Próxima competência' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Próximo mês' }))
     await waitFor(() => expect(calls.some((c) => c.url.includes('competence=2026-11'))).toBe(true))
+  })
+
+  it('página-piloto do design system: sem repetir o título, um só botão principal e o mês no seletor padrão', async () => {
+    mockApi()
+    render(<FinancialBudgetsPage workspaceId="f1" initialCompetence="2026-10" />)
+    await screen.findByRole('article', { name: 'Meta Despesas fixas' })
+    expect(screen.queryByRole('heading', { name: 'Orçamento' })).toBeNull() // o título fica só na barra superior
+    const header = screen.getByRole('group', { name: 'Mês e ações do orçamento' })
+    expect(within(header).getByRole('button', { name: /outubro de 2026, escolher outro mês/i })).toBeTruthy()
+    expect(Array.from(document.querySelectorAll('.button--primary')).map(b => b.textContent)).toEqual(['Nova meta'])
+    expect(document.body.textContent).not.toMatch(/\b\d{4}-\d{2}\b/)
   })
 
   it('mostra o excesso em texto, o limite zero sem divisão e os avisos de dados incompletos', async () => {
@@ -127,9 +138,9 @@ describe('FinancialBudgetsPage — metas fixas, todos os cartões e categorias',
     render(<FinancialBudgetsPage workspaceId="f1" initialCompetence="2026-10" onReviewClassification={review} />)
 
     const fixedCard = await screen.findByRole('article', { name: 'Meta Despesas fixas' })
-    expect(within(fixedCard).getByText('Limite excedido')).toBeTruthy()
+    expect(within(fixedCard).getByText('Acima da meta')).toBeTruthy()
     expect(fixedCard.textContent).toMatch(/Excedido em\s*R\$\s10,00/)
-    expect(within(fixedCard).getByText('Limite zero: qualquer consumo excede o limite.')).toBeTruthy()
+    expect(within(fixedCard).getByText('Meta zero: qualquer consumo passa da meta.')).toBeTruthy()
     expect(within(fixedCard).getByText('Sem referência')).toBeTruthy()
     expect(fixedCard.textContent).toMatch(/2 despesa\(s\) do mês sem tipo definido \(R\$\s55,00\) não entram nas fixas\./)
     fireEvent.click(within(fixedCard).getByRole('button', { name: 'Revisar classificação' }))
@@ -273,19 +284,19 @@ describe('FinancialBudgetsPage — Acompanhamento do mês', () => {
   const figure = (region: HTMLElement, label: string) => (within(region).getByText(label).closest('li') as HTMLElement).textContent ?? ''
   const plain = (value: string) => value.replace(/[\u00a0\u202f]/g, ' ')
 
-  it('mostra Meta, Consumido e Disponível antes da gestão do orçamento padrão, com escopo, competência e projeção separada', async () => {
+  it('mostra Meta, Consumo até hoje e Disponível antes da gestão do orçamento padrão, com escopo, competência e projeção separada', async () => {
     mockApi()
     render(<FinancialBudgetsPage workspaceId="f1" initialCompetence="2026-10" />)
     const region = await tracking()
     await waitFor(() => expect(plain(region.textContent ?? '')).toContain('R$ 12.500,00'))
     expect(plain(region.textContent ?? '')).toContain('Todas as contas PF · Outubro de 2026')
     const labels = within(region).getAllByRole('listitem').map(item => item.querySelector('.budget-figure__label')?.textContent)
-    expect(labels).toEqual(['Meta', 'Consumido', 'Disponível'])
+    expect(labels).toEqual(['Meta', 'Consumo até hoje', 'Disponível'])
     expect(plain(figure(region, 'Meta'))).toContain('R$ 12.500,00')
-    expect(plain(figure(region, 'Consumido'))).toContain('R$ 5.000,00')
+    expect(plain(figure(region, 'Consumo até hoje'))).toContain('R$ 5.000,00')
     expect(plain(figure(region, 'Disponível'))).toContain('R$ 5.000,00')
     expect(plain(region.textContent ?? '')).toContain('Projetado: total previsto de R$ 7.500,00')
-    expect(plain(region.textContent ?? '')).toContain('não é consumo realizado')
+    expect(plain(region.textContent ?? '')).toContain('não o consumo até hoje')
     const panel = await screen.findByText(/Orçamento padrão ·/)
     expect(region.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Histórico de alterações' }).compareDocumentPosition(region) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
@@ -297,7 +308,7 @@ describe('FinancialBudgetsPage — Acompanhamento do mês', () => {
     const region = await tracking()
     await waitFor(() => expect(figure(region, 'Meta')).toContain('Meta não definida'))
     expect(figure(region, 'Disponível')).toContain('Indisponível')
-    expect(plain(figure(region, 'Consumido'))).toContain('R$ 5.000,00')
+    expect(plain(figure(region, 'Consumo até hoje'))).toContain('R$ 5.000,00')
   })
 
   it('meta zero é um valor válido (R$ 0,00), diferente de meta ausente', async () => {
@@ -308,11 +319,11 @@ describe('FinancialBudgetsPage — Acompanhamento do mês', () => {
     expect(figure(region, 'Meta')).not.toContain('Meta não definida')
   })
 
-  it('estouro: texto "Meta estourada" com o excesso do servidor, além da cor', async () => {
+  it('estouro: texto "Acima da meta" com o excesso do servidor, além da cor', async () => {
     mockApi({ pf: () => ({ total: total({ status: 'Exceeded', margin: null, excess: '800.00', projected: '13300.00' }) }) })
     render(<FinancialBudgetsPage workspaceId="f1" initialCompetence="2026-10" />)
     const region = await tracking()
-    await waitFor(() => expect(figure(region, 'Disponível')).toContain('Meta estourada'))
+    await waitFor(() => expect(figure(region, 'Disponível')).toContain('Acima da meta'))
     expect(plain(figure(region, 'Disponível'))).toContain('R$ 800,00 acima da meta')
   })
 
@@ -362,7 +373,7 @@ describe('FinancialBudgetsPage — Acompanhamento do mês', () => {
     render(<FinancialBudgetsPage workspaceId="f1" initialCompetence="2026-10" onNavigateToAgenda={agenda} />)
     const region = await tracking()
     await waitFor(() => expect(plain(figure(region, 'Meta'))).toContain('R$ 12.500,00'))
-    fireEvent.click(screen.getByRole('button', { name: 'Próxima competência' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Próximo mês' }))
     await waitFor(() => expect(within(region).getByText('Carregando o acompanhamento…')).toBeTruthy())
     expect(plain(region.textContent ?? '')).not.toContain('R$ 12.500,00')
     expect(plain(region.textContent ?? '')).toContain('Novembro de 2026')
@@ -387,7 +398,7 @@ describe('FinancialBudgetsPage — Acompanhamento do mês', () => {
     const region = await tracking()
     expect(await within(region).findByText(/Há cartão sem conta pagadora/)).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Próxima competência' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Próximo mês' }))
     await waitFor(() => expect(within(region).getByText('Carregando o acompanhamento…')).toBeTruthy())
     expect(within(region).queryByText(/Há cartão sem conta pagadora/)).toBeNull()
     expect(within(region).queryByText('Dado parcial.')).toBeNull()
@@ -441,7 +452,7 @@ describe('FinancialBudgetsPage — Acompanhamento do mês', () => {
     expect(await screen.findByRole('article', { name: 'Meta Despesas fixas' })).toBeTruthy()
     expect(screen.getByText(/Orçamento padrão ·/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Ver na Agenda' })); expect(agenda).toHaveBeenCalledWith('2026-10')
-    fireEvent.click(screen.getByRole('button', { name: 'Próxima competência' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Próximo mês' }))
     expect(await within(region).findByText('Não foi possível carregar o acompanhamento deste mês.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Ver na Agenda' })); expect(agenda).toHaveBeenLastCalledWith('2026-11')
     fail = false
@@ -461,9 +472,9 @@ describe('FinancialBudgetsPage — Acompanhamento do mês', () => {
     render(<FinancialBudgetsPage workspaceId="f1" initialCompetence="2026-10" />)
     const region = await tracking()
     await waitFor(() => expect(pending['10']).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: 'Próxima competência' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Próximo mês' }))
     await waitFor(() => expect(pending['11']).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: 'Próxima competência' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Próximo mês' }))
     await waitFor(() => expect(plain(figure(region, 'Meta'))).toContain('R$ 3.000,00'))
     pending['11'](); pending['10']() // respostas antigas chegam por último
     await new Promise(resolve => setTimeout(resolve, 40))

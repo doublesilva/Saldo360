@@ -27,21 +27,21 @@ export function BudgetTargetCard({ workspaceId, budgetId, target, run, title, ca
 
   return <article className={`budget-target${exceeded ? ' budget-target--exceeded' : ''}`} aria-label={`Meta ${title}`}>
     <div className="budget-target__header">
-      <div><h5>{title}{target.category && !target.category.isActive && <span className="meta"> (inativa)</span>}</h5><span className="meta">Limite {formatBrlDecimal(run.planned)}</span></div>
+      <div><h3>{title}{target.category && !target.category.isActive && <span className="meta"> (inativa)</span>}</h3><span className="meta">Meta {formatBrlDecimal(run.planned)}</span></div>
       {run.coverage.noCards
         ? <span className="budget-badge">Sem cartões cadastrados</span>
         : <span className={`budget-badge budget-badge--${run.status}`}><span aria-hidden="true">{statusIcons[run.status]}</span> {statusLabels[run.status]}</span>}
     </div>
     <div className="budget-target__values">
-      <span>Consumido <FinancialAmount as="strong" value={run.consumed} /></span>
+      <span>Consumo <FinancialAmount as="strong" value={run.consumed} /></span>
       <span>{exceeded ? 'Excedido em' : 'Disponível'} <FinancialAmount as="strong" value={exceeded ? run.exceededAmount : run.available} /></span>
     </div>
     <div className="budget-progress" role="progressbar" aria-label={`Consumo de ${title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentNow(run.consumptionPercentage)}
-      aria-valuetext={run.consumptionPercentage === null ? 'sem referência percentual' : `${percentText(run.consumptionPercentage)} consumido`}>
+      aria-valuetext={run.consumptionPercentage === null ? 'sem referência percentual' : `${percentText(run.consumptionPercentage)} da meta`}>
       <div className="budget-progress__bar" style={{ width: barWidth(run.consumptionPercentage) }} />
-      <span>{run.consumptionPercentage === null ? 'Sem referência' : `${percentText(run.consumptionPercentage)} consumido`}</span>
+      <span>{run.consumptionPercentage === null ? 'Sem referência' : `${percentText(run.consumptionPercentage)} da meta`}</span>
     </div>
-    {zeroLimit && <p className="meta">Limite zero: qualquer consumo excede o limite.</p>}
+    {zeroLimit && <p className="meta">Meta zero: qualquer consumo passa da meta.</p>}
     {run.coverage.noCards
       ? <p className="notice" role="status">Nenhum cartão cadastrado: não há consumo de cartões para medir (isto não é um zero confirmado).</p>
       : noMovement && <p className="meta">Sem movimento nesta competência.</p>}

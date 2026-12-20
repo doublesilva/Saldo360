@@ -60,7 +60,7 @@ describe('Orçamento padrão (T12.1)', () => {
   it('mostra o consumido e o disponível da meta, e só lê dados ao carregar', async () => {
     const calls = stub()
     draw()
-    expect(text(await row('Todos os cartões'))).toContain('Consumido R$ 1.000,00 · Disponível R$ 4.400,00')
+    expect(text(await row('Todos os cartões'))).toContain('Consumo R$ 1.000,00 · Disponível R$ 4.400,00')
     expect(calls.every(call => call.method === 'GET')).toBe(true)
   })
 

@@ -82,7 +82,7 @@ function GoalRow({ row, global, panel }: { row: Row; global: boolean; panel: Pan
         <span className="ov-mono">{money(row.projected)}{tone !== 'none' && <> / {money(row.target)}</>}</span>
         <span className="ov-goal-row__diff">{difference}</span></div>
       <dl className="ov-goal-row__parts" aria-label={`Composição de ${row.title}`}>
-        <div><dt>Consumo realizado</dt><dd className="ov-mono">{money(row.realized)}</dd></div>
+        <div><dt>Consumo até hoje</dt><dd className="ov-mono">{money(row.realized)}</dd></div>
         <div><dt>Consumo comprometido</dt><dd className="ov-mono">{money(row.committed)}</dd></div>
         <div><dt>Consumo estimado</dt><dd className="ov-mono">{money(row.estimated)}</dd></div>
       </dl>

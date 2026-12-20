@@ -58,9 +58,9 @@ export function OverviewFinancialHealth({ data, onNavigate }: { data: DashboardO
         {accountId && <button className="ov-link" type="button" onClick={() => onNavigate('planning', { planningTab: 'six', competence: data.competence, recoveryScope: { kind: 'account', accountId } })}>Ver trajetória ›</button>}
       </article>
       <article><h5>Reserva e proteção</h5>
-        {reserve && <><p className="ov-meta">{reserve.name} · Valor alocado no orçamento pessoal</p><FinancialAmount className="ov-mono" value={reserve.allocated} /><p className="ov-meta">Meta: {money(reserve.target)}</p></>}
+        {reserve && <><p className="ov-meta">{reserve.name} · Valor alocado no orçamento pessoal</p><FinancialAmount className="ov-mono" value={reserve.allocated} /><p className="ov-meta">Objetivo: {money(reserve.target)}</p></>}
         <p className="ov-meta">Cobertura de despesas essenciais indisponível.</p>
-        <button className="ov-link" type="button" onClick={() => onNavigate('goals', reserve ? { goalId: reserve.goalId } : undefined)}>Ver metas e reservas ›</button>
+        <button className="ov-link" type="button" onClick={() => onNavigate('goals', reserve ? { goalId: reserve.goalId } : undefined)}>Ver objetivos e reservas ›</button>
       </article>
     </div>
     <FinancialPosition allocated={reserve?.allocated} asOf={data.asOf} />

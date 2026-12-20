@@ -116,7 +116,7 @@ function CalendarBudgetTotals({ total, partial }: { total: BudgetControlTotal; p
       </div>
       <dl className="calendar-budget__totals">
         <CalendarBudgetValue label="Meta" value={total.target ?? '0.00'} />
-        <CalendarBudgetValue label="Realizado" value={total.realized} />
+        <CalendarBudgetValue label="Consumo até hoje" value={total.realized} />
         <CalendarBudgetValue label="Comprometido" value={total.committed} />
         <CalendarBudgetValue label="Estimado" value={total.estimated} />
         <CalendarBudgetValue label="Consumo projetado" value={total.projected} />

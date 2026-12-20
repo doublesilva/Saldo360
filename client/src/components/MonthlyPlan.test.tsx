@@ -117,9 +117,9 @@ describe('PlanningHub — plano mensal', () => {
     expect(text(food)).toContain('conta R$ 400,00 + cartão R$ 200,00')
     expect(text(food)).toContain('R$ 700,00')
     expect(text(food)).toContain('R$ 1.800,00')
-    expect(text(food)).toContain('Dentro do limite')
+    expect(text(food)).toContain('Dentro da meta')
     const cards = goals.getByRole('row', { name: /Todos os cartões/ })
-    expect(text(cards)).toContain('Perto do limite')
+    expect(text(cards)).toContain('Perto da meta')
     expect(text(cards)).toContain('excederia em R$ 100,00 com o previsto')
     // A meta total vem do mesmo resumo da página Orçamento.
     expect(await goals.findByText('R$ 9.000,00', { normalizer: value => value.replace(/\s/g, ' ') })).toBeTruthy()

@@ -145,12 +145,12 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     expect(screen.getByRole('heading', { level: 2 }).textContent).toContain('Outubro de 2026')
     // O guia e a recuperação têm consultas próprias: um entra e a outra sai depois do resumo. Vale a composição final.
     await waitFor(() => expect(screen.getAllByRole('heading', { level: 3 }).map(title)).toEqual([
-      'Resumo do mês', 'Evolução do saldo', 'Resultado orçamentário', 'Orçamento PF', 'Próximas ações', 'Configure seu orçamento', 'Orçamento mensal', 'Evolução financeira', 'Últimos lançamentos', 'Contas', 'Próximos compromissos', 'Metas',
+      'Resumo do mês', 'Evolução do saldo', 'Resultado orçamentário', 'Orçamento PF', 'Próximas ações', 'Configure seu orçamento', 'Orçamento mensal', 'Evolução financeira', 'Últimos lançamentos', 'Contas', 'Próximos compromissos', 'Objetivos',
       'Investigar', 'Fluxo de caixa PF e PJ', 'Resultado do mês', 'Composição do fluxo de caixa',
     ]))
     const order = ['Resumo do mês', 'Próximas ações', 'Orçamento mensal', 'Evolução financeira', 'Investigar', 'Fluxo de caixa PF e PJ', 'Resultado do mês', 'Composição do fluxo de caixa', 'Saldo e cheque especial'].map(name => document.body.innerHTML.indexOf(name))
     expect(order.every((index, position) => index > 0 && (position === 0 || index > order[position - 1]))).toBe(true)
-    expect(within(screen.getByRole('complementary', { name: 'Contas, compromissos e metas' })).getAllByRole('heading').map(title)).toEqual(['Contas', 'Próximos compromissos', 'Metas'])
+    expect(within(screen.getByRole('complementary', { name: 'Contas, compromissos e objetivos' })).getAllByRole('heading').map(title)).toEqual(['Contas', 'Próximos compromissos', 'Objetivos'])
   })
 
   it('os painéis antigos não existem, nem escondidos em expansões', async () => {
@@ -1186,14 +1186,14 @@ describe('Visão Geral — contas, compromissos, metas e lançamentos', () => {
 
   it('metas ativas aparecem compactas; sem metas ativas o bloco não ocupa espaço', async () => {
     mockApi(); renderPage()
-    const goals = await findCard('Metas')
+    const goals = await findCard('Objetivos')
     expect(text(goals)).toContain('Reserva de emergência'); expect(text(goals)).toContain('25,0%')
     fireEvent.click(within(goals).getByRole('button', { name: 'Reserva de emergência' }))
     expect(navigations.at(-1)).toEqual({ section: 'goals', context: { goalId: 'g1' } })
     cleanup()
     mockApi({ overview: withSummary({ goals: { ...overview.goals, items: [], activeCount: 0 } }) }); renderPage()
     await loaded()
-    expect(screen.queryByRole('region', { name: 'Metas' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Objetivos' })).toBeNull()
   })
 
   it('quem aguarda classificação é classificado na própria linha: grava só a categoria e recarrega a Visão Geral', async () => {
@@ -1345,7 +1345,7 @@ describe('Visão Geral — saldo e cheque especial (T14.3)', () => {
     mockApi(); renderPage()
     const budget = await findCard('Orçamento mensal')
     await waitFor(() => expect(text(budget)).toContain('O orçamento PF considera todas as contas PF, independentemente da conta escolhida no topo.'))
-    expect(text(within(budget).getByLabelText('Composição de Cartões de crédito'))).toBe('Consumo realizadoR$ 2.000,00Consumo comprometidoR$ 500,00Consumo estimadoR$ 1.000,00')
+    expect(text(within(budget).getByLabelText('Composição de Cartões de crédito'))).toBe('Consumo até hojeR$ 2.000,00Consumo comprometidoR$ 500,00Consumo estimadoR$ 1.000,00')
   })
 })
 
@@ -1366,7 +1366,7 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
     expect(within(summary()).queryByRole('article', { name: 'Saldo atual' })).toBeNull()
     expect(text(within(top).getByRole('article', { name: 'Receitas previstas' }))).toContain('R$ 9.300,00')
     expect(text(within(top).getByRole('article', { name: 'Consumo previsto' }))).toContain('R$ 8.000,00')
-    expect(within(top).queryByRole('article', { name: 'Receitas recebidas' })).toBeNull(); expect(within(top).queryByRole('article', { name: 'Consumo realizado' })).toBeNull()
+    expect(within(top).queryByRole('article', { name: 'Receitas recebidas' })).toBeNull(); expect(within(top).queryByRole('article', { name: 'Consumo até hoje' })).toBeNull()
   })
 
   it('num mês encerrado mostra o saldo de abertura e o de fechamento do mês, não o saldo de hoje do banco', async () => {
@@ -1442,9 +1442,9 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
     // Mês corrente: o resultado de caixa do topo é o projetado até o fim do mês; o orçamentário, ao lado, é o realizado até hoje, e cada um diz o seu período.
     expect(text(within(top).getByRole('article', { name: 'Resultado de caixa projetado' }))).toContain('01 a 31/10/2026 · ')
     expect(text(movement())).toContain('01 a 16/10/2026 · realizado até hoje')
-    expect(text(within(movement()).getByRole('article', { name: 'Receitas menos consumo' }))).toBe('Receitas menos consumo-R$ 750,00Compras no cartão contam pelo consumo, não pelo pagamento da fatura: não é o resultado de caixa.')
+    expect(text(within(movement()).getByRole('article', { name: 'Receitas menos consumo' }))).toBe('Receitas menos consumo-R$ 750,00Três resultados, três perguntas: o de caixa é o que entrou menos o que saiu da conta; este conta as compras no cartão pela data da compra; o Orçamento PF compara o consumo com a meta.')
     expect(text(within(movement()).getByRole('article', { name: 'Receitas recebidas' }))).toContain('R$ 450,00')
-    expect(text(within(movement()).getByRole('article', { name: 'Consumo realizado' }))).toContain('R$ 1.200,00')
+    expect(text(within(movement()).getByRole('article', { name: 'Consumo até hoje' }))).toContain('R$ 1.200,00')
     const budget = budgetTop()
     expect(text(budget)).toContain('60,0% da meta'); expect(text(budget)).toContain('R$ 7.500,00Consumo projetado · Meta de R$ 12.500,00'); expect(text(budget)).toContain('Restam R$ 5.000,00')
     expect(text(budget)).toContain('Realizado R$ 5.000,00'); expect(text(budget)).toContain('Ainda previsto R$ 2.500,00')

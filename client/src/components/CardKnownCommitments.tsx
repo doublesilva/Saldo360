@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getCardPortfolio, invoiceKey, invoiceStatusText, isProjectedInvoice, type CardPortfolioItem } from '../api/creditCards'
-import { formatBrlDecimal } from '../money'
+import { formatMonthYear } from '../dates'
+import { formatBrlDecimal, formatDate } from '../money'
 
 const obligationCount = ({ month, card }: { month: string; card: CardPortfolioItem }) =>
   (card.invoices?.reduce((n, i) => n + i.installmentCount, 0) ?? 0) + card.unlinkedObligations.filter(o => o.competence?.slice(0, 7) === month).length
@@ -18,15 +19,15 @@ export function CardKnownCommitments({ workspaceId, cardId, month }: { workspace
       .catch(() => { if (!controller.signal.aborted) setResult({ key, rows: [], error: true }) })
     return () => controller.abort()
   }, [workspaceId, cardId, month, key])
-  return <section aria-label="Compromissos conhecidos"><h5>Compromissos conhecidos — seis meses</h5><p className="meta">Faturas e parcelas importadas sem fatura, sem contar estimativas. Este total não é uma fatura oficial fechada nem valor líquido após pagamentos. O limite inclui também outros períodos e desconta pagamentos.</p>
+  return <section aria-label="Compromissos conhecidos"><h5>Compromissos conhecidos — seis meses</h5><p className="meta">Faturas e parcelas importadas sem fatura, sem contar estimativas. Este total não é uma fatura fechada pelo banco nem o que falta pagar. O limite inclui também outros períodos e desconta pagamentos.</p>
     {error && <p role="alert">Não foi possível carregar a composição.</p>}
     {result?.key !== key && <p role="status">Carregando composição…</p>}
-    {rows.map(r => <details className="invoice-details" key={r.month} open={r.month === month}><summary>{r.month} · Total conhecido {formatBrlDecimal(r.card.knownPeriodTotal)} · {obligationCount(r) > 0 && `${obligationCount(r)} obrigações · `}{r.card.incompleteDetailsCount || r.card.unassignedCompetenceCount ? "Cobertura parcial" : r.card.invoices?.some(isProjectedInvoice) ? "Fatura ainda projetada" : "Dados conhecidos"}{r.card.unlinkedObligations.length > 0 && " · pendente de conciliação"}</summary><p>Faturas, sem estimativas: {formatBrlDecimal(r.card.knownInvoiceTotal ?? r.card.invoiceTotal)} · Sem vínculo: {formatBrlDecimal(r.card.unlinkedPeriodAmount)}</p>
-      {r.card.unassignedCompetenceCount > 0 && <p role="status">Cobertura parcial: {r.card.unassignedCompetenceCount} obrigações sem competência, não somadas ao mês.</p>}
-      {r.card.incompleteDetailsCount > 0 && <p role="status">Cobertura parcial de informações complementares: {r.card.incompleteDetailsCount} registros. Valores conhecidos preservados.</p>}
+    {rows.map(r => <details className="invoice-details" key={r.month} open={r.month === month}><summary>{formatMonthYear(`${r.month}-01`)} · Total conhecido {formatBrlDecimal(r.card.knownPeriodTotal)} · {obligationCount(r) > 0 && `${obligationCount(r)} ${obligationCount(r) === 1 ? 'compromisso' : 'compromissos'} · `}{r.card.incompleteDetailsCount || r.card.unassignedCompetenceCount ? "Cobertura parcial" : r.card.invoices?.some(isProjectedInvoice) ? "Fatura ainda projetada" : "Sem estimativa"}{r.card.unlinkedObligations.length > 0 && " · há item sem vínculo"}</summary><p>Faturas, sem estimativas: {formatBrlDecimal(r.card.knownInvoiceTotal ?? r.card.invoiceTotal)} · Sem vínculo: {formatBrlDecimal(r.card.unlinkedPeriodAmount)}</p>
+      {r.card.unassignedCompetenceCount > 0 && <p role="status">Cobertura parcial: {r.card.unassignedCompetenceCount} compromisso(s) sem mês de fatura, não somados ao mês.</p>}
+      {r.card.incompleteDetailsCount > 0 && <p role="status">Cobertura parcial: faltam detalhes de {r.card.incompleteDetailsCount} item(ns). Os valores conhecidos estão preservados.</p>}
       <p>Pagamentos registrados: {formatBrlDecimal(r.card.paidPeriodAmount)} · Falta pagar: {formatBrlDecimal(r.card.outstandingPeriodAmount)}{r.card.invoices?.some(i => i.provisional) && ' (com estimativas)'}{r.card.isArchived && ' · Cartão arquivado: histórico preservado'}</p>
-      {r.card.invoices?.map(i => <div key={invoiceKey(i)}><p>{isProjectedInvoice(i) ? 'Fatura estimada' : 'Fatura registrada'} · vence {i.dueDate} · {invoiceStatusText(i)}</p><ul>{i.installments.map(p => <li key={p.installmentId}>{p.purchaseId === '00000000-0000-0000-0000-000000000000' ? 'Parcela importada vinculada' : 'Parcela de compra registrada'} — {p.purchaseDescription} · {p.installmentNumber ?? '?'}/{p.installmentCount ?? '?'} · {formatBrlDecimal(p.amount)}</li>)}</ul></div>)}
-      <ul>{r.card.unlinkedObligations.map(o => <li key={o.id}>Importada — {o.description} · {o.number ?? '?'}/{o.count ?? '?'} · {formatBrlDecimal(o.amount)} · vencimento {o.dueDate ?? 'não informado'} · sem fatura · origem {o.sourceSystem ?? 'não informada'}{!o.competence && ' · competência desconhecida'}</li>)}</ul>
+      {r.card.invoices?.map(i => <div key={invoiceKey(i)}><p>{isProjectedInvoice(i) ? 'Fatura estimada' : 'Fatura registrada'} · vence {formatDate(i.dueDate)} · {invoiceStatusText(i)}</p><ul>{i.installments.map(p => <li key={p.installmentId}>{p.purchaseId === '00000000-0000-0000-0000-000000000000' ? 'Parcela importada vinculada' : 'Parcela de compra registrada'} — {p.purchaseDescription} · {p.installmentNumber ?? '?'}/{p.installmentCount ?? '?'} · {formatBrlDecimal(p.amount)}</li>)}</ul></div>)}
+      <ul>{r.card.unlinkedObligations.map(o => <li key={o.id}>Importada — {o.description} · {o.number ?? '?'}/{o.count ?? '?'} · {formatBrlDecimal(o.amount)} · vencimento {o.dueDate ? formatDate(o.dueDate) : 'não informado'} · sem fatura{!o.competence && ' · mês da fatura desconhecido'}</li>)}</ul>
     </details>)}
   </section>
 }

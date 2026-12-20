@@ -203,7 +203,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
         {evolution}
         {recent}
       </div>
-      <aside className="ov-grid__side" aria-label="Contas, compromissos e metas">
+      <aside className="ov-grid__side" aria-label="Contas, compromissos e objetivos">
         {accounts}
         {upcoming}
         {goals}

@@ -5,7 +5,7 @@ import { dateTime, dayTime } from './overviewText'
 
 /** Nome de cada bloco de qualidade do servidor, na linguagem da tela. */
 const blockLabels: Record<string, string> = {
-  accounts: 'Saldos das contas', commitments: 'Agenda', cardPayments: 'Faturas dos cartões', goals: 'Metas', budget: 'Orçamento', recent: 'Lançamentos',
+  accounts: 'Saldos das contas', commitments: 'Agenda', cardPayments: 'Faturas dos cartões', goals: 'Objetivos', budget: 'Orçamento', recent: 'Lançamentos',
   classification: 'Classificação', transfers: 'Transferências', cashFlow: 'Fluxo de caixa', reconciliation: 'Conciliação com o banco', monthlyResult: 'Resultado do mês',
   balanceBridge: 'Ponte entre o saldo de hoje e o fechamento',
 }

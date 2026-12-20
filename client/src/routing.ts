@@ -3,12 +3,13 @@
 // A API continua responsável por autorizar e resolver o escopo; aqui só se valida o formato e se descarta o que não for reconhecido.
 
 export const sectionPaths = {
-  overview: '/', transactions: '/lancamentos', accounts: '/contas', cards: '/cartoes', budgets: '/orcamento', calendar: '/agenda', goals: '/metas', planning: '/planejamento',
+  overview: '/', transactions: '/lancamentos', accounts: '/contas', cards: '/cartoes', budgets: '/orcamento', calendar: '/agenda', goals: '/objetivos', planning: '/planejamento',
   categories: '/categorias', recurrences: '/recorrencias', planned: '/previsoes', transfers: '/transferencias', debts: '/dividas', settings: '/configuracoes', automation: '/automacao',
 } as const
 
 export type RouteSection = keyof typeof sectionPaths
-const sectionByPath = new Map<string, RouteSection>((Object.entries(sectionPaths) as [RouteSection, string][]).map(([section, path]) => [path, section]))
+const sectionByPath = new Map<string, RouteSection>([...(Object.entries(sectionPaths) as [RouteSection, string][]).map(([section, path]) => [path, section] as const),
+  ['/metas', 'goals'] as const]) // endereço antigo de Objetivos, mantido para links salvos
 
 export const planningTabParams = { monthly: 'plano-mensal', projection: 'projecao', six: 'seis-meses', calendar: 'dias-uteis', scenarios: 'cenarios' } as const
 export type PlanningTabKey = keyof typeof planningTabParams
@@ -88,7 +89,7 @@ export const unavailableAccountNotice = 'A conta do link não está disponível.
 
 /** Destino em linguagem simples ("Entre para abrir a Agenda"). */
 export const sectionPhrases: Record<RouteSection, string> = {
-  overview: 'a Visão Geral', transactions: 'os Lançamentos', accounts: 'as Contas', cards: 'os Cartões', budgets: 'o Orçamento', calendar: 'a Agenda', goals: 'as Metas', planning: 'o Plano mensal',
+  overview: 'a Visão Geral', transactions: 'os Lançamentos', accounts: 'as Contas', cards: 'os Cartões', budgets: 'o Orçamento', calendar: 'a Agenda', goals: 'os Objetivos', planning: 'o Plano mensal',
   categories: 'as Categorias', recurrences: 'as Recorrências', planned: 'as Previsões', transfers: 'as Transferências', debts: 'as Dívidas', settings: 'as Configurações', automation: 'a Automação',
 }
 

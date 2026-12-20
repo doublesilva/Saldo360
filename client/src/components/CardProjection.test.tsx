@@ -196,7 +196,7 @@ describe('FinancialCreditCardsPage — abas de visão e planejamento', () => {
     render(<FinancialCreditCardsPage workspaceId="w" />)
     await screen.findAllByText('Platinum')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Visão geral' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Resumo' }))
     expect(await screen.findByRole('article', { name: 'Platinum' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Planejamento' }))
     expect(await screen.findByRole('heading', { name: 'Planejamento dos cartões' })).toBeTruthy()

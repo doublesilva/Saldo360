@@ -62,7 +62,7 @@ describe('pontos parciais da Visão Geral', () => {
 
   it('bloco que não pôde ser lido diz que os valores dele não aparecem', () => {
     const [point] = qualityPoints(quality({ goals: { state: 'Unavailable', reasons: ['GoalCoverage'] } }), null)
-    expect([point.label, point.state]).toEqual(['Metas', 'Unavailable'])
+    expect([point.label, point.state]).toEqual(['Objetivos', 'Unavailable'])
     expect(point.reasons[0]).toContain('os valores dele não aparecem')
   })
 })

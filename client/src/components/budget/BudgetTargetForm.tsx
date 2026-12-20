@@ -54,7 +54,7 @@ export function BudgetTargetForm({ workspaceId, competence, budget, categories, 
   }
 
   return <form className="budget-target-form" onSubmit={submit} noValidate aria-label="Nova meta">
-    <h5>Nova meta</h5>
+    <h2>Nova meta</h2>
     <p className="meta">Competência: <strong>{formatMonthYear(`${competence}-01`)}</strong></p>
     <label htmlFor="budget-target-type">Tipo de meta</label>
     <select id="budget-target-type" value={grouping} onChange={(event) => { setGrouping(event.target.value as BudgetGroupingType); setError(null) }}>

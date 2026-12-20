@@ -48,7 +48,7 @@ describe('FinancialCreditCardsPage', () => {
     render(<FinancialCreditCardsPage workspaceId="workspace" onChanged={changed} />)
     await screen.findAllByText('Platinum')
     fireEvent.change(screen.getByLabelText('Competência das faturas'), { target: { value: '2030-11' } })
-    fireEvent.click(await screen.findByRole('button', { name: /2030-11.*Provisória/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /novembro de 2030.*o valor ainda pode mudar/i }))
     fireEvent.click(screen.getByRole('button', { name: 'Adicionar lançamento' }))
     expect((screen.getByLabelText('Primeira competência pendente (opcional para compra nova)') as HTMLInputElement).value).toBe('2030-11')
     fireEvent.change(screen.getByLabelText('Descrição'), { target: { value: 'Compra sintética' } })
@@ -95,7 +95,7 @@ describe('FinancialCreditCardsPage', () => {
     expect(screen.getByText('Manual')).toBeTruthy()
     expect(screen.getAllByText('Cartões').length).toBeGreaterThan(0)
     expect((await screen.findByLabelText('Resumo dos cartões')).textContent).toContain('Faturas da competência')
-    expect(Array.from(screen.getByLabelText('Resumo dos cartões').querySelectorAll('dt')).map(d => d.textContent)).toEqual(['Faturas da competência', 'Falta pagar — inclui sem vínculo', 'Pagamentos registrados', 'Limite disponível — ativos'])
+    expect(Array.from(screen.getByLabelText('Resumo dos cartões').querySelectorAll('dt')).map(d => d.textContent)).toEqual(['Faturas da competência', 'Falta pagar, com itens sem vínculo', 'Pagamentos registrados', 'Limite disponível dos cartões ativos'])
   })
 
   it('notifica a família após arquivar para invalidar Agenda, Contas e Orçamentos', async () => {
@@ -136,9 +136,9 @@ describe('FinancialCreditCardsPage — limite e situação calculados no servido
 
   it('fatura quitada por estorno aparece paga, sem pendência nem botão de pagamento', async () => {
     open([invoice], { creditLimit: '10000.00', usedLimit: '4000.00', availableLimit: '6000.00', overLimitAmount: '0.00', source: 'Bank' })
-    const entry = await screen.findByRole('button', { name: /Fechada oficial/ })
+    const entry = await screen.findByRole('button', { name: /Fechada pelo banco/ })
     expect(plain(entry)).toContain('Paga · falta pagar R$ 0,00')
-    expect(screen.queryByText(/Parcialmente paga/)).toBeNull()
+    expect(screen.queryByText(/Paga em parte/)).toBeNull()
     expect(document.body.textContent).toContain('(informado pelo banco)')
     fireEvent.click(entry)
     expect(plain(await screen.findByText(/Abatido por estornos/))).toContain('R$ 50,00')
@@ -147,7 +147,7 @@ describe('FinancialCreditCardsPage — limite e situação calculados no servido
 
   it('limite sem base aparece indisponível, nunca zero', async () => {
     open([], { creditLimit: '10000.00', usedLimit: null, availableLimit: null, overLimitAmount: '0.00', source: 'Unavailable' })
-    await waitFor(() => expect(plain(screen.getByLabelText('Resumo dos cartões'))).toContain('Limite disponível — ativosIndisponível'))
+    await waitFor(() => expect(plain(screen.getByLabelText('Resumo dos cartões'))).toContain('Limite disponível dos cartões ativosIndisponível'))
     expect(plain(document.querySelector('.credit-card-list__usage'))).toContain('Utilizado Indisponível · Disponível Indisponível')
     expect(screen.queryByRole('progressbar')).toBeNull()
   })
@@ -155,7 +155,7 @@ describe('FinancialCreditCardsPage — limite e situação calculados no servido
   it('fatura aberta diz que o total é estimado e quanto já está registrado', async () => {
     open([{ ...invoice, status: 'Open', paidAmount: '0.00', creditedAmount: '0.00', remainingAmount: '300.00', registeredAmount: '120.00', provisional: true, paymentStatus: 'Unpaid' }], { creditLimit: '10000.00', usedLimit: '120.00', availableLimit: '9880.00', overLimitAmount: '0.00', source: 'Saldo360' })
     await waitFor(() => expect(plain(document.querySelector('.credit-card-list__usage'))).toContain('Fatura R$ 300,00 (estimada)'))
-    fireEvent.click(await screen.findByRole('button', { name: /Provisória/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /o valor ainda pode mudar/ }))
     expect(plain(await screen.findByText(/Itens registrados abaixo/))).toContain('R$ 120,00. O total inclui compras pendentes e estimativas')
   })
 })

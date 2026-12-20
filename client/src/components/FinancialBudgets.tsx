@@ -12,7 +12,9 @@ import {
   type FinancialBudgetTarget,
   type FinancialBudgetTargetExecution,
 } from '../api/budgets'
-import { addCalendarMonths, formatMonthYear, startOfMonth, todayInSaoPaulo } from '../dates'
+import { formatMonthYear, startOfMonth, todayInSaoPaulo } from '../dates'
+import { MonthNavigator } from './ui/MonthNavigator'
+import { PageHeader } from './ui/PageHeader'
 import { FinancialAmount } from './FinancialAmount'
 import { BudgetTargetCard } from './budget/BudgetTargetCard'
 import { BudgetTracking } from './budget/BudgetTracking'
@@ -90,21 +92,17 @@ export function FinancialBudgetsPage({ workspaceId, initialCompetence, initialGr
     return () => controller.abort()
   }, [workspaceId, competence, reloadKey, externalRefreshKey])
 
-  const moveMonth = (offset: number) => {
+  const selectMonth = (month: string) => {
+    if (month === competence) return
     setState({ kind: 'loading' })
     setOpenTarget(null)
-    setCompetence((month) => addCalendarMonths(`${month}-01`, offset).slice(0, 7))
+    setCompetence(month)
   }
   const refresh = () => {
     setState({ kind: 'loading' })
     setNotice(null)
     setForm(null)
     setReloadKey((value) => value + 1)
-  }
-  const selectCurrentMonth = () => {
-    setState({ kind: 'loading' })
-    setOpenTarget(null)
-    setCompetence(startOfMonth(todayInSaoPaulo()).slice(0, 7))
   }
 
   const budget = state.kind === 'loaded' ? state.budget : null
@@ -125,23 +123,11 @@ export function FinancialBudgetsPage({ workspaceId, initialCompetence, initialGr
 
   return (
     <div className="budgets" aria-live="polite">
-      <div className="budgets__header">
-        <div>
-          <h3>Orçamento</h3>
-        </div>
-        <div className="month-navigation" aria-label="Navegação de competência">
-          <button type="button" aria-label="Competência anterior" onClick={() => moveMonth(-1)}>←</button>
-          <strong>{formatMonthYear(`${competence}-01`)}</strong>
-          <button type="button" aria-label="Próxima competência" onClick={() => moveMonth(1)}>→</button>
-          <button type="button" onClick={selectCurrentMonth}>Mês atual</button>
-        </div>
-        <div className="budgets__actions">
-          <button type="button" className="button--primary" onClick={() => setForm({})}>Nova meta</button>
-          {onNavigateToAgenda && <button type="button" className="button--link" onClick={() => onNavigateToAgenda(competence)}>Ver na Agenda</button>}
-        </div>
-      </div>
+      <PageHeader label="Mês e ações do orçamento" context={<MonthNavigator value={competence} onChange={selectMonth} current={startOfMonth(todayInSaoPaulo()).slice(0, 7)} />}
+        secondary={onNavigateToAgenda && <button type="button" className="button--link" onClick={() => onNavigateToAgenda(competence)}>Ver na Agenda</button>}
+        primary={<button type="button" className="button--primary" onClick={() => setForm({})}>Nova meta</button>} />
 
-      <BudgetTracking workspaceId={workspaceId} competence={competence} refreshKey={reloadKey + externalRefreshKey} />
+      <BudgetTracking workspaceId={workspaceId} competence={competence} refreshKey={reloadKey + externalRefreshKey} headingLevel={2} />
 
       {notice &&<p className="notice" role="status">{notice}</p>}
       {state.kind === 'loading' && <p className="status status--pending">Carregando orçamento…</p>}
@@ -155,7 +141,7 @@ export function FinancialBudgetsPage({ workspaceId, initialCompetence, initialGr
       {state.kind === 'loaded' && active.length === 0 && !form && effectiveDefined === false && (
         <section className="budget-empty" aria-label="Sem metas">
           <p>Nenhuma meta definida para {formatMonthYear(`${competence}-01`)}.</p>
-          <button type="button" className="button--primary" onClick={() => setForm({})}>Nova meta</button>
+          <p className="meta">Use “Nova meta”, acima, ou defina o orçamento padrão abaixo.</p>
         </section>
       )}
       {state.kind === 'loaded' && budget && execution && active.length > 0 && <>
@@ -164,14 +150,14 @@ export function FinancialBudgetsPage({ workspaceId, initialCompetence, initialGr
           const run = target ? runOf(target) : null
           return <section key={grouping} className="budget-group" aria-labelledby={`budget-group-${grouping}`}>
             <div className="budgets__section-header">
-              <h4 id={`budget-group-${grouping}`}>{groupTitles[grouping]}</h4>
+              <h2 id={`budget-group-${grouping}`}>{groupTitles[grouping]}</h2>
               {grouping === 'AllCards' && <span className="meta">Faturas com vencimento em {formatMonthYear(`${competence}-01`)}</span>}
             </div>
             {target && run
               ? <BudgetTargetCard workspaceId={workspaceId} budgetId={budget.id} target={target} run={run} title={groupTitles[grouping]} canEdit open={openTarget === target.id} version={reloadKey + externalRefreshKey}
                 onToggle={() => setOpenTarget(openTarget === target.id ? null : target.id)} onChanged={refresh} onNotice={setNotice} onReviewClassification={grouping === 'FixedExpenses' ? review : undefined} />
               : <div className="budget-group__empty"><p className="meta">Sem meta de {groupTitles[grouping].toLowerCase()} neste mês. {groupHints[grouping]}</p>
-                <button type="button" onClick={() => setForm({ preset: grouping })}>Definir limite</button></div>}
+                <button type="button" onClick={() => setForm({ preset: grouping })}>Definir meta</button></div>}
           </section>
         })}
         <CategoryGroup workspaceId={workspaceId} budget={budget} execution={execution} targets={byGroup('Category')} runOf={runOf} openTarget={openTarget} version={reloadKey + externalRefreshKey}
@@ -199,13 +185,13 @@ function CategoryGroup({ workspaceId, budget, execution, targets, runOf, openTar
     .sort((a, b) => severity(a.run.status) - severity(b.run.status) || (a.target.category?.path ?? a.target.name).localeCompare(b.target.category?.path ?? b.target.name, 'pt-BR'))
   const summary = execution.categories
   return <section className="budget-group" aria-labelledby="budget-group-Category">
-    <div className="budgets__section-header"><h4 id="budget-group-Category">{groupTitles.Category}</h4><span className="meta">{targets.length} meta(s) ativa(s)</span></div>
+    <div className="budgets__section-header"><h2 id="budget-group-Category">{groupTitles.Category}</h2><span className="meta">{targets.length} meta(s) ativa(s)</span></div>
     {targets.length === 0
-      ? <div className="budget-group__empty"><p className="meta">Sem metas por categoria neste mês. {groupHints.Category}</p><button type="button" onClick={onAdd}>Definir limite</button></div>
+      ? <div className="budget-group__empty"><p className="meta">Sem metas por categoria neste mês. {groupHints.Category}</p><button type="button" onClick={onAdd}>Definir meta</button></div>
       : <>
         <p className="budget-group__summary meta">
-          Metas por categoria somadas (não se sobrepõem): limite <FinancialAmount as="span" value={summary.planned} /> · consumido <FinancialAmount as="span" value={summary.consumed} />
-          {summary.exceededCount > 0 ? ` · ${summary.exceededCount} excedida(s)` : ''}{summary.approachingCount + summary.reachedCount > 0 ? ` · ${summary.approachingCount + summary.reachedCount} perto do limite ou no limite` : ''}
+          Metas por categoria somadas (não se sobrepõem): meta <FinancialAmount as="span" value={summary.planned} /> · consumo <FinancialAmount as="span" value={summary.consumed} />
+          {summary.exceededCount > 0 ? ` · ${summary.exceededCount} excedida(s)` : ''}{summary.approachingCount + summary.reachedCount > 0 ? ` · ${summary.approachingCount + summary.reachedCount} perto da meta ou nela` : ''}
         </p>
         <div className="budget-target-grid">
           {ordered.map(({ target, run }) => <BudgetTargetCard key={target.id} workspaceId={workspaceId} budgetId={budget.id} target={target} run={run}

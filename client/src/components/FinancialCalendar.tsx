@@ -346,8 +346,8 @@ export function FinancialCalendarMonthlyPlanning({
                   <span>Abrir calendário</span>
                 </button>
                 <dl className="monthly-planning-card__values">
-                  <MonthlyValue label="Receitas realizadas" value={item.realizedIncome} />
-                  <MonthlyValue label="Despesas realizadas" value={item.realizedExpense} />
+                  <MonthlyValue label="Entrou na conta em receitas" value={item.realizedIncome} />
+                  <MonthlyValue label="Saiu da conta em despesas" value={item.realizedExpense} />
                   <MonthlyValue label="Receitas pendentes" value={item.pendingIncome} />
                   <MonthlyValue label="Despesas pendentes" value={item.pendingExpense} />
                   <MonthlyValue label="Cartões pagos (incluídos nas despesas)" value={item.cardPayments ?? null} />
@@ -665,14 +665,14 @@ export function FinancialCalendarSummary({ summary, context }: { summary: Financ
   return (
     <section className="calendar-summary" aria-label="Resumo financeiro do mês">
       {context && <p className="meta calendar-summary__context">{context}</p>}
-      <SummaryValue label="Receitas realizadas" value={summary.realizedIncome} kind="income" />
-      <SummaryValue label="Despesas realizadas" value={summary.realizedExpense} kind="expense" />
+      <SummaryValue label="Entrou na conta em receitas" value={summary.realizedIncome} kind="income" />
+      <SummaryValue label="Saiu da conta em despesas" value={summary.realizedExpense} kind="expense" />
       {summary.realizedRefunds && !isZeroDecimal(summary.realizedRefunds) && <SummaryValue label="Devoluções (já abatidas das despesas, fora das receitas)" value={summary.realizedRefunds} kind="income" />}
       {summary.transfersReceived && !isZeroDecimal(summary.transfersReceived) && <SummaryValue label="Transferências recebidas (não são receita)" value={summary.transfersReceived} kind="income" />}
       {summary.transfersSent && !isZeroDecimal(summary.transfersSent) && <SummaryValue label="Transferências enviadas (não são despesa)" value={summary.transfersSent} kind="expense" />}
       {summary.transfersInternal && !isZeroDecimal(summary.transfersInternal) && <SummaryValue label="Transferências entre as contas (neutralizadas no consolidado)" value={summary.transfersInternal} kind="income" />}
-      {summary.totalInflows !== undefined && <SummaryValue label="Total de entradas (receitas + devoluções + transferências recebidas)" value={summary.totalInflows} kind="income" />}
-      {summary.totalOutflows !== undefined && <SummaryValue label="Total de saídas (despesas + devoluções abatidas + transferências enviadas)" value={summary.totalOutflows} kind="expense" />}
+      {summary.totalInflows !== undefined && <SummaryValue label="Total que entrou na conta (receitas + devoluções + transferências recebidas)" value={summary.totalInflows} kind="income" />}
+      {summary.totalOutflows !== undefined && <SummaryValue label="Total que saiu da conta (despesas + devoluções abatidas + transferências enviadas)" value={summary.totalOutflows} kind="expense" />}
       <SummaryValue label="Receitas pendentes" value={summary.pendingIncome} kind="income" planned />
       <SummaryValue label="Despesas pendentes" value={summary.pendingExpense} kind="expense" planned />
       <SummaryValue label="Receitas vencidas" value={summary.overdueIncome} kind="income" overdue />

@@ -8,6 +8,7 @@ describe('rotas do shell autenticado', () => {
   it('a seção vem do caminho e a raiz é a Visão Geral', () => {
     expect(at('/').section).toBe('overview')
     expect(at('/agenda').section).toBe('calendar')
+    expect([at('/objetivos').section, at('/metas').section, at('/metas').problems]).toEqual(['goals', 'goals', []]) // endereço antigo de Objetivos continua valendo
     expect(at('/planejamento/').section).toBe('planning')
     expect(at('/agenda').problems).toEqual([])
   })
