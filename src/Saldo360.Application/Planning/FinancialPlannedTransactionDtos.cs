@@ -15,6 +15,27 @@ public enum PlannedTransactionStatus
 }
 
 /// <summary>
+/// Situação da previsão como o usuário a vê, com a mesma regra da Agenda (FINUX-44): a data sozinha não diz que uma conta está vencida. Derivada, nunca gravada.
+/// </summary>
+public enum PlannedTransactionSituation
+{
+    /// <summary>Ainda por acontecer.</summary>
+    Pending,
+    /// <summary>A data passou e nada indica o pagamento ou o recebimento.</summary>
+    Overdue,
+    /// <summary>A data passou, mas o débito já está no banco (agendado ou em processamento): não está atrasada.</summary>
+    BankScheduled,
+    /// <summary>Competência antiga sem evidência de pagamento: a revisar, nem dívida confirmada nem paga.</summary>
+    NeedsReview,
+    /// <summary>A fatura do cartão já traz esta despesa: não conta nem vence por si.</summary>
+    ReplacedByInvoice,
+    /// <summary>A parcela de uma dívida já traz esta despesa: não conta nem vence por si.</summary>
+    ReplacedByDebt,
+    Realized,
+    Cancelled,
+}
+
+/// <summary>
 /// Lançamento que realiza a previsão: valor e data efetivos, separados dos previstos. <see cref="BankSettlement"/> = é uma movimentação
 /// importada do banco vinculada à previsão (quitação), não um lançamento criado ao realizar.
 /// </summary>
@@ -35,8 +56,8 @@ public static class PlannedSettlementCandidateRule
 }
 
 /// <summary>
-/// Previsão como exibida aos integrantes da família. Amount e DueDate são sempre os PREVISTOS; a realização,
-/// quando houver, vem em <see cref="Realization"/>. Não traz "vencida": isso é derivado da data na exibição.
+/// Previsão como exibida aos integrantes da família. Amount e DueDate são sempre os PREVISTOS; <see cref="CurrentAmount"/> é o valor que vale hoje
+/// (o confirmado para a competência, se houver), o mesmo da Agenda e do saldo projetado. A realização, quando houver, vem em <see cref="Realization"/>.
 /// </summary>
 public sealed record FinancialPlannedTransactionDto(
     Guid Id,
@@ -53,7 +74,13 @@ public sealed record FinancialPlannedTransactionDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
     DateTimeOffset? CancelledAt,
-    ExpenseNature Nature = ExpenseNature.Undefined);
+    ExpenseNature Nature,
+    decimal CurrentAmount,
+    PlannedTransactionSituation Situation)
+{
+    /// <summary>Data do débito no banco quando a situação é <see cref="PlannedTransactionSituation.BankScheduled"/>.</summary>
+    public DateOnly? BankScheduledDate { get; init; }
+}
 
 /// <summary>Dados enviados pelo cliente (brutos, validados pelo serviço).</summary>
 public sealed record PlannedTransactionInput(

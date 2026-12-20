@@ -369,7 +369,9 @@ export function FinancialCalendarMonthlyPlanning({
                   <p className="monthly-planning-card__status">Competência histórica · saldo realizado</p>
                 ) : atRisk ? (
                   <p className="monthly-planning-card__status monthly-planning-card__status--risk">
-                    Risco: primeiro saldo negativo em {formatDate(item.firstNegativeProjectedDate!)}
+                    {item.alreadyNegative
+                      ? item.periodKind === 'Future' ? 'Risco: o mês já começa negativo' : 'Risco: o saldo já está negativo'
+                      : <>Risco: primeiro saldo negativo em {formatDate(item.firstNegativeProjectedDate!)}</>}
                   </p>
                 ) : (
                   <p className="monthly-planning-card__status">Sem saldo negativo projetado</p>
@@ -495,7 +497,7 @@ function FinancialCalendarBalanceContent({
         <BalanceIndicator label="Menor saldo projetado" value={balance.risk.minimumProjectedBalance} />
         <div className="summary-value">
           <span>Primeiro saldo projetado negativo</span>
-          <strong>{balance.risk.firstNegativeProjectedDate ? formatDate(balance.risk.firstNegativeProjectedDate) : 'Não identificado'}</strong>
+          <strong>{balance.risk.alreadyNegative ? 'Já negativo' : balance.risk.firstNegativeProjectedDate ? formatDate(balance.risk.firstNegativeProjectedDate) : 'Não identificado'}</strong>
         </div>
         <BalanceIndicator label="Saldo projetado no encerramento" value={balance.risk.endingProjectedBalance} />
       </div>

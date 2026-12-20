@@ -20,9 +20,18 @@ public sealed record PlanFacts(IReadOnlyList<PlanLineFact> Lines, IReadOnlyList<
     public static PlanFacts Empty { get; } = new([], []);
 }
 
+/// <summary>
+/// Valor planejado com a sua origem. <c>Complete</c> diz se a base cobre tudo o que o indicador mede: sem isso não há percentual nem diferença (FINUX-45), porque
+/// comparar o mês inteiro com uma parte do planejado acusaria um estouro que não existe.
+/// </summary>
+public sealed record PlannedBase(decimal? Amount, string? Source, bool Complete)
+{
+    public static PlannedBase Undefined { get; } = new(null, null, false);
+}
+
 /// <summary>Totais planejados de um escopo, na mesma base do indicador de consumo do Dashboard (reservas ficam à parte).</summary>
 public sealed record PlanTotals(
-    decimal? Income, int IncomeLines, decimal? Expense, int ExpenseLines, decimal Reserve, int ReserveLines, int LimitCount, bool LimitsNotAttributable,
+    decimal? Income, int IncomeLines, decimal? Expense, int ExpenseLines, decimal Reserve, int ReserveLines, int LimitCount,
     int TransferCount, decimal TransfersOut, decimal TransfersIn)
 {
     public bool HasPlan => IncomeLines > 0 || ExpenseLines > 0 || LimitCount > 0 || ReserveLines > 0 || TransferCount > 0;
@@ -37,13 +46,24 @@ public sealed record PlanLineDto(
     Guid? DestinationAccountId, string? DestinationAccountName, Guid? CategoryId, string? CategoryName, string OriginalAmount, string Amount, string Difference,
     bool Revised, DateOnly? ExpectedDate, HourlyDto? Hourly, DateTimeOffset UpdatedAt);
 
-public sealed record LimitExecutionDto(string Realized, string Committed, string CardCommitted, string Projected, string Available, string Exceeded, string? Percent, string Status);
+/// <summary>
+/// Consumo de uma meta, igual ao da página Orçamento. <c>Consumed</c> = <c>Realized</c> + <c>CardCommitted</c>; <c>Projected</c> = <c>Consumed</c> + <c>Committed</c>.
+/// <c>Available</c>, <c>Exceeded</c>, <c>Percent</c> e <c>Status</c> são do projetado; <c>ConsumedStatus</c> é do que já foi consumido.
+/// </summary>
+public sealed record LimitExecutionDto(string Realized, string Committed, string CardCommitted, string Consumed, string Projected, string Available, string Exceeded, string? Percent, string Status,
+    string ConsumedStatus);
 
 public sealed record CategoryLimitDto(
     Guid TargetId, Guid CategoryId, string CategoryName, string Amount, string? OriginalAmount, bool Revised, string ItemizedAmount, bool ItemizedAboveLimit, LimitExecutionDto? Execution);
 
+/// <summary>
+/// Meta do Orçamento que não é de categoria (<c>Target</c> = FixedExpenses ou AllCards), com a MESMA execução da página Orçamento (FINUX-45). As metas enxergam o mesmo
+/// gasto por ângulos diferentes e nunca são somadas entre si. O Plano mensal só consulta: definir, rever ou remover é no Orçamento.
+/// </summary>
+public sealed record BudgetGoalDto(Guid TargetId, string Target, string Amount, LimitExecutionDto Execution);
+
 public sealed record PlanTotalsDto(
-    string? Income, int IncomeLines, string? Expense, int ExpenseLines, string Reserve, int ReserveLines, string? Result, int LimitCount, bool LimitsNotAttributable,
+    string? Income, int IncomeLines, string? Expense, int ExpenseLines, string Reserve, int ReserveLines, string? Result, int LimitCount,
     int TransferCount, string TransfersOut, string TransfersIn, string? IncomeSource, string? ExpenseSource);
 
 public sealed record PendencyDto(string Code, int Count);
@@ -53,7 +73,7 @@ public sealed record MonthlyExecutionDto(IndicatorDto Income, IndicatorDto Consu
 
 public sealed record MonthlyPlanDto(
     string Competence, DateOnly AsOf, string PeriodKind, PlanActualScopeDto Scope, bool HasPlan, PlanTotalsDto Planned, IReadOnlyList<PlanLineDto> Lines,
-    IReadOnlyList<CategoryLimitDto> CategoryLimits, MonthlyExecutionDto Execution, int BusinessDays, IReadOnlyList<PendencyDto> Pendencies);
+    IReadOnlyList<CategoryLimitDto> CategoryLimits, IReadOnlyList<BudgetGoalDto> BudgetGoals, MonthlyExecutionDto Execution, int BusinessDays, IReadOnlyList<PendencyDto> Pendencies);
 
 public sealed record PlanHistoryDto(
     Guid Id, string Competence, string Subject, Guid SubjectId, string Action, string Label, string? PreviousAmount, string? NewAmount, string? Note, Guid UserId, DateTimeOffset At);
@@ -65,7 +85,7 @@ public sealed record WorkingDaysDto(string Competence, int CalendarDays, int Wee
 public sealed record HourlyIncomeDto(string Competence, string HourlyRate, string HoursPerDay, int BillableDays, int BusinessDays, string Amount);
 
 public sealed record CopyPlanResultDto(
-    string FromCompetence, string ToCompetence, int LinesCopied, int LinesSkipped, int LimitsCopied, int LimitsSkipped, IReadOnlyList<Guid> RecalculatedHourlyLines);
+    string FromCompetence, string ToCompetence, int LinesCopied, int LinesSkipped, IReadOnlyList<Guid> RecalculatedHourlyLines);
 
 /// <summary><c>PendingBankAmbiguous</c> (PROJ-03): débitos bancários pendentes com compromisso candidato mas sem par seguro; fora do saldo, sinalizados e nunca somados como despesa adicional.</summary>
 public sealed record MonthCoverageDto(bool DataComplete, string ObligationsCoverage, IReadOnlyList<string> Reasons, string PendingBankAmbiguous = "0.00");
@@ -89,8 +109,6 @@ public sealed record SixMonthPlanDto(string From, string Through, DateOnly AsOf,
 public sealed record PlanLineRequest(
     string? Competence, string? Kind, string? Nature, string? Description, Guid? AccountId, Guid? DestinationAccountId, Guid? CategoryId, string? Amount,
     DateOnly? ExpectedDate, string? HourlyRate, string? HoursPerDay, int? BillableDays, string? Note);
-
-public sealed record CategoryLimitRequest(string? Competence, Guid? CategoryId, string? Amount, string? Note);
 
 public sealed record CopyPlanRequest(string? FromCompetence, string? ToCompetence, bool Confirm);
 

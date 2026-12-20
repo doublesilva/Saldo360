@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FinancialAccount } from '../api/accounts'
 import type { FinancialCategory } from '../api/categories'
-import { isOverdue, type PlannedPage, type PlannedTransaction } from '../api/planned'
+import { type PlannedPage, type PlannedTransaction } from '../api/planned'
 import { todayInSaoPaulo } from '../dates'
 import { Planned } from './Planned'
 
@@ -44,6 +44,8 @@ const vencida: PlannedTransaction = {
   id: 'p1',
   type: 'Expense',
   amount: '1800.00',
+  currentAmount: '1800.00',
+  situation: 'Overdue',
   dueDate: shift(-3),
   description: 'Aluguel de outubro',
   account: { id: antiga.id, name: antiga.name, isActive: false },
@@ -62,18 +64,21 @@ const futura: PlannedTransaction = {
   id: 'p2',
   type: 'Income',
   amount: '9999999999999.99',
+  currentAmount: '9999999999999.99',
+  situation: 'Pending',
   dueDate: shift(20),
   description: 'Salário de novembro',
   account: { id: itau.id, name: itau.name, isActive: true },
   category: { id: salario.id, name: salario.name, isActive: true },
 }
 
-const hoje: PlannedTransaction = { ...futura, id: 'p3', description: 'Vence hoje', amount: '0.10', dueDate: shift(0) }
+const hoje: PlannedTransaction = { ...futura, id: 'p3', description: 'Vence hoje', amount: '0.10', currentAmount: '0.10', dueDate: shift(0) }
 const cancelada: PlannedTransaction = {
   ...vencida,
   id: 'p4',
   description: 'Cancelada antiga',
   status: 'Cancelled',
+  situation: 'Cancelled',
   isCancelled: true,
   cancelledAt: '2026-10-02T00:00:00Z',
 }
@@ -129,12 +134,32 @@ async function openNewForm(options?: Parameters<typeof mockApi>[0]) {
   return calls
 }
 
-describe('isOverdue', () => {
-  it('só previsões pendentes com data anterior a hoje', () => {
-    expect(isOverdue({ ...vencida, dueDate: '2026-10-11' }, '2026-10-12')).toBe(true)
-    expect(isOverdue({ ...vencida, dueDate: '2026-10-12' }, '2026-10-12')).toBe(false) // hoje não é vencida
-    expect(isOverdue({ ...vencida, dueDate: '2026-10-11', status: 'Cancelled', isCancelled: true }, '2026-10-12')).toBe(false)
-    expect(isOverdue({ ...vencida, dueDate: '2026-10-11', status: 'Realized' }, '2026-10-12')).toBe(false) // só pendente vence
+describe('Planned — situação e valor do servidor', () => {
+  const open = async (planned: PlannedTransaction) => {
+    mockApi({ page: { items: [planned], totalCount: 1 } })
+    render(<Planned workspaceId="f1" />)
+    return (await screen.findByText(planned.description)).closest('li')!
+  }
+
+  it('conta com a data passada e o débito já no banco não aparece como vencida', async () => {
+    const item = await open({ ...vencida, situation: 'BankScheduled', bankScheduledDate: shift(2) })
+    expect(within(item).queryByText('Vencida')).toBeNull()
+    expect(item.className).not.toContain('overdue')
+    expect(item.textContent).toContain('Agendado no banco para')
+  })
+
+  it('mostra o valor confirmado, diz o previsto e realiza pelo valor atual', async () => {
+    const item = await open({ ...vencida, currentAmount: '1750.40' })
+    expect(item.querySelector('strong')!.textContent).toMatch(/1\.750,40/)
+    expect(item.textContent).toMatch(/Valor confirmado \(previsto R\$\s1\.800,00\)/)
+    fireEvent.click(within(item).getByRole('button', { name: 'Realizar' }))
+    expect(((await screen.findByLabelText('Valor efetivo (R$)')) as HTMLInputElement).value).toBe('1750,40')
+  })
+
+  it('despesa já trazida por fatura não vence e não oferece realizar de novo', async () => {
+    const item = await open({ ...vencida, situation: 'ReplacedByInvoice' })
+    expect(within(item).getByText('Incluída em fatura')).toBeTruthy()
+    expect(within(item).queryByRole('button', { name: 'Realizar' })).toBeNull()
   })
 })
 
@@ -356,7 +381,9 @@ describe('Planned — realização', () => {
     id: 'p5',
     description: 'Aluguel de setembro',
     amount: '200.00',
+    currentAmount: '200.00',
     status: 'Realized',
+    situation: 'Realized',
     realization: { transactionId: 't-efetivo', amount: '210.00', transactionDate: '2026-09-10' },
   }
 
@@ -556,9 +583,9 @@ describe('Planned — realização', () => {
       if (url.includes('/categories')) return Response.json([salario, aluguel])
       if (url.endsWith('/unsettle')) {
         undone = true
-        return Response.json({ ...paga, status: 'Pending', realization: null })
+        return Response.json({ ...paga, status: 'Pending', situation: 'Pending', realization: null })
       }
-      const items = undone ? [{ ...paga, status: 'Pending', realization: null }] : [paga]
+      const items = undone ? [{ ...paga, status: 'Pending', situation: 'Pending', realization: null }] : [paga]
       return Response.json({ items, page: 1, pageSize: 20, totalCount: 1 })
     }))
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true)

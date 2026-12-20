@@ -9,7 +9,7 @@ namespace Saldo360.Application.Dashboard.Overview;
 // pagamentos de fatura (que não são consumo novo); o comprometido são as previsões pendentes da agenda (previstos, recorrências e parcelas de dívida) mais o débito agendado no banco que nenhuma
 // previsão cobre. Transferências entre contas próprias não entram. Somente leitura: nada é somado no navegador.
 
-/// <summary>Uma despesa fora dos cartões. <c>State</c>: Realized (paga), Pending (prevista, ainda no prazo), Overdue (prevista e vencida) ou BankScheduled (débito agendado no banco sem previsão).</summary>
+/// <summary>Uma despesa fora dos cartões. <c>State</c>: Realized (paga), Pending (prevista, ainda no prazo), Overdue (prevista e vencida) ou BankScheduled (débito já no banco, com ou sem previsão; a data é a do banco).</summary>
 public sealed record BudgetOutsideItemDto(string Key, DateOnly Date, string Description, string? Category, string? Account, string Amount, string State);
 
 /// <summary>
@@ -36,8 +36,9 @@ public sealed partial class DashboardOverviewService
             foreach (var item in listed.Calendar?.Items ?? [])
             {
                 if (item.Type != CategoryType.Expense || item.Source == FinancialCalendarSource.Transfer || item.Origin == FinancialTransactionOrigin.CreditCardInvoicePayment) continue;
-                var state = item.Status switch { FinancialCalendarStatus.Realized => "Realized", FinancialCalendarStatus.Overdue => "Overdue", _ => "Pending" };
-                items.Add(new($"{item.Source}:{item.Id}:{item.OccurrenceNumber}", item.Date, item.Description, item.Category?.Name, item.Account?.Name ?? account.Name, PlanActualCalculator.Cents(item.Amount), state));
+                // Vencida com o débito já no banco: a mesma situação e data de Previsões e da Agenda (FINUX-44).
+                var state = item.BankScheduledDate is not null ? "BankScheduled" : item.Status switch { FinancialCalendarStatus.Realized => "Realized", FinancialCalendarStatus.Overdue => "Overdue", _ => "Pending" };
+                items.Add(new($"{item.Source}:{item.Id}:{item.OccurrenceNumber}", item.BankScheduledDate ?? item.Date, item.Description, item.Category?.Name, item.Account?.Name ?? account.Name, PlanActualCalculator.Cents(item.Amount), state));
             }
             // Débito agendado no banco que nenhuma previsão cobre: entra uma vez, como comprometido (o coberto já está na previsão que o cobre).
             // Juros e IOF estimados do cheque especial também entram como previstos: já estão no total oficial.

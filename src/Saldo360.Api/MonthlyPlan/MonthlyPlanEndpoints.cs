@@ -12,7 +12,6 @@ namespace Saldo360.Api.MonthlyPlan;
 /// <item><c>GET monthly-plan/projection?from=yyyy-MM&amp;months=1..36</c> (Entrega 2): projeção consolidada com os cenários Atual e Tetos.</item>
 /// <item><c>GET monthly-plan/overdraft-outlook?accountId=</c> (FINUX-43): mês de saída do cheque especial só com o já conhecido e gastando até as metas.</item>
 /// <item><c>POST|PUT|DELETE monthly-plan/lines[/{id}]</c>: receitas, despesas e transferências previstas.</item>
-/// <item><c>PUT|DELETE monthly-plan/category-limits</c>: limite mensal por categoria.</item>
 /// <item><c>GET monthly-plan/history?competence=&amp;subjectId=</c>, <c>POST monthly-plan/copy</c>.</item>
 /// <item><c>GET|PUT monthly-plan/income-forecast</c>, <c>PUT|DELETE monthly-plan/income-forecast/months/{yyyy-MM}</c> (PROJ-01): previsão de receita PJ por horas.</item>
 /// <item><c>GET monthly-plan/working-days</c>, <c>GET monthly-plan/hourly-income</c>, <c>POST|DELETE monthly-plan/non-working-days</c>.</item>
@@ -47,8 +46,6 @@ public static class MonthlyPlanEndpoints
         group.MapPost("/lines", CreateLine).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapPut("/lines/{lineId:guid}", ReviseLine).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapDelete("/lines/{lineId:guid}", RemoveLine).AddEndpointFilter<ValidateCsrfTokenFilter>();
-        group.MapPut("/category-limits", SetLimit).AddEndpointFilter<ValidateCsrfTokenFilter>();
-        group.MapDelete("/category-limits/{categoryId:guid}", RemoveLimit).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapPost("/copy", Copy).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapPost("/non-working-days", AddNonWorkingDay).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapDelete("/non-working-days/{id:guid}", RemoveNonWorkingDay).AddEndpointFilter<ValidateCsrfTokenFilter>();
@@ -103,12 +100,6 @@ public static class MonthlyPlanEndpoints
 
     private static Task<IResult> RemoveLine(Guid workspaceId, Guid lineId, string? note, CurrentUser user, MonthlyPlanService service, CancellationToken ct) =>
         Run(user, ct, id => service.RemoveLineAsync(workspaceId, id, lineId, note, ct));
-
-    private static Task<IResult> SetLimit(Guid workspaceId, CategoryLimitRequest request, CurrentUser user, MonthlyPlanService service, CancellationToken ct) =>
-        Run(user, ct, id => service.SetCategoryLimitAsync(workspaceId, id, request, ct));
-
-    private static Task<IResult> RemoveLimit(Guid workspaceId, Guid categoryId, string? competence, string? note, CurrentUser user, MonthlyPlanService service, CancellationToken ct) =>
-        Run(user, ct, id => service.RemoveCategoryLimitAsync(workspaceId, id, competence, categoryId, note, ct));
 
     private static Task<IResult> Copy(Guid workspaceId, CopyPlanRequest request, CurrentUser user, MonthlyPlanService service, CancellationToken ct) =>
         Run(user, ct, id => service.CopyAsync(workspaceId, id, request, ct));

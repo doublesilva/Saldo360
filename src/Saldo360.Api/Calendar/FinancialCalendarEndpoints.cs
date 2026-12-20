@@ -306,12 +306,15 @@ public sealed record FinancialCalendarBalanceDayResponse(
 public sealed record FinancialCalendarBalanceRiskResponse(
     string? MinimumProjectedBalance,
     DateOnly? FirstNegativeProjectedDate,
-    string? EndingProjectedBalance)
+    string? EndingProjectedBalance,
+    /// <summary>O saldo já era negativo antes do primeiro dia projetado (aditivo, FINUX-44).</summary>
+    bool AlreadyNegative = false)
 {
     public static FinancialCalendarBalanceRiskResponse From(FinancialCalendarBalanceRisk risk) => new(
         FinancialCalendarBalancesResponse.Format(risk.MinimumProjectedBalance),
         risk.FirstNegativeProjectedDate,
-        FinancialCalendarBalancesResponse.Format(risk.EndingProjectedBalance));
+        FinancialCalendarBalancesResponse.Format(risk.EndingProjectedBalance),
+        risk.AlreadyNegative);
 }
 
 public sealed record FinancialCalendarMonthlyProjectionResponse(
@@ -359,6 +362,9 @@ public sealed record FinancialCalendarMonthlyProjectionMonthResponse(
     string? FixedExpenses = null,
     bool DebtProjectionComplete = true)
 {
+    /// <summary>O mês (ou o que falta dele) já começa negativo (aditivo, FINUX-44).</summary>
+    public bool AlreadyNegative { get; init; }
+
     /// <summary>Juros e IOF estimados do cheque especial, já incluídos em <c>PendingExpense</c> (aditivo).</summary>
     public string ProjectedOverdraftCharges { get; init; } = "0.00";
 
@@ -384,7 +390,7 @@ public sealed record FinancialCalendarMonthlyProjectionMonthResponse(
             Money.Format(month.TotalIncome), Money.Format(month.TotalExpense),
             FinancialCalendarBalancesResponse.Format(month.BudgetTarget), FinancialCalendarBalancesResponse.Format(month.BudgetConsumption),
             month.BudgetStatus, month.PeriodKind, month.Status, null, month.DebtProjectionComplete)
-        { ProjectedOverdraftCharges = Money.Format(month.ProjectedOverdraftCharges), AccumulatedOverdraftCharges = Money.Format(month.AccumulatedOverdraftCharges) };
+        { AlreadyNegative = month.AlreadyNegative, ProjectedOverdraftCharges = Money.Format(month.ProjectedOverdraftCharges), AccumulatedOverdraftCharges = Money.Format(month.AccumulatedOverdraftCharges) };
 }
 
 public sealed record FinancialCalendarItemResponse(

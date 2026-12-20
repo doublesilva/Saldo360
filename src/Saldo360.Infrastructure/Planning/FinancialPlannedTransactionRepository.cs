@@ -2,9 +2,11 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Saldo360.Application.Planning;
 using Saldo360.Application.Transactions;
+using Saldo360.Domain.Categories;
 using Saldo360.Domain.Planning;
 using Saldo360.Domain.Recurrences;
 using Saldo360.Domain.Transactions;
+using Saldo360.Infrastructure.Calendar;
 using Saldo360.Infrastructure.Persistence;
 using Saldo360.Infrastructure.Persistence.Configurations;
 
@@ -20,10 +22,13 @@ internal sealed class FinancialPlannedTransactionRepository(Saldo360DbContext db
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public Task<FinancialPlannedTransactionDto?> GetAsync(Guid workspaceId, Guid plannedId, CancellationToken cancellationToken) =>
-        Project(db.FinancialPlannedTransactions.Where(p => p.WorkspaceId == workspaceId && p.Id == plannedId)).SingleOrDefaultAsync(cancellationToken);
+    public async Task<FinancialPlannedTransactionDto?> GetAsync(Guid workspaceId, Guid plannedId, DateOnly today, CancellationToken cancellationToken)
+    {
+        var items = await Project(db.FinancialPlannedTransactions.Where(p => p.WorkspaceId == workspaceId && p.Id == plannedId), today).ToListAsync(cancellationToken);
+        return (await WithBankScheduleAsync(workspaceId, items, today, cancellationToken)).SingleOrDefault();
+    }
 
-    public async Task<PlannedTransactionPage> ListAsync(Guid workspaceId, PlannedTransactionFilter filter, CancellationToken cancellationToken)
+    public async Task<PlannedTransactionPage> ListAsync(Guid workspaceId, PlannedTransactionFilter filter, DateOnly today, CancellationToken cancellationToken)
     {
         var query = db.FinancialPlannedTransactions.Where(p => p.WorkspaceId == workspaceId);
 
@@ -69,11 +74,20 @@ internal sealed class FinancialPlannedTransactionRepository(Saldo360DbContext db
         }
 
         var total = await query.CountAsync(cancellationToken);
-        var items = await Project(query)
+        var items = await Project(query, today)
             .Skip((filter.Page - 1) * filter.PageSize)
             .Take(filter.PageSize)
             .ToListAsync(cancellationToken);
-        return new PlannedTransactionPage(items, filter.Page, filter.PageSize, total);
+        return new PlannedTransactionPage(await WithBankScheduleAsync(workspaceId, items, today, cancellationToken), filter.Page, filter.PageSize, total);
+    }
+
+    /// <summary>Despesa vencida com débito já no banco deixa de ser vencida, pelo mesmo leitor da Agenda. Só consulta o banco quando há vencida na página.</summary>
+    private async Task<List<FinancialPlannedTransactionDto>> WithBankScheduleAsync(Guid workspaceId, List<FinancialPlannedTransactionDto> items, DateOnly today, CancellationToken cancellationToken)
+    {
+        if (!items.Any(i => i.Situation == PlannedTransactionSituation.Overdue && i.Type == CategoryType.Expense)) return items;
+        var scheduled = await PendingBankReader.ScheduledOverdueAsync(db, workspaceId, null, today, today, cancellationToken);
+        return items.Select(i => i.Situation == PlannedTransactionSituation.Overdue && i.Type == CategoryType.Expense && scheduled.TryGetValue(i.Id, out var debit)
+            ? i with { Situation = PlannedTransactionSituation.BankScheduled, BankScheduledDate = debit.Date } : i).ToList();
     }
 
     public async Task<T> RunLockedAsync<T>(
@@ -183,7 +197,7 @@ internal sealed class FinancialPlannedTransactionRepository(Saldo360DbContext db
     // Conta e categoria pela mesma família (as FKs garantem que existem) e o lançamento efetivo ATIVO, se houver
     // (o índice único garante no máximo um, então a junção não duplica linhas). Ordena antes de projetar: data
     // prevista crescente e Id crescente, estável entre páginas.
-    private IQueryable<FinancialPlannedTransactionDto> Project(IQueryable<FinancialPlannedTransaction> planned) =>
+    private IQueryable<FinancialPlannedTransactionDto> Project(IQueryable<FinancialPlannedTransaction> planned, DateOnly today) =>
         from p in planned.AsNoTracking()
         join a in db.FinancialAccounts on new { p.WorkspaceId, Id = p.AccountId } equals new { a.WorkspaceId, a.Id }
         join c in db.FinancialCategories on new { p.WorkspaceId, Id = p.CategoryId } equals new { c.WorkspaceId, c.Id }
@@ -215,7 +229,15 @@ internal sealed class FinancialPlannedTransactionRepository(Saldo360DbContext db
             p.CreatedAt,
             p.UpdatedAt,
             p.CancelledAt,
-            p.Nature);
+            p.Nature,
+            p.ConfirmedAmount ?? p.Amount,
+            // Mesmos motivos que tiram uma previsão das pendentes na Agenda e no saldo projetado (PendingPlanned).
+            p.IsCancelled ? PlannedTransactionSituation.Cancelled
+                : r != null || settled != null ? PlannedTransactionSituation.Realized
+                : db.FinancialPlannedInvoiceReconciliations.Any(x => x.WorkspaceId == p.WorkspaceId && x.PlannedTransactionId == p.Id && x.RemovedAt == null) ? PlannedTransactionSituation.ReplacedByInvoice
+                : db.FinancialDebtInstallmentReconciliations.Any(x => x.WorkspaceId == p.WorkspaceId && x.PlannedTransactionId == p.Id && x.RemovedAt == null) ? PlannedTransactionSituation.ReplacedByDebt
+                : p.NeedsHistoricalReview ? PlannedTransactionSituation.NeedsReview
+                : p.DueDate < today ? PlannedTransactionSituation.Overdue : PlannedTransactionSituation.Pending);
 
     private sealed class Lock(FinancialPlannedTransactionRepository repository, FinancialPlannedTransaction planned, FinancialTransaction? active,
         PlannedRealizationDto? settlement) : IPlannedTransactionLock

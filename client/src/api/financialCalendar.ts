@@ -103,6 +103,8 @@ export interface FinancialCalendarBalanceDay {
 export interface FinancialCalendarBalanceRisk {
   minimumProjectedBalance: string | null
   firstNegativeProjectedDate: string | null
+  /** O saldo já era negativo antes do primeiro dia projetado: a data acima não é quando ele ficará negativo. */
+  alreadyNegative?: boolean
   endingProjectedBalance: string | null
 }
 
@@ -151,6 +153,8 @@ export interface FinancialCalendarMonthlyProjectionMonth {
   closingBalance: string | null
   minimumProjectedBalance: string | null
   firstNegativeProjectedDate: string | null
+  /** O saldo já era negativo antes do primeiro dia projetado: a data acima não é quando ele ficará negativo. */
+  alreadyNegative?: boolean
   unavailableReason: BalanceUnavailableReason | null
   creditCardOutstanding?: string | null
   cardPayments?: string

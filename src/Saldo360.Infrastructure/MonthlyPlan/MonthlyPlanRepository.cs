@@ -89,8 +89,6 @@ internal sealed class MonthlyPlanRepository(Saldo360DbContext db) : IMonthlyPlan
 
     public async Task<bool> ApplyCopyAsync(CopyBatch batch, CancellationToken ct)
     {
-        if (batch.NewBudget is not null) db.FinancialBudgets.Add(batch.NewBudget);
-        db.FinancialBudgetTargets.AddRange(batch.Targets);
         db.FinancialPlanLines.AddRange(batch.Lines);
         db.FinancialPlanHistory.AddRange(batch.History);
         return await TrySaveAsync(ct);

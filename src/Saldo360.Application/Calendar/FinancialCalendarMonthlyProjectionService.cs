@@ -94,6 +94,7 @@ public sealed class FinancialCalendarMonthlyProjectionService(
                 (snapshot.PendingBank ?? []).Where(row => row.Debit.Date >= month && row.Debit.Date <= monthThrough && row.State != PendingBankCoverageState.Ignored).ToList(),
                 pendingTotals.TransferIn, pendingTotals.TransferOut)
             {
+                AlreadyNegative = balances.Risk.AlreadyNegative,
                 PjRepasseIncome = (snapshot.PjRepasse ?? []).Where(row => row.Date >= month && row.Date <= monthThrough).Sum(row => row.Income),
                 ProjectedOverdraftCharges = balances.ProjectedOverdraftCharges.Sum(charge => charge.Amount),
                 AccumulatedOverdraftCharges = accumulatedOverdraftCharges += balances.ProjectedOverdraftCharges.Sum(charge => charge.Amount),

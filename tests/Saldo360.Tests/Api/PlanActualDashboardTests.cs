@@ -162,7 +162,9 @@ public sealed class PlanActualDashboardTests(PostgresFixture postgres) : Postgre
 
         // Planejado original: as duas previsões ao valor previsto (a realização não o altera). Recebido: só o que entrou. Projetado: recebido + a previsão pendente.
         Assert.Equal(("Defined", "2500.00", "450.00", "2000.00", "2450.00"), (Text(income, "plannedState"), Text(income, "planned"), Text(income, "realized"), Text(income, "pending"), Text(income, "projected")));
-        Assert.Equal(("-2050.00", "-50.00", "18.0", "98.0"), (Text(income, "realizedDifference"), Text(income, "projectedDifference"), Text(income, "executionPercent"), Text(income, "projectedPercent")));
+        // Previsões cadastradas não são o planejamento inteiro da receita: sem percentual nem diferença, e com o motivo declarado (FINUX-45).
+        Assert.All(["realizedDifference", "projectedDifference", "executionPercent", "projectedPercent"], field => Assert.Equal(JsonValueKind.Null, income.GetProperty(field).ValueKind));
+        Assert.Contains("PlannedBaseIncomplete", income.GetProperty("reasons").EnumerateArray().Select(r => r.GetString()));
     }
 
     [Fact]
@@ -394,7 +396,9 @@ public sealed class PlanActualDashboardTests(PostgresFixture postgres) : Postgre
         var all = (await DashboardAsync(s, "all")).GetProperty("expenses").GetProperty("consumption");
         var primary = (await DashboardAsync(s, "primary")).GetProperty("expenses").GetProperty("consumption");
 
-        Assert.Equal(("Defined", "1000.00", "Budget", "250.00", "-750.00", "25.0"), (Text(all, "plannedState"), Text(all, "planned"), Text(all, "plannedSource"), Text(all, "realized"), Text(all, "realizedDifference"), Text(all, "executionPercent")));
+        Assert.Equal(("Defined", "1000.00", "Budget", "250.00"), (Text(all, "plannedState"), Text(all, "planned"), Text(all, "plannedSource"), Text(all, "realized")));
+        // As metas por categoria cobrem só parte das despesas: informam o valor, mas o percentual depende da meta total (FINUX-45).
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (all.GetProperty("realizedDifference").ValueKind, all.GetProperty("executionPercent").ValueKind));
         Assert.Equal("NotDefined", Text(primary, "plannedState"));
         Assert.Contains("PlanNotAttributable", primary.GetProperty("reasons").EnumerateArray().Select(r => r.GetString()));
         Assert.Equal("250.00", Text(primary, "realized"));
@@ -411,7 +415,8 @@ public sealed class PlanActualDashboardTests(PostgresFixture postgres) : Postgre
         var cash = (await DashboardAsync(s)).GetProperty("expenses").GetProperty("cashFlow");
 
         // Planejado em caixa = as duas previsões (400); realizado = o que saiu (120); projetado = realizado + a previsão pendente (420).
-        Assert.Equal(("400.00", "120.00", "300.00", "420.00", "20.00"), (Text(cash, "planned"), Text(cash, "realized"), Text(cash, "pending"), Text(cash, "projected"), Text(cash, "projectedDifference")));
+        Assert.Equal(("400.00", "120.00", "300.00", "420.00"), (Text(cash, "planned"), Text(cash, "realized"), Text(cash, "pending"), Text(cash, "projected")));
+        Assert.Equal(JsonValueKind.Null, cash.GetProperty("projectedDifference").ValueKind); // previsões soltas não são base completa (FINUX-45)
     }
 
     // ---- 20–22: situação financeira do mês ------------------------------------------------------------------------------------

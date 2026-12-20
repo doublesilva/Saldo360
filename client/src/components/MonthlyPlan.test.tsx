@@ -15,6 +15,11 @@ const categories = [
   { id: 'cat-r', name: 'Receitas', type: 'Income', isActive: true, createdAt: '2026-01-01T00:00:00Z' },
 ]
 
+const budgetSummary = (competence: string) => ({
+  state: 'Complete', competence, scopeKind: 'pf', notes: [], reasons: [], totalTargetOrigin: 'Inherited', totalTargetFrom: '2026-01',
+  total: { target: '9000.00', targetDefined: true, realized: '4900.00', committed: '900.00', estimated: '0.00', projected: '5800.00', margin: '3200.00', excess: null, excessRealized: null, realizedPercent: '54.4', projectedPercent: '64.4', status: 'WithinTarget' },
+})
+
 interface Stubs { plan?: MonthlyPlan | ((url: URL) => MonthlyPlan); six?: SixMonthPlan; days?: WorkingDays; history?: PlanHistoryEntry[]; write?: (url: URL, init: RequestInit) => Promise<Response> | undefined }
 const stub = (stubs: Stubs = {}) => {
   const fetchMock = vi.fn((input: string, init: RequestInit = {}) => {
@@ -27,6 +32,7 @@ const stub = (stubs: Stubs = {}) => {
     if (url.pathname.endsWith('/monthly-plan/working-days')) return json(stubs.days ?? workingDays)
     if (url.pathname.endsWith('/monthly-plan/history')) return json(stubs.history ?? [])
     if (url.pathname.endsWith('/monthly-plan/hourly-income')) return json({ competence: '2026-10', hourlyRate: url.searchParams.get('hourlyRate'), hoursPerDay: url.searchParams.get('hoursPerDay'), billableDays: Number(url.searchParams.get('billableDays')), businessDays: 22, amount: '24000.00' })
+    if (url.pathname.endsWith('/financial-dashboard/budget-summary')) return json(budgetSummary(url.searchParams.get('competence') ?? '2026-10'))
     if (url.pathname.endsWith('/monthly-plan')) return json(typeof stubs.plan === 'function' ? stubs.plan(url) : stubs.plan ?? monthlyPlan)
     return json({}, 404)
   })
@@ -70,10 +76,10 @@ describe('PlanningHub — plano mensal', () => {
     expect(text(screen.getByRole('article', { name: 'Resultado e reservas planejados' }))).toContain('Não definido')
     expect(text(screen.getByRole('region', { name: 'Pendências do planejamento' }))).toContain('Este mês ainda não tem planejamento')
     expect(screen.getByText('Nenhuma linha neste mês para a conta selecionada.')).toBeTruthy()
-    expect(screen.getByText('Nenhum limite definido para este mês.')).toBeTruthy()
+    expect(screen.getByText('Nenhuma meta por grupo ou categoria neste mês.')).toBeTruthy()
   })
 
-  it('lista linhas com valor original e vigente, conta PF/PJ e categoria, e limites com a execução', async () => {
+  it('lista linhas com valor original e vigente, conta PF/PJ e categoria', async () => {
     await open()
 
     const lines = within(screen.getByRole('region', { name: 'Receitas, despesas e transferências planejadas' }))
@@ -85,22 +91,31 @@ describe('PlanningHub — plano mensal', () => {
     expect(text(rent)).toContain('R$ 2.000,00')
     expect(text(rent)).toContain('+R$ 200,00')
     expect(text(lines.getByRole('row', { name: /Salário/ }))).toContain('05/10/2026')
-    const limits = within(screen.getByRole('region', { name: 'Limites por categoria' }))
-    const food = limits.getByRole('row', { name: /Alimentação/ })
-    expect(text(food)).toContain('R$ 2.500,00')
-    expect(text(food)).toContain('original R$ 2.000,00')
-    expect(text(food)).toContain('R$ 600,00')
-    expect(text(food)).toContain('R$ 1.800,00')
-    expect(text(food)).toContain('Dentro do limite')
   })
 
-  it('mostra a meta de cartões existente como somente leitura, independente das linhas e dos limites', async () => {
-    await open()
+  it('mostra as metas do Orçamento só para consulta, com colunas que somam o projetado, e leva ao Orçamento para editar', async () => {
+    stub()
+    const toBudgets = vi.fn()
+    render(<PlanningHub workspaceId="w" initialCompetence="2026-10" onNavigateToBudgets={toBudgets} />)
+    const goals = within(await screen.findByRole('region', { name: 'Metas do Orçamento' }))
 
-    const cards = screen.getByRole('article', { name: 'Meta dos cartões' })
-    expect(text(cards)).toContain('R$ 5.000,00')
-    expect(text(cards)).toContain('independente das linhas e dos limites')
-    expect(within(cards).queryByRole('button')).toBeNull()
+    const food = goals.getByRole('row', { name: /Alimentação/ })
+    expect(text(food)).toContain('R$ 2.500,00')
+    expect(text(food)).toContain('R$ 600,00')
+    expect(text(food)).toContain('conta R$ 400,00 + cartão R$ 200,00')
+    expect(text(food)).toContain('R$ 700,00')
+    expect(text(food)).toContain('R$ 1.800,00')
+    expect(text(food)).toContain('Dentro do limite')
+    const cards = goals.getByRole('row', { name: /Todos os cartões/ })
+    expect(text(cards)).toContain('Perto do limite')
+    expect(text(cards)).toContain('excederia em R$ 100,00 com o previsto')
+    // A meta total vem do mesmo resumo da página Orçamento.
+    expect(await goals.findByText('R$ 9.000,00', { normalizer: value => value.replace(/\s/g, ' ') })).toBeTruthy()
+
+    expect(goals.queryByRole('button', { name: /Revisar|Remover|Histórico/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Definir limite/ })).toBeNull()
+    fireEvent.click(goals.getByRole('button', { name: 'Editar no Orçamento' }))
+    expect(toBudgets).toHaveBeenCalledWith('2026-10')
   })
 
   it('troca a conta sem recarregar a página e consulta a conta escolhida e o consolidado', async () => {
@@ -122,10 +137,20 @@ describe('PlanningHub — plano mensal', () => {
     await waitFor(() => expect(planQueries(fetchMock).some(query => query.get('competence') === '2026-12')).toBe(true))
   })
 
-  it('mostra a limitação dos limites quando a conta não é o consolidado e as pendências do backend', async () => {
-    await open({ plan: { ...monthlyPlan, planned: { ...monthlyPlan.planned, limitsNotAttributable: true, expense: null }, pendencies: [{ code: 'LimitsNotAttributable', count: 1 }, { code: 'MovementsInReview', count: 3 }] } })
+  it('não mostra percentual quando o planejado cobre só parte, diz o motivo e repete o mesmo valor no resultado', async () => {
+    const consumption = { ...monthlyPlan.execution.consumption, planned: '1000.00', plannedSource: 'Budget', realizedDifference: null, projectedDifference: null, executionPercent: null, projectedPercent: null, reasons: ['PlannedBaseIncomplete'] }
+    await open({ plan: { ...monthlyPlan, planned: { ...monthlyPlan.planned, expense: '1000.00', expenseSource: 'Budget', result: null }, execution: { ...monthlyPlan.execution, consumption } } })
 
-    expect(text(screen.getByRole('region', { name: 'Pendências do planejamento' }))).toContain('escolha “Todas as contas”')
+    const card = screen.getByRole('article', { name: 'Despesas: planejado, projetado e realizado' })
+    expect(text(card)).toMatch(/Planejado\s*R\$ 1\.000,00/)
+    expect(text(card)).toContain('cobre só parte')
+    expect(text(card)).not.toContain('%')
+    expect(text(screen.getByRole('article', { name: 'Resultado e reservas planejados' }))).toMatch(/Despesas planejadas\s*R\$ 1\.000,00 · Soma das metas por categoria/)
+  })
+
+  it('mostra as pendências do backend', async () => {
+    await open({ plan: { ...monthlyPlan, pendencies: [{ code: 'MovementsInReview', count: 3 }] } })
+
     expect(text(screen.getByRole('region', { name: 'Pendências do planejamento' }))).toContain('movimentações aguardando sua decisão')
   })
 
@@ -166,7 +191,7 @@ describe('PlanningHub — edição do orçamento', () => {
     expect((calls(fetchMock, 'POST', '/monthly-plan/lines')[0][1] as RequestInit).headers).toMatchObject({ 'X-CSRF-TOKEN': 'csrf' })
     await waitFor(() => expect(planQueries(fetchMock).length).toBeGreaterThan(before))
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getByRole('status', { name: '' }) || true).toBeTruthy()
+    expect(await screen.findByText('Linha adicionada ao planejamento.')).toBeTruthy()
   })
 
   it('não envia valor inválido, zero a mais ou descrição vazia', async () => {
@@ -252,35 +277,8 @@ describe('PlanningHub — edição do orçamento', () => {
     expect(confirm.mock.calls[0][0]).toContain('histórico será preservado')
   })
 
-  it('define o limite de uma categoria de despesa e recusa valor negativo', async () => {
-    const fetchMock = await open()
-    fireEvent.click(screen.getByRole('button', { name: 'Definir limite por categoria' }))
-    const form = screen.getByRole('dialog', { name: /Definir limite por categoria/ })
-
-    expect(within(within(form).getByLabelText('Categoria de despesa')).getAllByRole('option').map(option => text(option))).toEqual(['Selecione', 'Alimentação', 'Moradia'])
-    fireEvent.change(within(form).getByLabelText('Categoria de despesa'), { target: { value: 'cat-h' } })
-    fireEvent.change(within(form).getByLabelText('Limite mensal'), { target: { value: '-10' } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Salvar limite' }))
-    expect((await within(form).findByRole('alert')).textContent).toContain('não pode ser negativo')
-    fireEvent.change(within(form).getByLabelText('Limite mensal'), { target: { value: '2.500,00' } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Salvar limite' }))
-
-    await waitFor(() => expect(calls(fetchMock, 'PUT', '/monthly-plan/category-limits')).toHaveLength(1))
-    expect(bodyOf(calls(fetchMock, 'PUT', '/monthly-plan/category-limits')[0])).toMatchObject({ categoryId: 'cat-h', amount: '2500.00' })
-  })
-
-  it('remove um limite só depois da confirmação', async () => {
-    const fetchMock = await open()
-    vi.stubGlobal('confirm', vi.fn(() => true))
-
-    fireEvent.click(within(screen.getByRole('row', { name: /Alimentação/ })).getByRole('button', { name: 'Remover' }))
-
-    await waitFor(() => expect(calls(fetchMock, 'DELETE', '/monthly-plan/category-limits/cat-f')).toHaveLength(1))
-    expect(new URL(String(calls(fetchMock, 'DELETE', '/monthly-plan/category-limits/cat-f')[0][0]), 'http://x').searchParams.get('competence')).toMatch(/^\d{4}-\d{2}$/)
-  })
-
   it('copia o mês anterior somente depois de uma confirmação explícita e informa o resultado', async () => {
-    const fetchMock = await open({ write: (url) => url.pathname.endsWith('/copy') ? json({ fromCompetence: '2026-09', toCompetence: '2026-10', linesCopied: 3, linesSkipped: 1, limitsCopied: 2, limitsSkipped: 0, recalculatedHourlyLines: ['x'] }) : undefined })
+    const fetchMock = await open({ write: (url) => url.pathname.endsWith('/copy') ? json({ fromCompetence: '2026-09', toCompetence: '2026-10', linesCopied: 3, linesSkipped: 1, recalculatedHourlyLines: ['x'] }) : undefined })
 
     fireEvent.click(screen.getByRole('button', { name: 'Copiar mês anterior' }))
     const dialog = screen.getByRole('dialog', { name: /Copiar planejamento de/ })
@@ -293,7 +291,7 @@ describe('PlanningHub — edição do orçamento', () => {
     expect(sent.confirm).toBe(true)
     expect(sent.toCompetence).toMatch(/^\d{4}-\d{2}$/)
     expect(sent.fromCompetence < sent.toCompetence).toBe(true)
-    const notice = await screen.findByText(/Planejamento copiado: 3 linha\(s\) e 2 limite\(s\)/)
+    const notice = await screen.findByText(/Planejamento copiado: 3 linha\(s\); 1 linha\(s\) não puderam/)
     expect(notice.textContent).toContain('1 receita(s) por hora')
   })
 

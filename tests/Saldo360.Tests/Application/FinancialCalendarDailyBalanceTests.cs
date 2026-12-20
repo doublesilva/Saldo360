@@ -27,6 +27,23 @@ public sealed class FinancialCalendarDailyBalanceTests
         Assert.Null(result.Risk.EndingProjectedBalance);
     }
 
+    [Theory]
+    [InlineData(-100, 0, true)]   // já negativo hoje e continua
+    [InlineData(100, 150, false)] // fica negativo hoje por causa do que falta pagar: hoje é mesmo a data
+    [InlineData(100, 0, false)]
+    public void AnAlreadyNegativeBalanceIsNotAnnouncedAsANewNegativeDay(decimal opening, decimal dueToday, bool already)
+    {
+        var snapshot = new FinancialCalendarBalanceSnapshot([new(Guid.NewGuid(), opening, Today.AddDays(-10))], [], [Row(Today, expense: dueToday)]);
+
+        var risk = FinancialCalendarBalanceService.CalculateBalances(new(Today.AddDays(-2), Today.AddDays(5), null), Today, snapshot).Risk;
+        Assert.Equal(already, risk.AlreadyNegative);
+        Assert.Equal(opening - dueToday < 0m ? Today : null, risk.FirstNegativeProjectedDate);
+
+        // Um período futuro parte do saldo projetado até ele: se já chega negativo, "o primeiro dia negativo" também não é o dia 1º.
+        var future = FinancialCalendarBalanceService.CalculateBalances(new(Today.AddDays(3), Today.AddDays(5), null), Today, snapshot).Risk;
+        Assert.Equal(opening - dueToday < 0m, future.AlreadyNegative);
+    }
+
     [Fact]
     public void MissingOpeningAndMultipleObligationsOnSameDateReturnUnavailableInsteadOfThrowing()
     {

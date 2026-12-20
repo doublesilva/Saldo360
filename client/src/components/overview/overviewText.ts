@@ -81,6 +81,7 @@ export const reasonText: Record<string, string> = {
   IncomeReceiptAmbiguous: 'Mais de uma competência disputa o mesmo recebimento: a associação é ambígua e a projeção é parcial.',
   PlanNotAttributable: 'O orçamento por categoria vale para todas as contas; escolha “Todas as contas” para compará-lo.',
   PlanNotDefined: 'Não há valor planejado para este mês.',
+  PlannedBaseIncomplete: 'O planejado cobre só parte do que foi medido; por isso não há percentual.',
   MissingPayerAccount: 'Há cartões sem conta pagadora.',
   InsufficientHistory: 'Histórico insuficiente para comparar com o início do mês.',
   NoBankObservation: 'Sem observação de saldo do banco.',

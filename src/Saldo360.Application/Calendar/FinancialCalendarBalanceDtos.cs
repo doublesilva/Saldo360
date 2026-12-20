@@ -100,7 +100,14 @@ public sealed record FinancialCalendarBalanceDay(
 public sealed record FinancialCalendarBalanceRisk(
     decimal? MinimumProjectedBalance,
     DateOnly? FirstNegativeProjectedDate,
-    decimal? EndingProjectedBalance);
+    decimal? EndingProjectedBalance)
+{
+    /// <summary>
+    /// O saldo já era negativo antes do primeiro dia projetado (o realizado de hoje ou, num período futuro, o saldo com que ele começa) e continua assim nele:
+    /// <see cref="FirstNegativeProjectedDate"/> não é a data em que a conta ficará negativa.
+    /// </summary>
+    public bool AlreadyNegative { get; init; }
+}
 
 public sealed record FinancialCalendarBalances(
     DateOnly From,

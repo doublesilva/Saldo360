@@ -16,15 +16,17 @@ type Tab = PlanningTab
 const tabs: readonly (readonly [Tab, string])[] = [['monthly', 'Plano mensal'], ['projection', 'Projeção financeira'], ['six', 'Seis meses (detalhado)'], ['calendar', 'Dias úteis'], ['scenarios', 'Cenários configuráveis']]
 
 /**
- * Módulo Planejamento (T10.2): o plano mensal do orçamento (metas de receitas, despesas e limites por categoria), a visão de seis meses e o calendário de
+ * Módulo Planejamento (T10.2): o plano mensal (receitas, despesas e transferências planejadas, com as metas do Orçamento para consulta), a visão de seis meses e o calendário de
  * dias úteis, além dos cenários de recuperação já existentes. Competência e conta escolhidas são compartilhadas entre as visões do plano.
  */
 export interface PlanningState { tab: PlanningTab; competence: string; scope: PlanScopeChoice; recovery: boolean }
 
-export function PlanningHub({ workspaceId, refreshKey = 0, onChanged, initialTab = 'monthly', initialCompetence, recoveryScope, initialScope, notice, onStateChange }: {
+export function PlanningHub({ workspaceId, refreshKey = 0, onChanged, initialTab = 'monthly', initialCompetence, recoveryScope, initialScope, notice, onStateChange, onNavigateToBudgets }: {
   workspaceId: string; refreshKey?: number; onChanged?: () => void; initialTab?: PlanningTab; initialCompetence?: string; recoveryScope?: PlanScopeChoice
   /** Conta vinda da URL; sem ela vale a do atalho de recuperação ou a conta principal. */
   initialScope?: PlanScopeChoice; notice?: string | null
+  /** Leva à página Orçamento do mês mostrado: é o único lugar onde as metas são definidas. */
+  onNavigateToBudgets?: (competence: string) => void
   /** Seleção confirmada (aba, competência, conta e abertura do resumo de recuperação); a primeira chamada só normaliza a entrada atual do histórico. */
   onStateChange?: (state: PlanningState, mode: 'push' | 'replace') => void
 }) {
@@ -70,7 +72,7 @@ export function PlanningHub({ workspaceId, refreshKey = 0, onChanged, initialTab
     {notice && <p role="status" className="meta planning-hub__notice">{notice}</p>}
     {startOnly && <div className="planning-hub__filters"><label>{tab === 'projection' ? 'Competência inicial' : 'Competência'}<CompetenceInput value={competence} onChange={setCompetence} /></label></div>}
     <div id="planning-panel" role="tabpanel" aria-labelledby={`planning-tab-${tab}`}>
-      {tab === 'monthly' && <MonthlyPlanView workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey + version} onScope={setChoices} onChanged={changed} />}
+      {tab === 'monthly' && <MonthlyPlanView workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey + version} onScope={setChoices} onChanged={changed} onNavigateToBudgets={onNavigateToBudgets} />}
       {tab === 'six' && <SixMonthPlanView workspaceId={workspaceId} from={competence} scope={scope} refreshKey={refreshKey + version} onScope={setChoices} showRecovery={recovery} />}
       {tab === 'projection' && <FinancialProjectionView workspaceId={workspaceId} from={competence} refreshKey={refreshKey + version} />}
       {tab === 'calendar' && <WorkingCalendarView workspaceId={workspaceId} competence={competence} />}

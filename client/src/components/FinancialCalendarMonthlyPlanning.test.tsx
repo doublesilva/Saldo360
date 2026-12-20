@@ -17,7 +17,7 @@ function projection(): FinancialCalendarMonthlyProjectionResponse {
         month: '2027-01', realizedIncome: '0.00', realizedExpense: '0.00',
         pendingIncome: '100.00', pendingExpense: '50.00', overdueIncome: '0.00', overdueExpense: '0.00',
         openingBalance: '-0.01', closingBalance: '49.99', minimumProjectedBalance: '-0.01',
-        firstNegativeProjectedDate: '2027-01-01', unavailableReason: null,
+        firstNegativeProjectedDate: '2027-01-01', alreadyNegative: true, periodKind: 'Future', unavailableReason: null,
       },
       {
         month: '2027-02', realizedIncome: '0.00', realizedExpense: '0.00',
@@ -85,6 +85,10 @@ describe('FinancialCalendarMonthlyPlanning', () => {
     const december = screen.getByRole('button', { name: /Dezembro de 2026/ }).closest('article')!
     expect(within(december).getByText(/R\$\s9\.999\.999\.999\.999,99/)).toBeTruthy()
     expect(within(december).getByText(/Risco: primeiro saldo negativo em 24\/12\/2026/)).toBeTruthy()
+    // Janeiro já chega negativo: dizer "primeiro saldo negativo em 01/01" sugeriria uma virada que não houve.
+    const january = screen.getByRole('button', { name: /Janeiro de 2027/ }).closest('article')!
+    expect(within(january).getByText('Risco: o mês já começa negativo')).toBeTruthy()
+    expect(within(january).queryByText(/primeiro saldo negativo em/)).toBeNull()
     expect(within(december).getByText(/Pendências vencidas: receitas R\$\s10,00 · despesas R\$\s20,00/)).toBeTruthy()
     expect(december.className).toContain('monthly-planning-card--risk')
     expect(screen.getByText(/Saldo indisponível: evolução indisponível/)).toBeTruthy()

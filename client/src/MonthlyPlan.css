@@ -23,8 +23,13 @@
 .monthly-plan__section h5, .monthly-plan__pendencies h5 { margin: 0; }
 .monthly-plan__pendencies { border: 1px solid var(--warning, var(--border)); border-radius: .6rem; padding: .75rem 1rem; }
 .monthly-plan__pendencies ul { margin: .4rem 0 0; padding-left: 1.1rem; font-size: .9rem; }
+.monthly-plan__goals > * { margin: 0; min-width: 0; }
+.monthly-plan__goals-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.monthly-plan__goals-head h4 { margin: 0; }
+.monthly-plan__goals-head button { min-height: 2.5rem; }
 .monthly-plan__summary { display: grid; gap: .25rem; }
 .monthly-plan__summary p { margin: 0; }
+.monthly-plan .plan-actual__grid > .card { margin-top: 0; }
 .monthly-plan__table-wrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: .6rem; }
 .monthly-plan__table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .monthly-plan__table th, .monthly-plan__table td { padding: .5rem .65rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); overflow-wrap: break-word; }

@@ -13,7 +13,7 @@ public sealed partial class DashboardOverviewService
     private static decimal Dec(string? value) => value is null ? 0m : decimal.Parse(value, CultureInfo.InvariantCulture);
 
     // Razões que descrevem incompletude de DADOS; as de "meta não definida/atribuível" são tratadas pelo estado do grupo.
-    private static readonly HashSet<string> TargetReasons = [PlanActualCalculator.Reasons.PlanNotDefined, PlanActualCalculator.Reasons.PlanNotAttributable, PlanActualCalculator.Reasons.NoCards];
+    private static readonly HashSet<string> TargetReasons = [PlanActualCalculator.Reasons.PlanNotDefined, PlanActualCalculator.Reasons.PlanNotAttributable, PlanActualCalculator.Reasons.PlannedBaseIncomplete, PlanActualCalculator.Reasons.NoCards];
 
     /// <summary>Provisão alimentar aplicada: a parte da reserva (submeta dos cartões) ainda não coberta pelos gastos conhecidos e que cabe no espaço da meta dos cartões. Só do mês corrente em diante.</summary>
     private async Task<(decimal Applied, decimal? Reserve)> FoodForecastAsync(Guid workspaceId, DateOnly first, DateOnly today, decimal cardBase, decimal? cardTarget, CancellationToken ct)

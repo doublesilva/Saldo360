@@ -5,7 +5,7 @@ import { planActual, planActualIndicator } from './planActualFixtures'
 export const monthlyPlan: MonthlyPlan = {
   competence: '2026-10', asOf: '2026-10-16', periodKind: 'Current', scope: planActual.scope, hasPlan: true,
   planned: {
-    income: '7500.50', incomeLines: 1, expense: '2000.00', expenseLines: 1, reserve: '400.00', reserveLines: 1, result: '5500.50', limitCount: 1, limitsNotAttributable: false,
+    income: '7500.50', incomeLines: 1, expense: '4500.00', expenseLines: 1, reserve: '400.00', reserveLines: 1, result: '3000.50', limitCount: 1,
     transferCount: 0, transfersOut: '0.00', transfersIn: '0.00', incomeSource: 'MonthlyPlan', expenseSource: 'MonthlyPlan',
   },
   lines: [
@@ -22,7 +22,11 @@ export const monthlyPlan: MonthlyPlan = {
   ],
   categoryLimits: [{
     targetId: 't1', categoryId: 'cat-f', categoryName: 'Alimentação', amount: '2500.00', originalAmount: '2000.00', revised: true, itemizedAmount: '0.00', itemizedAboveLimit: false,
-    execution: { realized: '600.00', committed: '100.00', cardCommitted: '0.00', projected: '700.00', available: '1800.00', exceeded: '0.00', percent: '28.00', status: 'WithinBudget' },
+    execution: { realized: '400.00', committed: '100.00', cardCommitted: '200.00', consumed: '600.00', projected: '700.00', available: '1800.00', exceeded: '0.00', percent: '28.00', status: 'WithinBudget', consumedStatus: 'WithinBudget' },
+  }],
+  budgetGoals: [{
+    targetId: 'g1', target: 'AllCards', amount: '5000.00',
+    execution: { realized: '0.00', committed: '800.00', cardCommitted: '4300.00', consumed: '4300.00', projected: '5100.00', available: '-100.00', exceeded: '100.00', percent: '102.00', status: 'Exceeded', consumedStatus: 'ApproachingLimit' },
   }],
   execution: {
     income: planActualIndicator({ planned: '7500.50', plannedSource: 'MonthlyPlan', realized: '0.00', projected: '0.00', pending: '0.00', realizedDifference: '-7500.50', projectedDifference: '-7500.50', executionPercent: '0.0', projectedPercent: '0.0' }),
@@ -34,7 +38,7 @@ export const monthlyPlan: MonthlyPlan = {
 
 /** Mês sem nenhuma linha nem limite: o planejado é "não definido", nunca zero. */
 export const emptyMonthlyPlan: MonthlyPlan = {
-  ...monthlyPlan, hasPlan: false, lines: [], categoryLimits: [],
+  ...monthlyPlan, hasPlan: false, lines: [], categoryLimits: [], budgetGoals: [],
   planned: { ...monthlyPlan.planned, income: null, incomeLines: 0, expense: null, expenseLines: 0, reserve: '0.00', reserveLines: 0, result: null, limitCount: 0, incomeSource: null, expenseSource: null },
   execution: { ...monthlyPlan.execution, income: planActualIndicator({ plannedState: 'NotDefined', planned: null, plannedSource: null, realizedDifference: null, projectedDifference: null, executionPercent: null, projectedPercent: null }), consumption: planActualIndicator({ plannedState: 'NotDefined', planned: null, plannedSource: null, realizedDifference: null, projectedDifference: null, executionPercent: null, projectedPercent: null }) },
   pendencies: [{ code: 'NoPlan', count: 1 }],

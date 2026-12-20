@@ -48,6 +48,7 @@ public sealed partial class MonthlyPlanService
         var planFacts = await repository.LoadAsync(workspaceId, first, last, ct);
         var planAccounts = await repository.AccountsWithPlanAsync(workspaceId, first, last, ct);
 
+        var onlyPf = all.All(a => a.FinancialScope == Saldo360.Domain.Accounts.FinancialScope.PF);
         var months = new List<PlanMonthDto>(); var minimums = new Dictionary<string, decimal?>();
         decimal? plannedResultSum = 0m; var projectedResultSum = 0m;
         foreach (var m in projection.Projection.Months)
@@ -58,12 +59,12 @@ public sealed partial class MonthlyPlanService
             var consumption = PlanActualCalculator.Consumption(m.RealizedExpense, m.CardPayments, m.PendingExpense, m.CreditCardOutstanding, slices, m.PendingBankUncovered);
             var monthFacts = new PlanFacts(planFacts.Lines.Where(l => l.Competence == m.Month).ToList(), planFacts.Limits.Where(l => l.Competence == m.Month).ToList());
             var totals = MonthlyPlanCalculator.Planned(monthFacts, selected?.Id);
-            var (plannedIncome, incomeSource) = MonthlyPlanCalculator.PlannedIncome(totals, basisFacts.Planned);
-            var (plannedExpense, expenseSource) = MonthlyPlanCalculator.PlannedConsumption(totals, m.BudgetTarget, basisFacts.AggregateTotalExpenses, selected is null);
+            var incomeBase = MonthlyPlanCalculator.PlannedIncome(totals, basisFacts.Planned);
+            var expenseBase = MonthlyPlanCalculator.PlannedConsumption(totals, m.BudgetTarget, basisFacts.AggregateTotalExpenses, selected is null, onlyPf);
 
             var projectedIncome = m.RealizedIncome + m.PendingIncome;
             var projectedExpense = consumption.Realized + consumption.Pending;
-            var plannedResult = MonthlyPlanCalculator.Result(plannedIncome, plannedExpense);
+            var plannedResult = MonthlyPlanCalculator.PlannedResult(incomeBase, expenseBase);
             var projectedResult = projectedIncome - projectedExpense;
             var realizedResult = m.RealizedIncome - consumption.Realized;
             plannedResultSum = plannedResultSum is { } sum && plannedResult is { } pr ? sum + pr : null;
@@ -78,11 +79,11 @@ public sealed partial class MonthlyPlanService
             if (allCards.Count == 0) reasons.Add(MonthlyPlanCalculator.CoverageReasons.NoCardsRegistered);
             if (!forecast.Effective) reasons.Add(MonthlyPlanCalculator.CoverageReasons.IncomeForecastNotConfigured);
             var complete = reasons.Count == 0;
-            var (risk, riskReasons) = MonthlyPlanCalculator.Risk(m.Status, m.PeriodKind, plannedExpense, projectedExpense, plannedResult, projectedResult, complete);
+            var (risk, riskReasons) = MonthlyPlanCalculator.Risk(m.Status, m.PeriodKind, expenseBase.Complete ? expenseBase.Amount : null, projectedExpense, plannedResult, projectedResult, complete);
             minimums[key] = m.MinimumProjectedBalance;
 
-            months.Add(new(key, PlanPeriodKind(m.PeriodKind), MonthlyPlanCalculator.CentsOrNull(plannedIncome), incomeSource, MonthlyPlanCalculator.Cents(projectedIncome), MonthlyPlanCalculator.Cents(m.RealizedIncome),
-                MonthlyPlanCalculator.CentsOrNull(plannedExpense), expenseSource, MonthlyPlanCalculator.Cents(projectedExpense), MonthlyPlanCalculator.Cents(consumption.Realized),
+            months.Add(new(key, PlanPeriodKind(m.PeriodKind), MonthlyPlanCalculator.CentsOrNull(incomeBase.Amount), incomeBase.Source, MonthlyPlanCalculator.Cents(projectedIncome), MonthlyPlanCalculator.Cents(m.RealizedIncome),
+                MonthlyPlanCalculator.CentsOrNull(expenseBase.Amount), expenseBase.Source, MonthlyPlanCalculator.Cents(projectedExpense), MonthlyPlanCalculator.Cents(consumption.Realized),
                 totals.ReserveLines > 0 ? MonthlyPlanCalculator.Cents(totals.Reserve) : null, MonthlyPlanCalculator.CentsOrNull(plannedResult), MonthlyPlanCalculator.Cents(projectedResult),
                 MonthlyPlanCalculator.Cents(realizedResult), MonthlyPlanCalculator.Cents(m.PendingExpense), MonthlyPlanCalculator.CentsOrNull(m.ClosingBalance), MonthlyPlanCalculator.CentsOrNull(m.MinimumProjectedBalance),
                 m.FirstNegativeProjectedDate, m.Status, risk, riskReasons,

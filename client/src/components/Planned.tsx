@@ -6,9 +6,9 @@ import {
   cancelPlanned,
   createPlanned,
   emptyPlannedFilters,
-  isOverdue,
   listPlanned,
   listSettlementCandidates,
+  plannedSituationLabels,
   realizePlanned,
   settlePlanned,
   unsettlePlanned,
@@ -18,6 +18,7 @@ import {
   type PlannedTransaction,
   type SettlementCandidate,
 } from '../api/planned'
+import { bankScheduleLabel } from '../api/financialCalendar'
 import { getTransaction, type FinancialTransaction } from '../api/transactions'
 import { todayInSaoPaulo } from '../dates'
 import { decimalToInput, formatBrlDecimal, formatBrlExact, formatDate, isZeroDecimal, parseAmount } from '../money'
@@ -38,8 +39,8 @@ export type PlannedReferences = { accounts: FinancialAccount[]; categories: Fina
 
 /**
  * Receitas e despesas previstas únicas: o que se espera receber ou pagar. Pendentes ficam fora do saldo e,
- * vencidas, continuam pendentes ("Vencida" é calculado na tela com a data de hoje em America/Sao_Paulo e não é
- * gravado). "Realizar" cria o lançamento efetivo vinculado. `onChanged` avisa saldos, projeções e lançamentos a
+ * vencidas, continuam pendentes; a situação e o valor atual vêm do servidor, com a regra da Agenda (FINUX-44).
+ * "Realizar" cria o lançamento efetivo vinculado. `onChanged` avisa saldos, projeções e lançamentos a
  * cada mudança (criar, editar, cancelar ou realizar). `refreshKey` muda quando outra seção mexe nas previsões
  * (ex.: cancelar o lançamento efetivo reabre a previsão).
  */
@@ -239,7 +240,8 @@ export function Planned({
         <>
           <ul className="transaction-list">
             {page.data.items.map((planned) => {
-              const overdue = isOverdue(planned, today)
+              const overdue = planned.situation === 'Overdue'
+              const replaced = planned.situation === 'ReplacedByInvoice' || planned.situation === 'ReplacedByDebt'
               const classes = ['transaction', 'planned-item']
               if (planned.status === 'Cancelled') classes.push('transaction--cancelled')
               if (planned.status === 'Realized') classes.push('planned-item--realized')
@@ -250,11 +252,12 @@ export function Planned({
                     <span className="transaction__description">{planned.description}</span>
                     <strong className={planned.type === 'Income' ? 'amount amount--income' : 'amount amount--negative'}>
                       {planned.type === 'Income' ? '+' : '−'}
-                      {formatBrlDecimal(planned.amount)}
+                      {formatBrlDecimal(planned.currentAmount)}
                     </strong>
                   </div>
                   <div className="transaction__meta meta">
                     <span>Data prevista: {formatDate(planned.dueDate)}</span>
+                    {planned.currentAmount !== planned.amount && <span>Valor confirmado (previsto {formatBrlDecimal(planned.amount)})</span>}
                     <span>{typeLabels[planned.type]}</span>
                     <span>
                       {categoryPath(planned.category)}
@@ -265,9 +268,7 @@ export function Planned({
                       {planned.account.name}
                       {planned.account.isActive ? '' : ' (inativa)'}
                     </span>
-                    {overdue && <span className="badge badge--overdue">Vencida</span>}
-                    {planned.status === 'Realized' && <span className="badge badge--realized">Realizada</span>}
-                    {planned.status === 'Cancelled' && <span className="badge badge--cancelled">Cancelada</span>}
+                    <SituationBadge planned={planned} today={today} />
                   </div>
                   {planned.realization && (
                     <RealizationSummary
@@ -281,9 +282,10 @@ export function Planned({
                   )}
                   {planned.status === 'Pending' && (
                     <div className="form__actions">
-                      <button type="button" className="button--primary" onClick={() => setRealizing(planned)}>
+                      {/* A fatura ou a dívida já traz esta despesa: realizar criaria uma segunda. */}
+                      {!replaced && <button type="button" className="button--primary" onClick={() => setRealizing(planned)}>
                         Realizar
-                      </button>
+                      </button>}
                       <button type="button" onClick={() => setEditing(planned)}>
                         Editar
                       </button>
@@ -316,6 +318,13 @@ export function Planned({
       )}
     </div>
   )
+}
+
+/** Situação decidida pelo servidor; o que ainda está por vir não precisa de aviso. */
+function SituationBadge({ planned, today }: { planned: PlannedTransaction; today: string }) {
+  if (planned.situation === 'Pending') return null
+  const styled: Partial<Record<PlannedTransaction['situation'], string>> = { Overdue: ' badge--overdue', Realized: ' badge--realized', Cancelled: ' badge--cancelled' }
+  return <span className={`badge${styled[planned.situation] ?? ''}`}>{bankScheduleLabel(planned, today) ?? plannedSituationLabels[planned.situation]}</span>
 }
 
 /**
@@ -368,7 +377,7 @@ function RealizationSummary({
       <div className="planned-realization">
         <p>
           Paga pelo débito do banco de <strong className="amount">{formatBrlDecimal(realization.amount)}</strong> em{' '}
-          {formatDate(realization.transactionDate)} · Previsto {formatBrlDecimal(planned.amount)}
+          {formatDate(realization.transactionDate)} · Previsto {formatBrlDecimal(planned.currentAmount)}
         </p>
         <button type="button" className="button--link" onClick={() => void undo()} disabled={unsettle.busy}>
           {unsettle.busy ? 'Desfazendo…' : 'Desfazer vínculo'}
@@ -381,7 +390,7 @@ function RealizationSummary({
   return (
     <div className="planned-realization">
       <p>
-        Previsto <strong className="amount">{formatBrlDecimal(planned.amount)}</strong> · Efetivo{' '}
+        Previsto <strong className="amount">{formatBrlDecimal(planned.currentAmount)}</strong> · Efetivo{' '}
         <strong className="amount">{formatBrlDecimal(realization.amount)}</strong> em{' '}
         {formatDate(realization.transactionDate)}
       </p>
@@ -402,7 +411,7 @@ function RealizationSummary({
 }
 
 /**
- * Realização: valor e data efetivos começam com o valor previsto e hoje (America/Sao_Paulo); ambos podem mudar.
+ * Realização: valor e data efetivos começam com o valor atual da previsão e hoje (America/Sao_Paulo); ambos podem mudar.
  * Conta, categoria, tipo e descrição vêm da previsão. Pede confirmação antes de criar o lançamento efetivo.
  */
 export function RealizeForm({
@@ -417,7 +426,7 @@ export function RealizeForm({
   onCancel: () => void
 }) {
   const today = todayInSaoPaulo()
-  const [amountText, setAmountText] = useState(decimalToInput(planned.amount))
+  const [amountText, setAmountText] = useState(decimalToInput(planned.currentAmount))
   const [date, setDate] = useState(today)
   const [errors, setErrors] = useState<Record<string, string[]>>({})
   const [busy, setBusy] = useState(false)
@@ -467,7 +476,7 @@ export function RealizeForm({
       (found ? 'Já existe um débito do banco que pode ser este pagamento. Realizar cria uma SEGUNDA despesa. ' : '') +
       `Realizar "${planned.description}" por ${formatBrlExact(toDecimalText(amount.text))} em ${formatDate(date)}? ` +
       `Será criado um lançamento efetivo na conta ${planned.account.name}, que passa a contar no saldo. ` +
-      `O valor previsto (${formatBrlExact(planned.amount)}) é mantido na previsão.`
+      `O valor previsto (${formatBrlExact(planned.currentAmount)}) é mantido na previsão.`
     if (!window.confirm(question)) return
 
     setBusy(true)
@@ -494,7 +503,7 @@ export function RealizeForm({
     <form className="form planned" onSubmit={handleSubmit} noValidate>
       <h3>Realizar previsão</h3>
       <p>
-        <strong>{planned.description}</strong> — {typeLabels[planned.type]} de {formatBrlDecimal(planned.amount)} prevista
+        <strong>{planned.description}</strong> — {typeLabels[planned.type]} de {formatBrlDecimal(planned.currentAmount)} prevista
         para {formatDate(planned.dueDate)}, em {planned.account.name} ({planned.category.name}).
       </p>
       {found && (

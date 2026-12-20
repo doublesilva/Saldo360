@@ -13,6 +13,16 @@ export const PLANNED_PAGE_SIZE = 20
 export type PlannedStatus = 'Pending' | 'Realized' | 'Cancelled'
 
 /**
+ * Situação decidida pelo servidor com a regra da Agenda: conta vencida com o débito já no banco é BankScheduled, não Overdue; trazida por fatura ou parcela de dívida não vence por si.
+ */
+export type PlannedSituation = 'Pending' | 'Overdue' | 'BankScheduled' | 'NeedsReview' | 'ReplacedByInvoice' | 'ReplacedByDebt' | 'Realized' | 'Cancelled'
+
+export const plannedSituationLabels: Record<PlannedSituation, string> = {
+  Pending: 'Pendente', Overdue: 'Vencida', BankScheduled: 'Débito já no banco', NeedsReview: 'A revisar',
+  ReplacedByInvoice: 'Incluída em fatura', ReplacedByDebt: 'Incluída em dívida', Realized: 'Realizada', Cancelled: 'Cancelada',
+}
+
+/**
  * Lançamento que realiza a previsão: valor e data efetivos, separados dos previstos. amount em texto exato.
  * bankSettlement = débito importado do banco vinculado à previsão (quitação), não um lançamento criado ao realizar.
  */
@@ -34,7 +44,8 @@ export interface SettlementCandidate {
 /**
  * Receita ou despesa prevista única: valor esperado para dueDate. Não entra no saldo até ser realizada (o que cria
  * um lançamento efetivo vinculado). amount e dueDate são sempre os PREVISTOS, em texto exato ("1234.56"): só são
- * formatados, nunca convertidos para number. "Vencida" não vem da API: é derivado da data na exibição.
+ * formatados, nunca convertidos para number. currentAmount é o valor que vale hoje (o confirmado, se houver), igual ao da Agenda; a situação
+ * também vem pronta, sem comparar datas na tela.
  */
 export interface PlannedTransaction {
   id: string
@@ -54,6 +65,10 @@ export interface PlannedTransaction {
   cancelledAt: string | null
   /** Tipo de despesa (fixa/variável/não definida); a realização herda esta classificação. Receita é sempre "Undefined". */
   expenseNature?: ExpenseNature
+  currentAmount: string
+  situation: PlannedSituation
+  /** Data do débito no banco quando a situação é BankScheduled. */
+  bankScheduledDate?: string | null
 }
 
 export interface PlannedPage {
@@ -115,11 +130,6 @@ const jsonHeaders = { Accept: 'application/json' }
 function plannedUrl(workspaceId: string, plannedId?: string): string {
   const base = `/api/financial-workspaces/${encodeURIComponent(workspaceId)}/planned-transactions`
   return plannedId ? `${base}/${encodeURIComponent(plannedId)}` : base
-}
-
-/** Previsão PENDENTE cuja data prevista já passou (antes de hoje em America/Sao_Paulo). Só exibição. */
-export function isOverdue(planned: PlannedTransaction, today: string): boolean {
-  return planned.status === 'Pending' && planned.dueDate < today
 }
 
 export async function listPlanned(

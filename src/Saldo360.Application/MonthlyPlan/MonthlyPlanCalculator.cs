@@ -13,6 +13,9 @@ public static class MonthlyPlanCalculator
     public static class Sources
     {
         public const string MonthlyPlan = "MonthlyPlan";
+        public const string PlannedTransactions = "PlannedTransactions";
+        public const string Budget = "Budget";
+        public const string AggregateTarget = "AggregateTarget";
     }
 
     public static class RiskReasons
@@ -50,7 +53,6 @@ public static class MonthlyPlanCalculator
     {
         public const string MovementsInReview = "MovementsInReview";
         public const string ItemizedAboveLimit = "ItemizedAboveLimit";
-        public const string LimitsNotAttributable = "LimitsNotAttributable";
         public const string HourlyIncomeAboveCalendar = "HourlyIncomeAboveCalendar";
         public const string NoPlan = "NoPlan";
         public const string LineOnInactiveAccount = "LineOnInactiveAccount";
@@ -67,7 +69,7 @@ public static class MonthlyPlanCalculator
     /// <item>Receita = soma das linhas de receita (na conta escolhida: as da conta; em todas as contas: todas, inclusive as sem conta).</item>
     /// <item>Despesa (base de consumo) em todas as contas: por categoria vale o LIMITE quando existir (as linhas da categoria o detalham e não somam de novo);
     /// categorias sem limite e linhas sem categoria somam pelas linhas. Na conta escolhida: só as linhas da conta, pois um limite por categoria é
-    /// consolidado (compras de cartão não têm atribuição inequívoca a uma conta) e é sinalizado em <c>LimitsNotAttributable</c>.</item>
+    /// consolidado (compras de cartão não têm atribuição inequívoca a uma conta) e aparece à parte, com as metas do Orçamento.</item>
     /// <item>Reservas e provisões nunca entram na base de consumo (não são saída bancária): ficam em <c>Reserve</c>.</item>
     /// <item>Transferências planejadas nunca entram em receita nem despesa consolidada.</item>
     /// </list>
@@ -82,40 +84,44 @@ public static class MonthlyPlanCalculator
         var expenseLines = lines.Where(l => l.Kind == PlanLineKind.Expense && l.Nature != PlanLineNature.Reserve && InScope(l)).ToList();
         var transfers = lines.Where(l => l.Kind == PlanLineKind.Transfer && (accountId is null || l.AccountId == accountId || l.DestinationAccountId == accountId)).ToList();
 
-        decimal? expense; var limitsNotAttributable = false;
+        decimal? expense;
         if (accountId is null)
         {
             var limited = facts.Limits.Select(l => l.CategoryId).ToHashSet();
             var outside = expenseLines.Where(l => l.CategoryId is not { } c || !limited.Contains(c)).Sum(l => l.Amount);
             expense = facts.Limits.Count == 0 && expenseLines.Count == 0 ? null : facts.Limits.Sum(l => l.Amount) + outside;
         }
-        else
-        {
-            expense = expenseLines.Count == 0 ? null : expenseLines.Sum(l => l.Amount);
-            limitsNotAttributable = facts.Limits.Count > 0;
-        }
+        else expense = expenseLines.Count == 0 ? null : expenseLines.Sum(l => l.Amount);
         return new(incomeLines.Count == 0 ? null : incomeLines.Sum(l => l.Amount), incomeLines.Count, expense, expenseLines.Count, reserveLines.Sum(l => l.Amount), reserveLines.Count,
-            facts.Limits.Count, limitsNotAttributable, transfers.Count,
+            facts.Limits.Count, transfers.Count,
             transfers.Where(t => accountId is null || t.AccountId == accountId).Sum(t => t.Amount), transfers.Where(t => accountId is null || t.DestinationAccountId == accountId).Sum(t => t.Amount));
     }
 
-    /// <summary>Receita planejada do indicador: o plano mensal, quando definido; senão as previsões do período (comportamento anterior da T10.1).</summary>
-    public static (decimal? Amount, string? Source) PlannedIncome(PlanTotals plan, PlannedFacts planned) =>
-        plan.Income is { } income ? (income, Sources.MonthlyPlan) : planned.IncomeCount > 0 ? (planned.Income, "PlannedTransactions") : (null, null);
+    /// <summary>
+    /// Receita planejada do indicador: o plano mensal, quando definido; senão as previsões do período. As previsões são só os lançamentos já cadastrados,
+    /// não o planejamento inteiro do mês: servem de informação e não sustentam percentual, diferença nem resultado planejado.
+    /// </summary>
+    public static PlannedBase PlannedIncome(PlanTotals plan, PlannedFacts planned) =>
+        plan.Income is { } income ? new(income, Sources.MonthlyPlan, true) : PlannedFromTransactions(planned.Income, planned.IncomeCount);
+
+    /// <summary>Previsões cadastradas como planejado: informação parcial, pelo mesmo motivo de <see cref="PlannedIncome"/>.</summary>
+    public static PlannedBase PlannedFromTransactions(decimal amount, int count) => count > 0 ? new(amount, Sources.PlannedTransactions, false) : PlannedBase.Undefined;
 
     /// <summary>
-    /// Despesa planejada na base de consumo: só o plano mensal substitui a base anterior quando há linhas de despesa; sem elas valem as metas por categoria
-    /// (Budget) e, em todas as contas, a meta agregada. Metas agregadas e por categoria nunca se somam.
+    /// Despesa planejada na base de consumo (FINUX-45). A meta total do Orçamento é a única base que cobre TODO o consumo, então vale primeiro e só ela sustenta
+    /// percentual e diferença. Sem ela, as linhas do plano (ou a soma das metas por categoria) cobrem só parte das despesas: o valor aparece como informação.
+    /// Meta total, linhas e categorias nunca se somam. Numa conta específica só valem as linhas dela: as metas são do conjunto das contas.
+    /// <paramref name="onlyPf"/>: a meta total é das despesas PF; com contas PJ no escopo o consumo medido é maior do que ela cobre, e o percentual sairia inflado.
     /// </summary>
-    public static (decimal? Amount, string? Source) PlannedConsumption(PlanTotals plan, decimal? budgetTarget, decimal? aggregateTarget, bool allAccounts)
+    public static PlannedBase PlannedConsumption(PlanTotals plan, decimal? budgetTarget, decimal? aggregateTarget, bool allAccounts, bool onlyPf)
     {
-        if (plan.ExpenseLines > 0 && plan.Expense is { } expense) return (expense, Sources.MonthlyPlan);
-        if (!allAccounts) return (null, null);
-        if (budgetTarget is { } budget && budget > 0m) return (budget, "Budget");
-        return aggregateTarget is { } aggregate ? (aggregate, "AggregateTarget") : (null, null);
+        if (allAccounts && aggregateTarget is { } aggregate) return new(aggregate, Sources.AggregateTarget, onlyPf);
+        if (plan.ExpenseLines > 0 && plan.Expense is { } expense) return new(expense, Sources.MonthlyPlan, false);
+        return allAccounts && budgetTarget is > 0m ? new(budgetTarget, Sources.Budget, false) : PlannedBase.Undefined;
     }
 
-    public static decimal? Result(decimal? income, decimal? expense) => income is { } i && expense is { } e ? i - e : null;
+    /// <summary>Resultado planejado: só existe quando a receita foi planejada; previsões soltas menos a meta de gastos dariam um prejuízo que ninguém planejou.</summary>
+    public static decimal? PlannedResult(PlannedBase income, PlannedBase expense) => income.Complete && income.Amount is { } i && expense.Amount is { } e ? i - e : null;
 
     /// <summary>Soma das linhas detalhadas de uma categoria com limite (em todas as contas), sem reservas.</summary>
     public static decimal Itemized(PlanFacts facts, Guid categoryId) =>

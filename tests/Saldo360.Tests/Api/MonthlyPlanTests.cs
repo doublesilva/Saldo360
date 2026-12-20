@@ -30,7 +30,7 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
 
     private sealed record IdDto(Guid Id);
 
-    private async Task<Setup> ArrangeAsync(string user, bool withOpening = true)
+    private async Task<Setup> ArrangeAsync(string user, bool withOpening = true, string secondScope = "PJ")
     {
         var session = await SignInAsync(user);
         var workspace = await CreateWorkspaceAsync(session);
@@ -38,7 +38,7 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
         async Task<Guid> Create(string path, object body) => (await ReadAsync<IdDto>(await SendWithCsrfAsync(HttpMethod.Post, $"{root}/{path}", session, body))).Id;
         var opening = ThisMonth.AddMonths(-1);
         var pf = await Create("accounts", new { name = "Itaú PF", type = "Checking", financialScope = "PF", isPrimary = true, openingBalance = withOpening ? "1000.00" : null, openingBalanceDate = withOpening ? opening : (DateOnly?)null });
-        var pj = await Create("accounts", new { name = "Itaú PJ", type = "Checking", financialScope = "PJ", openingBalance = withOpening ? "500.00" : null, openingBalanceDate = withOpening ? opening : (DateOnly?)null });
+        var pj = await Create("accounts", new { name = "Itaú PJ", type = "Checking", financialScope = secondScope, openingBalance = withOpening ? "500.00" : null, openingBalanceDate = withOpening ? opening : (DateOnly?)null });
         var income = await Create("categories", new { name = "Receitas", type = "Income" });
         var expense = await Create("categories", new { name = "Despesas", type = "Expense" });
         var food = await Create("categories", new { name = "Alimentação", type = "Expense" });
@@ -110,8 +110,11 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
     private async Task<JsonElement> ReviseAsync(Setup s, string id, object body, HttpStatusCode expected = HttpStatusCode.OK) =>
         await ReadJsonAsync(await SendWithCsrfAsync(HttpMethod.Put, $"{s.Plan}/lines/{id}", s.Session, body), expected);
 
-    private async Task<JsonElement> LimitAsync(Setup s, string month, Guid category, string amount, string? note = null, HttpStatusCode expected = HttpStatusCode.OK) =>
-        await ReadJsonAsync(await SendWithCsrfAsync(HttpMethod.Put, s.Plan + "/category-limits", s.Session, new { competence = month, categoryId = category, amount, note }), expected);
+    /// <summary>Define a meta no Orçamento, o único lugar onde ela existe (FINUX-45). O plano só a consulta.</summary>
+    private async Task GoalAsync(Setup s, string month, string target, string amount, Guid? category = null) =>
+        await ReadJsonAsync(await SendWithCsrfAsync(HttpMethod.Post, $"{s.Root}/budgets/effective/changes", s.Session, new { competence = month, target, categoryId = category, mode = "ThisMonth", action = "Set", amount = decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture) }));
+
+    private Task LimitAsync(Setup s, string month, Guid category, string amount) => GoalAsync(s, month, "Category", amount, category);
 
     private static object Income(string month, string amount, Guid? account, string description = "Receita", string nature = "Recurring", DateOnly? expected = null) =>
         new { competence = month, kind = "Income", nature, description, accountId = account, amount, expectedDate = expected };
@@ -221,12 +224,11 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
         var before = await FinancialCountsAsync();
         var month = Month(ThisMonth);
 
-        var limit = await LimitAsync(s, month, s.Food, "2500.00", "Teto de alimentação");
+        await LimitAsync(s, month, s.Food, "2500.00");
         await LimitAsync(s, month, s.Housing, "2500.00");
         var transaction = await TransactionAsync(s, s.Pf, "Expense", "600.00", Today, s.Food);
         var plan = await PlanAsync(s);
 
-        Assert.Equal(("Alimentação", "2500.00", "2500.00", false), (Text(limit, "categoryName"), Text(limit, "amount"), Text(limit, "originalAmount"), limit.GetProperty("revised").GetBoolean()));
         var food = Item(plan.GetProperty("categoryLimits"), l => l.GetProperty("categoryName").GetString() == "Alimentação");
         Assert.Equal(("600.00", "1900.00", "WithinBudget"), (Text(food, "execution", "realized"), Text(food, "execution", "available"), Text(food, "execution", "status")));
         // Os dois limites de R$ 2.500 formam o total planejado de R$ 5.000; criar um teto não cria despesa, previsão ou lançamento.
@@ -234,8 +236,7 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
         Assert.Equal("5000.00", Text(all, "planned", "expense"));
         // Na conta principal o limite por categoria é consolidado, então não é atribuído a ela (compras de cartão não têm atribuição inequívoca a uma conta).
         Assert.True(IsNull(plan, "planned", "expense"));
-        Assert.True(plan.GetProperty("planned").GetProperty("limitsNotAttributable").GetBoolean());
-        Assert.Contains(plan.GetProperty("pendencies").EnumerateArray(), p => p.GetProperty("code").GetString() == "LimitsNotAttributable");
+        Assert.Equal("NotDefined", Text(plan, "execution", "consumption", "plannedState"));
         Assert.Equal(before with { Transactions = before.Transactions + 1 }, await FinancialCountsAsync());
         // Reclassificar o lançamento atualiza a execução do orçamento: a despesa sai de Alimentação e vai para Moradia.
         var reclassified = await SendWithCsrfAsync(HttpMethod.Put, $"{s.Root}/transactions/{transaction}", s.Session,
@@ -296,28 +297,6 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
     }
 
     [Fact]
-    public async Task ACategoryLimitKeepsItsOriginalAmountAcrossRevisionsAndTheHistoryCoversRemovalAndRestoration()
-    {
-        var s = await ArrangeAsync("mp-limit-history");
-        var month = Month(ThisMonth);
-        await LimitAsync(s, month, s.Food, "2000.00");
-        var revised = await LimitAsync(s, month, s.Food, "2600.00", "Inflação de alimentos");
-        var delete = await SendWithCsrfAsync(HttpMethod.Delete, $"{s.Plan}/category-limits/{s.Food}?competence={month}&note=Sem%20teto", s.Session);
-        Assert.Equal(HttpStatusCode.OK, delete.StatusCode);
-        var withoutLimit = await PlanAsync(s);
-        var restored = await LimitAsync(s, month, s.Food, "2200.00");
-        var history = await GetAsync(s, $"/history?competence={month}");
-
-        Assert.Equal(("2000.00", "2600.00", true), (Text(revised, "originalAmount"), Text(revised, "amount"), revised.GetProperty("revised").GetBoolean()));
-        Assert.Equal(0, withoutLimit.GetProperty("categoryLimits").GetArrayLength());
-        Assert.True(IsNull(withoutLimit, "planned", "expense"));
-        Assert.Equal(("2000.00", "2200.00"), (Text(restored, "originalAmount"), Text(restored, "amount")));
-        Assert.Equal(["Restored", "Removed", "Revised", "Created"], history.EnumerateArray().Select(e => e.GetProperty("action").GetString()!).ToArray());
-        Assert.All(history.EnumerateArray(), e => Assert.Equal("CategoryLimit", e.GetProperty("subject").GetString()));
-        Assert.Equal(("2600.00", "Sem teto"), (Text(history.EnumerateArray().ElementAt(1), "previousAmount"), Text(history.EnumerateArray().ElementAt(1), "note")));
-    }
-
-    [Fact]
     public async Task LimitsEditedThroughTheExistingBudgetEndpointsAlsoRecordTheHistory()
     {
         var s = await ArrangeAsync("mp-legacy-path");
@@ -349,7 +328,9 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
         }
 
         var before = await PlanAsync(s, scope: "all");
-        await LimitAsync(s, month, s.Food, "2300.00");
+        var target = before.GetProperty("categoryLimits")[0].GetProperty("targetId").GetGuid();
+        Guid budgetId; await using (var db = Db()) budgetId = (await db.FinancialBudgetTargets.SingleAsync(t => t.Id == target)).BudgetId;
+        Assert.Equal(HttpStatusCode.OK, (await SendWithCsrfAsync(HttpMethod.Put, $"{s.Root}/budgets/{budgetId}/targets/{target}", s.Session, new { name = "Alimentação", plannedAmount = 2300.00m })).StatusCode);
         var after = await PlanAsync(s, scope: "all");
 
         var limitBefore = before.GetProperty("categoryLimits")[0];
@@ -382,10 +363,104 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
         Assert.True((await db.FinancialPlanLines.SingleAsync()).IsArchived);
     }
 
+    // ---- FINUX-45: as metas são do Orçamento; o plano só as consulta ------------------------------------------------------------------------
+
+    [Fact]
+    public async Task TheGoalsShownInThePlanAreTheBudgetOnesWithTheSameConsumptionAndTheColumnsAddUpToTheProjected()
+    {
+        var s = await ArrangeAsync("mp-goals");
+        var (_, month) = await CardAsync(s, s.Pf, "Cartão sintético", "300.00");
+        await GoalAsync(s, month, "AllCards", "1000.00"); await GoalAsync(s, month, "FixedExpenses", "700.00"); await LimitAsync(s, month, s.Expense, "900.00");
+        var due = DateOnly.ParseExact(month + "-28", "yyyy-MM-dd");
+        await PlannedAsync(s, s.Pf, "Expense", "90.00", due);
+        if (due.Month == Today.Month) await TransactionAsync(s, s.Pf, "Expense", "50.00", Today);
+
+        var plan = await PlanAsync(s, month); // conta principal: as metas valem para o conjunto das contas e continuam visíveis
+        var budget = (await GetAsync(s.Session, $"{s.Root}/budgets/effective/execution?competence={month}")).GetProperty("targets").EnumerateArray().ToDictionary(t => Text(t, "targetId"));
+
+        Assert.Equal(["AllCards", "FixedExpenses"], plan.GetProperty("budgetGoals").EnumerateArray().Select(g => Text(g, "target")).Order().ToArray());
+        var shown = plan.GetProperty("budgetGoals").EnumerateArray().Concat(plan.GetProperty("categoryLimits").EnumerateArray()).ToList();
+        Assert.Equal(3, shown.Count);
+        foreach (var goal in shown)
+        {
+            var source = budget[Text(goal, "targetId")]; var run = goal.GetProperty("execution");
+            Assert.Equal((Text(source, "planned"), Text(source, "realized"), Text(source, "creditCardCommitted"), Text(source, "consumed"), Text(source, "committed"), Text(source, "projectedConsumption"), Text(source, "status")),
+                (Text(goal, "amount"), Text(run, "realized"), Text(run, "cardCommitted"), Text(run, "consumed"), Text(run, "committed"), Text(run, "projected"), Text(run, "consumedStatus")));
+            decimal D(string field) => decimal.Parse(Text(run, field), System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Equal(D("projected"), D("realized") + D("cardCommitted") + D("committed"));
+        }
+        // A compra no cartão aparece na sua coluna: sem ela, a soma exibida não chegaria ao projetado.
+        Assert.Equal("300.00", Text(plan.GetProperty("categoryLimits")[0], "execution", "cardCommitted"));
+    }
+
+    [Fact]
+    public async Task WithoutACompletePlannedBaseThereIsNoPercentageAndTheTotalGoalOfTheBudgetGivesIt()
+    {
+        var s = await ArrangeAsync("mp-base", secondScope: "PF");
+        var month = Month(ThisMonth);
+        await LineAsync(s, Expense(month, "100.00", s.Pf, s.Housing, "Aluguel"));
+        await PlannedAsync(s, s.Pf, "Income", "200.00", new DateOnly(Today.Year, Today.Month, 28));
+        await TransactionAsync(s, s.Pf, "Expense", "300.00", Today);
+
+        var partial = await PlanAsync(s, scope: "all");
+        await GoalAsync(s, month, "TotalExpenses", "1200.00");
+        var complete = await PlanAsync(s, scope: "all");
+        var six = (await SixMonthsAsync(s, scope: "all")).GetProperty("months")[0];
+
+        // Só uma linha de R$ 100 planejada: dizer "300% do planejado" acusaria um estouro que não existe.
+        var lines = partial.GetProperty("execution").GetProperty("consumption");
+        Assert.Equal(("100.00", "MonthlyPlan"), (Text(lines, "planned"), Text(lines, "plannedSource")));
+        Assert.True(IsNull(lines, "executionPercent") && IsNull(lines, "projectedPercent") && IsNull(lines, "realizedDifference") && IsNull(lines, "projectedDifference"));
+        Assert.Contains("PlannedBaseIncomplete", lines.GetProperty("reasons").EnumerateArray().Select(r => r.GetString()));
+        // Receita só com previsões cadastradas: informa, mas não vira percentual nem um "resultado planejado" negativo.
+        var income = partial.GetProperty("execution").GetProperty("income");
+        Assert.Equal(("200.00", "PlannedTransactions"), (Text(income, "planned"), Text(income, "plannedSource")));
+        Assert.True(IsNull(income, "projectedPercent") && IsNull(partial, "planned", "result"));
+
+        var goal = complete.GetProperty("execution").GetProperty("consumption");
+        Assert.Equal(("1200.00", "AggregateTarget", "25.0", "-900.00"), (Text(goal, "planned"), Text(goal, "plannedSource"), Text(goal, "executionPercent"), Text(goal, "realizedDifference")));
+        // O mesmo indicador tem um valor só: no cartão, no resumo do planejado e na visão de seis meses.
+        foreach (var plan in new[] { partial, complete })
+        {
+            Assert.Equal(Text(plan, "execution", "consumption", "planned"), Text(plan, "planned", "expense"));
+            Assert.Equal(Text(plan, "execution", "income", "planned"), Text(plan, "planned", "income"));
+        }
+        Assert.Equal(("1200.00", "AggregateTarget"), (Text(six, "plannedExpense"), Text(six, "plannedExpenseSource")));
+        Assert.True(IsNull(six, "plannedResult"));
+    }
+
+    [Fact]
+    public async Task ThePfGoalIsShownButNotComparedWithAConsumptionThatAlsoHasPjExpenses()
+    {
+        var s = await ArrangeAsync("mp-base-pj");
+        await GoalAsync(s, Month(ThisMonth), "TotalExpenses", "1200.00");
+        await TransactionAsync(s, s.Pf, "Expense", "300.00", Today); await TransactionAsync(s, s.Pj, "Expense", "600.00", Today);
+
+        var consumption = (await PlanAsync(s, scope: "all")).GetProperty("execution").GetProperty("consumption");
+        var budget = (await GetAsync(s.Session, $"{s.Root}/financial-dashboard/budget-summary?competence={Month(ThisMonth)}")).GetProperty("total");
+
+        // R$ 900 das duas contas não são 75% da meta PF: o acompanhamento do Orçamento, só com as contas PF, é quem a mede.
+        Assert.Equal(("1200.00", "900.00"), (Text(consumption, "planned"), Text(consumption, "realized")));
+        Assert.True(IsNull(consumption, "executionPercent"));
+        Assert.Equal(("1200.00", "300.00", "25.0"), (Text(budget, "target"), Text(budget, "realized"), Text(budget, "realizedPercent")));
+    }
+
+    [Fact]
+    public async Task TheMonthlyPlanNoLongerWritesGoals()
+    {
+        var s = await ArrangeAsync("mp-goal-writes");
+        var month = Month(ThisMonth);
+        var put = await SendWithCsrfAsync(HttpMethod.Put, s.Plan + "/category-limits", s.Session, new { competence = month, categoryId = s.Food, amount = "10.00" });
+        var delete = await SendWithCsrfAsync(HttpMethod.Delete, $"{s.Plan}/category-limits/{s.Food}?competence={month}", s.Session);
+        Assert.False(put.IsSuccessStatusCode); Assert.False(delete.IsSuccessStatusCode);
+        await using var db = Db();
+        Assert.Equal((0, 0), (await db.FinancialBudgetTargets.CountAsync(), await db.FinancialBudgetRuleChanges.CountAsync()));
+    }
+
     // ---- 7: cópia do mês anterior -------------------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task CopyingTheMonthRequiresConfirmationCopiesPlanAndLimitsNeverRealizedMovementsAndKeepsTheHistory()
+    public async Task CopyingTheMonthRequiresConfirmationCopiesOnlyTheLinesNeverGoalsOrRealizedMovementsAndKeepsTheHistory()
     {
         var s = await ArrangeAsync("mp-copy");
         var from = Month(ThisMonth); var to = Month(ThisMonth.AddMonths(1));
@@ -400,22 +475,24 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
         var plan = await PlanAsync(s, to, "all");
 
         Assert.True(withoutConfirmation.GetProperty("errors").TryGetProperty("confirm", out _));
-        Assert.Equal((2, 0, 1, 0), (copy.GetProperty("linesCopied").GetInt32(), copy.GetProperty("linesSkipped").GetInt32(), copy.GetProperty("limitsCopied").GetInt32(), copy.GetProperty("limitsSkipped").GetInt32()));
-        Assert.Equal(("5000.00", "4000.00"), (Text(plan, "planned", "income"), Text(plan, "planned", "expense")));
+        Assert.Equal((2, 0), (copy.GetProperty("linesCopied").GetInt32(), copy.GetProperty("linesSkipped").GetInt32()));
+        // A meta de Alimentação valia só para o mês de origem: quem decide o mês seguinte é o Orçamento, nunca a cópia.
+        Assert.Equal(0, plan.GetProperty("categoryLimits").GetArrayLength());
+        Assert.Equal(("5000.00", "1500.00"), (Text(plan, "planned", "income"), Text(plan, "planned", "expense")));
         // O mês de destino tem as linhas copiadas com o valor original igual ao copiado; nenhum lançamento, previsão ou transferência nasce da cópia.
         Assert.Equal(before, await FinancialCountsAsync());
         var income = Item(plan.GetProperty("lines"), l => l.GetProperty("kind").GetString() == "Income");
         Assert.Equal(to, Text(income, "competence"));
         Assert.StartsWith(to, income.GetProperty("expectedDate").GetString());
         var history = await GetAsync(s, $"/history?competence={to}");
-        Assert.Equal(3, history.GetArrayLength());
+        Assert.Equal(2, history.GetArrayLength());
         Assert.All(history.EnumerateArray(), e => { Assert.Equal("Copied", e.GetProperty("action").GetString()); Assert.Equal("Copiado de " + from, e.GetProperty("note").GetString()); });
         // O mês de origem não muda.
         Assert.Equal("5000.00", Text(await PlanAsync(s, from, "all"), "planned", "income"));
     }
 
     [Fact]
-    public async Task CopyingNeverOverwritesADestinationThatAlreadyHasLinesAndSkipsInactiveAccountsAndExistingLimits()
+    public async Task CopyingNeverOverwritesADestinationThatAlreadyHasLinesSkipsInactiveAccountsAndLeavesTheGoalsAlone()
     {
         var s = await ArrangeAsync("mp-copy-guard");
         var from = Month(ThisMonth); var to = Month(ThisMonth.AddMonths(1));
@@ -430,10 +507,9 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
         var plan = await PlanAsync(s, to);
         var second = await ReadJsonAsync(await SendWithCsrfAsync(HttpMethod.Post, s.Plan + "/copy", s.Session, new { fromCompetence = from, toCompetence = to, confirm = true }), HttpStatusCode.Conflict);
 
-        // A linha da PJ inativa e o limite de Alimentação (já existente no destino, com outro valor) ficam de fora; nada é sobrescrito.
-        Assert.Equal((1, 1, 1, 1), (copy.GetProperty("linesCopied").GetInt32(), copy.GetProperty("linesSkipped").GetInt32(), copy.GetProperty("limitsCopied").GetInt32(), copy.GetProperty("limitsSkipped").GetInt32()));
-        Assert.Equal("1000.00", Text(Item(plan.GetProperty("categoryLimits"), l => l.GetProperty("categoryName").GetString() == "Alimentação"), "amount"));
-        Assert.Equal("1200.00", Text(Item(plan.GetProperty("categoryLimits"), l => l.GetProperty("categoryName").GetString() == "Moradia"), "amount"));
+        // A linha da PJ inativa fica de fora e as metas do destino continuam como o Orçamento as definiu.
+        Assert.Equal((1, 1), (copy.GetProperty("linesCopied").GetInt32(), copy.GetProperty("linesSkipped").GetInt32()));
+        Assert.Equal(("Alimentação", "1000.00"), (Text(plan.GetProperty("categoryLimits").EnumerateArray().Single(), "categoryName"), Text(plan.GetProperty("categoryLimits")[0], "amount")));
         Assert.Contains("já tem linhas", second.GetProperty("title").GetString());
         // Mesma competência e origem sem planejamento são recusadas.
         await ReadJsonAsync(await SendWithCsrfAsync(HttpMethod.Post, s.Plan + "/copy", s.Session, new { fromCompetence = from, toCompetence = from, confirm = true }), HttpStatusCode.BadRequest);
@@ -807,21 +883,6 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
         if (expected == HttpStatusCode.Created) Assert.Equal(amount, Text(await ReadJsonAsync(response, expected), "amount"));
     }
 
-    [Fact]
-    public async Task LimitsRejectNegativeAndFractionalCentsAndAcceptZero()
-    {
-        var s = await ArrangeAsync("mp-limit-money");
-        var month = Month(ThisMonth);
-
-        await LimitAsync(s, month, s.Food, "-1.00", expected: HttpStatusCode.BadRequest);
-        await LimitAsync(s, month, s.Food, "10.001", expected: HttpStatusCode.BadRequest);
-        await LimitAsync(s, month, s.Food, "10,00", expected: HttpStatusCode.BadRequest);
-        Assert.Equal("0.00", Text(await LimitAsync(s, month, s.Food, "0.00"), "amount"));
-        // Limites só aceitam categorias de despesa existentes.
-        await LimitAsync(s, month, s.Income, "10.00", expected: HttpStatusCode.BadRequest);
-        await LimitAsync(s, month, Guid.NewGuid(), "10.00", expected: HttpStatusCode.NotFound);
-    }
-
     // ---- Validações -------------------------------------------------------------------------------------------------------------------------
 
     [Fact]
@@ -860,11 +921,10 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
         var month = Month(ThisMonth);
 
         var withoutToken = await SendJsonAsync(HttpMethod.Post, s.Plan + "/lines", s.Session, null, Income(month, "10.00", s.Pf));
-        var limitWithoutToken = await SendJsonAsync(HttpMethod.Put, s.Plan + "/category-limits", s.Session, null, new { competence = month, categoryId = s.Food, amount = "10.00" });
         var copyWithoutToken = await SendJsonAsync(HttpMethod.Post, s.Plan + "/copy", s.Session, null, new { fromCompetence = month, toCompetence = Month(ThisMonth.AddMonths(1)), confirm = true });
         await PlanAsync(s); await SixMonthsAsync(s); await GetAsync(s, $"/working-days?competence={month}");
 
-        Assert.Equal([HttpStatusCode.BadRequest, HttpStatusCode.BadRequest, HttpStatusCode.BadRequest], [withoutToken.StatusCode, limitWithoutToken.StatusCode, copyWithoutToken.StatusCode]);
+        Assert.Equal([HttpStatusCode.BadRequest, HttpStatusCode.BadRequest], [withoutToken.StatusCode, copyWithoutToken.StatusCode]);
         await using var db = Db();
         Assert.Equal((0, 0, 0, 0), (await db.FinancialPlanLines.CountAsync(), await db.FinancialPlanHistory.CountAsync(), await db.FinancialBudgets.CountAsync(), await db.FinancialNonWorkingDays.CountAsync()));
     }
@@ -888,14 +948,12 @@ public sealed class MonthlyPlanTests(PostgresFixture postgres) : PostgresApiTest
         Assert.Equal(HttpStatusCode.NotFound, (await SendWithCsrfAsync(HttpMethod.Post, a.Plan + "/lines", b.Session, Income(month, "10.00", a.Pf))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await SendWithCsrfAsync(HttpMethod.Put, $"{a.Plan}/lines/{id}", b.Session, Income(month, "10.00", a.Pf))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await SendWithCsrfAsync(HttpMethod.Delete, $"{a.Plan}/lines/{id}", b.Session)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await SendWithCsrfAsync(HttpMethod.Put, a.Plan + "/category-limits", b.Session, new { competence = month, categoryId = a.Food, amount = "1.00" })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await SendWithCsrfAsync(HttpMethod.Post, a.Plan + "/copy", b.Session, new { fromCompetence = month, toCompetence = Month(ThisMonth.AddMonths(1)), confirm = true })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await SendWithCsrfAsync(HttpMethod.Post, a.Plan + "/non-working-days", b.Session, new { date = "2031-12-25", kind = "Holiday", description = "x" })).StatusCode);
         // Dentro do próprio orçamento, o id de uma linha do orçamento A não existe; e contas ou categorias de A não servem ao orçamento B.
         Assert.Equal(HttpStatusCode.NotFound, (await SendWithCsrfAsync(HttpMethod.Put, $"{b.Plan}/lines/{id}", b.Session, Income(month, "10.00", b.Pf))).StatusCode);
         var foreignAccount = await LineAsync(b, Income(month, "10.00", a.Pf), HttpStatusCode.BadRequest);
         Assert.True(foreignAccount.GetProperty("errors").TryGetProperty("accountId", out _));
-        await LimitAsync(b, month, a.Food, "1.00", expected: HttpStatusCode.NotFound);
         // Nada vazou: B continua sem plano e A mantém o seu.
         Assert.False((await PlanAsync(b)).GetProperty("hasPlan").GetBoolean());
         Assert.Equal("1000.00", Text(await PlanAsync(a), "planned", "income"));

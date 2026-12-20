@@ -13,12 +13,13 @@ using Saldo360.Domain.Planning;
 namespace Saldo360.Application.MonthlyPlan;
 
 /// <summary>
-/// Planejamento mensal (T10.2): receitas esperadas, despesas planejadas, transferências previstas e limites por categoria, por competência e conta.
+/// Planejamento mensal (T10.2): receitas esperadas, despesas planejadas e transferências previstas, por competência e conta. As metas de gasto (total, cartões, fixas e
+/// categorias) são definidas SÓ no Orçamento (FINUX-45): aqui elas são consultadas, com a mesma execução daquela página.
 /// É META do orçamento: nada aqui gera lançamento, previsão, pagamento ou transferência, nem altera saldo ou projeção da Agenda. A realização e a projeção
 /// vêm do Dashboard (T10.1) e da projeção mensal da Agenda (T07.5), que já tratam cartões, faturas, parcelas e transferências sem duplicar.
 /// </summary>
 public sealed partial class MonthlyPlanService(
-    IFinancialWorkspaceRepository workspaces, IFinancialAccountRepository accounts, IFinancialBudgetRepository budgetRepository, FinancialBudgetService budgetService,
+    IFinancialWorkspaceRepository workspaces, IFinancialAccountRepository accounts, IFinancialBudgetRepository budgetRepository,
     FinancialBudgetExecutionService budgetExecution, IMonthlyPlanRepository repository, PlanActualService dashboard, FinancialCalendarMonthlyProjectionService monthlyProjection,
     CardProjectionService cardProjection, IPlanActualRepository planActualRepository, IOverdraftRecoveryRepository recoveryRepository, EffectiveBudgetService effectiveBudgets, IConsistentReads consistentReads, TimeProvider time)
 {
@@ -49,13 +50,6 @@ public sealed partial class MonthlyPlanService(
     private static MonthlyPlanResult<T> From<T>(PlanActualResult<PlanActualDashboardDto> failure) where T : class =>
         failure.Access == PlanActualAccess.Invalid ? MonthlyPlanResult<T>.Invalid(failure.Errors!) : MonthlyPlanResult<T>.NotFound;
 
-    private static MonthlyPlanResult<T> From<T>(BudgetResult result) where T : class => result.Access switch
-    {
-        BudgetAccess.Invalid => MonthlyPlanResult<T>.Invalid(result.Errors!),
-        BudgetAccess.Conflict => MonthlyPlanResult<T>.Conflict(result.Message!),
-        _ => MonthlyPlanResult<T>.NotFound,
-    };
-
     // ---- Consulta do mês -----------------------------------------------------------------------------------------------------------------
 
     /// <summary>O planejamento do mês no escopo escolhido (conta principal por padrão), junto com a realização e a projeção do Dashboard.</summary>
@@ -79,38 +73,45 @@ public sealed partial class MonthlyPlanService(
         var visible = facts.Lines.Where(l => scopeAccount is null || l.AccountId == scopeAccount || l.DestinationAccountId == scopeAccount).ToList();
         var lines = visible.Select(l => ToDto(l, lookups, business)).ToList();
 
-        Dictionary<Guid, FinancialBudgetTargetExecutionDto> execution = [];
-        // T12.1: a execução é por competência sobre as metas efetivas (o limite herdado não tem orçamento mensal materializado).
-        if (facts.Limits.Count > 0 && await budgetExecution.GetByCompetenceAsync(workspaceId, month, userId, ct) is { } executed)
-            execution = executed.Targets.ToDictionary(t => t.TargetId);
+        // T12.1: a execução é por competência sobre as metas efetivas (o limite herdado não tem orçamento mensal materializado). É a mesma leitura da página Orçamento.
+        var executed = (await budgetExecution.GetByCompetenceAsync(workspaceId, month, userId, ct))?.Targets ?? [];
+        var execution = executed.ToDictionary(t => t.TargetId);
         var limits = facts.Limits.Select(l =>
         {
             var itemized = MonthlyPlanCalculator.Itemized(facts, l.CategoryId);
             execution.TryGetValue(l.TargetId, out var run);
             return new CategoryLimitDto(l.TargetId, l.CategoryId, l.CategoryName, MonthlyPlanCalculator.Cents(l.Amount), l.OriginalAmount is { } o ? MonthlyPlanCalculator.Cents(o) : null,
                 l.OriginalAmount is { } original && original != l.Amount, MonthlyPlanCalculator.Cents(itemized), itemized > l.Amount,
-                run is null ? null : new LimitExecutionDto(MonthlyPlanCalculator.Cents(run.Amounts.Realized), MonthlyPlanCalculator.Cents(run.Amounts.Committed),
-                    MonthlyPlanCalculator.Cents(run.Amounts.CreditCardCommitted), MonthlyPlanCalculator.Cents(run.Amounts.ProjectedConsumption), MonthlyPlanCalculator.Cents(run.Amounts.AvailableProjected),
-                    MonthlyPlanCalculator.Cents(run.Amounts.ExceededProjected), run.Amounts.ProjectedPercentage is { } p ? p.ToString("0.00", CultureInfo.InvariantCulture) : null, run.ProjectedStatus.ToString()));
+                run is null ? null : ToExecution(run));
         }).ToList();
+        var goals = executed.Where(t => t.GroupingType != BudgetTargetGroupingType.Category)
+            .Select(t => new BudgetGoalDto(t.TargetId, t.GroupingType.ToString(), MonthlyPlanCalculator.Cents(t.Amounts.Planned), ToExecution(t))).ToList();
 
         var pendencies = new List<PendencyDto>();
         var review = d.Coverage.PendingDecisionInMonth; // o que o usuário já ignorou não é pendência
         if (review > 0) pendencies.Add(new(MonthlyPlanCalculator.Pendencies.MovementsInReview, review));
         if (scopeAccount is null && limits.Count(l => l.ItemizedAboveLimit) is > 0 and var above) pendencies.Add(new(MonthlyPlanCalculator.Pendencies.ItemizedAboveLimit, above));
-        if (totals.LimitsNotAttributable) pendencies.Add(new(MonthlyPlanCalculator.Pendencies.LimitsNotAttributable, totals.LimitCount));
         if (lines.Count(l => l.Hourly is { ExceedsCalendar: true }) is > 0 and var hourly) pendencies.Add(new(MonthlyPlanCalculator.Pendencies.HourlyIncomeAboveCalendar, hourly));
         if (lines.Count(l => !l.AccountActive && l.AccountId is not null) is > 0 and var inactive) pendencies.Add(new(MonthlyPlanCalculator.Pendencies.LineOnInactiveAccount, inactive));
         if (!totals.HasPlan) pendencies.Add(new(MonthlyPlanCalculator.Pendencies.NoPlan, 1));
 
-        var result = MonthlyPlanCalculator.Result(totals.Income, totals.Expense);
-        var planned = new PlanTotalsDto(MonthlyPlanCalculator.CentsOrNull(totals.Income), totals.IncomeLines, MonthlyPlanCalculator.CentsOrNull(totals.Expense), totals.ExpenseLines,
-            MonthlyPlanCalculator.Cents(totals.Reserve), totals.ReserveLines, MonthlyPlanCalculator.CentsOrNull(result), totals.LimitCount, totals.LimitsNotAttributable, totals.TransferCount,
-            MonthlyPlanCalculator.Cents(totals.TransfersOut), MonthlyPlanCalculator.Cents(totals.TransfersIn),
-            totals.Income is null ? null : MonthlyPlanCalculator.Sources.MonthlyPlan, totals.Expense is null ? null : MonthlyPlanCalculator.Sources.MonthlyPlan);
-        return MonthlyPlanResult<MonthlyPlanDto>.Ok(new(Key(month), d.AsOf, d.PeriodKind, d.Scope, totals.HasPlan, planned, lines, limits,
+        // O planejado é o do indicador do Dashboard: um valor só por página, nunca "Não definido" num cartão e definido em outro (FINUX-45).
+        var (income, expense) = (d.Income, d.Expenses.Consumption);
+        var planned = new PlanTotalsDto(income.Planned, totals.IncomeLines, expense.Planned, totals.ExpenseLines,
+            MonthlyPlanCalculator.Cents(totals.Reserve), totals.ReserveLines, MonthlyPlanCalculator.CentsOrNull(MonthlyPlanCalculator.PlannedResult(BaseOf(income), BaseOf(expense))), totals.LimitCount,
+            totals.TransferCount, MonthlyPlanCalculator.Cents(totals.TransfersOut), MonthlyPlanCalculator.Cents(totals.TransfersIn), income.PlannedSource, expense.PlannedSource);
+        return MonthlyPlanResult<MonthlyPlanDto>.Ok(new(Key(month), d.AsOf, d.PeriodKind, d.Scope, totals.HasPlan, planned, lines, limits, goals,
             new(d.Income, d.Expenses.Consumption, d.Cards, d.Coverage, d.SnapshotConsistent), business, pendencies));
     }
+
+    /// <summary>Realizado + cartão já lançado + comprometido = projetado: as parcelas aparecem separadas para a conta fechar na tela.</summary>
+    private static LimitExecutionDto ToExecution(FinancialBudgetTargetExecutionDto run) => new(MonthlyPlanCalculator.Cents(run.Amounts.Realized), MonthlyPlanCalculator.Cents(run.Amounts.Committed),
+        MonthlyPlanCalculator.Cents(run.Amounts.CreditCardCommitted), MonthlyPlanCalculator.Cents(run.Amounts.Consumed), MonthlyPlanCalculator.Cents(run.Amounts.ProjectedConsumption), MonthlyPlanCalculator.Cents(run.Amounts.AvailableProjected),
+        MonthlyPlanCalculator.Cents(run.Amounts.ExceededProjected), run.Amounts.ProjectedPercentage is { } p ? p.ToString("0.00", CultureInfo.InvariantCulture) : null, run.ProjectedStatus.ToString(),
+        run.Status.ToString());
+
+    private static PlannedBase BaseOf(IndicatorDto indicator) =>
+        new(indicator.Planned is { } planned ? decimal.Parse(planned, CultureInfo.InvariantCulture) : null, indicator.PlannedSource, !indicator.Reasons.Contains(PlanActualCalculator.Reasons.PlannedBaseIncomplete));
 
     // ---- Apoio ----------------------------------------------------------------------------------------------------------------------------
 

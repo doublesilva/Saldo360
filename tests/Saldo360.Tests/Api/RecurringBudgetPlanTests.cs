@@ -114,46 +114,26 @@ public sealed class RecurringBudgetPlanTests(PostgresFixture postgres) : Postgre
     }
 
     [Fact]
-    public async Task EditingAnInheritedLimitFromThePlanCreatesAMonthlyExceptionWithoutMaterializingABudget()
-    {
-        await ArrangeAsync("rbp-editar");
-        await SetStandardAsync(1, "Category", 800m, _market);
-        var edit = await SendWithCsrfAsync(HttpMethod.Put, $"{Root}/monthly-plan/category-limits", _session, new { competence = Key(2), categoryId = _market, amount = "950.00" });
-        Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
-
-        Assert.Equal("950.00", PlanLimit(await PlanAsync(2), _market)); Assert.Equal("Customized", Origin(Target(await EffectiveAsync(2), "Category", _market)));
-        Assert.Equal("800.00", PlanLimit(await PlanAsync(3), _market)); // o padrão e os outros meses não mudaram
-        Assert.Equal(0, (await CountsAsync()).Budgets); // nenhum orçamento mensal criado por baixo
-
-        var remove = await SendWithCsrfAsync(HttpMethod.Delete, $"{Root}/monthly-plan/category-limits/{_market}?competence={Key(3)}", _session, null);
-        Assert.Equal(HttpStatusCode.OK, remove.StatusCode);
-        Assert.Null(PlanLimit(await PlanAsync(3), _market)); Assert.Equal("800.00", PlanLimit(await PlanAsync(4), _market));
-        Assert.Equal(0, (await CountsAsync()).Budgets);
-    }
-
-    [Fact]
     public async Task ParentAndSubcategoryLimitsStillNeverCoexistEvenAgainstInheritedOnes()
     {
         await ArrangeAsync("rbp-sobreposicao");
         await SetStandardAsync(1, "Category", 800m, _market);
         var before = await CountsAsync();
-        var child = await SendWithCsrfAsync(HttpMethod.Put, $"{Root}/monthly-plan/category-limits", _session, new { competence = Key(2), categoryId = _produce, amount = "300.00" });
-        Assert.Equal(HttpStatusCode.Conflict, child.StatusCode); // subcategoria de uma categoria com meta herdada
+        Assert.Equal(HttpStatusCode.BadRequest, (await ChangeAsync(2, "Category", "ThisMonth", "Set", 300m, _produce)).StatusCode); // subcategoria de uma categoria com meta herdada
         Assert.Equal(before, await CountsAsync());
-
-        Assert.Equal(HttpStatusCode.BadRequest, (await ChangeAsync(2, "Category", "ThisMonth", "Set", 300m, _produce)).StatusCode); // o orçamento efetivo recusa igualmente
         Assert.Null(PlanLimit(await PlanAsync(2), _produce));
     }
 
     [Fact]
-    public async Task CopyingThePlanDoesNotDuplicateLimitsThatAreAlreadyEffectiveInTheDestination()
+    public async Task CopyingThePlanNeverCopiesGoalsBecauseTheStandardBudgetAlreadyCarriesThem()
     {
         await ArrangeAsync("rbp-copia", withAccounts: true);
         await SetStandardAsync(1, "Category", 800m, _market);
         var before = await CountsAsync();
         var copy = await SendWithCsrfAsync(HttpMethod.Post, $"{Root}/monthly-plan/copy", _session, new { fromCompetence = Key(2), toCompetence = Key(3), confirm = true });
-        Assert.Equal(HttpStatusCode.Conflict, copy.StatusCode); // o destino já tem o limite efetivo: nada a copiar
+        Assert.Equal(HttpStatusCode.BadRequest, copy.StatusCode); // só há metas, que são do Orçamento: não há linha a copiar
         Assert.Equal(before, await CountsAsync());
+        Assert.Equal("800.00", PlanLimit(await PlanAsync(3), _market));
     }
 
     // ---- 2. Restaurar ao padrão com histórico ----------------------------------------------------------------------------------------------------------

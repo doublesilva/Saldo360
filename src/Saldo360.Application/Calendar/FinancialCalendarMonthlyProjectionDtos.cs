@@ -33,6 +33,9 @@ public sealed record FinancialCalendarMonthlyProjectionMonth(
     decimal PendingTransferIn = 0m,
     decimal PendingTransferOut = 0m)
 {
+    /// <summary>O mês (ou o que falta dele) já começa negativo: ver <see cref="FinancialCalendarBalanceRisk.AlreadyNegative"/>.</summary>
+    public bool AlreadyNegative { get; init; }
+
     /// <summary>Conta PF sozinha: parte de <see cref="TotalIncome"/> que é repasse recebido de contas PJ (realizado + previsto + projetado).</summary>
     public decimal PjRepasseIncome { get; init; }
 

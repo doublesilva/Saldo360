@@ -10,7 +10,7 @@ namespace Saldo360.Tests.Application;
 public sealed class MonthlyResultCalculatorTests
 {
     private static IndicatorDto Indicator(string realized, string pending, params ComponentDto[] components) =>
-        PlanActualCalculator.Indicator(null, null, decimal.Parse(realized, System.Globalization.CultureInfo.InvariantCulture), decimal.Parse(pending, System.Globalization.CultureInfo.InvariantCulture), components, []);
+        PlanActualCalculator.Indicator(Saldo360.Application.MonthlyPlan.PlannedBase.Undefined, decimal.Parse(realized, System.Globalization.CultureInfo.InvariantCulture), decimal.Parse(pending, System.Globalization.CultureInfo.InvariantCulture), components, []);
 
     private static PlanActualDashboardDto Plan(string period = "Current", string scope = "all", string income = "5000.00", string incomePending = "1000.00", string cashRealized = "3000.00",
         string cashPending = "1500.00", string consumptionRealized = "4200.00", string consumptionPending = "800.00", string? closing = "3000.00", string pendingIncome = "1000.00", string pendingExpense = "1500.00",

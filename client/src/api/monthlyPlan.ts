@@ -18,20 +18,23 @@ export interface PlanLine {
   destinationAccountId: string | null; destinationAccountName: string | null; categoryId: string | null; categoryName: string | null
   originalAmount: string; amount: string; difference: string; revised: boolean; expectedDate: string | null; hourly: PlanHourly | null; updatedAt: string
 }
-export interface LimitExecution { realized: string; committed: string; cardCommitted: string; projected: string; available: string; exceeded: string; percent: string | null; status: string }
+/** Consumo de uma meta, igual ao da página Orçamento: `consumed` = `realized` + `cardCommitted`; `projected` = `consumed` + `committed`. Disponível, excedido, percentual e `status` são do projetado. */
+export interface LimitExecution { realized: string; committed: string; cardCommitted: string; consumed: string; projected: string; available: string; exceeded: string; percent: string | null; status: string; consumedStatus: string }
+/** Meta do Orçamento que não é de categoria. Só consulta: definir, rever ou remover é na página Orçamento. */
+export interface BudgetGoal { targetId: string; target: 'FixedExpenses' | 'AllCards'; amount: string; execution: LimitExecution }
 export interface CategoryLimit {
   targetId: string; categoryId: string; categoryName: string; amount: string; originalAmount: string | null; revised: boolean
   itemizedAmount: string; itemizedAboveLimit: boolean; execution: LimitExecution | null
 }
 export interface PlanTotals {
   income: string | null; incomeLines: number; expense: string | null; expenseLines: number; reserve: string; reserveLines: number; result: string | null
-  limitCount: number; limitsNotAttributable: boolean; transferCount: number; transfersOut: string; transfersIn: string; incomeSource: string | null; expenseSource: string | null
+  limitCount: number; transferCount: number; transfersOut: string; transfersIn: string; incomeSource: string | null; expenseSource: string | null
 }
 export interface PlanPendency { code: string; count: number }
 export interface MonthlyExecution { income: PlanIndicator; consumption: PlanIndicator; cards: PlanCards; coverage: PlanCoverage; snapshotConsistent: boolean }
 export interface MonthlyPlan {
   competence: string; asOf: string; periodKind: 'Past' | 'Current' | 'Future'; scope: PlanActualScope; hasPlan: boolean; planned: PlanTotals
-  lines: PlanLine[]; categoryLimits: CategoryLimit[]; execution: MonthlyExecution; businessDays: number; pendencies: PlanPendency[]
+  lines: PlanLine[]; categoryLimits: CategoryLimit[]; budgetGoals: BudgetGoal[]; execution: MonthlyExecution; businessDays: number; pendencies: PlanPendency[]
 }
 export interface PlanHistoryEntry {
   id: string; competence: string; subject: 'Line' | 'CategoryLimit'; subjectId: string; action: 'Created' | 'Revised' | 'Removed' | 'Restored' | 'Copied'
@@ -40,7 +43,7 @@ export interface PlanHistoryEntry {
 export interface NonWorkingDay { id: string; date: string; kind: 'Holiday' | 'NonWorking'; description: string; weekend: boolean }
 export interface WorkingDays { competence: string; calendarDays: number; weekdays: number; nonWorkingWeekdays: number; businessDays: number; nonWorkingDays: NonWorkingDay[] }
 export interface HourlyIncomePreview { competence: string; hourlyRate: string; hoursPerDay: string; billableDays: number; businessDays: number; amount: string }
-export interface CopyResult { fromCompetence: string; toCompetence: string; linesCopied: number; linesSkipped: number; limitsCopied: number; limitsSkipped: number; recalculatedHourlyLines: string[] }
+export interface CopyResult { fromCompetence: string; toCompetence: string; linesCopied: number; linesSkipped: number; recalculatedHourlyLines: string[] }
 
 export type RiskLevel = 'High' | 'Medium' | 'Unknown' | 'Low'
 export interface PlanMonth {
@@ -168,10 +171,6 @@ export const createPlanLine = (workspaceId: string, input: PlanLineInput) => wri
 export const revisePlanLine = (workspaceId: string, id: string, input: PlanLineInput) => write<PlanLine>('PUT', `${base(workspaceId)}/lines/${encodeURIComponent(id)}`, input, 'Falha ao revisar a linha do planejamento.')
 export const removePlanLine = (workspaceId: string, id: string, note?: string) =>
   write<PlanLine>('DELETE', `${base(workspaceId)}/lines/${encodeURIComponent(id)}${note ? `?note=${encodeURIComponent(note)}` : ''}`, undefined, 'Falha ao remover a linha do planejamento.')
-export const setCategoryLimit = (workspaceId: string, competence: string, categoryId: string, amount: string, note?: string) =>
-  write<CategoryLimit>('PUT', `${base(workspaceId)}/category-limits`, { competence, categoryId, amount, note: note || null }, 'Falha ao salvar o limite da categoria.')
-export const removeCategoryLimit = (workspaceId: string, competence: string, categoryId: string, note?: string) =>
-  write<CategoryLimit>('DELETE', `${base(workspaceId)}/category-limits/${encodeURIComponent(categoryId)}?competence=${encodeURIComponent(competence)}${note ? `&note=${encodeURIComponent(note)}` : ''}`, undefined, 'Falha ao remover o limite da categoria.')
 export const copyMonthlyPlan = (workspaceId: string, fromCompetence: string, toCompetence: string) =>
   write<CopyResult>('POST', `${base(workspaceId)}/copy`, { fromCompetence, toCompetence, confirm: true }, 'Falha ao copiar o planejamento.')
 

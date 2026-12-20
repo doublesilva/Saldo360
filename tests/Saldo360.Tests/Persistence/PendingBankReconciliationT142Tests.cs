@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Saldo360.Application.Budgets;
 using Saldo360.Application.Calendar;
+using Saldo360.Application.Planning;
 using Saldo360.Application.Recurrences;
 using Saldo360.Domain.Accounts;
 using Saldo360.Domain.Categories;
@@ -14,6 +15,7 @@ using Saldo360.Infrastructure.Accounts;
 using Saldo360.Infrastructure.Budgets;
 using Saldo360.Infrastructure.Calendar;
 using Saldo360.Infrastructure.Persistence;
+using Saldo360.Infrastructure.Planning;
 using Saldo360.Infrastructure.Pluggy;
 using Saldo360.Infrastructure.Recurrences;
 using Saldo360.Infrastructure.Users;
@@ -187,6 +189,47 @@ public sealed class PendingBankReconciliationT142Tests(PostgresFixture postgres)
         var balance = (await new FinancialCalendarBalanceRepository(db).ReadAsync(_ws.Id, null, new DateOnly(2026, 11, 30), Today, default))!;
         Assert.Equal(PendingBankCoverageState.Covered, Assert.Single(balance.PendingBank!).State);
         Assert.Equal([(scheduled, 320.00m)], balance.Pending.Where(p => p.Expense != 0m).Select(p => (p.Date, p.Expense)).ToList()); // uma vez, na data do banco; nada vencido
+    }
+
+    [Fact]
+    public async Task TheForecastListAndTheAgendaGiveTheSameAmountAndSituation_ForScheduledOverdueAndPaidForecasts()
+    {
+        // FINUX-44: a tela de Previsões dizia "Vencida", pelo valor antigo, de uma conta que a Agenda já mostrava agendada no banco.
+        var due = new DateOnly(2026, 10, 30); var scheduled = new DateOnly(2026, 11, 2);
+        var inBank = await AddStandaloneAsync("Seguro do carro", 320.00m, due);
+        var late = await AddStandaloneAsync("Condomínio", 450.00m, due);
+        var next = await AddStandaloneAsync("Internet", 99.90m, new DateOnly(2026, 11, 20));
+        var settled = await AddStandaloneAsync("Escola", 700.00m, due);
+        await AddBankAsync("seguro", "SEGURO DO CARRO", 320.00m, scheduled, PluggyTransactionStatus.Pending);
+        await ProcessAsync();
+        await using (var write = Db())
+        {
+            (await write.FinancialPlannedTransactions.SingleAsync(p => p.Id == late)).ConfirmCompetenceAmount(462.30m, _user, Now); // o boleto veio com outro valor
+            var payment = FinancialTransaction.CreateRealization(_ws.Id, (await write.FinancialPlannedTransactions.SingleAsync(p => p.Id == settled))
+                .ToRealizationDetails(700.00m, due, Today, out _)!, settled, _user, Now);
+            write.FinancialTransactions.Add(payment);
+            await write.SaveChangesAsync();
+        }
+
+        await using var db = Db();
+        var forecasts = new FinancialPlannedTransactionRepository(db);
+        var listed = (await forecasts.ListAsync(_ws.Id, new(null, null, null, null, null, true, true, 1, 50), Today, default)).Items.ToDictionary(p => p.Id);
+        var agenda = (await new FinancialCalendarRepository(db).ListAsync(_ws.Id, new(new DateOnly(2026, 10, 1), new DateOnly(2026, 11, 30), null, null, Today), default)).Items;
+
+        Assert.Equal((PlannedTransactionSituation.BankScheduled, (DateOnly?)scheduled), (listed[inBank].Situation, listed[inBank].BankScheduledDate));
+        Assert.Equal((450.00m, 462.30m, PlannedTransactionSituation.Overdue), (listed[late].Amount, listed[late].CurrentAmount, listed[late].Situation));
+        Assert.Equal(PlannedTransactionSituation.Pending, listed[next].Situation);
+        Assert.Equal((PlannedTransactionSituation.Realized, PlannedTransactionStatus.Realized), (listed[settled].Situation, listed[settled].Status));
+
+        foreach (var id in new[] { inBank, late, next })
+        {
+            var item = Assert.Single(agenda, i => i.Id == id);
+            Assert.Equal((item.Amount, item.Date, item.BankScheduledDate), (listed[id].CurrentAmount, listed[id].DueDate, listed[id].BankScheduledDate));
+            Assert.Equal(item.Status == FinancialCalendarStatus.Overdue, listed[id].Situation == PlannedTransactionSituation.Overdue);
+            Assert.Equal(listed[id], await forecasts.GetAsync(_ws.Id, id, Today, default)); // a mesma resposta ao abrir uma só
+        }
+        Assert.DoesNotContain(agenda, i => i.Id == settled); // paga: na Agenda é o lançamento, não a previsão
+        Assert.Single(agenda, i => i.PlannedTransactionId == settled && i.Status == FinancialCalendarStatus.Realized);
     }
 
     // ---- O saldo de um dia não depende da data final consultada -----------------------------------------------------------------------------------------------------------------------

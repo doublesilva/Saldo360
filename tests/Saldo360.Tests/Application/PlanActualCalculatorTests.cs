@@ -1,5 +1,6 @@
 using Saldo360.Application.CreditCards.Projection;
 using Saldo360.Application.Dashboard.PlanActual;
+using Saldo360.Application.MonthlyPlan;
 using Saldo360.Application.Pluggy;
 
 namespace Saldo360.Tests.Application;
@@ -18,7 +19,7 @@ public sealed class PlanActualCalculatorTests
     [Fact]
     public void WithoutAPlanTheIndicatorIsNotDefinedAndNeverAFictionalZero()
     {
-        var indicator = PlanActualCalculator.Indicator(null, "PlannedTransactions", 1500m, 200m, NoComponents, [PlanActualCalculator.Reasons.PlanNotDefined]);
+        var indicator = PlanActualCalculator.Indicator(PlannedBase.Undefined, 1500m, 200m, NoComponents, [PlanActualCalculator.Reasons.PlanNotDefined]);
 
         Assert.Equal(("NotDefined", null, null, null, null, null), (indicator.PlannedState, indicator.Planned, indicator.RealizedDifference, indicator.ProjectedDifference, indicator.ExecutionPercent, indicator.PlannedSource));
         // Receita/despesa realizada continua visível, e a falta de plano não é uma ressalva sobre os dados.
@@ -28,17 +29,27 @@ public sealed class PlanActualCalculatorTests
     [Fact]
     public void ThePlanIsComparedWithTheRealizedAndWithTheProjectedFigureWithExactDecimals()
     {
-        var indicator = PlanActualCalculator.Indicator(1000m, "Budget", 860m, 200m, NoComponents, []);
+        var indicator = PlanActualCalculator.Indicator(new(1000m, "AggregateTarget", true), 860m, 200m, NoComponents, []);
 
         Assert.Equal(("Defined", "1000.00", "860.00", "1060.00"), (indicator.PlannedState, indicator.Planned, indicator.Realized, indicator.Projected));
-        Assert.Equal(("-140.00", "60.00", "86.0", "106.0", "Budget"), (indicator.RealizedDifference, indicator.ProjectedDifference, indicator.ExecutionPercent, indicator.ProjectedPercent, indicator.PlannedSource));
+        Assert.Equal(("-140.00", "60.00", "86.0", "106.0", "AggregateTarget"), (indicator.RealizedDifference, indicator.ProjectedDifference, indicator.ExecutionPercent, indicator.ProjectedPercent, indicator.PlannedSource));
+    }
+
+    [Fact]
+    public void AnIncompletePlannedBaseIsShownWithoutPercentageOrDifferenceAndIsNotADataCaveat()
+    {
+        var indicator = PlanActualCalculator.Indicator(new(1000m, "Budget", false), 860m, 200m, NoComponents, []);
+
+        Assert.Equal(("Defined", "1000.00", "Budget", "Complete"), (indicator.PlannedState, indicator.Planned, indicator.PlannedSource, indicator.State));
+        Assert.Equal((null, null, null, null), (indicator.RealizedDifference, indicator.ProjectedDifference, indicator.ExecutionPercent, indicator.ProjectedPercent));
+        Assert.Equal([PlanActualCalculator.Reasons.PlannedBaseIncomplete], indicator.Reasons);
     }
 
     [Fact]
     public void DecimalSumsStayExactAndAZeroPlanHasNoPercentage()
     {
-        var exact = PlanActualCalculator.Indicator(0.30m, "Budget", 0.1m, 0.2m, NoComponents, []);
-        var zero = PlanActualCalculator.Indicator(0m, "Budget", 10m, 0m, NoComponents, []);
+        var exact = PlanActualCalculator.Indicator(new(0.30m, "AggregateTarget", true), 0.1m, 0.2m, NoComponents, []);
+        var zero = PlanActualCalculator.Indicator(new(0m, "AggregateTarget", true), 10m, 0m, NoComponents, []);
 
         Assert.Equal(("0.30", "0.30", "0.00"), (exact.Planned, exact.Projected, exact.ProjectedDifference));
         Assert.Equal(("Defined", "10.00", null), (zero.PlannedState, zero.RealizedDifference, zero.ExecutionPercent));
@@ -47,8 +58,8 @@ public sealed class PlanActualCalculatorTests
     [Fact]
     public void CoverageCaveatsMakeTheIndicatorPartialButAMissingPlanDoesNot()
     {
-        var partial = PlanActualCalculator.Indicator(100m, "Budget", 1m, 0m, NoComponents, [PlanActualCalculator.Reasons.MovementsInReview]);
-        var notPlanned = PlanActualCalculator.Indicator(null, null, 1m, 0m, NoComponents, [PlanActualCalculator.Reasons.PlanNotDefined, PlanActualCalculator.Reasons.PlanNotAttributable]);
+        var partial = PlanActualCalculator.Indicator(new(100m, "AggregateTarget", true), 1m, 0m, NoComponents, [PlanActualCalculator.Reasons.MovementsInReview]);
+        var notPlanned = PlanActualCalculator.Indicator(PlannedBase.Undefined, 1m, 0m, NoComponents, [PlanActualCalculator.Reasons.PlanNotDefined, PlanActualCalculator.Reasons.PlanNotAttributable]);
 
         Assert.Equal("Partial", partial.State);
         Assert.Equal("Complete", notPlanned.State);

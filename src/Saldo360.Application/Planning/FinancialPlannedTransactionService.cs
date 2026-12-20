@@ -39,13 +39,13 @@ public sealed class FinancialPlannedTransactionService(
 
         var entity = FinancialPlannedTransaction.Create(workspaceId, details, userId, timeProvider.GetUtcNow());
         await planned.AddAsync(entity, cancellationToken);
-        return PlannedTransactionResult.Ok((await planned.GetAsync(workspaceId, entity.Id, cancellationToken))!);
+        return PlannedTransactionResult.Ok((await planned.GetAsync(workspaceId, entity.Id, Today(), cancellationToken))!);
     }
 
     public async Task<FinancialPlannedTransactionDto?> GetAsync(
         Guid workspaceId, Guid plannedId, Guid userId, CancellationToken cancellationToken) =>
         await IsParticipantAsync(workspaceId, userId, cancellationToken)
-            ? await planned.GetAsync(workspaceId, plannedId, cancellationToken)
+            ? await planned.GetAsync(workspaceId, plannedId, Today(), cancellationToken)
             : null;
 
     public async Task<PlannedTransactionListResult> ListAsync(
@@ -107,7 +107,7 @@ public sealed class FinancialPlannedTransactionService(
 
         var filter = new PlannedTransactionFilter(
             query.From, query.To, query.AccountId, query.CategoryId, type, query.IncludeRealized, query.IncludeCancelled, page, pageSize, nature);
-        return new PlannedTransactionListResult(await planned.ListAsync(workspaceId, filter, cancellationToken), null, false);
+        return new PlannedTransactionListResult(await planned.ListAsync(workspaceId, filter, Today(), cancellationToken), null, false);
     }
 
     /// <summary>
@@ -154,7 +154,7 @@ public sealed class FinancialPlannedTransactionService(
             return null;
         }, cancellationToken);
 
-        return failure ?? PlannedTransactionResult.Ok((await planned.GetAsync(workspaceId, plannedId, cancellationToken))!);
+        return failure ?? PlannedTransactionResult.Ok((await planned.GetAsync(workspaceId, plannedId, Today(), cancellationToken))!);
     }
 
     /// <summary>
@@ -190,7 +190,7 @@ public sealed class FinancialPlannedTransactionService(
             return null;
         }, cancellationToken);
 
-        return failure ?? PlannedTransactionResult.Ok((await planned.GetAsync(workspaceId, plannedId, cancellationToken))!);
+        return failure ?? PlannedTransactionResult.Ok((await planned.GetAsync(workspaceId, plannedId, Today(), cancellationToken))!);
     }
 
     /// <summary>
@@ -270,7 +270,7 @@ public sealed class FinancialPlannedTransactionService(
         Guid workspaceId, Guid plannedId, Guid userId, CancellationToken cancellationToken)
     {
         if (!await IsParticipantAsync(workspaceId, userId, cancellationToken)
-            || await planned.GetAsync(workspaceId, plannedId, cancellationToken) is not { } dto)
+            || await planned.GetAsync(workspaceId, plannedId, Today(), cancellationToken) is not { } dto)
         {
             return null;
         }
@@ -337,7 +337,7 @@ public sealed class FinancialPlannedTransactionService(
             return PlannedTransactionResult.Conflict(PlannedTransactionResult.SettlementRaceMessage);
         }
 
-        return failure ?? PlannedTransactionResult.Ok((await planned.GetAsync(workspaceId, plannedId, cancellationToken))!);
+        return failure ?? PlannedTransactionResult.Ok((await planned.GetAsync(workspaceId, plannedId, Today(), cancellationToken))!);
     }
 
     /// <summary>
@@ -367,7 +367,7 @@ public sealed class FinancialPlannedTransactionService(
             return null;
         }, cancellationToken);
 
-        return failure ?? PlannedTransactionResult.Ok((await planned.GetAsync(workspaceId, plannedId, cancellationToken))!);
+        return failure ?? PlannedTransactionResult.Ok((await planned.GetAsync(workspaceId, plannedId, Today(), cancellationToken))!);
     }
 
     // Realizar exige conta e categoria ATIVAS (não vale a regra de "manter inativa" da edição): a orientação é
@@ -382,6 +382,8 @@ public sealed class FinancialPlannedTransactionService(
 
         // Categoria inativa não impede realizar uma previsão já cadastrada: o histórico preserva a classificação original (só novos cadastros exigem categoria disponível).
     }
+
+    private DateOnly Today() => BusinessCalendar.Today(timeProvider.GetUtcNow());
 
     private async Task<bool> IsParticipantAsync(Guid workspaceId, Guid userId, CancellationToken cancellationToken) =>
         await workspaces.GetOwnerRoleAsync(workspaceId, userId, cancellationToken) is not null;

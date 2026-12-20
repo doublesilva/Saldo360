@@ -308,7 +308,7 @@ export function getBudgetCards(workspaceId: string, competence: string, signal?:
     { signal, headers: { Accept: 'application/json' } }, { fallback: 'Falha ao carregar os cartões do orçamento.' })
 }
 
-/** Uma despesa fora dos cartões do orçamento PF. `state`: Realized (paga), Pending (prevista no prazo), Overdue (prevista e vencida), BankScheduled (débito agendado no banco sem previsão). */
+/** Uma despesa fora dos cartões do orçamento PF. `state`: Realized (paga), Pending (prevista no prazo), Overdue (prevista e vencida), BankScheduled (débito já no banco, na data do banco). */
 export interface BudgetOutsideItem { key: string; date: string; description: string; category: string | null; account: string | null; amount: string; state: 'Realized' | 'Pending' | 'Overdue' | 'BankScheduled' }
 /** Detalhamento de `pfBudgetControl.outsideCards`, sob demanda: `total` = soma dos itens; `official` = o total do orçamento (UnexplainedDifference quando diferem). */
 export interface BudgetOutside {

@@ -140,26 +140,6 @@ public sealed class FinancialBudgetService(
         return BudgetResult.Ok((await budgets.GetAsync(workspaceId, budgetId, cancellationToken))!);
     }
 
-    /// <summary>Reativa o limite arquivado de uma categoria com um novo valor (T10.2). A categoria só tem uma meta por orçamento, então o limite removido volta no mesmo registro.</summary>
-    public async Task<BudgetResult> RestoreTargetAsync(
-        Guid workspaceId, Guid budgetId, Guid targetId, Guid userId, decimal? amount, CancellationToken cancellationToken, string? note = null)
-    {
-        if (!await IsParticipantAsync(workspaceId, userId, cancellationToken)
-            || await budgets.FindBudgetAsync(workspaceId, budgetId, cancellationToken) is not { } budget
-            || await budgets.FindTargetAsync(budgetId, targetId, cancellationToken) is not { } target)
-            return BudgetResult.NotFound;
-        if (budget.IsArchived) return BudgetResult.Conflict(BudgetResult.ArchivedMessage);
-        if (target.CategoryId is { } restoredCategory && await budgets.RelatedTargetExistsAsync(budgetId, restoredCategory, cancellationToken)) return BudgetResult.Conflict(BudgetResult.OverlappingTargetMessage);
-        var errors = ValidateTarget(target.Name, amount, target.GroupingType.ToString(), target.CategoryId, out var normalized, out _);
-        if (errors.Count > 0) return BudgetResult.Invalid(errors);
-        var now = timeProvider.GetUtcNow();
-        target.Restore(normalized, amount!.Value, userId, now);
-        if (target.GroupingType == BudgetTargetGroupingType.Category) history.Stage(FinancialPlanHistoryEntry.Create(workspaceId, budget.Competence, PlanHistorySubject.CategoryLimit, target.Id, PlanHistoryAction.Restored,
-            normalized, null, amount.Value, note, userId, now));
-        await budgets.TrySaveChangesAsync(cancellationToken);
-        return BudgetResult.Ok((await budgets.GetAsync(workspaceId, budgetId, cancellationToken))!);
-    }
-
     public static bool TryParseCompetence(string value, out DateOnly competence)
     {
         competence = default;

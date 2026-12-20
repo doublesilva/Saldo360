@@ -1,5 +1,6 @@
 using System.Globalization;
 using Saldo360.Application.CreditCards.Projection;
+using Saldo360.Application.MonthlyPlan;
 using Saldo360.Application.Pluggy;
 using Saldo360.Domain.Accounts;
 using Saldo360.Domain.Common;
@@ -55,6 +56,8 @@ public static class PlanActualCalculator
         public const string DebtCoverageIncomplete = "DebtCoverageIncomplete";
         public const string PlanNotDefined = "PlanNotDefined";
         public const string PlanNotAttributable = "PlanNotAttributable";
+        /// <summary>O planejado existe mas cobre só parte do que o indicador mede: aparece como informação, sem percentual nem diferença (FINUX-45).</summary>
+        public const string PlannedBaseIncomplete = "PlannedBaseIncomplete";
         public const string PartialPlan = "PartialPlan";
         public const string InsufficientHistory = "InsufficientHistory";
         public const string NoBankObservation = "NoBankObservation";
@@ -87,20 +90,24 @@ public static class PlanActualCalculator
         month.Year == today.Year && month.Month == today.Month ? "Current" : month < today ? "Past" : "Future";
 
     /// <summary>
-    /// Monta um indicador. <paramref name="planned"/> nulo significa "não definido" (nunca zero). Diferenças são realizado/projetado − planejado
-    /// (positivo = acima do planejado); o percentual de execução é realizado ÷ planejado.
+    /// Monta um indicador. Planejado nulo significa "não definido" (nunca zero). Diferenças são realizado/projetado − planejado (positivo = acima do planejado);
+    /// o percentual de execução é realizado ÷ planejado. Diferença e percentual só existem com a base planejada completa; sem ela sai o motivo
+    /// <see cref="Reasons.PlannedBaseIncomplete"/>, que não é falta de dados e por isso não torna o indicador parcial.
     /// </summary>
-    public static IndicatorDto Indicator(decimal? planned, string? plannedSource, decimal realized, decimal pending, IReadOnlyList<ComponentDto> components, IReadOnlyList<string> reasons)
+    public static IndicatorDto Indicator(PlannedBase plannedBase, decimal realized, decimal pending, IReadOnlyList<ComponentDto> components, IReadOnlyList<string> reasons)
     {
         var projected = realized + pending;
+        var planned = plannedBase.Amount;
         var defined = planned is not null;
-        var percentBase = planned is > 0m ? planned : null;
-        var caveats = reasons.Where(r => r is not (Reasons.PlanNotDefined or Reasons.PlanNotAttributable)).ToList();
+        var comparable = defined && plannedBase.Complete;
+        var percentBase = comparable && planned > 0m ? planned : null;
+        if (defined && !comparable) reasons = [.. reasons, Reasons.PlannedBaseIncomplete];
+        var caveats = reasons.Where(r => r is not (Reasons.PlanNotDefined or Reasons.PlanNotAttributable or Reasons.PlannedBaseIncomplete)).ToList();
         return new(caveats.Count == 0 ? PlanActualStates.Complete : PlanActualStates.Partial, defined ? PlanActualStates.Defined : PlanActualStates.NotDefined,
             Cents(planned), Cents(projected), Cents(realized), Cents(pending),
-            defined ? Cents(realized - planned!.Value) : null, defined ? Cents(projected - planned!.Value) : null,
+            comparable ? Cents(realized - planned!.Value) : null, comparable ? Cents(projected - planned!.Value) : null,
             percentBase is { } b ? Percent(realized * 100m / b) : null, percentBase is { } p ? Percent(projected * 100m / p) : null,
-            defined ? plannedSource : null, components, reasons);
+            defined ? plannedBase.Source : null, components, reasons);
     }
 
     // ---- Cheque especial -----------------------------------------------------------------------------------------------------

@@ -173,9 +173,9 @@ public sealed class PlanActualService(
 
         // ---- Receitas -------------------------------------------------------------------------------------------------------
         var incomeReasons = new List<string>(caveats);
-        var (plannedIncome, incomeSource) = MonthlyPlanCalculator.PlannedIncome(plan, facts.Planned);
-        if (plannedIncome is null) incomeReasons.Add(PlanActualCalculator.Reasons.PlanNotDefined);
-        var income = PlanActualCalculator.Indicator(plannedIncome, incomeSource, m.RealizedIncome, m.PendingIncome,
+        var plannedIncome = MonthlyPlanCalculator.PlannedIncome(plan, facts.Planned);
+        if (plannedIncome.Amount is null) incomeReasons.Add(PlanActualCalculator.Reasons.PlanNotDefined);
+        var income = PlanActualCalculator.Indicator(plannedIncome, m.RealizedIncome, m.PendingIncome,
             [new("PendingPlanned", PlanActualCalculator.Cents(m.PendingIncome))], incomeReasons);
 
         // ---- Despesas (consumo e fluxo de caixa) ----------------------------------------------------------------------------
@@ -189,20 +189,21 @@ public sealed class PlanActualService(
         if (!m.DebtProjectionComplete) expenseReasons.Add(PlanActualCalculator.Reasons.DebtCoverageIncomplete);
 
         var cashReasons = new List<string>(expenseReasons);
-        decimal? plannedCash = facts.Planned.ExpenseCount > 0 ? facts.Planned.Expense : null;
-        if (plannedCash is null) cashReasons.Add(PlanActualCalculator.Reasons.PlanNotDefined);
-        var cash = PlanActualCalculator.Indicator(plannedCash, "PlannedTransactions", m.RealizedExpense, m.PendingExpense,
+        var plannedCash = MonthlyPlanCalculator.PlannedFromTransactions(facts.Planned.Expense, facts.Planned.ExpenseCount);
+        if (plannedCash.Amount is null) cashReasons.Add(PlanActualCalculator.Reasons.PlanNotDefined);
+        var cash = PlanActualCalculator.Indicator(plannedCash, m.RealizedExpense, m.PendingExpense,
             [new("BankExpenses", PlanActualCalculator.Cents(bankExpenses)), new("CardInvoicePayments", PlanActualCalculator.Cents(m.CardPayments)), new("PendingPlanned", PlanActualCalculator.Cents(pendingNonCard)),
              new("PendingCardInvoices", PlanActualCalculator.Cents(cardOutstanding)), new("PendingBank", PlanActualCalculator.Cents(m.PendingBankUncovered)),
              new("PendingBankAmbiguous", PlanActualCalculator.Cents(m.PendingBankAmbiguous))], cashReasons);
 
         var consumptionReasons = new List<string>(expenseReasons);
-        var (plannedConsumption, consumptionSource) = MonthlyPlanCalculator.PlannedConsumption(plan, m.BudgetTarget, facts.AggregateTotalExpenses, selected is null);
+        var plannedConsumption = MonthlyPlanCalculator.PlannedConsumption(plan, m.BudgetTarget, facts.AggregateTotalExpenses, selected is null,
+            inScope.All(a => a.FinancialScope == FinancialScope.PF));
         // Numa conta específica, sem linhas de despesa dela, o planejado por categoria (consolidado) não é atribuível a ela.
-        if (plannedConsumption is null) consumptionReasons.Add(selected is null ? PlanActualCalculator.Reasons.PlanNotDefined : PlanActualCalculator.Reasons.PlanNotAttributable);
+        if (plannedConsumption.Amount is null) consumptionReasons.Add(selected is null ? PlanActualCalculator.Reasons.PlanNotDefined : PlanActualCalculator.Reasons.PlanNotAttributable);
         var cardConfirmed = basis.CardConfirmed;
         var cardPending = basis.CardPendingKnown + basis.CardEstimated;
-        var consumption = PlanActualCalculator.Indicator(plannedConsumption, consumptionSource, basis.Realized, basis.Pending,
+        var consumption = PlanActualCalculator.Indicator(plannedConsumption, basis.Realized, basis.Pending,
             [new("BankExpenses", PlanActualCalculator.Cents(bankExpenses)), new("CardPurchases", PlanActualCalculator.Cents(cardConfirmed)), new("PendingPlanned", PlanActualCalculator.Cents(pendingNonCard)),
              new("PendingBank", PlanActualCalculator.Cents(m.PendingBankUncovered)), new("PendingCardPurchases", PlanActualCalculator.Cents(slices.Sum(s => s.PendingKnown))),
              new("EstimatedCardInstallments", PlanActualCalculator.Cents(slices.Sum(s => s.Estimated)))], consumptionReasons);

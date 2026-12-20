@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { copyMonthlyPlan, createPlanLine, getPlanHistory, previewHourlyIncome, revisePlanLine, setCategoryLimit, type CategoryLimit, type CopyResult, type HourlyIncomePreview, type PlanHistoryEntry, type PlanLine, type PlanLineInput, type PlanLineKind, type PlanLineNature } from '../api/monthlyPlan'
+import { copyMonthlyPlan, createPlanLine, getPlanHistory, previewHourlyIncome, revisePlanLine, type CopyResult, type HourlyIncomePreview, type PlanHistoryEntry, type PlanLine, type PlanLineInput, type PlanLineKind, type PlanLineNature } from '../api/monthlyPlan'
 import type { ScopeAccount } from '../api/planActual'
 import type { FinancialCategory } from '../api/categories'
 import { toUserMessage } from '../api/apiErrors'
@@ -121,42 +121,7 @@ export function PlanLineForm({ workspaceId, competence, kind, line, accounts, ca
   </form>
 }
 
-/** Limite mensal por categoria de despesa: é um teto de gastos, nunca uma obrigação, e não cria despesa nem previsão. */
-export function CategoryLimitForm({ workspaceId, competence, limit, categories, onSaved, onCancel }: {
-  workspaceId: string; competence: string; limit?: CategoryLimit; categories: FinancialCategory[]; onSaved: () => void; onCancel: () => void
-}) {
-  const [categoryId, setCategoryId] = useState(limit?.categoryId ?? '')
-  const [amount, setAmount] = useState(limit ? decimalToInput(limit.amount) : '')
-  const [note, setNote] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const options = categories.filter(category => category.type === 'Expense' && (category.isActive || category.id === limit?.categoryId))
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    if (!categoryId) return setError('Selecione a categoria.')
-    const parsed = parseAmount(amount, 'O limite')
-    if (parsed.kind !== 'ok') return setError(parsed.kind === 'invalid' ? parsed.message : 'Informe o limite.')
-    if (parsed.text.startsWith('-')) return setError('O limite não pode ser negativo.')
-    setBusy(true); setError(null)
-    try { await setCategoryLimit(workspaceId, competence, categoryId, parsed.text, note.trim()); onSaved() } catch (failure) { setError(toUserMessage(failure)) } finally { setBusy(false) }
-  }
-  return <form className="dialog monthly-plan__form" role="dialog" aria-labelledby="plan-limit-title" onSubmit={event => void submit(event)}>
-    <h5 id="plan-limit-title">{limit ? 'Revisar limite por categoria' : 'Definir limite por categoria'} · {formatMonthYear(`${competence}-01`)}</h5>
-    <p className="meta">O limite é um teto de gastos da categoria. Ele não cria despesa nem previsão, e os gastos que ultrapassarem o limite não o alteram.</p>
-    {error && <p className="status status--down" role="alert">{error}</p>}
-    <label>Categoria de despesa
-      <select value={categoryId} onChange={event => setCategoryId(event.target.value)} disabled={limit !== undefined} required>
-        <option value="">Selecione</option>
-        {options.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
-      </select>
-    </label>
-    <label>Limite mensal<input inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} placeholder="0,00" /></label>
-    {limit && <label>Motivo da revisão (opcional)<input value={note} onChange={event => setNote(event.target.value)} maxLength={300} /></label>}
-    <div className="form__actions"><button className="button--primary" type="submit" disabled={busy}>{busy ? 'Salvando…' : 'Salvar limite'}</button><button type="button" onClick={onCancel} disabled={busy}>Cancelar</button></div>
-  </form>
-}
-
-/** Copia o planejamento do mês anterior (linhas e limites) para a competência mostrada, só após confirmação explícita. Nunca copia lançamentos realizados. */
+/** Copia as linhas do planejamento do mês anterior para a competência mostrada, só após confirmação explícita. Nunca copia lançamentos realizados. */
 export function CopyPlanDialog({ workspaceId, competence, onCopied, onCancel }: { workspaceId: string; competence: string; onCopied: (result: CopyResult) => void; onCancel: () => void }) {
   const from = addCalendarMonths(`${competence}-01`, -1).slice(0, 7)
   const [busy, setBusy] = useState(false)
@@ -167,7 +132,7 @@ export function CopyPlanDialog({ workspaceId, competence, onCopied, onCancel }: 
   }
   return <div className="dialog" role="dialog" aria-labelledby="plan-copy-title">
     <h5 id="plan-copy-title">Copiar planejamento de {formatMonthYear(`${from}-01`)}</h5>
-    <p>As linhas e os limites por categoria de {formatMonthYear(`${from}-01`)} serão copiados para {formatMonthYear(`${competence}-01`)}. Lançamentos realizados, previsões, faturas e a meta dos cartões <strong>não</strong> são copiados. Nada é sobrescrito: o mês de destino precisa estar sem linhas.</p>
+    <p>As receitas, despesas e transferências planejadas de {formatMonthYear(`${from}-01`)} serão copiadas para {formatMonthYear(`${competence}-01`)}. Lançamentos realizados, previsões, faturas e metas <strong>não</strong> são copiados: as metas são da página Orçamento. Nada é sobrescrito: o mês de destino precisa estar sem linhas.</p>
     {error && <p className="status status--down" role="alert">{error}</p>}
     <div className="form__actions"><button className="button--primary" type="button" onClick={() => void confirm()} disabled={busy}>{busy ? 'Copiando…' : 'Confirmar cópia'}</button><button type="button" onClick={onCancel} disabled={busy}>Cancelar</button></div>
   </div>

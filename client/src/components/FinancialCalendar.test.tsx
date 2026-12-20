@@ -570,6 +570,15 @@ describe('FinancialCalendarPage — evolução diária do saldo', () => {
     expect(rendered.container.querySelector('.balance-chart__point--negative')).toBeTruthy()
   })
 
+  it('saldo que já está negativo hoje não ganha uma data de virada', async () => {
+    mockApi(undefined, () => Response.json(balanceResponse({
+      risk: { minimumProjectedBalance: '-50.00', firstNegativeProjectedDate: '2026-12-15', alreadyNegative: true, endingProjectedBalance: '500.00' },
+    })))
+    render(<FinancialCalendarPage workspaceId="family-1" />)
+
+    expect((await screen.findByText('Primeiro saldo projetado negativo')).parentElement!.textContent).toBe('Primeiro saldo projetado negativoJá negativo')
+  })
+
   it('destaca na evolução o dia selecionado no calendário', async () => {
     mockApi()
     const rendered = render(<FinancialCalendarPage workspaceId="family-1" />)

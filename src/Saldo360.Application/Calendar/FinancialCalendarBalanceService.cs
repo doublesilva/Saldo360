@@ -109,6 +109,7 @@ public sealed class FinancialCalendarBalanceService(
         }
 
         var openingBalance = current;
+        var beforeProjection = current; // saldo com que a projeção começa: o realizado de hoje ou, num período futuro, a abertura
         var days = new List<FinancialCalendarBalanceDay>();
         for (var date = query.From; ; date = date.AddDays(1))
         {
@@ -137,6 +138,7 @@ public sealed class FinancialCalendarBalanceService(
             {
                 var realizedClosing = FinancialBalanceCalculator.ApplyMovements(
                     current, realizedIncome, realizedExpense, transferIn, transferOut);
+                beforeProjection = realizedClosing;
                 var todayPending = new PlannedTotals(
                     overdue.Income,
                     overdue.Expense,
@@ -185,7 +187,8 @@ public sealed class FinancialCalendarBalanceService(
         var risk = new FinancialCalendarBalanceRisk(
             projected.Count > 0 ? projected.Min(day => day.ClosingBalance!.Value) : null,
             projected.FirstOrDefault(day => day.IsNegative)?.Date,
-            projected.Count > 0 && query.Through >= today ? projected[^1].ClosingBalance : null);
+            projected.Count > 0 && query.Through >= today ? projected[^1].ClosingBalance : null)
+        { AlreadyNegative = projected.Count > 0 && projected[0].IsNegative && beforeProjection < 0m };
         return new FinancialCalendarBalances(
             query.From, query.Through, query.AccountId, openingBalance, null, days, risk,
             !snapshot.HasUnallocatedCreditCardObligations && !snapshot.HasUnallocatedDebtObligations,

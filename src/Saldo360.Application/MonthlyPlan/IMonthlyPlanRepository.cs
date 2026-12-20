@@ -9,9 +9,8 @@ public interface IPlanHistoryWriter
     void Stage(FinancialPlanHistoryEntry entry);
 }
 
-/// <summary>Tudo o que uma cópia de mês grava, numa só transação. <c>NewBudget</c> é nulo quando o orçamento de destino já existe.</summary>
-public sealed record CopyBatch(
-    IReadOnlyList<FinancialPlanLine> Lines, FinancialBudget? NewBudget, IReadOnlyList<FinancialBudgetTarget> Targets, IReadOnlyList<FinancialPlanHistoryEntry> History);
+/// <summary>Tudo o que uma cópia de mês grava, numa só transação.</summary>
+public sealed record CopyBatch(IReadOnlyList<FinancialPlanLine> Lines, IReadOnlyList<FinancialPlanHistoryEntry> History);
 
 public interface IMonthlyPlanRepository
 {

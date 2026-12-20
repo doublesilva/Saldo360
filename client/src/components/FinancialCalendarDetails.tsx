@@ -3,7 +3,7 @@ import { listAccounts, type FinancialAccount } from '../api/accounts'
 import { listCategories, type FinancialCategory } from '../api/categories'
 import { bankScheduleLabel, type FinancialCalendarItem } from '../api/financialCalendar'
 import { todayInSaoPaulo } from '../dates'
-import { cancelPlanned, getPlanned, type PlannedTransaction } from '../api/planned'
+import { cancelPlanned, getPlanned, plannedSituationLabels, type PlannedTransaction } from '../api/planned'
 import { cancelTransaction, getTransaction, type FinancialTransaction } from '../api/transactions'
 import { formatBrlDecimal, formatBrlExact, formatDate, subtractMoneyDecimal } from '../money'
 import { FinancialAmount } from './FinancialAmount'
@@ -217,7 +217,7 @@ export function FinancialCalendarDetails({
             )}
             {actionError && <p className="field-error" role="alert">{actionError}</p>}
             {item.recurrenceId && <p className="notice">Origem: recorrência {item.recurrenceId}, ocorrência {item.occurrenceNumber}. Alterações afetam somente esta ocorrência, nunca a definição recorrente.</p>}
-            {origin && <section aria-label="Previsão de origem"><h3>Previsão de origem</h3><p>{origin.description} — {formatBrlDecimal(origin.amount)} — {formatDate(origin.dueDate)} — {origin.status}</p></section>}
+            {origin && <section aria-label="Previsão de origem"><h3>Previsão de origem</h3><p>{origin.description} — {formatBrlDecimal(origin.currentAmount)} — {formatDate(origin.dueDate)} — {plannedSituationLabels[origin.situation]}</p></section>}
 {unpaidRecurring && (              <div className="form__actions calendar-detail-panel__actions">                {canConfirmAmount && (                  <button type="button" onClick={() => setMode('confirm')} disabled={busy}>                    {item.amountSource === 'Confirmed' ? 'Corrigir valor real' : 'Confirmar valor real'}                  </button>                )}                {!hasBankSource && <button type="button" onClick={() => setMode('link')} disabled={busy}>Vincular agendamento do banco</button>}              </div>            )}
             {(canSettleReview || canUnsettleReview) && (
               <div className="form__actions calendar-detail-panel__actions">
@@ -310,7 +310,7 @@ function itemFromDetail(original: FinancialCalendarItem, detail: Detail): Financ
     return {
       ...original,
       type: detail.value.type,
-      amount: original.amountSource === 'Confirmed' ? original.amount : detail.value.amount,
+      amount: detail.value.currentAmount,
       date: detail.value.dueDate,
       description: detail.value.description,
       account: detail.value.account,

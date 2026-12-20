@@ -111,17 +111,6 @@ public sealed class EffectiveBudgetService(
         return EffectiveResult<IReadOnlyList<BudgetRuleHistoryDto>>.Ok(items);
     }
 
-    /// <summary>Categoria principal e subcategoria no mesmo mês contariam o mesmo gasto duas vezes: confere contra TODAS as metas efetivas (herdadas, exceções e históricas).</summary>
-    public async Task<bool> OverlapsAsync(Guid workspaceId, DateOnly month, Guid categoryId, CancellationToken cancellationToken)
-    {
-        var layers = await layerReader.ReadAsync(workspaceId, month, month.AddMonths(1), cancellationToken);
-        var active = EffectiveBudgetResolver.Resolve(workspaceId, layers, month).Categories.Select(t => t.CategoryId!.Value).Where(id => id != categoryId).ToHashSet();
-        if (active.Count == 0) return false;
-        var names = await rules.CategoryNamesAsync(workspaceId, [categoryId, .. active], cancellationToken);
-        var parentOfNew = names.GetValueOrDefault(categoryId)?.ParentId;
-        return active.Any(id => id == parentOfNew || names.GetValueOrDefault(id)?.ParentId == categoryId);
-    }
-
     // ---- Alteração --------------------------------------------------------------------------------------------------------------------------------------
 
     public async Task<EffectiveResult<EffectiveBudgetDto>> ChangeAsync(Guid workspaceId, Guid userId, BudgetChangeRequest? request, CancellationToken cancellationToken)

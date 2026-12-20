@@ -28,7 +28,7 @@ public sealed class MonthlyPlanCalculatorTests
         var totals = MonthlyPlanCalculator.Planned(PlanFacts.Empty, null);
 
         Assert.Equal((null, null, false, 0m), (totals.Income, totals.Expense, totals.HasPlan, totals.Reserve));
-        Assert.Null(MonthlyPlanCalculator.Result(totals.Income, totals.Expense));
+        Assert.Null(MonthlyPlanCalculator.PlannedResult(PlannedBase.Undefined, PlannedBase.Undefined));
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public sealed class MonthlyPlanCalculatorTests
         Assert.Equal((8600.10m, 2300.50m), (all.Income, all.Expense));
         Assert.Equal((500m, 2000m), (pf.Income, pf.Expense));
         Assert.Equal((8000.10m, 300.50m), (pj.Income, pj.Expense));
-        Assert.Equal(6299.60m, MonthlyPlanCalculator.Result(all.Income, all.Expense));
+        Assert.Equal(6299.60m, MonthlyPlanCalculator.PlannedResult(new(all.Income, "MonthlyPlan", true), new(all.Expense, "MonthlyPlan", false)));
     }
 
     [Fact]
@@ -74,15 +74,12 @@ public sealed class MonthlyPlanCalculatorTests
     }
 
     [Fact]
-    public void InASpecificAccountTheConsolidatedCategoryLimitIsNotAttributableAndNeverApplied()
+    public void InASpecificAccountTheConsolidatedCategoryLimitIsNeverApplied()
     {
         var facts = new PlanFacts([Line(PlanLineKind.Expense, 700m, Pf)], [Limit(Food, 2500m)]);
 
-        var pf = MonthlyPlanCalculator.Planned(facts, Pf);
-        var pj = MonthlyPlanCalculator.Planned(facts, Pj);
-
-        Assert.Equal((700m, true), (pf.Expense, pf.LimitsNotAttributable));
-        Assert.Equal((null, true), (pj.Expense, pj.LimitsNotAttributable));
+        Assert.Equal(700m, MonthlyPlanCalculator.Planned(facts, Pf).Expense);
+        Assert.Null(MonthlyPlanCalculator.Planned(facts, Pj).Expense);
     }
 
     [Fact]
@@ -106,25 +103,34 @@ public sealed class MonthlyPlanCalculatorTests
     }
 
     [Fact]
-    public void ThePlanReplacesTheLegacyPlannedBaseOnlyWhenThereAreLinesAndTheLegacyTargetsNeverSumWithIt()
+    public void ThePlannedBaseHasOneSourceAndOnlyACompleteOneSupportsComparison()
     {
         var legacy = new PlannedFacts(900m, 2, 1200m, 3);
         var withLines = MonthlyPlanCalculator.Planned(new PlanFacts([Line(PlanLineKind.Income, 7000m, Pj), Line(PlanLineKind.Expense, 1500m, Pj)], []), null);
         var withoutLines = MonthlyPlanCalculator.Planned(PlanFacts.Empty, null);
         var limitsOnly = MonthlyPlanCalculator.Planned(new PlanFacts([], [Limit(Food, 2500m)]), null);
 
-        Assert.Equal((7000m, "MonthlyPlan"), MonthlyPlanCalculator.PlannedIncome(withLines, legacy));
-        Assert.Equal((900m, "PlannedTransactions"), MonthlyPlanCalculator.PlannedIncome(withoutLines, legacy));
-        Assert.Equal((null, null), MonthlyPlanCalculator.PlannedIncome(withoutLines, new PlannedFacts(0m, 0, 0m, 0)));
+        Assert.Equal(new PlannedBase(7000m, "MonthlyPlan", true), MonthlyPlanCalculator.PlannedIncome(withLines, legacy));
+        Assert.Equal(new PlannedBase(900m, "PlannedTransactions", false), MonthlyPlanCalculator.PlannedIncome(withoutLines, legacy));
+        Assert.Equal(PlannedBase.Undefined, MonthlyPlanCalculator.PlannedIncome(withoutLines, new PlannedFacts(0m, 0, 0m, 0)));
 
-        Assert.Equal((1500m, "MonthlyPlan"), MonthlyPlanCalculator.PlannedConsumption(withLines, 5000m, 9000m, true));
-        // Sem linhas, valem a meta por categoria (Budget) e, só então, a agregada: nunca as duas somadas.
-        Assert.Equal((5000m, "Budget"), MonthlyPlanCalculator.PlannedConsumption(withoutLines, 5000m, 9000m, true));
-        Assert.Equal((9000m, "AggregateTarget"), MonthlyPlanCalculator.PlannedConsumption(withoutLines, null, 9000m, true));
-        Assert.Equal((null, null), MonthlyPlanCalculator.PlannedConsumption(withoutLines, 5000m, 9000m, false));
+        // A meta total do Orçamento é a única base que cobre todo o consumo: vale primeiro, com ou sem linhas, e nada se soma a ela.
+        Assert.Equal(new PlannedBase(9000m, "AggregateTarget", true), MonthlyPlanCalculator.PlannedConsumption(withLines, 5000m, 9000m, true, true));
+        Assert.Equal(new PlannedBase(9000m, "AggregateTarget", true), MonthlyPlanCalculator.PlannedConsumption(withoutLines, null, 9000m, true, true));
+        // A meta é das despesas PF: com contas PJ no escopo ela não cobre o consumo medido.
+        Assert.Equal(new PlannedBase(9000m, "AggregateTarget", false), MonthlyPlanCalculator.PlannedConsumption(withLines, 5000m, 9000m, true, false));
+        // Sem ela, linhas e depois metas por categoria são informação parcial.
+        Assert.Equal(new PlannedBase(1500m, "MonthlyPlan", false), MonthlyPlanCalculator.PlannedConsumption(withLines, 5000m, null, true, true));
+        Assert.Equal(new PlannedBase(5000m, "Budget", false), MonthlyPlanCalculator.PlannedConsumption(withoutLines, 5000m, null, true, true));
+        // Numa conta específica as metas do conjunto não se aplicam.
+        Assert.Equal(new PlannedBase(1500m, "MonthlyPlan", false), MonthlyPlanCalculator.PlannedConsumption(withLines, 5000m, 9000m, false, true));
+        Assert.Equal(PlannedBase.Undefined, MonthlyPlanCalculator.PlannedConsumption(withoutLines, 5000m, 9000m, false, true));
+        // Resultado planejado só com receita planejada: previsões soltas menos a meta de gastos inventariam um prejuízo.
+        Assert.Equal(6000m, MonthlyPlanCalculator.PlannedResult(new(7000m, "MonthlyPlan", true), new(1000m, "MonthlyPlan", false)));
+        Assert.Null(MonthlyPlanCalculator.PlannedResult(new(900m, "PlannedTransactions", false), new(9000m, "AggregateTarget", true)));
         // Só limites: o total do plano é o próprio limite e o consumo continua vindo da meta por categoria.
         Assert.Equal(2500m, limitsOnly.Expense);
-        Assert.Equal((2500m, "Budget"), MonthlyPlanCalculator.PlannedConsumption(limitsOnly, 2500m, null, true));
+        Assert.Equal(new PlannedBase(2500m, "Budget", false), MonthlyPlanCalculator.PlannedConsumption(limitsOnly, 2500m, null, true, true));
     }
 
     // ---- Dias úteis e receita por hora ---------------------------------------------------------------------------------------------

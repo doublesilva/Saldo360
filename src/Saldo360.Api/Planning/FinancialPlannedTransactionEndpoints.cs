@@ -243,7 +243,12 @@ public sealed record PlannedTransactionResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
     DateTimeOffset? CancelledAt,
-    ExpenseNature ExpenseNature = ExpenseNature.Undefined)
+    ExpenseNature ExpenseNature,
+    /// <summary>Valor que vale hoje (o confirmado para a competência, se houver), igual ao da Agenda.</summary>
+    string CurrentAmount,
+    /// <summary>Situação pela regra da Agenda: conta com débito no banco é <c>BankScheduled</c>, não <c>Overdue</c>.</summary>
+    PlannedTransactionSituation Situation,
+    DateOnly? BankScheduledDate)
 {
     public static PlannedTransactionResponse From(FinancialPlannedTransactionDto dto) => new(
         dto.Id,
@@ -260,7 +265,10 @@ public sealed record PlannedTransactionResponse(
         dto.CreatedAt,
         dto.UpdatedAt,
         dto.CancelledAt,
-        dto.Nature);
+        dto.Nature,
+        Money.Format(dto.CurrentAmount),
+        dto.Situation,
+        dto.BankScheduledDate);
 }
 
 public sealed record PlannedTransactionPageResponse(IReadOnlyList<PlannedTransactionResponse> Items, int Page, int PageSize, int TotalCount)

@@ -8,9 +8,10 @@ public interface IFinancialPlannedTransactionRepository : IReferenceLookup
 {
     Task AddAsync(FinancialPlannedTransaction planned, CancellationToken cancellationToken);
 
-    Task<FinancialPlannedTransactionDto?> GetAsync(Guid workspaceId, Guid plannedId, CancellationToken cancellationToken);
+    /// <param name="today">Dia corrente (America/Sao_Paulo), que decide a situação.</param>
+    Task<FinancialPlannedTransactionDto?> GetAsync(Guid workspaceId, Guid plannedId, DateOnly today, CancellationToken cancellationToken);
 
-    Task<PlannedTransactionPage> ListAsync(Guid workspaceId, PlannedTransactionFilter filter, CancellationToken cancellationToken);
+    Task<PlannedTransactionPage> ListAsync(Guid workspaceId, PlannedTransactionFilter filter, DateOnly today, CancellationToken cancellationToken);
 
     /// <summary>
     /// Executa <paramref name="work"/> numa transação de banco com a linha da previsão bloqueada
