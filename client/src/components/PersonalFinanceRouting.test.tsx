@@ -1,6 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { PersonalFinance } from './PersonalFinance'
+import { preloadScreens } from './screens'
+
+// Cada tela é um arquivo à parte: já baixadas, trocam na hora, como no site depois da abertura. O primeiro carregamento é testado em screenLoading.test.tsx.
+beforeAll(preloadScreens, 60_000)
 
 const ACCOUNT = '3f2b8c1e-5a47-4d0e-9b61-0c7d2a9e4f10'
 const account = { id: ACCOUNT, name: 'Conta Teste', isActive: true, isPrimary: true, financialScope: 'PF', type: 'Checking' }

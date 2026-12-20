@@ -1,10 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { FinancialAmount } from './components/FinancialAmount'
 import { PersonalFinance } from './components/PersonalFinance'
+import { preloadScreens } from './components/screens'
 import { formatBrlDecimal, formatBrlExact, HIDDEN_AMOUNT } from './money'
 import { setValuesHidden, useValuesHidden } from './privacy'
 import { money } from './pluggyFormat'
+
+// Cada tela é um arquivo à parte: já baixadas, trocam na hora, como no site depois da abertura. O primeiro carregamento é testado em screenLoading.test.tsx.
+beforeAll(preloadScreens, 60_000)
 
 const KEY = 'saldo360.hide-values'
 afterEach(() => { cleanup(); act(() => setValuesHidden(false)); vi.unstubAllGlobals() })

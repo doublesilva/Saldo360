@@ -158,7 +158,24 @@ O que sobra no celular é a altura das próximas ações, que varia com o texto 
 
 Conferido em produção: 375 px 0,107 → 0,078; 1280 px 0,55 → 0,144; 1536 px 0,063 (sem medida anterior).
 
-**Cartões de saldo e gráfico** (implementado em 19/12/2026, fora de produção). O 0,144 em 1280 px vinha principalmente do gráfico "Evolução do saldo", que reservava 271 px e ocupava 458; os cartões de saldo cresciam 22 px e somavam pouco. Agora o carregamento tem a mesma estrutura da tela pronta: área do gráfico, eixo, tabela recolhida, menor saldo e as linhas do texto de apoio, que quebra conforme a largura. CLS com dados sintéticos, `f9d620d` → nova versão: 320 px 0,08 → 0,08; 375 px 0,08 → 0,05; 390 px 0,08 → 0,05; 768 px 0,11 → 0,01; 1024 px 0,01 → 0,00; 1280 px 0,03 → 0; 1536 px 0,02 → 0; 1920 px 0,04 → 0. O ambiente sintético mostra saltos menores que os de produção, então o número final depende da conferência lá.
+**Cartões de saldo e gráfico** (em produção em 19/12/2026, `f5dd008`). O 0,144 em 1280 px vinha principalmente do gráfico "Evolução do saldo", que reservava 271 px e ocupava 458; os cartões de saldo cresciam 22 px e somavam pouco. Agora o carregamento tem a mesma estrutura da tela pronta: área do gráfico, eixo, tabela recolhida, menor saldo e as linhas do texto de apoio, que quebra conforme a largura. CLS com dados sintéticos, `f9d620d` → nova versão: 320 px 0,08 → 0,08; 375 px 0,08 → 0,05; 390 px 0,08 → 0,05; 768 px 0,11 → 0,01; 1024 px 0,01 → 0,00; 1280 px 0,03 → 0; 1536 px 0,02 → 0; 1920 px 0,04 → 0. Conferido em produção, com dezembro: 1280 px 0,144 → 0 (duas medições); 1536 px 0,063 → 0; 375 px 0,078 → 0,002.
+
+**Divisão do JavaScript** (implementada em 19/12/2026, fora de produção). O arquivo único tinha 987 KB (262 KB comprimido): 21% do React, 16% da Visão Geral e o resto das outras 14 telas, que a abertura não usa. Agora cada tela tem o próprio arquivo (`components/screens.ts`) e o React fica em um arquivo que não muda entre publicações: a abertura depois de um deploy baixa 70 KB de JavaScript em vez de 255 KB. p75 do LCP com dados sintéticos, 390×844, processador 4 vezes mais lento, 6 cargas por caso:
+
+| Rede | Depois de um deploy, antes → depois | Em cache, antes → depois |
+| --- | --- | --- |
+| Rede local | 2,14 → 1,82 s | 1,77 → 1,66 s |
+| 4G comum | 3,44 → 2,97 s | 2,34 → 2,32 s |
+| 4G lento | 4,25 → 3,06 s | 2,45 → 2,36 s |
+
+Com os arquivos em cache, a diferença está dentro da variação. Na primeira publicação com a divisão o React ainda é baixado uma vez: 1,92 s, 3,22 s e 3,70 s.
+
+- **Aba aberta durante um deploy:** o arquivo da versão antiga deixa de existir. Se o servidor responde, a página recarrega uma vez, na mesma tela; sem conexão ou na segunda falha, a área da tela mostra o erro e "Recarregar a página", com o menu no lugar. Testado no navegador com uma versão antiga aberta.
+- **Ordem do CSS:** continua um arquivo só, com a ordem fixada em `screenStyles.ts`; as regras ficaram na mesma ordem de antes. CSS novo de uma tela entra nessa lista.
+- **Outras telas adiantadas:** baixam em sequência quando a Visão Geral e os seis meses terminam, sempre depois do LCP nas medições. Depois disso, trocar de tela leva cerca de 10 ms, como antes; aberta antes disso, uma tela espera o próprio arquivo.
+- **Contrato:** `layout-tests/ScreenSplitting.test.ts` falha se a abertura voltar a importar uma dessas telas ou se um CSS ficar de fora da ordem.
+
+Mesmo dividido, o 4G depois de um deploy fica perto de 3,0 s, acima da meta de 2,5 s.
 
 **Primeira abertura após o deploy** (em produção em 18/12/2026, `9ce454e`): a primeira Visão Geral, aberta 14 s depois do fim do deploy, levou 2,5 s (uma medição; nas três cargas seguintes, de 1,4 a 2,6 s). Antes levava 5,8 s, 6,2 s e 8,2 s nas três publicações de 18/12, contra cerca de 1,3 s com o servidor aquecido. Num processo novo, a primeira leitura paga a compilação do código e a montagem das consultas. Agora a API, depois de já estar no ar, lê sozinha uma vez a Visão Geral e os seis meses do mês atual, em segundo plano e sem gravar nada. Medição local com dados sintéticos (3 processos por caso): primeira Visão Geral de 2,5–3,2 s para 1,0–1,1 s; aberta durante o aquecimento, 1,4–1,6 s. O tempo até `/health/ready` não mudou. Pré-compilar a imagem ganhava só cerca de 15% e mais que dobrava a aplicação. Desliga com `OVERVIEW_WARMUP_ENABLED=false`.
 

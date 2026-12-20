@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FinancialAccount } from '../api/accounts'
 import type {
   FinancialCalendarBalanceResponse,
@@ -10,7 +10,11 @@ import type {
 import { bankScheduleLabel } from '../api/financialCalendar'
 import { addCalendarMonths } from '../dates'
 import { PersonalFinance } from './PersonalFinance'
+import { preloadScreens } from './screens'
 import { FinancialCalendarPage } from './FinancialCalendar'
+
+// Cada tela é um arquivo à parte: já baixadas, trocam na hora, como no site depois da abertura. O primeiro carregamento é testado em screenLoading.test.tsx.
+beforeAll(preloadScreens, 60_000)
 
 type Call = { url: string; init?: RequestInit }
 

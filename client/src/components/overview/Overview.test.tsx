@@ -1596,6 +1596,17 @@ describe('Visão Geral — saúde da automação bancária', () => {
     expect(document.querySelector('.ov-trend__minimum')).toBeNull() // mês encerrado não mostra o menor saldo previsto
   })
 
+  it('FINUX-38: avisa que está pronta uma vez, só depois da Visão Geral e dos seis meses, mesmo com falha', async () => {
+    const answers: { url: string; fail: () => void }[] = []; const onReady = vi.fn()
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => new Promise<Response>(resolve => { answers.push({ url: String(input), fail: () => resolve(new Response('{}', { status: 500 })) }) })))
+    const fail = async (part: string) => { await waitFor(() => expect(answers.some(item => item.url.includes(part))).toBe(true)); answers.filter(item => item.url.includes(part)).forEach(item => item.fail()) }
+    const selection: OverviewSelection = { competence: '2026-10', scope: { kind: 'primary' } }
+    render(<Overview workspaceId="w" selection={selection} onSelectionChange={() => {}} onNavigate={() => {}} onReady={onReady} />)
+    await fail('/financial-dashboard/overview'); await waitFor(() => expect(answers.some(item => item.url.includes('six-months'))).toBe(true))
+    expect(onReady).not.toHaveBeenCalled()
+    await fail('six-months'); await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1))
+  })
+
   it('enquanto carrega, o lugar do selo já existe e não afirma nada; se tudo falhar, ele sai', async () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {}))); renderPage()
     const place = document.querySelector('.ov-quality-badge')!

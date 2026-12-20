@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getPlanActual, type PlanActualDashboard, type PlanActualScopeChoice } from '../../api/planActual'
 import { getDashboardOverview } from '../../api/overview'
 import type { BudgetGroup } from '../budget/budgetText'
@@ -53,7 +53,9 @@ export interface BlockLoad<T> { data: T | null; loading: boolean; error: unknown
  * cheque especial; 3) movimentação e orçamento PF; 4) próximas ações. Abaixo, orçamento mensal detalhado, evolução de seis meses e últimos lançamentos; e, na coluna de apoio, contas, próximos compromissos e metas. Cada seção carrega e falha de forma independente. Consultas: `plan-actual`, `financial-dashboard/overview` e `monthly-plan/six-months` (e, ao pedir "Ver todas", a distribuição
  * completa das despesas). Todo valor vem do servidor.
  */
-export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionChange, onNavigate, notice }: {
+export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionChange, onNavigate, notice, onReady }: {
+  /** A tela terminou as leituras principais (com ou sem falha): a rede está livre para adiantar o resto do site. */
+  onReady?: () => void
   notice?: string | null
  
   workspaceId: string; refreshKey?: number; selection: OverviewSelection; onSelectionChange: (selection: OverviewSelection) => void; onNavigate: Go
@@ -71,6 +73,8 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
   // Fila "Requer sua decisão": mesma fonte da Central de Automação (somente leitura), recarregada junto com a tela depois de qualquer resolução.
   // Seis meses só depois da Visão Geral responder ou falhar: o que está no topo da tela chega primeiro, e a falha dela não esconde a evolução.
   const sixMonths = useSixMonthPlan(workspaceId, competence, scope, projectionKey, overview.load.state !== 'loading')
+  const settled = overview.load.state !== 'loading' && sixMonths.load.state !== 'loading'
+  useEffect(() => { if (settled) onReady?.() }, [settled, onReady])
   const queue = useLoad(key, useCallback((signal: AbortSignal) => loadDecisionSummary(workspaceId, signal), [workspaceId]))
   const queueData = queue.load.state === 'loaded' ? queue.load.data : null
   const planData = needsSeparatePlan ? (plan.load.state === 'loaded' ? plan.load.data : null) : data?.planActual ?? null

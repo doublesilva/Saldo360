@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppShell } from './AppShell'
+import '../screenStyles' // antes das telas: define a ordem do CSS
 import { todayInSaoPaulo } from '../dates'
 import { useValuesHidden } from '../privacy'
 import { listAccounts } from '../api/accounts'
@@ -8,22 +9,13 @@ import type { CategoryType } from '../api/categories'
 import type { EntriesFilters } from '../api/financialEntries'
 import type { PlanActualScopeChoice } from '../api/planActual'
 import { ensurePersonal, type PersonalWorkspace } from '../api/workspaces'
-import { Accounts } from './Accounts'
-import { Categories } from './Categories'
-import { Transactions } from './Transactions'
-import { Transfers } from './Transfers'
-import { Planned } from './Planned'
 import type { BudgetGroup } from './budget/budgetText'
 import { Overview, type OverviewNavigation, type OverviewSection, type OverviewSelection } from './overview/Overview'
-import { FinancialCalendarPage, type CalendarFilters } from './FinancialCalendar'
-import { FinancialBudgetsPage } from './FinancialBudgets'
-import { FinancialCreditCardsPage } from './FinancialCreditCards'
-import { FinancialRecurrences } from './FinancialRecurrences'
-import { PlanningHub, type PlanningState } from './PlanningHub'
-import { FinancialDebts } from './FinancialDebts'
-import { FinancialGoals } from './FinancialGoals'
-import { WorkspaceSettings } from './WorkspaceSettings'
-import { AutomationCenter, type AutomationEntry } from './AutomationCenter'
+import type { CalendarFilters } from './FinancialCalendar'
+import type { PlanningState } from './PlanningHub'
+import type { AutomationEntry } from './AutomationCenter'
+import { Accounts, AutomationCenter, Categories, FinancialBudgetsPage, FinancialCalendarPage, FinancialCreditCardsPage, FinancialDebts, FinancialGoals, FinancialRecurrences, Planned, PlanningHub, preloadScreens, Transactions, Transfers, WorkspaceSettings } from './screens'
+import { ScreenBoundary } from './ScreenBoundary'
 import { isPluggyLabAvailable } from '../api/pluggyPoc'
 import type { ResetResult } from '../api/financialReset'
 
@@ -221,10 +213,10 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
     type: (route.params.get('tipo') ?? undefined) as EntriesFilters['type'],
   }
   const waiting = <section className="card" role="status">Conferindo a conta do link…</section>
-  return <AppShell section={section} onNavigate={navigate} automation={pluggyLab} workspaceName={workspace.name} userArea={userArea}>
+  return <AppShell section={section} onNavigate={navigate} automation={pluggyLab} workspaceName={workspace.name} userArea={userArea}><ScreenBoundary key={section}>
     {section === 'automation' && pluggyLab && <AutomationCenter key={automationEntry?.key} workspaceId={workspaceId} refreshKey={String(version)} onChanged={changed} entry={automationEntry} />}
     {section === 'settings' && <WorkspaceSettings workspaceId={workspaceId} onReset={onReset} />}
-    {section === 'overview' && (awaitingAccount ? waiting : <Overview workspaceId={workspaceId} refreshKey={version} selection={overviewSelection} onSelectionChange={selectOverview} onNavigate={openFromOverview} notice={notice} />)}
+    {section === 'overview' && (awaitingAccount ? waiting : <Overview workspaceId={workspaceId} refreshKey={version} selection={overviewSelection} onSelectionChange={selectOverview} onNavigate={openFromOverview} notice={notice} onReady={preloadScreens} />)}
     {section === 'calendar' && (awaitingAccount ? waiting : <FinancialCalendarPage key={routeKey} workspaceId={workspaceId} initialMonth={route.params.get('competencia') ? `${route.params.get('competencia')}-01` : undefined} initialAccount={calendarAccount} initialType={calendarType ?? undefined}
       filterNotice={notice} onFiltersChange={reportCalendar} onChanged={changed} onNavigateToBudgets={budgets} onNavigateToCards={() => go('cards')} />)}
     {section === 'budgets' && <FinancialBudgetsPage key={`${competence}:${budgetGroup}`} workspaceId={workspaceId} initialCompetence={competence} initialGroup={budgetGroup} refreshKey={version} onNavigateToAgenda={agenda} onReviewClassification={reviewClassification} />}
@@ -239,5 +231,5 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
     {section === 'transactions' && (awaitingAccount ? waiting : <Transactions key={`${routeKey}:${transactionContext?.key ?? ''}`} workspaceId={workspaceId} onChanged={changed} refreshKey={version} initialFilters={transactionInitial} startWithForm={transactionContext?.newTransaction} onNavigate={navigate} onFiltersChange={reportTransactions} />)}
     {section === 'transfers' && <Transfers workspaceId={workspaceId} onChanged={changed} />}
     {section === 'planned' && <Planned workspaceId={workspaceId} onChanged={changed} refreshKey={version} />}
-  </AppShell>
+  </ScreenBoundary></AppShell>
 }

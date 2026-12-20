@@ -1,7 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { FinancialReset } from './FinancialReset'
 import { PersonalFinance } from './PersonalFinance'
+import { preloadScreens } from './screens'
+
+// Cada tela é um arquivo à parte: já baixadas, trocam na hora, como no site depois da abertura. O primeiro carregamento é testado em screenLoading.test.tsx.
+beforeAll(preloadScreens, 60_000)
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 function api(status = 200) {

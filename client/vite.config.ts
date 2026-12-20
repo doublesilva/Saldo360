@@ -14,6 +14,12 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    build: {
+      // Um CSS só, na ordem de src/screenStyles.ts: com um por tela, a aparência dependeria de quais já foram abertas.
+      cssCodeSplit: false,
+      // O React fica em arquivo próprio: não muda entre publicações, então o navegador não o baixa de novo.
+      rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }] } } },
+    },
     test: {
       environment: 'jsdom',
       restoreMocks: true,
