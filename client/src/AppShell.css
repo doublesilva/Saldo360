@@ -48,19 +48,21 @@
 .app-sidebar__brand { display: flex; align-items: center; gap: .7rem; font-size: 1.35rem; letter-spacing: -.04em; margin: 0 .4rem 2rem; }
 .app-topbar__brand { display: none; }
 @media (max-width: 60rem) { .app-topbar__brand { display: block; inline-size: 1.65rem; block-size: 1.65rem; } }
-.app-sidebar__group { margin-bottom: 1.1rem; }
-.app-sidebar__group .app-sidebar__group-toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; border: 1px solid transparent; background: transparent; color: var(--muted); text-transform: uppercase; font-size: var(--text-xs); letter-spacing: .12em; padding: .45rem .8rem; border-radius: .65rem; }
-.app-sidebar__group[data-active] .app-sidebar__group-toggle { color: var(--accent); border-color: var(--nav-group-active-border); background: var(--nav-group-active); }
+.app-sidebar__group { margin-bottom: var(--space-1); }
+/* Menu por pergunta (FINUX-52): o destino é o item principal; as telas dele aparecem recuadas, só quando o destino está aberto. */
+.app-sidebar__group .app-sidebar__group-toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: var(--control-height); border: 1px solid transparent; background: transparent; color: var(--nav-text); font-size: .92rem; font-weight: 600; text-align: left; padding: .5rem .8rem; border-radius: .65rem; }
+.app-sidebar__group[data-active] .app-sidebar__group-toggle { color: var(--nav-active-text); border-color: var(--nav-group-active-border); background: var(--nav-group-active); }
 .app-sidebar__chevron { font-size: 1rem; transition: transform .15s ease; }
 .app-sidebar__group-toggle[aria-expanded='true'] .app-sidebar__chevron { transform: rotate(180deg); }
-.app-sidebar__items { margin-top: .25rem; }
-.app-sidebar__items > button { display: flex; gap: .7rem; align-items: center; width: 100%; border: 1px solid transparent; text-align: left; background: transparent; color: var(--nav-text); padding: .6rem .8rem; margin-top: .15rem; font-size: .88rem; border-radius: .65rem; }
+.app-sidebar__items { margin: .15rem 0 var(--space-2); }
+.app-sidebar__items > button { display: flex; gap: .7rem; align-items: center; width: 100%; border: 1px solid transparent; text-align: left; background: transparent; color: var(--nav-text); min-height: var(--control-height); padding: .4rem .8rem .4rem 1.4rem; margin-top: .1rem; font-size: .88rem; border-radius: .65rem; }
 .app-sidebar__group button:hover:not(:disabled) { color: var(--nav-hover-text); background: var(--nav-hover); }
-.app-sidebar__items > button[aria-current='page'] { background: var(--nav-active); color: var(--nav-active-text); border-color: var(--nav-active-border); font-weight: 650; }
+.app-sidebar__items > button[aria-current='page'], .app-sidebar__destination[aria-current='page'] { background: var(--nav-active); color: var(--nav-active-text); border-color: var(--nav-active-border); font-weight: 600; }
 .app-sidebar__group button:disabled { cursor: not-allowed; opacity: .65; }
 .app-sidebar__group button small { font-size: var(--text-xs); margin-left: auto; white-space: nowrap; }
 .nav-marker { width: .4rem; height: .4rem; border: 1px solid var(--muted); border-radius: 50%; flex-shrink: 0; }
 .app-sidebar__items > button[aria-current='page'] .nav-marker { border-color: var(--accent); background: var(--accent); }
+@media (pointer: fine) and (min-width: 60.01rem) { .app-sidebar__items > button { min-height: var(--control-height-compact); } }
 .app-sidebar__workspace { margin: 1.5rem .5rem 0; border-top: 1px solid var(--border); padding-top: 1rem; }
 .app-sidebar__workspace h2 { margin: .2rem 0; font-size: .9rem; overflow-wrap: anywhere; }
 .app-sidebar__workspace small { color: var(--muted); font-size: .75rem; }
@@ -127,7 +129,6 @@
   .workspace-reset-result { margin-left: 0; }
   .app-menu-toggle, .app-sidebar__close { display: block; }
   .app-sidebar__close { margin-left: auto; padding: .25rem .65rem; font-size: 1.3rem; }
-  .app-sidebar__group .app-sidebar__group-toggle { min-height: var(--control-height); font-size: var(--text-xs); }
   .app-shell__scrim { display: block; position: fixed; z-index: calc(var(--z-nav) - 5); inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; background: var(--scrim); }
 }
 @media (max-width: 48rem) {

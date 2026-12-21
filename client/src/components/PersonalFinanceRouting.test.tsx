@@ -82,6 +82,21 @@ describe('rotas — a tela e os filtros ficam na URL', () => {
     expect(path()).toBe(`/planejamento?aba=seis-meses&competencia=2026-11&conta=${ACCOUNT}&recuperacao=1`)
   })
 
+  it('menu por pergunta: abas do Planejamento abrem pelo destino, mantêm o recorte e o endereço antigo continua valendo', async () => {
+    mockApi(); open(`/planejamento?aba=seis-meses&competencia=2026-11&conta=${ACCOUNT}`)
+    render(<PersonalFinance />)
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Seis meses/ }).getAttribute('aria-selected')).toBe('true'))
+    expect(screen.getByRole('button', { name: 'Área Futuro' }).getAttribute('aria-current')).toBe('location')
+    fireEvent.click(screen.getByRole('button', { name: /Cenários/ }))
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Cenários/ }).getAttribute('aria-selected')).toBe('true'))
+    expect(path()).toBe(`/planejamento?aba=cenarios&competencia=2026-11&conta=${ACCOUNT}`)
+    expect(screen.getByRole('heading', { level: 1, name: 'Cenários' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Área Ajustes' }))
+    fireEvent.click(screen.getByRole('button', { name: /Dias úteis/ }))
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Dias úteis/ }).getAttribute('aria-selected')).toBe('true'))
+    expect(screen.getByRole('button', { name: 'Área Ajustes' }).getAttribute('aria-current')).toBe('location')
+  })
+
   it('voltar e avançar restauram a seção e o recorte de cada entrada', async () => {
     mockApi(); render(<PersonalFinance />)
     fireEvent.change(await screen.findByLabelText('Competência'), { target: { value: '2026-08' } })
@@ -91,7 +106,7 @@ describe('rotas — a tela e os filtros ficam na URL', () => {
     window.history.back()
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Visão Geral' })).toBeTruthy())
     expect((await screen.findByLabelText('Competência') as HTMLInputElement).value).toBe('2026-08')
-    expect(screen.getByRole('button', { name: 'Visão Geral' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('button', { name: 'Início' }).getAttribute('aria-current')).toBe('page')
     window.history.forward()
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Agenda' })).toBeTruthy())
   })
@@ -112,6 +127,7 @@ describe('rotas — a tela e os filtros ficam na URL', () => {
     mockApi(); open('/lancamentos?competencia=2026-08&tipo=Expense')
     render(<PersonalFinance />)
     await screen.findByRole('heading', { name: 'Lançamentos', level: 1 })
+    fireEvent.click(screen.getByRole('button', { name: 'Área Contas e cartões' }))
     fireEvent.click(screen.getByRole('button', { name: 'Contas' }))
     expect(await screen.findByRole('heading', { name: 'Contas', level: 1 })).toBeTruthy()
     expect(path()).toBe('/contas')

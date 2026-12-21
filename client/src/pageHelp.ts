@@ -1,4 +1,4 @@
-import type { RouteSection } from './routing'
+import type { PlanningTabKey, RouteSection } from './routing'
 
 export const pageHelp: Record<RouteSection, string> = {
   overview: 'Compare o consumo do orçamento, o resultado de caixa e o saldo bancário projetado. O consumo realizado inclui compras no cartão. Abra os detalhes de cada bloco para conferir a composição, a cobertura e a origem dos dados.',
@@ -16,4 +16,13 @@ export const pageHelp: Record<RouteSection, string> = {
   categories: 'Organize receitas e despesas em categorias e subcategorias usadas nos lançamentos e no orçamento.',
   settings: 'O orçamento pessoal é privado. Participar de uma família não compartilha seus dados financeiros nem muda o orçamento ativo.',
   automation: 'Acompanhe conexões bancárias, sincronizações e revisão de categorias. Abrir a central não inicia uma execução.',
+}
+
+/** No menu por pergunta (FINUX-52), cada aba do Planejamento aparece como tela própria: a ajuda fala da aba aberta. */
+export const planningHelp: Record<PlanningTabKey, string> = {
+  monthly: pageHelp.planning,
+  projection: 'Veja o saldo pessoal e o uso do cheque especial mês a mês nos cenários automáticos Atual e Tetos. A projeção não cria lançamentos.',
+  six: 'Detalhe de seis meses a partir da competência escolhida. Meses futuros mostram só os compromissos já conhecidos; nada é inventado.',
+  scenarios: 'Monte simulações manuais e compare com o plano. Simular não cria lançamentos nem altera valores reais.',
+  calendar: 'Dias úteis de cada mês: de segunda a sexta, fora os feriados conhecidos e os dias que você cadastrar. A previsão de receita PJ usa esta contagem.',
 }

@@ -4,7 +4,7 @@ import '../screenStyles' // antes das telas: define a ordem do CSS
 import { todayInSaoPaulo } from '../dates'
 import { useValuesHidden } from '../privacy'
 import { listAccounts } from '../api/accounts'
-import { accountFromParams, accountToParam, isCompetence, parseRoute, planningTabFromParams, planningTabParams, problemNotice, routeUrl, sectionPaths, unavailableAccountNotice, type AppRoute, type RouteSection } from '../routing'
+import { accountFromParams, accountToParam, isCompetence, parseRoute, planningTabFromParams, planningTabParams, problemNotice, routeUrl, sectionPaths, unavailableAccountNotice, type AppRoute, type PlanningTabKey, type RouteSection } from '../routing'
 import type { CategoryType } from '../api/categories'
 import type { EntriesFilters } from '../api/financialEntries'
 import type { PlanActualScopeChoice } from '../api/planActual'
@@ -56,6 +56,7 @@ function selectionFromParams(params: URLSearchParams): OverviewSelection {
 }
 
 function isSection(value: string): value is RouteSection { return value in sectionPaths }
+function isPlanningTab(value: string): value is PlanningTabKey { return value in planningTabParams }
 
 function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWorkspace; onReset: (result: ResetResult) => void; userArea?: ReactNode }) {
   // A seção e os filtros essenciais vivem na URL: recarregar, voltar, avançar e abrir um link restauram a tela. Sem biblioteca de rotas.
@@ -133,6 +134,16 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
 
   const selectOverview = (selection: OverviewSelection) => { setOverviewSelection(selection); go('overview', overviewParams(selection)) }
   const navigate = (target: string) => {
+    // Abas do Planejamento pelo menu ("planning:projection"): mantém competência e conta e reabre a tela na aba pedida.
+    const tab = target.startsWith('planning:') ? target.slice('planning:'.length) : null
+    if (tab !== null) {
+      if (!isPlanningTab(tab) || (section === 'planning' && (planningTabFromParams(route.params) ?? 'monthly') === tab)) return
+      const params = new URLSearchParams({ aba: planningTabParams[tab] })
+      for (const name of ['competencia', 'conta'] as const) { const value = section === 'planning' ? route.params.get(name) : null; if (value) params.set(name, value) }
+      go('planning', params)
+      setRouteKey(key => key + 1)
+      return
+    }
     if (!isSection(target) || target === section) return
     go(target, target === 'overview' ? overviewParams(overviewSelection) : undefined)
   }
@@ -213,7 +224,7 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
     type: (route.params.get('tipo') ?? undefined) as EntriesFilters['type'],
   }
   const waiting = <section className="card" role="status">Conferindo a conta do link…</section>
-  return <AppShell section={section} onNavigate={navigate} automation={pluggyLab} workspaceName={workspace.name} userArea={userArea}><ScreenBoundary key={section}>
+  return <AppShell section={section} planningTab={planningTab} onNavigate={navigate} automation={pluggyLab} workspaceName={workspace.name} userArea={userArea}><ScreenBoundary key={section}>
     {section === 'automation' && pluggyLab && <AutomationCenter key={automationEntry?.key} workspaceId={workspaceId} refreshKey={String(version)} onChanged={changed} entry={automationEntry} />}
     {section === 'settings' && <WorkspaceSettings workspaceId={workspaceId} onReset={onReset} />}
     {section === 'overview' && (awaitingAccount ? waiting : <Overview workspaceId={workspaceId} refreshKey={version} selection={overviewSelection} onSelectionChange={selectOverview} onNavigate={openFromOverview} notice={notice} onReady={preloadScreens} />)}
