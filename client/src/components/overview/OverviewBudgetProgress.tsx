@@ -4,7 +4,8 @@ import { OverviewBudgetCardDetails } from './OverviewBudgetCardDetails'
 import { OverviewBudgetCategoryDetails } from './OverviewBudgetCategoryDetails'
 import { OverviewBudgetOutsideDetails } from './OverviewBudgetOutsideDetails'
 import { OperationalError, OperationalLoading } from '../OperationalFeedback'
-import { barWidth, isZeroAmount, money, percentNow, percentText } from './overviewText'
+import { isZeroAmount, money, percentText } from './overviewText'
+import { BudgetBar } from '../ui/BudgetBar'
 import { CoverageLine, SourceLine } from './OverviewProvenance'
 
 // Dashboard Folio — Orçamento mensal. Três barras (meta total, cartões e fora dos cartões) com o percentual PROJETADO, o total previsto sobre a meta e a diferença. Total previsto = efetivado +
@@ -75,9 +76,8 @@ function GoalRow({ row, global, panel }: { row: Row; global: boolean; panel: Pan
         ? <button type="button" className="ov-goal-row__toggle" aria-expanded={panel.open} aria-controls={`ov-card-details-${row.key}`} onClick={panel.onToggle}><strong>{row.title}</strong>{panel.hint && <span className="visually-hidden">: {panel.hint}</span>}<span className="ov-goal-row__chevron" aria-hidden="true">{panel.open ? '▴' : '▾'}</span></button>
         : <strong>{row.title}</strong>}
         <span className="ov-goal-row__pct">{tone === 'none' ? '' : percentText(row.projectedPercent) ?? '—'}</span></div>
-      <div className="ov-track ov-track--thick" role="progressbar" aria-label={`Total previsto de ${row.title}`} aria-valuemin={0} aria-valuemax={100}
-        aria-valuenow={tone === 'none' ? 0 : percentNow(row.projectedPercent)} aria-valuetext={tone === 'none' ? difference : `${percentText(row.projectedPercent) ?? 'sem percentual'} da meta`}>
-        {tone !== 'none' && <span className="ov-track__done" style={{ width: row.projectedPercent !== null ? barWidth(row.projectedPercent) : row.status === 'Exceeded' ? '100%' : '0%' }} />}</div>
+      <BudgetBar label={`Total previsto de ${row.title}`} realized={row.realized} projected={row.projected} target={tone === 'none' ? null : row.target} percent={row.projectedPercent}
+        exceeded={row.status === 'Exceeded'} valueText={tone === 'none' ? difference : `${percentText(row.projectedPercent) ?? 'sem percentual'} da meta`} />
       <div className="ov-goal-row__foot">
         <span className="ov-mono">{money(row.projected)}{tone !== 'none' && <> / {money(row.target)}</>}</span>
         <span className="ov-goal-row__diff">{difference}</span></div>

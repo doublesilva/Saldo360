@@ -3,7 +3,8 @@ import { Tag } from '../ui/Tag'
 import { FinancialAmount } from '../FinancialAmount'
 import { archiveBudgetTarget, updateBudgetTarget, type FinancialBudgetTarget, type FinancialBudgetTargetExecution } from '../../api/budgets'
 import { decimalToInput, formatBrlDecimal, formatBrlExact, parseAmount } from '../../money'
-import { barWidth, percentNow, percentText } from '../overview/overviewText'
+import { percentText } from '../overview/overviewText'
+import { BudgetBar } from '../ui/BudgetBar'
 import { BudgetComposition } from './BudgetComposition'
 import { groupHints, statusIcons, statusLabels } from './budgetText'
 
@@ -37,11 +38,9 @@ export function BudgetTargetCard({ workspaceId, budgetId, target, run, title, ca
       <span>Consumo <FinancialAmount as="strong" value={run.consumed} /></span>
       <span>{exceeded ? 'Excedido em' : 'Disponível'} <FinancialAmount as="strong" value={exceeded ? run.exceededAmount : run.available} /></span>
     </div>
-    <div className="budget-progress" role="progressbar" aria-label={`Consumo de ${title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentNow(run.consumptionPercentage)}
-      aria-valuetext={run.consumptionPercentage === null ? 'sem referência percentual' : `${percentText(run.consumptionPercentage)} da meta`}>
-      <div className="budget-progress__bar" style={{ width: barWidth(run.consumptionPercentage) }} />
-      <span>{run.consumptionPercentage === null ? 'Sem referência' : `${percentText(run.consumptionPercentage)} da meta`}</span>
-    </div>
+    <BudgetBar label={`Consumo de ${title}`} realized={run.consumed} projected={run.projectedConsumption} target={run.planned} percent={run.consumptionPercentage}
+      exceeded={exceeded || run.projectedStatus === 'Exceeded'} valueText={run.consumptionPercentage === null ? 'sem referência percentual' : `${percentText(run.consumptionPercentage)} da meta`} />
+    <p className="meta budget-target__percent">{run.consumptionPercentage === null ? 'Sem referência' : `${percentText(run.consumptionPercentage)} da meta`}</p>
     {zeroLimit && <p className="meta">Meta zero: qualquer consumo passa da meta.</p>}
     {run.coverage.noCards
       ? <p className="notice" role="status">Nenhum cartão cadastrado: não há consumo de cartões para medir (isto não é um zero confirmado).</p>

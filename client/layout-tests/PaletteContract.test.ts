@@ -23,7 +23,7 @@ describe('Paleta única (F8)', () => {
 
   it('toda variável usada sem valor de reserva é definida em alguma folha', () => {
     const defined = new Set(all.flatMap((path) => [...css(path).matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1])))
-    const inlineOnly = new Set(['--ov-part', '--ov-whole', '--sk-h', '--sk-w']) // definidas por style no componente
+    const inlineOnly = new Set(['--ov-part', '--ov-whole', '--bar-part', '--bar-whole', '--sk-h', '--sk-w']) // definidas por style no componente
     const missing = screens.flatMap((path) => [...css(path).matchAll(/var\((--[\w-]+)\s*\)/g)]
       .map((match) => match[1]).filter((name) => !defined.has(name) && !inlineOnly.has(name)).map((name) => `${relative(src, path)}: ${name}`))
     expect([...new Set(missing)]).toEqual([])
@@ -31,7 +31,7 @@ describe('Paleta única (F8)', () => {
 
   it('passar do limite do orçamento é atenção (âmbar), não alerta vermelho', () => {
     const overview = css(join(src, 'Overview.css'))
-    expect(overview).toMatch(/\.ov-budget-bar__over \{ background: var\(--ov-warning\)/)
-    expect(overview).toMatch(/\.ov-goal-row--over \.ov-track__done \{ background: var\(--ov-warning\)/)
+    expect(overview).toMatch(/\.ov \.budget-bar__over \{ background: var\(--ov-warning\)/)
+    expect(css(join(src, 'components', 'ui', 'ui.css'))).toMatch(/\.budget-bar__over \{ background: var\(--warning\)/)
   })
 })

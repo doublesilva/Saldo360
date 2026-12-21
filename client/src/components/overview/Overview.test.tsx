@@ -705,7 +705,8 @@ describe('Visão Geral — orçamento mensal', () => {
     const cards = await waitFor(() => row('Cartões de crédito'))
     expect(cards.className).toContain('ov-goal-row--over')
     expect(text(cards)).toContain('108,0%'); expect(text(cards)).toContain('R$ 400,00 acima da meta')
-    expect((cards.querySelector('.ov-track__done') as HTMLElement).style.width).toBe('min(100%, 108.0%)')
+    const bar = within(cards).getByRole('progressbar'); expect(bar.style.getPropertyValue('--bar-whole')).toBe('5400.00') // a barra inteira é o projetado; a meta é o corte
+    expect((bar.querySelector('.budget-bar__over') as HTMLElement).style.getPropertyValue('--bar-part')).toBe('5000.00')
   })
 
   it('meta igual a zero: sem percentual fictício e o gasto aparece acima da meta', async () => {
@@ -1448,7 +1449,7 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
     const budget = budgetTop()
     expect(text(budget)).toContain('60,0% da meta'); expect(text(budget)).toContain('R$ 7.500,00Consumo projetado · Meta de R$ 12.500,00'); expect(text(budget)).toContain('Restam R$ 5.000,00')
     expect(text(budget)).toContain('Realizado R$ 5.000,00'); expect(text(budget)).toContain('Ainda previsto R$ 2.500,00')
-    expect(within(budget).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('60'); expect(budget.querySelector('.ov-budget-bar__over')).toBeNull()
+    expect(within(budget).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('60'); expect(budget.querySelector('.budget-bar__over')).toBeNull()
     fireEvent.click(within(budget).getByRole('button', { name: 'Ver orçamento ›' })); expect(navigations.at(-1)).toEqual({ section: 'budgets', context: { competence: '2026-10' } })
   })
 
@@ -1457,10 +1458,10 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
     mockApi({ overview: withSummary({ pfBudgetControl: budgetControl({ scopeKind: 'pf', total: { ...base.total, realized: '12730.47', projected: '15260.40', status: 'Exceeded', excess: '2760.40', margin: '0.00', projectedPercent: '122.1' } }) }) }); renderPage()
     await loaded()
     await waitFor(() => expect(text(budgetTop())).toContain('R$ 2.760,40 acima da meta'))
-    expect(text(budgetTop())).toContain('122,1% da meta'); expect(text(budgetTop())).toContain('Ainda previsto R$ 2.529,93'); expect(budgetTop().querySelector('.ov-legend .ov-budget-bar__projected')).toBeNull()
+    expect(text(budgetTop())).toContain('122,1% da meta'); expect(text(budgetTop())).toContain('Ainda previsto R$ 2.529,93'); expect(budgetTop().querySelector('.budget-bar__legend .budget-bar__projected')).toBeNull()
     const bar = within(budgetTop()).getByRole('progressbar')
-    expect(bar.style.getPropertyValue('--ov-whole')).toBe('15260.40') // a barra inteira é o projetado; a meta é o corte
-    expect((bar.querySelector('.ov-budget-bar__over') as HTMLElement).style.getPropertyValue('--ov-part')).toBe('12500.00')
+    expect(bar.style.getPropertyValue('--bar-whole')).toBe('15260.40') // a barra inteira é o projetado; a meta é o corte
+    expect((bar.querySelector('.budget-bar__over') as HTMLElement).style.getPropertyValue('--bar-part')).toBe('12500.00')
     expect(text(budgetTop())).not.toContain('Restam'); expect(text(movement())).not.toMatch(/Saídas de caixa/)
     cleanup()
     mockApi({ overview: withSummary({ pfBudgetControl: budgetControl({ scopeKind: 'pf', state: 'TargetNotDefined', total: { ...base.total, targetDefined: false, target: null, margin: null, excess: null, projectedPercent: null, status: 'NoTarget' } }) }) }); renderPage()

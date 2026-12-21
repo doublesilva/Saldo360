@@ -315,30 +315,6 @@ button {
   gap: 0.5rem;
 }
 
-.budget-progress {
-  position: relative;
-  min-height: 1.6rem;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 0.45rem;
-  background: var(--bg);
-}
-
-.budget-progress__bar {
-  position: absolute;
-  inset: 0 auto 0 0;
-  min-width: 0;
-  background: color-mix(in srgb, var(--accent) 65%, transparent);
-}
-
-.budget-progress span {
-  position: relative;
-  display: block;
-  padding: 0.25rem 0.5rem;
-  font-size: 0.78rem;
-  font-weight: 600;
-}
-
 .budget-target__actions,
 .budget-target-edit,
 .budget-target-form {

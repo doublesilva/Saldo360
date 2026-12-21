@@ -28,6 +28,16 @@
 .tag--warning { color: var(--warning); border-color: currentColor; }
 .tag--danger { color: var(--fail); border-color: currentColor; }
 
+.budget-bar { position: relative; height: .75rem; overflow: hidden; border-radius: var(--radius-pill); background: var(--surface-muted); }
+.budget-bar > span { position: absolute; inset: 0 auto 0 0; width: min(100%, calc(100% * var(--bar-part) / var(--bar-whole))); }
+.budget-bar__realized { background: var(--accent); }
+.budget-bar__projected { background: color-mix(in srgb, var(--accent) 40%, var(--surface)); }
+.budget-bar__over { background: var(--warning); }
+.budget-bar > .budget-bar__over { inset: 0 0 0 auto; width: calc(100% - 100% * var(--bar-part) / var(--bar-whole)); border-inline-start: 3px solid var(--text); }
+.budget-bar__legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: var(--text-xs); }
+.budget-bar__legend li { display: flex; align-items: center; gap: var(--space-1); }
+.budget-bar__legend i { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; }
+
 @media (max-width: 40rem) {
   .page-header { align-items: stretch; }
   .page-header__actions { width: 100%; justify-content: space-between; }

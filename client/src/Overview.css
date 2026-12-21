@@ -109,7 +109,6 @@
 .ov-meter--danger > span { background: var(--ov-danger); }
 .ov-track > span { position: absolute; inset: 0 auto 0 0; border-radius: inherit; }
 .ov-track__done { background: var(--ov-primary); }
-.ov-track--thick { height: .5rem; }
 
 /* Pontos de atenção: uma linha por item */
 .ov-alert { display: grid; align-content: start; justify-items: start; gap: .35rem; min-width: 0; padding: .75rem .9rem; border: 1px solid var(--ov-border); border-left-width: 4px; border-radius: var(--ov-radius); background: var(--ov-card); font-size: .875rem; }
@@ -219,7 +218,6 @@
 .ov-goal-row__diff { font-size: .8125rem; font-weight: 600; text-align: right; }
 .ov-goal-row--within .ov-goal-row__pct, .ov-goal-row--within .ov-goal-row__diff { color: var(--ov-positive); }
 .ov-goal-row--over .ov-goal-row__pct, .ov-goal-row--over .ov-goal-row__diff { color: var(--ov-warning); }
-.ov-goal-row--over .ov-track__done { background: var(--ov-warning); }
 .ov-goal-row--none .ov-goal-row__diff { color: var(--ov-muted); font-weight: 500; }
 .ov-budget__fixed { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding-top: 1rem; border-top: 1px solid var(--ov-border); font-weight: 600; font-size: .9375rem; }
 .ov-goals__list { display: grid; gap: .8rem; }
@@ -602,13 +600,12 @@
 .ov-budget-summary__value { font-size: 1.5rem; font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .ov-budget-summary__diff { font-size: .9375rem; font-weight: 600; }
 /* A barra vale o maior entre meta e projetado; passar da meta é atenção (âmbar) e o corte claro marca onde ela termina. */
-.ov-budget-bar { position: relative; height: .9rem; overflow: hidden; border-radius: var(--radius-pill); background: var(--ov-muted-bg); }
-.ov-budget-bar > span { position: absolute; inset: 0 auto 0 0; width: min(100%, calc(100% * var(--ov-part) / var(--ov-whole))); }
-.ov-budget-bar__realized { background: var(--ov-primary); }
-.ov-budget-bar__projected { background: color-mix(in srgb, var(--ov-primary) 40%, var(--ov-card)); }
-.ov-budget-bar__over { background: var(--ov-warning); }
-.ov-budget-bar > .ov-budget-bar__over { inset: 0 0 0 auto; width: calc(100% - 100% * var(--ov-part) / var(--ov-whole)); border-inline-start: 3px solid var(--ov-fg); }
-.ov-budget-summary .ov-legend i { width: .6rem; height: .6rem; border: 0; border-radius: 50%; }
+.ov .budget-bar { background: var(--ov-muted-bg); }
+.ov .budget-bar__realized { background: var(--ov-primary); }
+.ov .budget-bar__projected { background: color-mix(in srgb, var(--ov-primary) 40%, var(--ov-card)); }
+.ov .budget-bar__over { background: var(--ov-warning); }
+.ov .budget-bar > .budget-bar__over { border-inline-start-color: var(--ov-fg); }
+.ov .budget-bar__legend { color: var(--ov-muted); }
 
 /* Nível 4: próximas ações em linhas compactas. */
 .ov-alerts { align-content: start; gap: .6rem; }
