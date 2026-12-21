@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Tabs, TabPanel, type Choice } from './ui/Tabs'
 import { isBankAccount, listAccounts, type FinancialAccount } from '../api/accounts'
 import { listCategories, type FinancialCategory } from '../api/categories'
 import { formatMonthYear, startOfMonth, todayInSaoPaulo } from '../dates'
@@ -26,8 +27,11 @@ const errorMessage = (error: unknown) => error instanceof Error ? error.message 
 const firstError = (errors: Record<string, string[]>) => Object.values(errors).flat()[0] ?? 'Verifique os dados informados.'
 const shiftMonth = (month: string, offset: number) => { const [year, value] = month.split('-').map(Number); const date = new Date(Date.UTC(year, value - 1 + offset, 1)); return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}` }
 
+type CardView = 'cards' | 'overview' | 'planning' | 'pluggy'
+const cardViews: readonly Choice<CardView>[] = [['cards', 'Cartões'], ['overview', 'Resumo'], ['planning', 'Planejamento'], ['pluggy', 'Importados do banco']]
+
 export function FinancialCreditCardsPage({ workspaceId, refreshKey = 0, onChanged }: { workspaceId: string; refreshKey?: number; onChanged?: () => void }) {
-  const [view, setView] = useState<'cards' | 'overview' | 'planning' | 'pluggy'>('cards')
+  const [view, setView] = useState<CardView>('cards')
   const [cards, setCards] = useState<FinancialCreditCard[]>([]); const [selected, setSelected] = useState<FinancialCreditCard | null>(null)
   const [accounts, setAccounts] = useState<FinancialAccount[]>([]); const [categories, setCategories] = useState<FinancialCategory[]>([])
   const [month, setMonth] = useState(() => startOfMonth(todayInSaoPaulo()).slice(0, 7)); const [error, setError] = useState<string | null>(null); const [showForm, setShowForm] = useState(false)
@@ -41,12 +45,8 @@ export function FinancialCreditCardsPage({ workspaceId, refreshKey = 0, onChange
   const portfolioError = portfolioResult?.key === portfolioKey ? portfolioResult.error : null
   useEffect(() => { const controller = new AbortController(); getCardPortfolio(workspaceId, month, controller.signal).then(data => { if (!controller.signal.aborted) setPortfolioResult({ key: portfolioKey, data, error: null }) }).catch(e => { if (!controller.signal.aborted) setPortfolioResult({ key: portfolioKey, data: null, error: errorMessage(e) }) }); return () => controller.abort() }, [workspaceId, month, generation, refreshKey, portfolioKey])
   return <div className="credit-cards" aria-live="polite">
-    <nav className="credit-cards__tabs" aria-label="Seção de cartões">
-      <button type="button" className={view === 'cards' ? 'credit-cards__tab credit-cards__tab--active' : 'credit-cards__tab'} aria-current={view === 'cards' ? 'page' : undefined} onClick={() => setView('cards')}>Cartões</button>
-      <button type="button" className={view === 'overview' ? 'credit-cards__tab credit-cards__tab--active' : 'credit-cards__tab'} aria-current={view === 'overview' ? 'page' : undefined} onClick={() => setView('overview')}>Resumo</button>
-      <button type="button" className={view === 'planning' ? 'credit-cards__tab credit-cards__tab--active' : 'credit-cards__tab'} aria-current={view === 'planning' ? 'page' : undefined} onClick={() => setView('planning')}>Planejamento</button>
-      <button type="button" className={view === 'pluggy' ? 'credit-cards__tab credit-cards__tab--active' : 'credit-cards__tab'} aria-current={view === 'pluggy' ? 'page' : undefined} onClick={() => setView('pluggy')}>Importados do banco</button>
-    </nav>
+    <Tabs label="Seção de cartões" idPrefix="credit-cards" items={cardViews} value={view} onChange={setView} />
+    <TabPanel idPrefix="credit-cards" value={view}>
     {view === 'overview' ? <CardOverview workspaceId={workspaceId} refreshKey={refreshKey} onOpenCard={id => { const card = cards.find(c => c.id === id); if (card) setSelected(card); setView('cards') }} /> : view === 'planning' ? <CardPlanning workspaceId={workspaceId} refreshKey={refreshKey} /> : view === 'pluggy' ? <PluggyCardsPreview workspaceId={workspaceId} /> : <>
     <div className="credit-cards__heading"><h3>Cartões</h3><button type="button" className="button--primary" onClick={() => setShowForm(true)}>Novo cartão</button></div>
     {error && <p className="status status--down" role="alert">{error}</p>}
@@ -57,6 +57,7 @@ export function FinancialCreditCardsPage({ workspaceId, refreshKey = 0, onChange
     {cards.length === 0 && !showForm && <p className="meta">Nenhum cartão cadastrado.</p>}
     {cards.length > 0 && <div className="credit-cards__layout"><aside className="credit-card-list" aria-label="Cartões"><h4>Meus cartões</h4>{cards.map((card) => <button key={card.id} type="button" className={selected?.id === card.id ? 'credit-card-list__item credit-card-list__item--active' : 'credit-card-list__item'} onClick={() => setSelected(card)}><strong>{card.name}</strong><span className="badge">{card.origin === 'Pluggy' ? 'Do banco' : 'Manual'}</span><span>{card.issuer}{card.lastFourDigits ? ` · •••• ${card.lastFourDigits}` : ''}</span><small>Fecha dia {card.closingDay} · vence dia {card.dueDay}</small>{portfolio?.cards?.filter(s => s.cardId === card.id).map(s => <span key={s.cardId} className="credit-card-list__usage"><strong>Fatura {formatBrlDecimal(s.invoiceTotal)}{s.invoices?.some(i => i.provisional) && ' (estimada)'}</strong><span> · Falta pagar {formatBrlDecimal(s.outstandingPeriodAmount)}</span><small>{s.invoices?.map(i => `${invoiceStatusText(i)} · vence ${formatDate(i.dueDate)}`).join(" / ") || "Sem fatura nesta competência"}</small><small>Limite {formatBrlDecimal(s.creditLimit)} · Utilizado {optionalMoney(s.usedLimit)} · Disponível {optionalMoney(s.availableLimit)}</small>{s.utilizationPercentage !== null && <progress aria-label={`Utilização do limite de ${card.name}`} max="100" value={Number(s.utilizationPercentage)} />}<small>Faturas de {formatMonthYear(`${month}-01`)}: {formatBrlDecimal(s.invoiceTotal)}</small>{s.unlinkedKnownCount > 0 && <small>{s.unlinkedKnownCount} parcelas conhecidas sem fatura · {formatBrlDecimal(s.unlinkedKnownAmount)} no limite</small>}</span>)}{card.isArchived && <small>Arquivado</small>}</button>)}</aside>{selected && <CardDetails key={`${workspaceId}|${selected.id}|${month}|${generation}|${refreshKey}`} workspaceId={workspaceId} cards={cards} card={selected} month={month} accounts={accounts} categories={categories} onCardSelected={id => setSelected(cards.find(c => c.id === id) ?? null)} onChanged={refresh} onMonthChange={setMonth} />}</div>}
   </>}
+    </TabPanel>
   </div>
 }
 

@@ -72,7 +72,6 @@
   .internal-page :where(.transaction-filters, .calendar-filters, .inline-form) { grid-template-columns: minmax(0, 1fr); }
   .internal-page .planning-toolbar :is(input, select), .internal-page .planning-page :is(input, select, textarea) { min-width: 0; width: 100%; }
   .internal-page :where(.form__actions, .budget-target__actions) > button { flex: 1 1 9rem; }
-  .internal-page .credit-cards__tabs { flex-wrap: wrap; }
 }
 .app-bottom-nav {
   position: sticky;

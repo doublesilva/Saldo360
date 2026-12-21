@@ -144,16 +144,16 @@ describe('Lançamentos — filtros, ordenação e paginação no servidor', () =
     // O recorte de conta veio de outra tela: com o painel fechado, o botão diz que há um filtro ativo.
     const toggle = screen.getByRole('button', { name: 'Filtros: 1 ativo' })
     expect(toggle.getAttribute('aria-expanded')).toBe('false'); expect(screen.queryByLabelText('Situação')).toBeNull()
-    const types = within(screen.getByRole('group', { name: 'Receitas ou despesas' }))
-    expect(types.getByRole('button', { name: 'Todos' }).getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(types.getByRole('button', { name: 'Despesas' }))
+    const types = within(screen.getByRole('radiogroup', { name: 'Receitas ou despesas' }))
+    expect((types.getByRole('radio', { name: 'Todos' }) as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(types.getByRole('radio', { name: 'Despesas' }))
     await waitFor(() => expect(entryCalls(calls).at(-1)!.get('type')).toBe('Expense'))
-    expect(types.getByRole('button', { name: 'Despesas' }).getAttribute('aria-pressed')).toBe('true')
+    expect((types.getByRole('radio', { name: 'Despesas' }) as HTMLInputElement).checked).toBe(true)
     fireEvent.click(toggle)
     fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: 'Payment' } })
     await waitFor(() => expect(entryCalls(calls).at(-1)!.get('type')).toBe('Payment'))
-    // Pagamento não tem botão próprio: nenhum fica marcado e o contador passa a incluí-lo.
-    expect(types.getAllByRole('button').some(button => button.getAttribute('aria-pressed') === 'true')).toBe(false)
+    // Pagamento não tem opção própria: nenhuma fica marcada e o contador passa a incluí-lo.
+    expect((types.getAllByRole('radio') as HTMLInputElement[]).some(radio => radio.checked)).toBe(false)
     expect(screen.getByRole('button', { name: 'Filtros: 2 ativos' })).toBeTruthy()
   })
 

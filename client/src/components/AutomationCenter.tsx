@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Tabs, TabPanel } from './ui/Tabs'
 import { getAutomationOverview, type AutomationOverview } from '../api/pluggyAutomation'
 import { OperationalError, OperationalLoading } from './OperationalFeedback'
 import { AutomationCards } from './AutomationCards'
@@ -44,10 +45,8 @@ export function AutomationCenter({ workspaceId, refreshKey = '', onChanged, entr
 
   return <section className="family-section automation" aria-labelledby="automation-title">
     <div className="section-heading"><h3 id="automation-title">Automação</h3></div>
-    <div className="planning-hub__tabs" role="tablist" aria-label="Seções da automação">
-      {tabs.map(([id, label]) => <button key={id} type="button" role="tab" id={`automation-tab-${id}`} aria-selected={tab === id} aria-controls="automation-panel" onClick={() => setTab(id)}>{label}</button>)}
-    </div>
-    <div id="automation-panel" role="tabpanel" aria-labelledby={`automation-tab-${tab}`}>
+    <Tabs label="Seções da automação" idPrefix="automation" items={tabs} value={tab} onChange={setTab} />
+    <TabPanel idPrefix="automation" value={tab}>
       {visible.state === 'loading' && tab !== 'history' && tab !== 'decisions' && <OperationalLoading>Carregando a central de automação…</OperationalLoading>}
       {visible.state === 'error' && tab !== 'history' && tab !== 'decisions' && <OperationalError error={visible.error} onRetry={() => setReload(value => value + 1)} />}
       {tab === 'decisions' && <DecisionQueue key={entry?.key} workspaceId={workspaceId} refreshKey={refreshKey} onChanged={onChanged} />}
@@ -57,6 +56,6 @@ export function AutomationCenter({ workspaceId, refreshKey = '', onChanged, entr
         <ClassificationReviewList key={entry?.key} workspaceId={workspaceId} refreshKey={refreshKey} initial={entry?.review} onChanged={refresh} />
       </>}
       {tab === 'history' && <AutomationHistory key={historyKind} workspaceId={workspaceId} refreshKey={`${refreshKey}|${reload}`} initialKind={historyKind} />}
-    </div>
+    </TabPanel>
   </section>
 }

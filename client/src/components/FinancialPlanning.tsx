@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Segmented } from './ui/Segmented'
+import type { Choice } from './ui/Tabs'
 import { listAccounts, type FinancialAccount } from '../api/accounts'
 import { archivePlanningScenario, createPlanningScenario, getPlanningProjection, listPlanningParameters, listPlanningScenarios, updatePlanningScenario, upsertPlanningParameter, type PlanningParameter, type PlanningProjection, type PlanningProjectionMonth, type PlanningScenario, type PlanningScenarioInput, type RecoveryStatus } from '../api/planning'
 import { decimalToInput, formatBrlDecimal, parseAmount } from '../money'
@@ -25,6 +27,7 @@ function ScenarioForm({ scenario, accounts, busy, onCancel, onSave }: { scenario
 function PlanningScenarioView({ scenario, accounts, parameters, projection, compareOptions, compareId, comparison, onCompare, onParameterSaved, onError }: { scenario: PlanningScenario; accounts: FinancialAccount[]; parameters: PlanningParameter[]; projection: PlanningProjection | null; compareOptions: PlanningScenario[]; compareId: string; comparison: PlanningProjection | null; onCompare: (id: string) => void; onParameterSaved: () => void; onError: (message: string) => void }) { const parameterMap = useMemo(() => new Map(parameters.map((item) => [item.competence, item])), [parameters]); const accountName = accounts.find((item) => item.id === scenario.recoveryAccountId)?.name ?? 'Não configurada'; return <div className="planning-content"><dl className="planning-summary"><div><dt>Horizonte</dt><dd>{scenario.months} competência(s)</dd></div><div><dt>Conta-alvo</dt><dd>{accountName}</dd></div><div><dt>Parâmetros</dt><dd>{parameters.length}/{scenario.months}</dd></div></dl><section aria-labelledby="planning-projection-title"><h4 id="planning-projection-title">Projeção mensal</h4>{projection === null ? <p className="status status--pending">Carregando projeção…</p> : <><PlanningChart items={projection.items} /><RecoveryTable items={projection.items} />{projection.items.some((item) => !item.projectionComplete || item.hasUnallocatedObligations) && <p className="notice" role="status">A projeção possui obrigações sem cobertura completa. Confira os Cartões antes de tomar decisões.</p>}</>}</section><section aria-labelledby="planning-parameters-title"><h4 id="planning-parameters-title">Parâmetros mensais</h4><p className="meta">Os valores abaixo pertencem somente a este cenário; campos não cadastrados não herdam valores de outros meses. A receita ou despesa adicional só altera a recuperação da conta-alvo quando atribuída a ela; receita em outra conta exige uma transferência prevista para chegar ao limite utilizado.</p><div className="planning-parameters">{Array.from({ length: scenario.months }, (_, index) => { const competence = addMonth(scenario.startMonth, index); return <ParameterEditor key={competence} accounts={accounts} competence={competence} parameter={parameterMap.get(competence)} onSaved={onParameterSaved} onError={onError} scenarioId={scenario.id} workspaceId={scenario.workspaceId} /> })}</div></section><section aria-labelledby="planning-comparison-title"><h4 id="planning-comparison-title">Comparar cenários</h4>{compareOptions.length === 0 ? <p className="meta">Cadastre outro cenário para comparar.</p> : <><label>Segundo cenário<select value={compareId} onChange={(event) => onCompare(event.target.value)}><option value="">Selecione</option>{compareOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>{comparison && <Comparison primary={projection} secondary={comparison} />}</>}</section></div> }
 
 type RecoveryView = 'simulated' | 'base'
+const recoveryViews: readonly Choice<RecoveryView>[] = [['simulated', 'Cenário simulado'], ['base', 'Cenário-base']]
 
 /**
  * Tabela mensal compacta da recuperação da conta-alvo. "Simulado" aplica os ajustes atribuídos à conta; "Base" mostra a projeção sem ajustes. Valores vêm da API (decimal);
@@ -34,10 +37,7 @@ function RecoveryTable({ items }: { items: PlanningProjectionMonth[] }) {
   const [view, setView] = useState<RecoveryView>('simulated'); const [open, setOpen] = useState<string | null>(null)
   const simulated = view === 'simulated'
   return <div className="planning-table-wrap">
-    <div className="planning-view" role="radiogroup" aria-label="Visão da projeção">
-      <label><input type="radio" name="planning-view" checked={simulated} onChange={() => setView('simulated')} /> Cenário simulado</label>
-      <label><input type="radio" name="planning-view" checked={!simulated} onChange={() => setView('base')} /> Cenário-base</label>
-    </div>
+    <Segmented label="Visão da projeção" options={recoveryViews} value={view} onChange={setView} />
     <table className="planning-table"><caption>Projeção-base, cenário e recuperação por competência</caption>
       <thead><tr><th>Competência</th><th>Receita da conta</th><th>Despesas da conta</th><th>Saldo projetado</th><th>Limite utilizado</th><th>Recuperação</th><th>Meta</th><th>Desvio</th><th>Situação</th><th><span className="sr-only">Detalhes</span></th></tr></thead>
       <tbody>{items.map((item) => <RecoveryRows key={item.competence} item={item} simulated={simulated} expanded={open === item.competence} onToggle={() => setOpen(open === item.competence ? null : item.competence)} />)}</tbody>

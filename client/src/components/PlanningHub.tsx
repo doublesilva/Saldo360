@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Tabs, TabPanel } from './ui/Tabs'
 import type { PlanScopeChoice } from '../api/monthlyPlan'
 import type { PlanActualScope } from '../api/planActual'
 import { todayInSaoPaulo } from '../dates'
@@ -52,9 +53,7 @@ export function PlanningHub({ workspaceId, refreshKey = 0, onChanged, initialTab
 
   return <section className="family-section planning-hub" aria-labelledby="planning-hub-title">
     <div className="section-heading"><h3 id="planning-hub-title">Planejamento</h3></div>
-    <div className="planning-hub__tabs" role="tablist" aria-label="Seções do planejamento">
-      {tabs.map(([id, label]) => <button key={id} type="button" role="tab" id={`planning-tab-${id}`} aria-selected={tab === id} aria-controls="planning-panel" onClick={() => setTab(id)}>{label}</button>)}
-    </div>
+    <Tabs label="Seções do planejamento" idPrefix="planning" items={tabs} value={tab} onChange={setTab} />
     {filters && <div className="planning-hub__filters">
       <label>{tab === 'six' ? 'Competência inicial' : 'Competência'}<CompetenceInput value={competence} onChange={setCompetence} /></label>
       <label>Conta
@@ -71,12 +70,12 @@ export function PlanningHub({ workspaceId, refreshKey = 0, onChanged, initialTab
     </div>}
     {notice && <p role="status" className="meta planning-hub__notice">{notice}</p>}
     {startOnly && <div className="planning-hub__filters"><label>{tab === 'projection' ? 'Competência inicial' : 'Competência'}<CompetenceInput value={competence} onChange={setCompetence} /></label></div>}
-    <div id="planning-panel" role="tabpanel" aria-labelledby={`planning-tab-${tab}`}>
+    <TabPanel idPrefix="planning" value={tab}>
       {tab === 'monthly' && <MonthlyPlanView workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey + version} onScope={setChoices} onChanged={changed} onNavigateToBudgets={onNavigateToBudgets} />}
       {tab === 'six' && <SixMonthPlanView workspaceId={workspaceId} from={competence} scope={scope} refreshKey={refreshKey + version} onScope={setChoices} showRecovery={recovery} />}
       {tab === 'projection' && <FinancialProjectionView workspaceId={workspaceId} from={competence} refreshKey={refreshKey + version} />}
       {tab === 'calendar' && <WorkingCalendarView workspaceId={workspaceId} competence={competence} />}
       {tab === 'scenarios' && <><FinancialSimulator key={`${workspaceId}:${competence}:${value}:${refreshKey}`} workspaceId={workspaceId} competence={competence} scope={scope} /><p className="meta" role="note">Cenários configuráveis: simulações que você monta manualmente. Não são os cenários automáticos Atual e Tetos da Projeção financeira.</p><FinancialPlanning workspaceId={workspaceId} refreshKey={refreshKey} /></>}
-    </div>
+    </TabPanel>
   </section>
 }

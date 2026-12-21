@@ -1,4 +1,5 @@
-/* Componentes-base do design system (FINUX-50). Só tokens de index.css. */
+/* Componentes-base do design system (FINUX-50). Só tokens de index.css. Os seletores das opções do alternador têm dois níveis para
+   valer também dentro de telas com regras genéricas de rótulo (ex.: filtros de Lançamentos). */
 .page-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
 .page-header__context, .page-header__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
 .page-header__context > label { display: inline-flex; align-items: center; gap: var(--space-2); }
@@ -11,10 +12,24 @@
 .month-navigator__choice input { min-height: 2.75rem; min-width: 11rem; }
 .month-navigator__today { min-height: 2.75rem; }
 
+.tabs { position: relative; display: flex; gap: var(--space-1); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; border-bottom: 1px solid var(--border); }
+.tabs .tabs__tab { flex: 0 0 auto; white-space: nowrap; min-height: 2.75rem; padding: 0 var(--space-3); color: var(--muted); background: transparent; border: 0; border-radius: var(--radius-control) var(--radius-control) 0 0; box-shadow: none; }
+.tabs .tabs__tab:hover { color: var(--text); }
+.tabs .tabs__tab[aria-selected="true"] { color: var(--text); font-weight: 600; box-shadow: inset 0 -3px var(--accent); }
+.tabs .tabs__tab:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+
+.segmented { display: inline-flex; max-width: 100%; gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-control); background: var(--surface-muted); }
+.segmented > .segmented__option { position: relative; display: inline-flex; min-width: 0; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0 var(--space-3); border-radius: var(--radius-control); color: var(--muted); font-size: var(--text-sm); text-align: center; cursor: pointer; }
+.segmented__option input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.segmented > .segmented__option:has(input:checked) { color: var(--text); font-weight: 600; background: var(--surface); box-shadow: 0 0 0 1px var(--border); }
+.segmented__option:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+
 @media (max-width: 40rem) {
   .page-header { align-items: stretch; }
   .page-header__actions { width: 100%; justify-content: space-between; }
   .page-header__actions > .button--primary { flex: 1 1 auto; }
   .month-navigator__name, .month-navigator__choice input { min-width: 0; flex: 1 1 auto; }
   .month-navigator { width: 100%; }
+  .segmented { display: flex; }
+  .segmented > .segmented__option { flex: 1 1 0; }
 }

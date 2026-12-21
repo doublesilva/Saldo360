@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Segmented } from './ui/Segmented'
 import { FinancialAmount } from './FinancialAmount'
 import { Icon } from './Icon'
 import { entryIcon } from '../categoryIcon'
@@ -374,9 +375,7 @@ export function Transactions({
         {compact ? <>
           <button type="button" className="entries__filter-toggle" aria-label={hiddenFilters === 0 ? 'Filtros' : `Filtros: ${hiddenFilters} ${hiddenFilters === 1 ? 'ativo' : 'ativos'}`} aria-expanded={filtersOpen} aria-controls="entries-filter-fields" onClick={() => setFiltersOpen(open => !open)}>
             Filtros{hiddenFilters > 0 && <span className="entries__chip-count">{hiddenFilters}</span>}</button>
-          <div className="entries__types" role="group" aria-label="Receitas ou despesas">
-            {quickTypes.map(([type, label]) => <button key={type} type="button" aria-pressed={filters.type === type} onClick={() => change({ type })}>{label}</button>)}
-          </div>
+          <Segmented className="entries__types" label="Receitas ou despesas" options={quickTypes} value={filters.type} onChange={type => change({ type })} />
           {filtersOpen && <div id="entries-filter-fields" className="entries__filter-fields">{filterFields}</div>}
         </> : filterFields}
       </div>
