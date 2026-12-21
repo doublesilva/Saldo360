@@ -19,6 +19,8 @@ function mockApi(accounts: unknown[] = [account]) {
     if (url.includes('/categories')) return Response.json([])
     if (url.includes('/credit-cards')) return Response.json([])
     if (url.includes('/financial-entries?')) return Response.json({ items: [], totalCount: 0, pageSize: 25, groups: [] })
+    if (url.includes('/planned-transactions?')) return Response.json({ items: [], page: 1, pageSize: 20, totalCount: 0 })
+    if (url.includes('/debts?') || url.includes('/recurrences?')) return Response.json([])
     return new Response('{}', { status: 503 })
   }))
   return calls
@@ -95,6 +97,32 @@ describe('rotas — a tela e os filtros ficam na URL', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Dias úteis/ }))
     await waitFor(() => expect(screen.getByRole('tab', { name: /Dias úteis/ }).getAttribute('aria-selected')).toBe('true'))
     expect(screen.getByRole('button', { name: 'Área Ajustes' }).getAttribute('aria-current')).toBe('location')
+  })
+
+  it('Compromissos: o endereço antigo abre a aba certa sem aviso, as abas trocam a tela e o foco, e há um só botão principal (FINUX-57)', async () => {
+    mockApi(); open('/previsoes')
+    const before = window.history.length
+    render(<PersonalFinance />)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Previsões' })).toBeTruthy()
+    expect(path()).toBe('/compromissos?aba=previsoes')
+    expect(window.history.length).toBe(before)
+    expect(screen.queryByText(/Parte do link não era válida/)).toBeNull()
+    expect(screen.getByRole('tab', { name: 'Previsões' }).getAttribute('aria-selected')).toBe('true')
+    await screen.findByText('Nenhuma previsão encontrada.')
+    expect(document.querySelectorAll('#finance-content .button--primary')).toHaveLength(1)
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Dívidas' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dívidas' })).toBeTruthy()
+    expect(path()).toBe('/compromissos?aba=dividas')
+    expect(screen.getAllByRole('heading').map(heading => heading.textContent)).not.toContain('Dívidas e Financiamentos')
+    expect(document.querySelectorAll('#finance-content .button--primary')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Área Compromissos' }).getAttribute('aria-current')).toBe('location')
+
+    const debts = screen.getByRole('tab', { name: 'Dívidas' }); debts.focus()
+    fireEvent.keyDown(debts, { key: 'ArrowLeft' })
+    expect(await screen.findByRole('heading', { level: 1, name: 'Recorrências' })).toBeTruthy()
+    expect(path()).toBe('/compromissos?aba=recorrencias')
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Recorrências' }))
   })
 
   it('voltar e avançar restauram a seção e o recorte de cada entrada', async () => {

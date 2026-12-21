@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Tag, type TagTone } from './ui/Tag'
 import { listAccounts, type FinancialAccount } from '../api/accounts'
 import { listCategories, type CategoryType, type FinancialCategory } from '../api/categories'
@@ -27,6 +27,10 @@ import { expenseNatureLabels, expenseNatures, type ExpenseNature } from '../api/
 import { categoryPath, hasAvailableCategory } from '../categoryTree'
 import { CategoryFilterOptions, CategoryOptions } from './CategoryOptions'
 import { ExpenseNatureBadge, ExpenseNatureField } from './ExpenseNatureField'
+import { PageHeader } from './ui/PageHeader'
+import { FinancialList } from './ui/FinancialList'
+import { ActionMenu } from './ui/ActionMenu'
+import { useMediaQuery } from '../useMediaQuery'
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Erro desconhecido.'
@@ -63,6 +67,9 @@ export function Planned({
   const [realizing, setRealizing] = useState<PlannedTransaction | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [cancellingId, setCancellingId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [filtersOpen, setFiltersOpen] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 48.01rem)').matches)
+  const compact = useMediaQuery('(max-width: 40rem)') // mesmo ponto em que a lista financeira vira duas linhas
   const today = todayInSaoPaulo()
 
   // Contas e categorias mudam em outras seções: recarrega ao abrir o formulário e após salvar.
@@ -149,14 +156,23 @@ export function Planned({
   const categories = refs.kind === 'loaded' ? refs.data.categories : []
   const totalPages = page.kind === 'loaded' ? Math.max(1, Math.ceil(page.data.totalCount / page.data.pageSize)) : 1
 
+  const items = page.kind === 'loaded' ? page.data.items : []
+  const selected = items.find((planned) => planned.id === selectedId) ?? null
+  const activeFilters = (Object.keys(emptyPlannedFilters) as (keyof PlannedFilters)[]).filter((key) => filters[key] !== emptyPlannedFilters[key]).length
+  const reloadAll = () => {
+    reload()
+    onChanged?.()
+  }
+  const actions = (planned: PlannedTransaction) => <PlannedActions planned={planned} cancelling={cancellingId === planned.id}
+    onRealize={() => setRealizing(planned)} onEdit={() => setEditing(planned)} onCancel={() => void handleCancel(planned)} />
+
   return (
     <div className="planned">
-      <div className="accounts__header">
-        <h3>Previsões</h3>
-        <button type="button" className="button--primary" onClick={() => setEditing('new')}>
-          Nova previsão
-        </button>
-      </div>
+      <PageHeader label="Filtros e ações das previsões"
+        primary={<button type="button" className="button--primary" onClick={() => setEditing('new')}>Nova previsão</button>} />
+      {/* No celular os filtros ficam sob demanda (DESIGN-SYSTEM §5); no computador começam abertos. */}
+      <details className="planned-filters" open={filtersOpen} onToggle={(event) => setFiltersOpen(event.currentTarget.open)}>
+        <summary>Filtros{activeFilters > 0 ? ` (${activeFilters} ${activeFilters === 1 ? 'ativo' : 'ativos'})` : ''}</summary>
       <fieldset className="transaction-filters">
         <legend>Filtros</legend>
         <label>
@@ -227,6 +243,7 @@ export function Planned({
           Mostrar canceladas
         </label>
       </fieldset>
+      </details>
 
       {actionError && (
         <p className="field-error" role="alert">
@@ -235,93 +252,76 @@ export function Planned({
       )}
       {page.kind === 'loading' && <p className="status status--pending">Carregando previsões…</p>}
       {page.kind === 'error' && <p className="status status--down">{page.message}</p>}
-      {page.kind === 'loaded' && page.data.items.length === 0 && <p className="meta">Nenhuma previsão encontrada.</p>}
+      {page.kind === 'loaded' && items.length === 0 && <p className="meta">Nenhuma previsão encontrada.</p>}
 
-      {page.kind === 'loaded' && page.data.items.length > 0 && (
+      {page.kind === 'loaded' && items.length > 0 && (
         <>
-          <ul className="transaction-list">
-            {page.data.items.map((planned) => {
-              const overdue = planned.situation === 'Overdue'
-              const replaced = planned.situation === 'ReplacedByInvoice' || planned.situation === 'ReplacedByDebt'
-              const classes = ['transaction', 'planned-item']
-              if (planned.status === 'Cancelled') classes.push('transaction--cancelled')
-              if (planned.status === 'Realized') classes.push('planned-item--realized')
-              if (overdue) classes.push('planned-item--overdue')
-              return (
-                <li key={planned.id} className={classes.join(' ')}>
-                  <div className="transaction__main">
-                    <span className="transaction__description">{planned.description}</span>
-                    <strong className={planned.type === 'Income' ? 'amount amount--income' : 'amount amount--negative'}>
-                      {planned.type === 'Income' ? '+' : '−'}
-                      {formatBrlDecimal(planned.currentAmount)}
-                    </strong>
-                  </div>
-                  <div className="transaction__meta meta">
-                    <span>Data prevista: {formatDate(planned.dueDate)}</span>
-                    {planned.currentAmount !== planned.amount && <span>Valor confirmado (previsto {formatBrlDecimal(planned.amount)})</span>}
-                    <span>{typeLabels[planned.type]}</span>
-                    <span>
-                      {categoryPath(planned.category)}
-                      {planned.category.isActive ? '' : ' (inativa)'}
-                    </span>
-                    {planned.type === 'Expense' && <ExpenseNatureBadge nature={planned.expenseNature} />}
-                    <span>
-                      {planned.account.name}
-                      {planned.account.isActive ? '' : ' (inativa)'}
-                    </span>
-                    <SituationBadge planned={planned} today={today} />
-                  </div>
-                  {planned.realization && (
-                    <RealizationSummary
-                      workspaceId={workspaceId}
-                      planned={planned}
-                      onUnsettled={() => {
-                        reload()
-                        onChanged?.()
-                      }}
-                    />
-                  )}
-                  {planned.status === 'Pending' && (
-                    <div className="form__actions">
-                      {/* A fatura ou a dívida já traz esta despesa: realizar criaria uma segunda. */}
-                      {!replaced && <button type="button" className="button--primary" onClick={() => setRealizing(planned)}>
-                        Realizar
-                      </button>}
-                      <button type="button" onClick={() => setEditing(planned)}>
-                        Editar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleCancel(planned)}
-                        disabled={cancellingId === planned.id}
-                      >
-                        Cancelar previsão
-                      </button>
-                    </div>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-          <nav className="pagination" aria-label="Paginação das previsões">
+          <FinancialList label="Previsões" nameHeader="Descrição" items={items} rowKey={(planned) => planned.id} name={(planned) => planned.description}
+            detail={(planned) => <><span>{categoryPath(planned.category)}{planned.category.isActive ? '' : ' (inativa)'}</span>
+              {/* Na linha, só o que pede ação: o tipo de despesa a definir e o valor que mudou. O resto fica no detalhe. */}
+              {planned.type === 'Expense' && (planned.expenseNature ?? 'Undefined') === 'Undefined' && <> · <ExpenseNatureBadge nature={planned.expenseNature} /></>}
+              {planned.currentAmount !== planned.amount && <> · Valor confirmado (previsto {formatBrlDecimal(planned.amount)})</>}</>}
+            selectedKey={selected?.id ?? null} onOpen={(planned) => setSelectedId(selected?.id === planned.id ? null : planned.id)}
+            count={() => `${page.data.totalCount} ${page.data.totalCount === 1 ? 'previsão' : 'previsões'}`}
+            columns={[
+              { header: 'Data prevista', cell: (planned) => formatDate(planned.dueDate) },
+              { header: 'Valor', amount: true, cell: (planned) => <span className={planned.type === 'Income' ? 'amount amount--income' : 'amount amount--negative'}>
+                {planned.type === 'Income' ? '+' : '−'}{formatBrlDecimal(planned.currentAmount)}</span> },
+              { header: 'Conta', cell: (planned) => `${planned.account.name}${planned.account.isActive ? '' : ' (inativa)'}` },
+              { header: 'Situação', cell: (planned) => <SituationBadge planned={planned} today={today} /> },
+              // No celular a linha só abre o detalhe, que traz as ações: cada previsão cabe em duas linhas (DESIGN-SYSTEM §5).
+              ...(compact ? [] : [{ header: 'Ações', cell: (planned: PlannedTransaction) => actions(planned) }]),
+            ]} />
+          {selected && <PlannedDetails workspaceId={workspaceId} planned={selected} onUnsettled={reloadAll} actions={compact ? actions(selected) : null} />}
+          {totalPages > 1 && <nav className="pagination" aria-label="Paginação das previsões">
             <button type="button" onClick={() => setPageNumber((n) => n - 1)} disabled={pageNumber <= 1}>
               Anterior
             </button>
             <span className="meta">
-              Página {page.data.page} de {totalPages} · {page.data.totalCount}{' '}
-              {page.data.totalCount === 1 ? 'previsão' : 'previsões'}
+              Página {page.data.page} de {totalPages}
             </span>
             <button type="button" onClick={() => setPageNumber((n) => n + 1)} disabled={pageNumber >= totalPages}>
               Próxima
             </button>
-          </nav>
+          </nav>}
         </>
       )}
     </div>
   )
 }
 
-/** Situação decidida pelo servidor; o que ainda está por vir não precisa de aviso. */
+/** Ações da linha: Realizar fica à vista (ação mais comum); editar e cancelar, raras, ficam em "Mais ações". Só a previsão pendente tem ações. */
+function PlannedActions({ planned, cancelling, onRealize, onEdit, onCancel }: {
+  planned: PlannedTransaction; cancelling: boolean; onRealize: () => void; onEdit: () => void; onCancel: () => void
+}) {
+  if (planned.status !== 'Pending') return null
+  // A fatura ou a dívida já traz esta despesa: realizar criaria uma segunda.
+  const replaced = planned.situation === 'ReplacedByInvoice' || planned.situation === 'ReplacedByDebt'
+  return <div className="planned-actions">
+    {!replaced && <button type="button" onClick={onRealize}>Realizar</button>}
+    <ActionMenu label={planned.description} actions={[
+      { label: 'Editar', onSelect: onEdit },
+      { label: 'Cancelar previsão', onSelect: onCancel, disabled: cancelling, destructive: true },
+    ]} />
+  </div>
+}
+
+/** Detalhe da previsão escolhida: o que a linha resume e, se realizada, o efetivo ao lado do previsto. */
+function PlannedDetails({ workspaceId, planned, onUnsettled, actions }: { workspaceId: string; planned: PlannedTransaction; onUnsettled: () => void; actions: ReactNode }) {
+  const article = useRef<HTMLElement>(null)
+  // No celular o detalhe fica abaixo da lista: ao escolher a linha, ele vem para a tela.
+  useEffect(() => { article.current?.scrollIntoView?.({ block: 'nearest' }) }, [planned.id])
+  return <article ref={article} className="planned-detail" aria-label={`Detalhe de ${planned.description}`}>
+    <h2>{planned.description}</h2>
+    <p className="meta">
+      {typeLabels[planned.type]} · Data prevista: {formatDate(planned.dueDate)} · {planned.account.name}{planned.account.isActive ? '' : ' (inativa)'}
+    </p>
+    {planned.type === 'Expense' && <p><ExpenseNatureBadge nature={planned.expenseNature} /></p>}
+    {planned.realization && <RealizationSummary workspaceId={workspaceId} planned={planned} onUnsettled={onUnsettled} />}
+    {actions}
+  </article>
+}
+
 function SituationBadge({ planned, today }: { planned: PlannedTransaction; today: string }) {
   if (planned.situation === 'Pending') return null
   const tones: Partial<Record<PlannedTransaction['situation'], TagTone>> = { Overdue: 'danger' }

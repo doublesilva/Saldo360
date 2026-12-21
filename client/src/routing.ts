@@ -4,12 +4,20 @@
 
 export const sectionPaths = {
   overview: '/', transactions: '/lancamentos', accounts: '/contas', cards: '/cartoes', budgets: '/orcamento', calendar: '/agenda', goals: '/objetivos', planning: '/planejamento',
-  categories: '/categorias', recurrences: '/recorrencias', planned: '/previsoes', transfers: '/transferencias', debts: '/dividas', settings: '/configuracoes', automation: '/automacao',
+  categories: '/categorias', recurrences: '/compromissos', planned: '/compromissos', transfers: '/transferencias', debts: '/compromissos', settings: '/configuracoes', automation: '/automacao',
 } as const
 
 export type RouteSection = keyof typeof sectionPaths
-const sectionByPath = new Map<string, RouteSection>([...(Object.entries(sectionPaths) as [RouteSection, string][]).map(([section, path]) => [path, section] as const),
-  ['/metas', 'goals'] as const]) // endereço antigo de Objetivos, mantido para links salvos
+
+/** Previsões, Recorrências e Dívidas são abas de uma página só, Compromissos (FINUX-57): a aba vai no parâmetro "aba", sempre primeiro. */
+export const commitmentTabParams = { planned: 'previsoes', recurrences: 'recorrencias', debts: 'dividas' } as const
+export type CommitmentSection = keyof typeof commitmentTabParams
+export const isCommitmentSection = (section: RouteSection): section is CommitmentSection => section in commitmentTabParams
+const COMMITMENTS_PATH = '/compromissos'
+
+const sectionByPath = new Map<string, RouteSection>((Object.entries(sectionPaths) as [RouteSection, string][]).filter(([section]) => !isCommitmentSection(section)).map(([section, path]) => [path, section] as const))
+/** Endereços antigos, mantidos para links salvos: abrem a tela de hoje e a URL passa ao endereço atual. */
+const legacyPaths = new Map<string, RouteSection>([['/metas', 'goals'], ['/previsoes', 'planned'], ['/recorrencias', 'recurrences'], ['/dividas', 'debts']])
 
 export const planningTabParams = { monthly: 'plano-mensal', projection: 'projecao', six: 'seis-meses', calendar: 'dias-uteis', scenarios: 'cenarios' } as const
 export type PlanningTabKey = keyof typeof planningTabParams
@@ -32,13 +40,19 @@ export interface AppRoute {
   params: URLSearchParams
   /** Nomes dos parâmetros ou do caminho que não eram válidos e foram ajustados para o padrão. */
   problems: string[]
+  /** Aberta por um endereço antigo: a URL deve passar ao endereço atual, sem aviso (o link continua valendo). */
+  legacy?: true
 }
 
 export function parseRoute(location: { pathname: string; search: string }): AppRoute {
   const path = location.pathname.length > 1 ? location.pathname.replace(/\/+$/, '') : location.pathname
-  const section = sectionByPath.get(path)
-  const problems: string[] = section ? [] : ['endereço']
   const raw = new URLSearchParams(location.search)
+  const commitmentTab = path === COMMITMENTS_PATH ? raw.get('aba') : null
+  const commitment = (Object.entries(commitmentTabParams) as [CommitmentSection, string][]).find(([, param]) => param === commitmentTab)?.[0]
+  const legacy = legacyPaths.get(path)
+  const section = path === COMMITMENTS_PATH ? commitment ?? 'planned' : sectionByPath.get(path) ?? legacy
+  const problems: string[] = section ? [] : ['endereço']
+  if (commitmentTab !== null && !commitment) problems.push('aba') // sem "aba", Compromissos abre em Previsões
   const params = new URLSearchParams()
   const take = (name: string, valid: (value: string) => boolean) => {
     const value = raw.get(name)
@@ -50,7 +64,7 @@ export function parseRoute(location: { pathname: string; search: string }): AppR
     const value = raw.get(name)
     if (value !== null && !valid(value)) problems.push(name)
   }
-  if (section !== 'planning') reportInvalidWhenPresent('aba', value => Object.values(planningTabParams).includes(value as never))
+  if (section !== 'planning' && path !== COMMITMENTS_PATH) reportInvalidWhenPresent('aba', value => Object.values(planningTabParams).includes(value as never))
   // Cada destino aceita somente o seu contrato de URL. Assim, trocar de tela não
   // transporta filtros que tenham outro significado no novo módulo.
   if (section === 'planning') take('aba', value => Object.values(planningTabParams).includes(value as never))
@@ -66,11 +80,11 @@ export function parseRoute(location: { pathname: string; search: string }): AppR
   }
   // Endereço desconhecido: os parâmetros não têm a quem se aplicar, então a Visão Geral abre com o padrão.
   if (!section) for (const name of [...params.keys()]) params.delete(name)
-  return { section: section ?? 'overview', params, problems }
+  return { section: section ?? 'overview', params, problems, ...(legacy ? { legacy: true } as const : {}) }
 }
 
 export function routeUrl(section: RouteSection, params?: URLSearchParams): string {
-  const query = params?.toString()
+  const query = [isCommitmentSection(section) ? `aba=${commitmentTabParams[section]}` : '', params?.toString() ?? ''].filter(Boolean).join('&')
   return `${sectionPaths[section]}${query ? `?${query}` : ''}`
 }
 

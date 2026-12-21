@@ -4,7 +4,7 @@ import '../screenStyles' // antes das telas: define a ordem do CSS
 import { todayInSaoPaulo } from '../dates'
 import { useValuesHidden } from '../privacy'
 import { listAccounts } from '../api/accounts'
-import { accountFromParams, accountToParam, isCompetence, parseRoute, planningTabFromParams, planningTabParams, problemNotice, routeUrl, sectionPaths, unavailableAccountNotice, type AppRoute, type PlanningTabKey, type RouteSection } from '../routing'
+import { accountFromParams, accountToParam, isCommitmentSection, isCompetence, parseRoute, planningTabFromParams, planningTabParams, problemNotice, routeUrl, sectionPaths, unavailableAccountNotice, type AppRoute, type PlanningTabKey, type RouteSection } from '../routing'
 import type { CategoryType } from '../api/categories'
 import type { EntriesFilters } from '../api/financialEntries'
 import type { PlanActualScopeChoice } from '../api/planActual'
@@ -16,6 +16,7 @@ import type { PlanningState } from './PlanningHub'
 import type { AutomationEntry } from './AutomationCenter'
 import { Accounts, AutomationCenter, Categories, FinancialBudgetsPage, FinancialCalendarPage, FinancialCreditCardsPage, FinancialDebts, FinancialGoals, FinancialRecurrences, Planned, PlanningHub, preloadScreens, Transactions, Transfers, WorkspaceSettings } from './screens'
 import { ScreenBoundary } from './ScreenBoundary'
+import { Commitments } from './Commitments'
 import { isPluggyLabAvailable } from '../api/pluggyPoc'
 import type { ResetResult } from '../api/financialReset'
 
@@ -94,14 +95,14 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
 
   // Normaliza uma URL aberta com caminho ou parâmetros inválidos (substitui a entrada: não cria histórico).
   useEffect(() => {
-    if (route.problems.length) window.history.replaceState(null, '', routeUrl(route.section, route.params))
+    if (route.problems.length || route.legacy) window.history.replaceState(null, '', routeUrl(route.section, route.params))
     // Só na abertura.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => {
     const onPop = () => {
       const next = parseRoute(window.location)
-      if (next.problems.length) window.history.replaceState(null, '', routeUrl(next.section, next.params))
+      if (next.problems.length || next.legacy) window.history.replaceState(null, '', routeUrl(next.section, next.params))
       if (next.section === 'overview') setOverviewSelection(selectionFromParams(next.params))
       setRoute(next); setRouteKey(key => key + 1); setNotice(next.problems.length ? problemNotice : null)
     }
@@ -224,7 +225,9 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
     type: (route.params.get('tipo') ?? undefined) as EntriesFilters['type'],
   }
   const waiting = <section className="card" role="status">Conferindo a conta do link…</section>
-  return <AppShell section={section} planningTab={planningTab} onNavigate={navigate} automation={pluggyLab} workspaceName={workspace.name} userArea={userArea}><ScreenBoundary key={section}>
+  // As abas de Compromissos ficam fora da tela que remonta a cada seção: trocar de aba pelo teclado não perde o foco.
+  const commitmentTabs = (screen: ReactNode) => isCommitmentSection(section) ? <Commitments section={section} onSelect={target => go(target)}>{screen}</Commitments> : screen
+  return <AppShell section={section} planningTab={planningTab} onNavigate={navigate} automation={pluggyLab} workspaceName={workspace.name} userArea={userArea}>{commitmentTabs(<ScreenBoundary key={section}>
     {section === 'automation' && pluggyLab && <AutomationCenter key={automationEntry?.key} workspaceId={workspaceId} refreshKey={String(version)} onChanged={changed} entry={automationEntry} />}
     {section === 'settings' && <WorkspaceSettings workspaceId={workspaceId} onReset={onReset} />}
     {section === 'overview' && (awaitingAccount ? waiting : <Overview workspaceId={workspaceId} refreshKey={version} selection={overviewSelection} onSelectionChange={selectOverview} onNavigate={openFromOverview} notice={notice} onReady={preloadScreens} />)}
@@ -242,5 +245,5 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
     {section === 'transactions' && (awaitingAccount ? waiting : <Transactions key={`${routeKey}:${transactionContext?.key ?? ''}`} workspaceId={workspaceId} onChanged={changed} refreshKey={version} initialFilters={transactionInitial} startWithForm={transactionContext?.newTransaction} onNavigate={navigate} onFiltersChange={reportTransactions} />)}
     {section === 'transfers' && <Transfers workspaceId={workspaceId} onChanged={changed} />}
     {section === 'planned' && <Planned workspaceId={workspaceId} onChanged={changed} refreshKey={version} />}
-  </ScreenBoundary></AppShell>
+  </ScreenBoundary>)}</AppShell>
 }

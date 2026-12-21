@@ -13,6 +13,19 @@ describe('rotas do shell autenticado', () => {
     expect(at('/agenda').problems).toEqual([])
   })
 
+  it('Compromissos: a aba escolhe a tela e os endereços antigos continuam valendo (FINUX-57)', () => {
+    expect([at('/compromissos', '?aba=previsoes').section, at('/compromissos', '?aba=recorrencias').section, at('/compromissos', '?aba=dividas').section]).toEqual(['planned', 'recurrences', 'debts'])
+    expect([at('/compromissos').section, at('/compromissos').problems]).toEqual(['planned', []]) // sem aba, abre em Previsões
+    expect([at('/compromissos', '?aba=x').section, at('/compromissos', '?aba=x').problems]).toEqual(['planned', ['aba']])
+    expect(at('/compromissos', '?aba=dividas').legacy).toBeUndefined()
+    for (const [path, section] of [['/previsoes', 'planned'], ['/recorrencias', 'recurrences'], ['/dividas', 'debts'], ['/metas', 'goals']] as const) {
+      const route = at(path)
+      expect([route.section, route.problems, route.legacy]).toEqual([section, [], true])
+    }
+    expect([routeUrl('planned'), routeUrl('recurrences'), routeUrl('debts')]).toEqual(['/compromissos?aba=previsoes', '/compromissos?aba=recorrencias', '/compromissos?aba=dividas'])
+    expect(loginReturnUrl({ pathname: '/dividas', search: '' })).toBe('/compromissos?aba=dividas')
+  })
+
   it('caminho desconhecido cai na Visão Geral e é reportado', () => {
     const route = at('/nao-existe')
     expect(route.section).toBe('overview')

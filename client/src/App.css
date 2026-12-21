@@ -869,20 +869,49 @@ button {
   border-top: 1px solid var(--border);
 }
 
-/* Previsão: borda pontilhada para não parecer movimentação realizada. */
-.planned-item {
-  border-style: dotted;
+/* Compromissos (FINUX-57): as abas ficam no topo e cada aba é a tela inteira, sem a linha que separava a seção. */
+.commitments .planned {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 
-/* Vencida: derivado da data na tela (não gravado); a previsão continua pendente. */
-.planned-item--overdue {
-  border-left: 4px solid var(--fail);
+/* Previsões: filtros sob demanda no celular (abertos no computador); a situação (vencida, realizada) vai no selo da linha. */
+.planned-filters {
+  margin: 0 0 var(--space-3);
 }
 
-/* Realizada: virou lançamento efetivo; borda sólida como as movimentações. */
-.planned-item--realized {
-  border-style: solid;
-  border-left: 4px solid var(--ok);
+.planned-filters > summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.planned-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.planned-detail {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: .6rem;
+}
+
+.planned-detail h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.planned-detail p {
+  margin: 0;
 }
 
 .planned-realization {

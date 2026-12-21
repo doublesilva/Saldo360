@@ -134,11 +134,22 @@ async function openNewForm(options?: Parameters<typeof mockApi>[0]) {
   return calls
 }
 
+/** Ações raras da linha ficam em "Mais ações" (FINUX-57): abre o menu da linha e escolhe. */
+function chooseAction(row: HTMLElement, name: string) {
+  fireEvent.click(within(row).getByRole('button', { name: /Mais ações/ }))
+  fireEvent.click(screen.getByRole('menuitem', { name }))
+}
+/** O detalhe (efetivo, vínculo com o banco) abre ao escolher a linha. */
+function openDetail(row: HTMLElement, description: string) {
+  fireEvent.click(within(row).getByRole('button', { name: description }))
+  return screen.getByRole('article', { name: `Detalhe de ${description}` })
+}
+
 describe('Planned — situação e valor do servidor', () => {
   const open = async (planned: PlannedTransaction) => {
     mockApi({ page: { items: [planned], totalCount: 1 } })
     render(<Planned workspaceId="f1" />)
-    return (await screen.findByText(planned.description)).closest('li')!
+    return (await screen.findByText(planned.description)).closest('tr')!
   }
 
   it('conta com a data passada e o débito já no banco não aparece como vencida', async () => {
@@ -150,7 +161,7 @@ describe('Planned — situação e valor do servidor', () => {
 
   it('mostra o valor confirmado, diz o previsto e realiza pelo valor atual', async () => {
     const item = await open({ ...vencida, currentAmount: '1750.40' })
-    expect(item.querySelector('strong')!.textContent).toMatch(/1\.750,40/)
+    expect(item.querySelector('.amount')!.textContent).toMatch(/1\.750,40/)
     expect(item.textContent).toMatch(/Valor confirmado \(previsto R\$\s1\.800,00\)/)
     fireEvent.click(within(item).getByRole('button', { name: 'Realizar' }))
     expect(((await screen.findByLabelText('Valor efetivo (R$)')) as HTMLInputElement).value).toBe('1750,40')
@@ -164,22 +175,35 @@ describe('Planned — situação e valor do servidor', () => {
 })
 
 describe('Planned — lista', () => {
+  it('no celular a linha só abre o detalhe, que traz Realizar e Mais ações; os filtros começam recolhidos (FINUX-57)', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 40rem)', media: query, addEventListener: () => {}, removeEventListener: () => {} }))
+    mockApi()
+    render(<Planned workspaceId="f1" />)
+    const row = (await screen.findByText('Aluguel de outubro')).closest('tr')!
+    expect(within(row).queryByRole('button', { name: 'Realizar' })).toBeNull()
+    expect(within(row).queryByRole('button', { name: /Mais ações/ })).toBeNull()
+    expect((document.querySelector('.planned-filters') as HTMLDetailsElement).open).toBe(false)
+    const detail = openDetail(row, 'Aluguel de outubro')
+    fireEvent.click(within(detail).getByRole('button', { name: 'Realizar' }))
+    expect(await screen.findByLabelText('Valor efetivo (R$)')).toBeTruthy()
+  })
+
   it('mostra data prevista, valor exato e destaca só a vencida', async () => {
     const calls = mockApi()
     render(<Planned workspaceId="f1" />)
 
-    const overdue = (await screen.findByText('Aluguel de outubro')).closest('li')!
+    const overdue = (await screen.findByText('Aluguel de outubro')).closest('tr')!
     expect(within(overdue).getByText('Vencida')).toBeTruthy()
-    expect(within(overdue).getByText(`Data prevista: ${shift(-3).split('-').reverse().join('/')}`)).toBeTruthy()
+    expect(within(overdue).getByText(shift(-3).split('-').reverse().join('/'))).toBeTruthy()
     expect(overdue.textContent).toMatch(/−R\$\s1\.800,00/)
     expect(within(overdue).getByText('Lazer (inativa)')).toBeTruthy()
     expect(within(overdue).getByText('Conta antiga (inativa)')).toBeTruthy()
 
-    const future = screen.getByText('Salário de novembro').closest('li')!
+    const future = screen.getByText('Salário de novembro').closest('tr')!
     expect(future.textContent).toMatch(/\+R\$\s9\.999\.999\.999\.999,99/)
     expect(within(future).queryByText('Vencida')).toBeNull()
-    expect(within(screen.getByText('Vence hoje').closest('li')!).queryByText('Vencida')).toBeNull()
-    expect(screen.getByText('Vence hoje').closest('li')!.textContent).toMatch(/R\$\s0,10/)
+    expect(within(screen.getByText('Vence hoje').closest('tr')!).queryByText('Vencida')).toBeNull()
+    expect(screen.getByText('Vence hoje').closest('tr')!.textContent).toMatch(/R\$\s0,10/)
 
     expect(listCalls(calls)[0].url).toBe('/api/financial-workspaces/f1/planned-transactions?page=1&pageSize=20')
     expect(calls.some((c) => c.url.includes('/balance') || c.url.includes('/transactions'))).toBe(false)
@@ -193,17 +217,18 @@ describe('Planned — lista', () => {
 
     fireEvent.click(screen.getByLabelText('Mostrar canceladas'))
 
-    const item = (await screen.findByText('Cancelada antiga')).closest('li')!
+    const item = (await screen.findByText('Cancelada antiga')).closest('tr')!
     expect(within(item).getByText('Cancelada')).toBeTruthy()
     expect(within(item).queryByText('Vencida')).toBeNull()
-    expect(within(item).queryByRole('button', { name: 'Editar' })).toBeNull()
+    expect(within(item).queryByRole('button', { name: /Mais ações/ })).toBeNull()
     expect(listCalls(calls).at(-1)!.url).toContain('includeCancelled=true')
   })
 
   it('filtra por período da data prevista, tipo, conta e categoria, e pagina', async () => {
     const calls = mockApi({ page: { totalCount: 45 } })
     render(<Planned workspaceId="f1" />)
-    expect(await screen.findByText(/Página 1 de 3 · 45 previsões/)).toBeTruthy()
+    expect(await screen.findByText('45 previsões')).toBeTruthy()
+    expect(screen.getByText('Página 1 de 3')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Próxima' }))
     await waitFor(() => expect(listCalls(calls).at(-1)!.url).toContain('page=2'))
@@ -230,14 +255,14 @@ describe('Planned — lista', () => {
     const calls = mockApi()
     const confirm = vi.spyOn(window, 'confirm')
     render(<Planned workspaceId="f1" />)
-    const item = (await screen.findByText('Aluguel de outubro')).closest('li')!
+    const item = (await screen.findByText('Aluguel de outubro')).closest('tr')!
 
     confirm.mockReturnValueOnce(false)
-    fireEvent.click(within(item).getByRole('button', { name: 'Cancelar previsão' }))
+    chooseAction(item, 'Cancelar previsão')
     expect(writes(calls)).toHaveLength(0)
 
     confirm.mockReturnValueOnce(true)
-    fireEvent.click(within(item).getByRole('button', { name: 'Cancelar previsão' }))
+    chooseAction(item, 'Cancelar previsão')
 
     await waitFor(() => expect(writes(calls)).toHaveLength(1))
     expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('não poderá mais ser editado'))
@@ -324,8 +349,8 @@ describe('Planned — formulário', () => {
   it('edição mantém conta e categoria inativas e reenvia o valor exato', async () => {
     const calls = mockApi()
     render(<Planned workspaceId="f1" />)
-    const item = (await screen.findByText('Aluguel de outubro')).closest('li')!
-    fireEvent.click(within(item).getByRole('button', { name: 'Editar' }))
+    const item = (await screen.findByText('Aluguel de outubro')).closest('tr')!
+    chooseAction(item, 'Editar')
     await screen.findByLabelText('Conta')
 
     expect((screen.getByLabelText('Conta') as HTMLSelectElement).value).toBe(antiga.id)
@@ -351,8 +376,8 @@ describe('Planned — formulário', () => {
   it('edição do valor máximo preserva todos os centavos', async () => {
     const calls = mockApi()
     render(<Planned workspaceId="f1" />)
-    const item = (await screen.findByText('Salário de novembro')).closest('li')!
-    fireEvent.click(within(item).getByRole('button', { name: 'Editar' }))
+    const item = (await screen.findByText('Salário de novembro')).closest('tr')!
+    chooseAction(item, 'Editar')
     await screen.findByLabelText('Conta')
 
     expect((screen.getByLabelText('Valor (R$)') as HTMLInputElement).value).toBe('9999999999999,99')
@@ -365,8 +390,8 @@ describe('Planned — formulário', () => {
   it('exibe o 409 de previsão cancelada', async () => {
     mockApi({ saveStatus: 409, saveBody: { title: 'Previsão cancelada não pode ser editada.' } })
     render(<Planned workspaceId="f1" />)
-    const item = (await screen.findByText('Aluguel de outubro')).closest('li')!
-    fireEvent.click(within(item).getByRole('button', { name: 'Editar' }))
+    const item = (await screen.findByText('Aluguel de outubro')).closest('tr')!
+    chooseAction(item, 'Editar')
     await screen.findByLabelText('Conta')
 
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
@@ -435,7 +460,7 @@ describe('Planned — realização', () => {
     const onChanged = vi.fn()
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<Planned workspaceId="f1" onChanged={onChanged} />)
-    const item = (await screen.findByText('Aluguel de outubro')).closest('li')!
+    const item = (await screen.findByText('Aluguel de outubro')).closest('tr')!
 
     fireEvent.click(within(item).getByRole('button', { name: 'Realizar' }))
 
@@ -458,7 +483,7 @@ describe('Planned — realização', () => {
     const calls = mockRealization()
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     render(<Planned workspaceId="f1" />)
-    fireEvent.click(within((await screen.findByText('Aluguel de outubro')).closest('li')!).getByRole('button', { name: 'Realizar' }))
+    fireEvent.click(within((await screen.findByText('Aluguel de outubro')).closest('tr')!).getByRole('button', { name: 'Realizar' }))
 
     fireEvent.change(screen.getByLabelText('Data efetiva'), { target: { value: shift(1) } })
     fireEvent.click(screen.getByRole('button', { name: 'Realizar' }))
@@ -483,7 +508,7 @@ describe('Planned — realização', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const onChanged = vi.fn()
     render(<Planned workspaceId="f1" onChanged={onChanged} />)
-    fireEvent.click(within((await screen.findByText('Aluguel de outubro')).closest('li')!).getByRole('button', { name: 'Realizar' }))
+    fireEvent.click(within((await screen.findByText('Aluguel de outubro')).closest('tr')!).getByRole('button', { name: 'Realizar' }))
     fireEvent.click(screen.getByRole('button', { name: 'Realizar' }))
 
     expect(await screen.findByText(/Edite a previsão e escolha uma conta ativa/)).toBeTruthy()
@@ -498,17 +523,17 @@ describe('Planned — realização', () => {
 
     fireEvent.click(screen.getByLabelText('Mostrar realizadas'))
 
-    const item = (await screen.findByText('Aluguel de setembro')).closest('li')!
-    expect(item.textContent).toMatch(/Previsto R\$\s200,00 · Efetivo R\$\s210,00 em 10\/09\/2026/)
+    const item = (await screen.findByText('Aluguel de setembro')).closest('tr')!
     expect(within(item).getByText('Realizada')).toBeTruthy()
     expect(within(item).queryByText('Vencida')).toBeNull()
     expect(within(item).queryByRole('button', { name: 'Realizar' })).toBeNull()
-    expect(within(item).queryByRole('button', { name: 'Editar' })).toBeNull()
-    expect(within(item).queryByRole('button', { name: 'Cancelar previsão' })).toBeNull()
+    expect(within(item).queryByRole('button', { name: /Mais ações/ })).toBeNull()
     expect(calls.filter((c) => c.url.includes('/planned-transactions?')).at(-1)!.url).toContain('includeRealized=true')
 
-    fireEvent.click(within(item).getByRole('button', { name: 'Ver lançamento' }))
-    expect(await within(item).findByText(/Lançamento efetivo: Aluguel de setembro · R\$\s210,00 · 10\/09\/2026 · Itaú PF · Aluguel/)).toBeTruthy()
+    const detail = openDetail(item, 'Aluguel de setembro')
+    expect(detail.textContent).toMatch(/Previsto R\$\s200,00 · Efetivo R\$\s210,00 em 10\/09\/2026/)
+    fireEvent.click(within(detail).getByRole('button', { name: 'Ver lançamento' }))
+    expect(await within(detail).findByText(/Lançamento efetivo: Aluguel de setembro · R\$\s210,00 · 10\/09\/2026 · Itaú PF · Aluguel/)).toBeTruthy()
     expect(calls.some((c) => c.url === '/api/financial-workspaces/f1/transactions/t-efetivo')).toBe(true)
   })
 
@@ -517,7 +542,7 @@ describe('Planned — realização', () => {
     const onChanged = vi.fn()
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<Planned workspaceId="f1" onChanged={onChanged} />)
-    fireEvent.click(within((await screen.findByText('Aluguel de outubro')).closest('li')!).getByRole('button', { name: 'Realizar' }))
+    fireEvent.click(within((await screen.findByText('Aluguel de outubro')).closest('tr')!).getByRole('button', { name: 'Realizar' }))
 
     const notice = await screen.findByRole('status', { name: /O banco já registrou este pagamento\?/ })
     expect(notice.textContent).toMatch(/12\/10\/2026 · Débito automático DA PM P ALEGR 02584 · R\$\s1\.799,50/)
@@ -535,7 +560,7 @@ describe('Planned — realização', () => {
     mockRealization({ candidates: [debito] })
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     render(<Planned workspaceId="f1" />)
-    fireEvent.click(within((await screen.findByText('Aluguel de outubro')).closest('li')!).getByRole('button', { name: 'Realizar' }))
+    fireEvent.click(within((await screen.findByText('Aluguel de outubro')).closest('tr')!).getByRole('button', { name: 'Realizar' }))
     await screen.findByRole('status', { name: /O banco já registrou/ })
 
     fireEvent.click(screen.getByRole('button', { name: 'Realizar' }))
@@ -547,7 +572,7 @@ describe('Planned — realização', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const onChanged = vi.fn()
     render(<Planned workspaceId="f1" onChanged={onChanged} />)
-    fireEvent.click(within((await screen.findByText('Aluguel de outubro')).closest('li')!).getByRole('button', { name: 'Realizar' }))
+    fireEvent.click(within((await screen.findByText('Aluguel de outubro')).closest('tr')!).getByRole('button', { name: 'Realizar' }))
     fireEvent.click(within(await screen.findByRole('status', { name: /O banco já registrou/ })).getByRole('button', { name: 'Vincular a este débito' }))
 
     expect(await screen.findByText('O débito acabou de ser vinculado a outra obrigação.')).toBeTruthy()
@@ -564,10 +589,11 @@ describe('Planned — realização', () => {
       return Response.json({ items: [paga], page: 1, pageSize: 20, totalCount: 1 })
     }))
     render(<Planned workspaceId="f1" />)
-    const item = (await screen.findByText('IPTU parcela 2/3')).closest('li')!
-    expect(item.textContent).toMatch(/Paga pelo débito do banco de R\$\s319,30 em 10\/11\/2026 · Previsto R\$\s200,00/)
+    const item = (await screen.findByText('IPTU parcela 2/3')).closest('tr')!
     expect(within(item).queryByRole('button', { name: 'Realizar' })).toBeNull()
-    expect(within(item).queryByRole('button', { name: 'Ver lançamento' })).toBeNull()
+    const detail = openDetail(item, 'IPTU parcela 2/3')
+    expect(detail.textContent).toMatch(/Paga pelo débito do banco de R\$\s319,30 em 10\/11\/2026 · Previsto R\$\s200,00/)
+    expect(within(detail).queryByRole('button', { name: 'Ver lançamento' })).toBeNull()
   })
 
   it('desfaz o vínculo com o débito do banco depois de confirmar e avisa os saldos', async () => {
@@ -591,18 +617,19 @@ describe('Planned — realização', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true)
     const onChanged = vi.fn()
     render(<Planned workspaceId="f1" onChanged={onChanged} />)
-    const item = (await screen.findByText('IPTU parcela 2/3')).closest('li')!
+    const item = (await screen.findByText('IPTU parcela 2/3')).closest('tr')!
 
-    fireEvent.click(within(item).getByRole('button', { name: 'Desfazer vínculo' }))
+    const detail = openDetail(item, 'IPTU parcela 2/3')
+    fireEvent.click(within(detail).getByRole('button', { name: 'Desfazer vínculo' }))
     expect(calls.some((c) => c.url.endsWith('/unsettle'))).toBe(false)
-    fireEvent.click(within(item).getByRole('button', { name: 'Desfazer vínculo' }))
+    fireEvent.click(within(detail).getByRole('button', { name: 'Desfazer vínculo' }))
 
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
     expect(confirm).toHaveBeenLastCalledWith(expect.stringMatching(/volta a ficar pendente; o débito não muda/))
     const post = calls.find((c) => c.url.endsWith('/unsettle'))!
     expect(post.url).toBe('/api/financial-workspaces/f1/planned-transactions/p6/unsettle')
     expect((post.init!.headers as Record<string, string>)['X-CSRF-TOKEN']).toBe('csrf')
-    const reopened = (await screen.findByRole('button', { name: 'Realizar' })).closest('li')!
+    const reopened = (await screen.findByRole('button', { name: 'Realizar' })).closest('tr')!
     expect(within(reopened).getByText('IPTU parcela 2/3')).toBeTruthy()
   })
 
@@ -632,8 +659,8 @@ describe('Planned — avisa a projeção', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
 
-    const item = (await screen.findByText('Aluguel de outubro')).closest('li')!
-    fireEvent.click(within(item).getByRole('button', { name: 'Cancelar previsão' }))
+    const item = (await screen.findByText('Aluguel de outubro')).closest('tr')!
+    chooseAction(item, 'Cancelar previsão')
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(2))
   })
 })
