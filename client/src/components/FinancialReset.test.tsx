@@ -45,6 +45,7 @@ it.each([409, 500])('does not present success on HTTP %s and invalidates confirm
 it('remounts financial state after success, keeps workspace and reconsults the empty home', async () => {
   const calls = api(); render(<PersonalFinance />)
   await screen.findByRole('heading', { name: 'Personal' })
+  fireEvent.click(screen.getByRole('button', { name: 'Área Ajustes' }))
   fireEvent.click(screen.getByRole('button', { name: 'Configurações' }))
   fireEvent.change(await open(), { target: { value: 'APAGAR ORÇAMENTO' } })
   const before = calls.filter(c => c.url.includes('/financial-dashboard/overview?')).length

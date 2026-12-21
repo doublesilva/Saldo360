@@ -485,8 +485,8 @@ describe('FinancialCalendarPage — erros, família e concorrência', () => {
     render(<PersonalFinance />)
 
     const navigation = await screen.findByRole('navigation', { name: 'Navegação do orçamento pessoal' })
-    expect(Array.from(navigation.querySelectorAll<HTMLButtonElement>('.app-sidebar__items > button')).map((button) => button.textContent)).toEqual([
-      'Visão Geral', 'Agenda', 'Lançamentos', 'Contas', 'Cartões', 'Transferências', 'Plano mensal', 'Orçamento', 'Objetivos', 'Previsões', 'Recorrências', 'Dívidas', 'Categorias', 'Configurações',
+    expect(Array.from(navigation.querySelectorAll('.app-sidebar__group-toggle span:first-child')).map((label) => label.textContent)).toEqual([
+      'Início', 'Agenda', 'Lançamentos', 'Contas e cartões', 'Orçamento', 'Compromissos', 'Futuro', 'Objetivos', 'Ajustes',
     ])
     fireEvent.click(within(navigation).getByRole('button', { name: 'Agenda' }))
 
