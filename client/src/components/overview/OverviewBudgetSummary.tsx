@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { Tag } from '../ui/Tag'
 import type { BudgetControl } from '../../api/overview'
 import { isNegativeDecimal, subtractMoneyDecimal } from '../../money'
 import { Icon } from '../Icon'
@@ -16,7 +17,7 @@ export function OverviewBudgetSummary({ control, loading, onOpen }: { control: B
   return <section className="ov-card ov-budget-summary" aria-labelledby="ov-budget-summary-title" aria-busy={loading || undefined}>
     <header className="ov-card__head">
       <h3 id="ov-budget-summary-title" className="ov-card__title"><Icon name="target" />Orçamento PF</h3>
-      {!loading && total && target !== null && !isZeroAmount(target) && <span className={`ov-tag${exceeded ? ' ov-tag--warning' : ''}`}>{percentText(total.projectedPercent) ?? '—'} da meta</span>}
+      {!loading && total && target !== null && !isZeroAmount(target) && <Tag tone={exceeded ? 'warning' : 'neutral'}>{percentText(total.projectedPercent) ?? '—'} da meta</Tag>}
     </header>
     {loading ? <><LoadingNote>Carregando o orçamento</LoadingNote><Skeleton width="min(12rem, 80%)" height="2rem" /><Skeleton width="100%" height=".9rem" /></>
       : total === null ? <p className="ov-empty">O orçamento não está disponível agora.</p> : <>

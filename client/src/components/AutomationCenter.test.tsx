@@ -79,7 +79,7 @@ describe('Central de automação', () => {
     mockApi(); render(<AutomationCenter workspaceId="w" />)
 
     const connection = await screen.findByRole('listitem', { name: 'Conexão Itaú PF' })
-    expect(within(connection).getByText('Ativa', { selector: '.badge' })).toBeTruthy()
+    expect(within(connection).getByText('Ativa', { selector: '.tag' })).toBeTruthy()
     expect(text(within(connection).getByText('Cadastrada em').nextElementSibling)).toBe('01/09/2026')
     expect(text(within(connection).getByText('Última atualização pela instituição').nextElementSibling)).toBe('29/10/2026')
     const links = within(within(connection).getByRole('list', { name: 'Contas e cartões de Itaú PF' })).getAllByRole('listitem')
@@ -110,7 +110,7 @@ describe('Central de automação', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Automações' }))
 
     const card = await screen.findByRole('region', { name: 'Sincronização bancária' })
-    expect(within(card).getByText('Ativa', { selector: '.badge' })).toBeTruthy()
+    expect(within(card).getByText('Ativa', { selector: '.tag' })).toBeTruthy()
     expect(text(within(card).getByText('Frequência').nextElementSibling)).toBe('a cada 24 h (padrão do sistema)')
     expect(text(within(card).getByText('Próxima execução').nextElementSibling)).toBe('30/10/2026 07:30')
     expect(text(within(card).getByLabelText('Última execução'))).toContain('Concluída')
@@ -154,7 +154,7 @@ describe('Central de automação', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Automações' }))
     const card = await screen.findByRole('region', { name: 'Sincronização bancária' })
     expect(text(within(card).getByText('Próxima execução').nextElementSibling)).toContain('o agendamento está desligado no servidor')
-    expect(within(card).getByText('Agendamento desligado no servidor', { selector: '.badge' })).toBeTruthy()
+    expect(within(card).getByText('Agendamento desligado no servidor', { selector: '.tag' })).toBeTruthy()
   })
 
   it('execução pausada explica por que não há próxima execução e oferece retomar', async () => {
@@ -190,7 +190,7 @@ describe('Central de automação', () => {
     render(<AutomationCenter workspaceId="w" />)
     fireEvent.click(await screen.findByRole('tab', { name: 'Automações' }))
     const card = await screen.findByRole('region', { name: 'Categorização com IA' })
-    expect(within(card).getByText('Agente indisponível', { selector: '.badge' })).toBeTruthy()
+    expect(within(card).getByText('Agente indisponível', { selector: '.tag' })).toBeTruthy()
     expect(within(card).getByText(/O agente de IA não está configurado neste ambiente/)).toBeTruthy()
     expect((within(card).getByRole('button', { name: 'Categorizar com IA…' }) as HTMLButtonElement).disabled).toBe(true)
     expect((within(card).getByRole('checkbox') as HTMLInputElement).disabled).toBe(true)
@@ -203,7 +203,7 @@ describe('Central de automação', () => {
     render(<AutomationCenter workspaceId="w" />)
     fireEvent.click(await screen.findByRole('tab', { name: 'Automações' }))
     const card = await screen.findByRole('region', { name: 'Categorização com IA' })
-    expect(within(card).getByText('Agente com erro temporário', { selector: '.badge' })).toBeTruthy()
+    expect(within(card).getByText('Agente com erro temporário', { selector: '.tag' })).toBeTruthy()
     expect(within(card).getByText(/parou por uma falha do provedor/)).toBeTruthy()
     expect((within(card).getByRole('button', { name: 'Categorizar com IA…' }) as HTMLButtonElement).disabled).toBe(false)
     expect((within(card).getByRole('button', { name: 'Categorizar sem IA' }) as HTMLButtonElement).disabled).toBe(false)
@@ -233,7 +233,7 @@ describe('Central de automação', () => {
     render(<AutomationCenter workspaceId="w" />)
     fireEvent.click(await screen.findByRole('tab', { name: 'Histórico' }))
     expect(await screen.findByText(/A execução foi interrompida \(o servidor parou ou reiniciou\)/)).toBeTruthy()
-    expect(screen.getByText('Falhou', { selector: '.badge' })).toBeTruthy()
+    expect(screen.getByText('Falhou', { selector: '.tag' })).toBeTruthy()
     expect(screen.getByText('Não registrado')).toBeTruthy()
   })
 

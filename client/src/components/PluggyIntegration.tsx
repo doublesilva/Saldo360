@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Tag } from './ui/Tag'
 import { locatePage } from './decisionQueue/queueModel'
 import {
   applyCardScheduleSuggestion, applyOpeningBalanceSuggestion, confirmRefund, confirmTransfer, getCategorizationOverview, getLinkDetail, listLinks, listReview, previewRecovery, rejectTransfer,
@@ -63,7 +64,7 @@ export function PluggyAccountPanel({ workspaceId, linkId, refreshKey, onChanged,
   }
 
   return <section className="account__integration" aria-label={`Integração ${link.displayName}`}>
-    <p><span className="badge badge--realization">Pluggy</span> {link.displayName}</p>
+    <p><Tag>Pluggy</Tag> {link.displayName}</p>
     <dl className="account__details">
       <div><dt>Situação da integração</dt><dd>{linkStatusLabels[link.status] ?? link.status}</dd></div>
       <div><dt>Última sincronização</dt><dd>{dateTime(link.lastSyncedAt)}</dd></div>

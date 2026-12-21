@@ -61,7 +61,7 @@ describe('Objetivos — apresentação', () => {
     const done = screen.getByRole('listitem', { name: 'Objetivo Pronto' })
     expect(await within(done).findByText('Alvo atingido')).toBeTruthy()
     expect(within(done).queryByText(/Prazo vencido/)).toBeNull() // atingido: prazo passado não é atraso
-    expect(within(done).getByText('Concluído', { selector: '.badge' })).toBeTruthy()
+    expect(within(done).getByText('Concluído', { selector: '.tag' })).toBeTruthy()
     const paused = screen.getByRole('listitem', { name: 'Objetivo Parado' })
     expect(await within(paused).findByText(/novas alocações ficam bloqueadas até retomar/)).toBeTruthy()
     const over = screen.getByRole('listitem', { name: 'Objetivo Passou' })

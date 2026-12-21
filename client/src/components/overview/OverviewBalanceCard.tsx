@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { Tag } from '../ui/Tag'
 import type { FinancialDecision, MonthlyOverdraft } from '../../api/overview'
 import type { PlanActualDashboard } from '../../api/planActual'
 import { formatDate } from '../../money'
@@ -38,8 +39,8 @@ function Balance({ plan, decision, overview, onNavigate }: { plan: BlockLoad<Pla
     {waiting ? <><LoadingNote>Carregando o saldo</LoadingNote><Skeleton width="min(11rem, 60%)" height="2.25rem" /></>
       : <p className={`ov-balance__value${isNegative(value) ? ' ov-negative' : ''}`} data-unavailable={value === null || undefined}>{value === null ? 'Indisponível' : money(value)}</p>}
     <p className="ov-balance__note">
-      {isNegative(value) && <span className="ov-tag ov-tag--danger">Saldo negativo</span>}
-      {!fromBank && !waiting && situation && situation.realizedBalance === null && calculated !== null && <span className="ov-tag ov-tag--warning">Parcial</span>}
+      {isNegative(value) && <Tag tone="danger">Saldo negativo</Tag>}
+      {!fromBank && !waiting && situation && situation.realizedBalance === null && calculated !== null && <Tag tone="warning">Parcial</Tag>}
       <span>{fromBank
         ? decision?.context.bankPositionDate ? `Posição do banco em ${formatDate(decision.context.bankPositionDate)}` : 'Informado pelo banco'
         : waiting ? '' : 'O banco ainda não informou o saldo: calculado a partir dos lançamentos'}</span>
@@ -77,7 +78,7 @@ function Overdraft({ plan, decision, limit: summary, onOpen }: { plan: PlanActua
     </div>
     {used !== null && limit !== null && isPositiveAmount(limit) && <div className="ov-meter ov-meter--danger" role="meter" aria-label="Limite do cheque especial utilizado"
       aria-valuetext={`${money(used)} de ${money(limit)}`} style={meterStyle(used, limit)}><span /></div>}
-    {bankFiguresDisagree && <p className="ov-note"><span className="ov-tag ov-tag--warning">Valores do banco não batem</span> O banco informou {money(used)} de limite utilizado, mas o saldo da conta indica {money(usedByBalance)}.
+    {bankFiguresDisagree && <p className="ov-note"><Tag tone="warning">Valores do banco não batem</Tag> O banco informou {money(used)} de limite utilizado, mas o saldo da conta indica {money(usedByBalance)}.
       {' '}Isso costuma se resolver quando os lançamentos chegam: confira depois da próxima sincronização.</p>}
     {summary && <dl className="ov-overdraft__limit">
       <div><dt>Limite disponível</dt><dd className="ov-mono">{money(summary.available)}</dd></div>
@@ -87,7 +88,7 @@ function Overdraft({ plan, decision, limit: summary, onOpen }: { plan: PlanActua
       {cost && cost.total !== null ? <div><dt>Juros e IOF no mês</dt><dd><span className="ov-mono">{money(cost.total)}</span><span className="ov-meta"> ({overdraftCostDetail(cost)})</span></dd></div>
         : summary.estimatedCharges && <div><dt>Juros e IOF estimados no mês</dt><dd className="ov-mono">{money(summary.estimatedCharges)}</dd></div>}
     </dl>}
-    {summary && <p className="ov-note">Limite disponível é crédito do banco, não saldo próprio.{summary.exceedsLimit && <> <span className="ov-tag ov-tag--danger">Acima do limite contratado</span></>}</p>}
+    {summary && <p className="ov-note">Limite disponível é crédito do banco, não saldo próprio.{summary.exceedsLimit && <> <Tag tone="danger">Acima do limite contratado</Tag></>}</p>}
     {showRecovery && <dl className="ov-overdraft__recovery">
       <div><dt>{isNegative(recovered) ? 'Aumento da utilização' : 'Recuperado no mês'}</dt><dd className={isNegative(recovered) ? 'ov-negative' : undefined}>{money(isNegative(recovered) ? recovered!.replace('-', '') : recovered)}</dd></div>
       <div><dt>{recovery?.state === 'Provisional' ? 'Meta provisória' : 'Meta do mês'}</dt>
@@ -95,7 +96,7 @@ function Overdraft({ plan, decision, limit: summary, onOpen }: { plan: PlanActua
       <div><dt>{isNegative(projected) ? 'Aumento projetado' : 'Projetado'}</dt><dd className={isNegative(projected) ? 'ov-negative' : undefined} data-unavailable={projected === null || undefined}>{projected === null ? 'Ainda não é possível calcular' : money(isNegative(projected) ? projected.replace('-', '') : projected)}</dd></div>
     </dl>}
     {awaiting && <p className="ov-note">Aguardando dados para definir a meta{recovery.reason ? `: ${recoveryPendingText[recovery.reason] ?? 'dados insuficientes'}` : ''}.</p>}
-    {hasTarget && <p className="ov-note">{met ? <><span className="ov-tag ov-tag--ok">✓ Meta cumprida</span> pela projeção atual</> : <><span className="ov-tag ov-tag--warning">Abaixo da meta</span> pela projeção atual</>}</p>}
+    {hasTarget && <p className="ov-note">{met ? <><Tag>✓ Meta cumprida</Tag> pela projeção atual</> : <><Tag tone="warning">Abaixo da meta</Tag> pela projeção atual</>}</p>}
     <button type="button" className="ov-link" onClick={onOpen}>Recuperação no Planejamento ›</button>
   </div>
 }

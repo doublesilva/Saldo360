@@ -103,7 +103,7 @@ export const resolutionLabels: Record<string, string> = {
 }
 
 export const billCycleLabels: Record<string, string> = { Open: 'Aberta', Closed: 'Fechada pelo banco' }
-export const billPaymentLabels: Record<string, string> = { Unpaid: 'Não paga', PartiallyPaid: 'Parcialmente paga', Paid: 'Paga' }
+export const billPaymentLabels: Record<string, string> = { Unpaid: 'Não paga', PartiallyPaid: 'Paga em parte', Paid: 'Paga' }
 export const billReconciliationLabels: Record<string, string> = {
   NotVerified: 'Conciliação não verificada', Reconciled: 'Conciliada com o banco', Divergent: 'Divergente do total do banco', Incomplete: 'Conciliação incompleta',
 }

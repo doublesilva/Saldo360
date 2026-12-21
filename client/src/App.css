@@ -315,15 +315,6 @@ button {
   gap: 0.5rem;
 }
 
-.budget-badge {
-  padding: 0.25rem 0.5rem;
-  border: 1px solid var(--fail);
-  border-radius: 999px;
-  color: var(--fail);
-  font-size: 0.78rem;
-  font-weight: 700;
-}
-
 .budget-progress {
   position: relative;
   min-height: 1.6rem;
@@ -536,22 +527,6 @@ button {
 .account__details dd {
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-.badge {
-  font-size: 0.75rem;
-  font-weight: 700;
-  padding: 0.1rem 0.5rem;
-  border-radius: 999px;
-  border: 1px solid currentColor;
-}
-
-.badge--pf {
-  color: var(--accent);
-}
-
-.badge--pj {
-  color: var(--ok);
 }
 
 .account__opening {
@@ -770,20 +745,6 @@ button {
   margin: 0;
 }
 
-/* Tipo de despesa: sempre em texto; a borda só reforça. */
-.badge--nature-fixed {
-  color: var(--accent);
-}
-
-.badge--nature-variable {
-  color: var(--ok);
-  border-style: dashed;
-}
-
-.badge--nature-undefined {
-  border-style: dotted;
-}
-
 .inline-select {
   display: inline-flex;
   align-items: center;
@@ -942,19 +903,10 @@ button {
   border-left: 4px solid var(--fail);
 }
 
-.badge--overdue {
-  color: var(--fail);
-}
-
 /* Realizada: virou lançamento efetivo; borda sólida como as movimentações. */
 .planned-item--realized {
   border-style: solid;
   border-left: 4px solid var(--ok);
-}
-
-.badge--realized,
-.badge--realization {
-  color: var(--ok);
 }
 
 .planned-realization {
@@ -990,10 +942,6 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-}
-
-.badge--cancelled {
-  color: var(--fail);
 }
 
 .pagination {
@@ -1443,10 +1391,6 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
   font-size: 0.8rem;
 }
 
-.badge--calendar-realized { color: var(--ok); }
-.badge--calendar-pending { color: var(--accent); border-style: dotted; }
-.badge--calendar-overdue { color: var(--fail); }
-
 .calendar-event__details {
   margin-top: 0.55rem;
 }
@@ -1845,7 +1789,7 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
 .credit-card-limit,.invoice-totals { display:grid; grid-template-columns:repeat(auto-fit,minmax(8rem,1fr)); gap:.6rem; margin:1rem 0; }
 .credit-card-limit>div,.invoice-totals>span { padding:.7rem; background:var(--surface-muted); border-radius:.5rem; }
 .credit-card-limit dt { color:var(--muted); font-size:.8rem; }.credit-card-limit dd { margin:.2rem 0 0; font-weight:700; }
-.danger { color:var(--fail); }.badge { font-size:.75rem; border:1px solid var(--border); padding:.15rem .4rem; border-radius:.3rem; }
+.danger { color:var(--fail); }
 .invoice-card,.purchase-row,.payment-row,.projection-row { box-sizing:border-box; display:flex; justify-content:space-between; align-items:center; gap:1rem; width:100%; margin:.35rem 0; padding:.7rem; text-align:left; }
 .purchase-row,.payment-row,.projection-row { border:1px solid var(--border); border-radius:.5rem; }
 .projection-row > strong { white-space:nowrap; }
@@ -1854,7 +1798,6 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
 .section-heading { margin-top:1.2rem; }.section-heading h5 { margin:0; }.inline-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(10rem,1fr)); align-items:end; }.inline-form h5,.inline-form .field-error,.inline-form .form__actions { grid-column:1/-1; }
 @media (max-width: 48rem) { .credit-cards__layout { grid-template-columns:1fr; }.credit-card-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(10rem,1fr)); }.credit-card-list > h4 { grid-column:1/-1; }.credit-card-details__heading,.credit-cards__heading { align-items:flex-start; flex-direction:column; }.invoice-card,.purchase-row,.payment-row { flex-wrap:wrap; } }
 @media (max-width: 30rem) { .credit-card-form .form-row { flex-direction:column; display:flex; }.credit-card-form .form__actions { flex-wrap:wrap; }.credit-card-form .form__actions button { width:100%; } }
-
 
 .import-panel { display: grid; gap: .8rem; }
 .import-panel fieldset { border: 1px solid var(--border); border-radius: .5rem; padding: .7rem; }

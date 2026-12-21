@@ -113,7 +113,7 @@ export const getProjectedInstallments = (workspaceId: string, cardId: string, si
 export { ApiRequestError }
 
 export const cycleLabels: Record<InvoiceCycle, string> = { Open: 'Aberta', Closed: 'Fechada pelo banco' }
-export const paymentStateLabels: Record<InvoicePaymentState, string> = { Unpaid: 'Não paga', Partial: 'Parcialmente paga', Paid: 'Paga', Overpaid: 'Pagamento excedente' }
+export const paymentStateLabels: Record<InvoicePaymentState, string> = { Unpaid: 'Não paga', Partial: 'Paga em parte', Paid: 'Paga', Overpaid: 'Pagamento excedente' }
 export const basisLabels: Record<ObligationBasis, string> = {
   BankTotal: 'Total do banco (confirmado)', ProjectedOpen: 'Projeção da fatura aberta (provisória)', ProjectedFuture: 'Projeção futura (provisória)',
 }

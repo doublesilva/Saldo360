@@ -1,4 +1,5 @@
 import { EXPENSE_NATURE_HINT, expenseNatureLabels, expenseNatures, type ExpenseNature } from '../api/expenseNature'
+import { Tag } from './ui/Tag'
 
 /** Campo "Tipo de despesa" dos formulários de despesa. "Não definida" é explícito e é o padrão: nada é assumido como variável. */
 export function ExpenseNatureField({
@@ -47,8 +48,8 @@ export function ExpenseNatureField({
 export function ExpenseNatureBadge({ nature }: { nature?: ExpenseNature }) {
   const value = nature ?? 'Undefined'
   return (
-    <span className={`badge badge--nature badge--nature-${value.toLowerCase()}`}>
+    <Tag tone={value === 'Undefined' ? 'warning' : 'neutral'}>
       Tipo de despesa: {expenseNatureLabels[value]}
-    </span>
+    </Tag>
   )
 }

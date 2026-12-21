@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Tag } from '../ui/Tag'
 import { getBudgetComposition, type BudgetComposition as CompositionData, type BudgetCompositionItem } from '../../api/budgets'
 import { expenseNatureLabels } from '../../api/expenseNature'
 import { formatBrlDecimal, formatDate } from '../../money'
@@ -55,11 +56,11 @@ function CompositionItem({ item }: { item: BudgetCompositionItem }) {
     <div className="meta budget-composition__meta">
       <span>{formatDate(item.date)}{item.invoiceCompetence ? ` · fatura ${item.invoiceCompetence}` : ''}</span>
       {item.categoryPath && <span>{item.categoryPath}</span>}
-      {(item.origin === 'Transaction' || item.origin === 'PlannedTransaction' || item.origin === 'CardInstallment' || item.origin.startsWith('Debt')) && <span className="badge badge--nature">Tipo de despesa: {expenseNatureLabels[item.expenseNature]}</span>}
+      {(item.origin === 'Transaction' || item.origin === 'PlannedTransaction' || item.origin === 'CardInstallment' || item.origin.startsWith('Debt')) && <Tag>Tipo de despesa: {expenseNatureLabels[item.expenseNature]}</Tag>}
       {item.cardName && <span>Cartão {item.cardName}</span>}
       {!item.cardName && item.accountName && <span>{item.accountName}</span>}
-      <span className={item.state === 'Pending' ? 'badge badge--overdue' : 'badge'}>{factStateLabels[item.state]}</span>
-      {!item.competenceReliable && <span className="badge badge--cancelled">Competência estimada</span>}
+      <Tag>{factStateLabels[item.state]}</Tag>
+      {!item.competenceReliable && <Tag tone="warning">Competência estimada</Tag>}
     </div>
   </li>
 }

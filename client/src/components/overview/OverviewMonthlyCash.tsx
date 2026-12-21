@@ -1,4 +1,5 @@
 import { useCallback, useState, type ReactNode } from 'react'
+import { Tag } from '../ui/Tag'
 import { getSixMonthPlan, type IntegratedIncome, type IntegratedMonth, type PlanScopeChoice } from '../../api/monthlyPlan'
 import { discardPendingDebit } from '../../api/pluggyIntegration'
 import { formatDate } from '../../money'
@@ -39,7 +40,7 @@ export function OverviewMonthlyCash({ competence, plan, workspaceId, scope, refr
         <h3 id="ov-monthly-cash-title">Fluxo de caixa PF e PJ</h3>
         <p className="ov-meta">{monthTitle(competence)}{projection && ` · PF: ${projection.pfAccountName ?? 'Conta PF'} · PJ: ${projection.pjAccountName ?? 'Conta PJ'}`}</p>
       </div>
-      {month && <span className="ov-tag">{past ? periodLabels.Past : 'Projeção do mês'}</span>}
+      {month && <Tag>{past ? periodLabels.Past : 'Projeção do mês'}</Tag>}
     </header>
     {load.state === 'loading' ? <p className="ov-meta">Carregando fluxo de caixa.</p>
       : load.state === 'error' ? <OperationalError error={load.error} onRetry={retry} />

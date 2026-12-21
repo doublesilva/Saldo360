@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Tag, type TagTone } from './ui/Tag'
 import {
   aiReasonText, categorizationStateText, failureLabels, runCategorizationNow, runStateLabels, runTriggerLabels, syncStateText, updateAutomation,
   type AutomationOverview, type AutomationRun, type AutomationUpdate,
@@ -15,7 +16,7 @@ const AI_ONCE = 'Enviar ao provedor de IA, para sugerir categorias, a descriçã
   + 'Antes do envio são removidos CPF/CNPJ, números de conta e cartão, chaves Pix, e-mails, telefones e identificadores; valores, datas e contas não são enviados. '
   + 'A IA só escolhe entre as suas categorias existentes: não cria categoria nem define o tipo de despesa.'
 
-const stateBadge = (state: AutomationRun['state']) => state === 'Completed' ? 'badge--sync-completed' : state === 'Failed' ? 'badge--sync-failed' : 'badge--sync-running'
+const stateTone = (state: AutomationRun['state']): TagTone => state === 'Failed' ? 'danger' : 'neutral'
 
 /** Resumo de uma execução: origem, início, duração, resultado e, em falha, o motivo em frase (nunca resposta do provedor ou payload). */
 export function LastRun({ run, label }: { run: AutomationRun | null; label: string }) {
@@ -23,7 +24,7 @@ export function LastRun({ run, label }: { run: AutomationRun | null; label: stri
   const failure = run.failureCode ? (failureLabels[run.failureCode] ?? run.failureCode) : null
   const stopped = run.categorization?.aiStoppedBecause ? (aiStopLabels[run.categorization.aiStoppedBecause] ?? run.categorization.aiStoppedBecause) : null
   return <div className="automation-lastrun" aria-label={label}>
-    <p>{label}: <span className={`badge ${stateBadge(run.state)}`}>{runStateLabels[run.state]}</span>{' '}
+    <p>{label}: <Tag tone={stateTone(run.state)}>{runStateLabels[run.state]}</Tag>{' '}
       <span className="meta">{runTriggerLabels[run.trigger]} · início {whenSp(run.startedAt)} · {run.finishedAt ? `duração ${durationText(run.durationSeconds)}` : 'sem término registrado'}{run.scope ? ` · ${run.scope}` : ''}</span></p>
     <p className="meta">{countsText(run)}</p>
     {failure && <p className="meta" role="status">{failure}</p>}
@@ -78,7 +79,7 @@ export function AutomationCards({ workspaceId, overview, onChanged, onOpenConnec
 
     <section className="card automation-card" aria-labelledby="automation-sync-title">
       <h4 id="automation-sync-title">Sincronização bancária</h4>
-      <p><span className={`badge ${sync.state === 'Scheduled' ? 'badge--sync-completed' : sync.state === 'Running' ? 'badge--sync-running' : ''}`}>{syncStateText[sync.state]}</span>
+      <p><Tag>{syncStateText[sync.state]}</Tag>
         {sync.connectionsNeedingAttention > 0 && <span className="meta"> · {sync.connectionsNeedingAttention} conexão(ões) precisam de atenção</span>}</p>
       <dl className="card-overview__facts">
         <div><dt>Conexões com conta integrada</dt><dd>{sync.connections}</dd></div>
@@ -110,7 +111,7 @@ export function AutomationCards({ workspaceId, overview, onChanged, onOpenConnec
 
     <section className="card automation-card" aria-labelledby="automation-ai-title">
       <h4 id="automation-ai-title">Categorização com IA</h4>
-      <p><span className={`badge ${ai.status === 'Available' ? 'badge--sync-completed' : 'badge--sync-failed'}`}>{ai.status === 'TemporaryError' ? 'Agente com erro temporário' : ai.available ? `Agente disponível${ai.model ? ` (${ai.model})` : ''}` : 'Agente indisponível'}</span>{' '}
+      <p><Tag tone={ai.status === 'Available' ? 'neutral' : 'danger'}>{ai.status === 'TemporaryError' ? 'Agente com erro temporário' : ai.available ? `Agente disponível${ai.model ? ` (${ai.model})` : ''}` : 'Agente indisponível'}</Tag>{' '}
         <span className="meta">{categorizationStateText[categorization.state]}</span></p>
       {aiReason && <p className="meta" role="status">{aiReason} A categorização local (regras e categoria do banco) continua funcionando.</p>}
       <dl className="card-overview__facts">

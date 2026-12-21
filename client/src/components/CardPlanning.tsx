@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Tag } from './ui/Tag'
 import { getObligationProjection, type MonthlyProjection, type ObligationProjection } from '../api/cardProjection'
 import { formatBrlDecimal } from '../money'
 import { formatMonthYear, todayInSaoPaulo } from '../dates'
@@ -66,7 +67,7 @@ function Month({ item }: { item: MonthlyProjection }) {
     <td className="estimated">{formatBrlDecimal(item.estimatedCommitments)}</td>
     <td>{formatBrlDecimal(item.paid)}</td>
     <td><strong>{formatBrlDecimal(item.remaining)}</strong></td>
-    <td>{item.coverage.complete ? <span className="badge badge--cycle-closed">Completos</span> : <span className="badge badge--estimated">Parciais</span>}</td>
+    <td>{item.coverage.complete ? <Tag>Completos</Tag> : <Tag tone="warning">Parciais</Tag>}</td>
   </tr>
 }
 
@@ -86,7 +87,7 @@ function Grouping({ data, kind }: { data: ObligationProjection; kind: 'payer' | 
   return <div className="card-planning__scroll"><table className="card-planning__table">
     <thead><tr><th scope="col">{kind === 'payer' ? 'Conta pagadora' : 'Cartão'}</th>{data.items.map(item => <th scope="col" key={item.month}>{formatMonthYear(`${item.month}-01`)}</th>)}</tr></thead>
     <tbody>{[...rows.entries()].map(([id, row]) => <tr key={id}>
-      <th scope="row">{row.label}{row.scope && <span className={`badge badge--${row.scope.toLowerCase()}`}>{row.scope}</span>}</th>
+      <th scope="row">{row.label}{row.scope && <Tag>{row.scope}</Tag>}</th>
       {data.items.map(item => <td key={item.month}>{formatBrlDecimal(row.cells.get(item.month) ?? '0.00')}</td>)}
     </tr>)}</tbody>
   </table></div>

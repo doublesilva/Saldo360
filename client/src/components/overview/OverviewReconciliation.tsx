@@ -1,4 +1,5 @@
 import type { OverviewReconciliation as Reconciliation } from '../../api/overview'
+import { Tag } from '../ui/Tag'
 import { formatDate } from '../../money'
 import { money } from './overviewText'
 
@@ -15,7 +16,7 @@ export function OverviewReconciliation({ reconciliation }: { reconciliation: Rec
       const pending = account.explainedByPending
       return <li key={account.accountId}>
         <p className="ov-reconciliation__head"><strong>{account.name}</strong><span className="ov-meta">Posição de {formatDate(account.cutoffDate)}</span>
-          <span className={`ov-tag${differs ? ' ov-tag--warning' : ' ov-tag--ok'}`}>{!differs ? 'Confere' : pending ? 'Diferença explicada' : 'Diferença em aberto'}</span></p>
+          <Tag tone={differs ? 'warning' : 'neutral'}>{!differs ? 'Confere' : pending ? 'Diferença explicada' : 'Diferença em aberto'}</Tag></p>
         <dl>
           <div><dt>Banco</dt><dd className="ov-mono">{money(account.bank)}</dd></div>
           <div><dt>Calculado</dt><dd className="ov-mono">{money(account.calculated)}</dd></div>

@@ -2,12 +2,8 @@
    Layout fluido por container (a largura real ao lado do menu), sem rolagem horizontal de 360 a 1920 px; nenhum valor é truncado (quebra de linha em vez de
    reticências). Estado nunca depende só da cor: há sempre texto (tags, "Vencido", "Excesso"). */
 
-/* Compartilhado com Orçamento e Projeção (fora de .ov). */
+/* Compartilhado com Orçamento e Projeção (fora de .ov). As etiquetas são o componente Tag (components/ui). */
 .ov-stale { opacity: .6; transition: opacity .15s; }
-.ov-tag { display: inline-block; padding: .1rem .55rem; border: 1px solid var(--border); border-radius: 999px; font-size: .8125rem; font-weight: 600; color: var(--muted); white-space: normal; }
-.ov-tag--danger { color: var(--fail); border-color: var(--fail); }
-.ov-tag--warning { color: var(--warning); border-color: var(--warning); }
-.ov-tag--ok { color: var(--ok); border-color: var(--ok); }
 
 .ov {
   --ov-card: var(--surface); --ov-fg: var(--text); --ov-muted: var(--muted); --ov-muted-bg: var(--surface-muted); --ov-border: var(--border);
@@ -23,10 +19,9 @@
 .ov ul { padding: 0; list-style: none; }
 .ov button { min-height: 2.25rem; border-radius: var(--ov-radius); border-color: var(--ov-border); background: var(--ov-card); color: var(--ov-fg); font-size: .875rem; }
 .ov .button--primary { background: var(--ov-primary); border-color: var(--ov-primary); color: var(--ov-primary-fg); font-weight: 650; }
-.ov .ov-tag { border-color: var(--ov-border); color: var(--ov-muted); font-size: .75rem; padding: 0 .45rem; }
-.ov .ov-tag--danger { color: var(--ov-danger); border-color: var(--ov-danger); }
-.ov .ov-tag--warning { color: var(--ov-warning); border-color: var(--ov-warning); }
-.ov .ov-tag--ok { color: var(--ov-positive); border-color: var(--ov-positive); }
+.ov .tag { border-color: var(--ov-border); color: var(--ov-muted); }
+.ov .tag--danger { color: var(--ov-danger); border-color: var(--ov-danger); }
+.ov .tag--warning { color: var(--ov-warning); border-color: var(--ov-warning); }
 
 /* Texto e números */
 .ov-meta { color: var(--ov-muted); font-size: .8125rem; line-height: 1.4; overflow-wrap: anywhere; }
@@ -263,7 +258,7 @@
 .ov-recent__table td { padding: .65rem .5rem; border-top: 1px solid var(--ov-border); vertical-align: top; overflow-wrap: anywhere; }
 .ov-recent__table td strong { font-weight: 550; }
 .ov-recent__table td small { display: block; color: var(--ov-muted); font-size: .75rem; }
-.ov-recent__table .ov-tag { margin-top: .25rem; }
+.ov-recent__table .tag { margin-top: .25rem; }
 .ov-recent__table .ov-num, .ov-recent__table td:first-child { text-align: right; white-space: nowrap; }
 .ov-recent__table td:first-child { text-align: left; }
 .ov-recent__table .ov-narrow { display: none; }

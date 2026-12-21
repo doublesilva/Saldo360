@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Tag, type TagTone } from './ui/Tag'
 import { listAccounts, type FinancialAccount } from '../api/accounts'
 import { listCategories, type CategoryType, type FinancialCategory } from '../api/categories'
 import {
@@ -323,8 +324,8 @@ export function Planned({
 /** Situação decidida pelo servidor; o que ainda está por vir não precisa de aviso. */
 function SituationBadge({ planned, today }: { planned: PlannedTransaction; today: string }) {
   if (planned.situation === 'Pending') return null
-  const styled: Partial<Record<PlannedTransaction['situation'], string>> = { Overdue: ' badge--overdue', Realized: ' badge--realized', Cancelled: ' badge--cancelled' }
-  return <span className={`badge${styled[planned.situation] ?? ''}`}>{bankScheduleLabel(planned, today) ?? plannedSituationLabels[planned.situation]}</span>
+  const tones: Partial<Record<PlannedTransaction['situation'], TagTone>> = { Overdue: 'danger' }
+  return <Tag tone={tones[planned.situation]}>{bankScheduleLabel(planned, today) ?? plannedSituationLabels[planned.situation]}</Tag>
 }
 
 /**

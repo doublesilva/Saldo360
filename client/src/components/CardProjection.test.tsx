@@ -41,7 +41,7 @@ describe('CardOverview', () => {
     expect(within(article).getByText('Itaú PF (PF)')).toBeTruthy() // PJ pago pela conta PF: a titularidade do cartão continua PJ
     const invoice = within(article).getByLabelText('Fatura 2026-10')
     expect(within(invoice).getByText('Fechada pelo banco')).toBeTruthy()
-    expect(within(invoice).getByText('Parcialmente paga')).toBeTruthy()
+    expect(within(invoice).getByText('Paga em parte')).toBeTruthy()
     expect(within(invoice).getByText('Divergente do total do banco')).toBeTruthy()
     expect(text(invoice)).toContain('R$ 500,00') // total bancário
     expect(text(invoice)).toContain('R$ 230,00') // total projetado pelo Saldo360
@@ -75,7 +75,7 @@ describe('CardOverview', () => {
     const invoice = screen.getByLabelText('Fatura 2026-11')
     expect(text(invoice)).toContain('R$ 130,00')
     expect(text(invoice)).toMatch(/2 parcela\(s\) restante\(s\) sem evidência/)
-    expect(screen.getAllByText('Provisória').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('O valor ainda pode mudar').length).toBeGreaterThan(0)
   })
 
   it('consulta a competência escolhida no backend e não soma nada no navegador', async () => {

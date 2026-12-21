@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Tag } from './ui/Tag'
 import { listAccounts, primaryAccountOf, type FinancialAccount } from '../api/accounts'
 import type { CategoryType } from '../api/categories'
 import { cancelPlannedTransfer } from '../api/plannedTransfers'
@@ -840,7 +841,7 @@ export function FinancialCalendarEvents({
                 {item.source === 'OverdraftCharge' && <span>Estimado pela taxa da conta; sai quando o banco debitar</span>}
                 {item.category && <span>{item.category.name}{item.category.isActive ? '' : ' (inativa)'}</span>}
               </div>
-              <span className={`badge badge--calendar-${item.status.toLowerCase()}`}>{bankScheduleLabel(item, todayInSaoPaulo()) ?? statusLabels[item.status]}</span>
+              <Tag tone={item.status === 'Overdue' ? 'danger' : 'neutral'}>{bankScheduleLabel(item, todayInSaoPaulo()) ?? statusLabels[item.status]}</Tag>
               {item.source === 'Transfer' && item.plannedTransferId && item.allowedActions?.includes('CancelPlannedTransfer') && onCancelPlannedTransfer && (
                 <button type="button" onClick={() => onCancelPlannedTransfer(item.plannedTransferId!)}>Cancelar previsão de transferência</button>
               )}

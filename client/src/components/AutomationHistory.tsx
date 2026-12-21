@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Tag } from './ui/Tag'
 import {
   failureLabels, listAutomationRuns, runKindLabels, runStateLabels, runTriggerLabels, type AutomationRun, type RunKind, type RunPage, type RunState,
 } from '../api/pluggyAutomation'
@@ -69,7 +70,7 @@ export function AutomationHistory({ workspaceId, refreshKey, initialKind = '' }:
           return <li key={`${run.kind}-${run.id}`} className="automation-history__item">
             <div className="automation-history__head">
               <strong>{runKindLabels[run.kind]}</strong>
-              <span className={`badge ${run.state === 'Completed' ? 'badge--sync-completed' : run.state === 'Failed' ? 'badge--sync-failed' : 'badge--sync-running'}`}>{runStateLabels[run.state]}</span>
+              <Tag tone={run.state === 'Failed' ? 'danger' : 'neutral'}>{runStateLabels[run.state]}</Tag>
               <span className="meta">{runTriggerLabels[run.trigger]}</span>
             </div>
             <dl className="card-overview__facts">

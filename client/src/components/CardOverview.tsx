@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Tag } from './ui/Tag'
 import {
   basisLabels, cycleLabels, getInvoiceOverview, paymentStateLabels, syncLabels,
   type CardInvoiceView, type CardOverviewItem, type InvoiceOverview,
@@ -56,8 +57,8 @@ function CardSummary({ card, onOpenCard }: { card: CardOverviewItem; onOpenCard?
   return <article className="card-overview__card" aria-label={card.name}>
     <header>
       <h4>{card.name}</h4>
-      {card.scope && <span className={`badge badge--${card.scope.toLowerCase()}`}>Cartão {card.scope}</span>}
-      <span className="badge">{card.origin === 'Pluggy' ? 'Origem: Pluggy' : 'Origem: Manual'}</span>
+      {card.scope && <Tag>Cartão {card.scope}</Tag>}
+      <Tag>{card.origin === 'Pluggy' ? 'Origem: Pluggy' : 'Origem: Manual'}</Tag>
     </header>
     <p className="meta">{card.issuer}{card.lastFour ? ` · •••• ${card.lastFour}` : ''} · {syncLabels[card.sync.status] ?? card.sync.status}{card.sync.lastSyncedAt ? ` em ${formatDate(card.sync.lastSyncedAt.slice(0, 10))}` : ''}</p>
     <dl className="card-overview__facts">
@@ -78,10 +79,10 @@ const hasCredit = (invoice: CardInvoiceView) => Number.parseFloat(invoice.credit
 export function InvoiceRow({ invoice }: { invoice: CardInvoiceView }) {
   return <section className="card-invoice" aria-label={`Fatura ${invoice.competence}`}>
     <div className="card-invoice__dims" aria-label="Estado da fatura">
-      <span className={`badge badge--cycle-${invoice.cycle.toLowerCase()}`} title="Fechamento">{cycleLabels[invoice.cycle]}</span>
-      <span className={`badge badge--pay-${invoice.paymentState.toLowerCase()}`} title="Pagamento">{paymentStateLabels[invoice.paymentState]}</span>
-      <span className="badge" title="Conciliação">{billReconciliationLabels[invoice.reconciliation] ?? invoice.reconciliation}</span>
-      {invoice.provisional && <span className="badge badge--estimated">Provisória</span>}
+      <Tag title="Fechamento">{cycleLabels[invoice.cycle]}</Tag>
+      <Tag tone={invoice.paymentState === 'Partial' || invoice.paymentState === 'Overpaid' || (invoice.paymentState === 'Unpaid' && invoice.cycle === 'Closed') ? 'warning' : 'neutral'} title="Pagamento">{paymentStateLabels[invoice.paymentState]}</Tag>
+      <Tag title="Conciliação">{billReconciliationLabels[invoice.reconciliation] ?? invoice.reconciliation}</Tag>
+      {invoice.provisional && <Tag tone="warning">O valor ainda pode mudar</Tag>}
     </div>
     <p className="meta">Fecha {formatDate(invoice.closing)} · vence {formatDate(invoice.due)} · {basisLabels[invoice.basis]}</p>
     <dl className="invoice-totals card-invoice__totals">

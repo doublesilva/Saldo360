@@ -223,7 +223,7 @@ describe('PluggyAccountPanel', () => {
     // Fechada pelo banco, divergente e não paga: o fechamento não depende da conciliação.
     expect(text).toContain('Fatura com fechamento em 10/10/2026 e vencimento em 17/10/2026: Fechada pelo banco · Não paga · Divergente do total do banco. Banco R$ 235,00 · importado R$ 230,00 · diferença R$ 5,00 (a soma importada difere do total do banco)')
     expect(text).toContain('Fechada pelo banco · Paga · Conciliada com o banco. Banco R$ 100,00 · importado R$ 100,00 · pago (registrado) R$ 100,00')
-    expect(text).toContain('Fechada pelo banco · Parcialmente paga · Conciliação incompleta. Banco R$ 300,00 · importado R$ 120,00 · diferença R$ 180,00 · pago (registrado) R$ 150,00 (há itens pendentes ou em revisão nesta fatura)')
+    expect(text).toContain('Fechada pelo banco · Paga em parte · Conciliação incompleta. Banco R$ 300,00 · importado R$ 120,00 · diferença R$ 180,00 · pago (registrado) R$ 150,00 (há itens pendentes ou em revisão nesta fatura)')
     expect(text).toContain('Aberta · Não paga · Conciliação não verificada')
     expect(text).not.toContain('Saldo calculado pelo Saldo360')
   })

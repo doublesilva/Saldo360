@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Tag } from './ui/Tag'
 import type { FinancialAccount } from '../api/accounts'
 import {
   cancelPlannedTransfer, createPlannedTransfer, linkPlannedTransfer, listPlannedTransfers, plannedTransferStatusLabels, unlinkPlannedTransfer, type PlannedTransfer,
@@ -77,7 +78,7 @@ export function PlannedTransfers({ workspaceId, accounts, onChanged }: { workspa
               </div>
               <div className="transaction__meta meta">
                 <span>{formatDate(item.dueDate)}</span>
-                <span className="badge">{plannedTransferStatusLabels[item.status]}</span>
+                <Tag>{plannedTransferStatusLabels[item.status]}</Tag>
                 {item.status === 'Realized' && <span>{item.linkOrigin === 'UserConfirmed' ? 'Associada por você à transferência realizada' : 'Associada automaticamente à transferência realizada'}</span>}
               </div>
               {(item.status === 'Planned' || item.status === 'Overdue') && item.candidates.length > 0 && (

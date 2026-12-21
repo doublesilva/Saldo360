@@ -1,4 +1,5 @@
 import type { FinancialGoal, GoalProgress } from '../../api/goals'
+import { Tag } from '../ui/Tag'
 import { formatBrlDecimal } from '../../money'
 import { barPercent, deadlineInfo, goalStanding, goalStatusLabels, goalTypeLabels, percentLabel, priorityLabels, standingLabels } from './goalText'
 
@@ -9,7 +10,7 @@ export function GoalProgressBar({ name, progress }: { name: string; progress: Go
   return <div className="goal-progress">
     <div className="goal-progress__head">
       <strong>{percentLabel(progress.progressPercentage)}</strong>
-      <span className={`badge goal-standing goal-standing--${standing.toLowerCase()}`}>{standingLabels[standing]}</span>
+      <Tag tone={standing === 'Unavailable' ? 'warning' : 'neutral'}>{standingLabels[standing]}</Tag>
     </div>
     <div className="goal-progress__track" role="progressbar" aria-label={`Progresso de ${name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(barPercent(progress.progressPercentage))}
       aria-valuetext={`${percentLabel(progress.progressPercentage)}: ${formatBrlDecimal(progress.allocatedAmount)} de ${formatBrlDecimal(progress.targetAmount)}`}>
@@ -27,7 +28,7 @@ export function GoalCard({ goal, progress, today, selected, onOpen }: { goal: Fi
   return <li className={`goal-card goal-card--${goal.status.toLowerCase()}`} aria-label={`Objetivo ${goal.name}`}>
     <div className="goal-card__head">
       <button type="button" className="goal-card__open" aria-expanded={selected} onClick={onOpen}><strong>{goal.name}</strong></button>
-      <span className="badge goal-status">{goalStatusLabels[goal.status] ?? goal.status}</span>
+      <Tag>{goalStatusLabels[goal.status] ?? goal.status}</Tag>
     </div>
     <p className="meta">{goalTypeLabels[goal.goalType] ?? goal.goalType} · {priorityLabels[goal.priority] ?? goal.priority}</p>
     <GoalProgressBar name={goal.name} progress={progress} />

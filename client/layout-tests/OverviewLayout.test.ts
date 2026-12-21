@@ -45,8 +45,8 @@ describe('Responsividade da Visão Geral', () => {
     for (const token of ['--ov-card: var(--surface)', '--ov-fg: var(--text)', '--ov-border: var(--border)', '--ov-primary: var(--accent)', '--ov-danger: var(--fail)', '--ov-radius: var(--radius-panel)']) expect(css).toContain(token)
     expect(css).toMatch(/\.ov-mono\s*\{[^}]*font-family:\s*var\(--ov-mono\)/)
     expect(css).not.toMatch(/^:root/m)
-    // As etiquetas continuam globais: Orçamento e Projeção as usam fora do dashboard.
-    expect(css).toMatch(/^\.ov-tag\s*\{/m); expect(css).toMatch(/^\.ov-stale\s*\{/m)
+    // As etiquetas são o componente Tag (global); no dashboard só trocam para as cores do próprio painel.
+    expect(css).toMatch(/^\.ov \.tag\s*\{/m); expect(css).not.toMatch(/\.ov-tag\b/); expect(css).toMatch(/^\.ov-stale\s*\{/m)
   })
 
   it('últimos lançamentos medem a própria largura (no celular ficam fora da coluna principal) e a escolha de categoria não alarga a tabela', () => {

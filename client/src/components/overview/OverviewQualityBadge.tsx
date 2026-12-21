@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { Tag } from '../ui/Tag'
 import type { BankSource, DashboardOverview } from '../../api/overview'
 import type { PlanActualDashboard } from '../../api/planActual'
 import { OverviewSyncHealth, OverviewSyncLine } from './OverviewSync'
@@ -54,7 +55,7 @@ export function OverviewQualityBadge({ quality, plan, loading, short, source, op
       {origin}
       {!quality ? null : points.length === 0 ? <p className="ov-meta">Nenhum ponto parcial nos dados deste mês.</p>
         : <ul className="ov-quality-badge__list">{points.map(point => <li key={point.key}>
-          <strong>{point.label}</strong> <span className="ov-tag ov-tag--warning">{point.state === 'Partial' ? 'Parcial' : 'Indisponível'}</span>
+          <strong>{point.label}</strong> <Tag tone="warning">{point.state === 'Partial' ? 'Parcial' : 'Indisponível'}</Tag>
           <p className="ov-meta">{point.reasons.length > 0 ? point.reasons.join(' ') : 'A cobertura disponível limita a conferência deste bloco.'}</p>
         </li>)}</ul>}
     </section>}

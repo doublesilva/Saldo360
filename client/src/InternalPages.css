@@ -57,7 +57,6 @@
 .internal-page .amount--income { color: var(--ok); }
 .internal-page :where(.amount--negative, .status--down, .field-error) { color: var(--fail); }
 .internal-page .amount--transfer { color: var(--accent); }
-.internal-page :where(.badge, .budget-badge) { display: inline-block; border-radius: .4rem; padding: .2rem .5rem; line-height: 1.5; }
 .internal-page :where(.operational-feedback, .notice) { padding: 1rem; border: 1px solid var(--border); border-radius: var(--page-radius); background: var(--surface); }
 .internal-page .operational-feedback--error { border-inline-start: 3px solid var(--fail); }
 .internal-page .operational-feedback--loading { border-inline-start: 3px solid var(--accent); }

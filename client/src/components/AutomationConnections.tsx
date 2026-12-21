@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Tag } from './ui/Tag'
 import { listIntegrationConnections, listLinks, type AccountLink } from '../api/pluggyIntegration'
 import type { PluggyConnection } from '../api/pluggyPoc'
 import type { AutomationOverview } from '../api/pluggyAutomation'
@@ -55,7 +56,7 @@ export function AutomationConnections({ workspaceId, refreshKey, overview, onCha
           return <li key={connection.id} className="automation-connection" aria-label={`Conexão ${name}`}>
             <header>
               <strong>{name}</strong>{connection.label && connection.institution ? <span className="meta"> · {connection.institution}</span> : null}{' '}
-              <span className={`badge ${needsAuthorization(connection.state) || connection.state === 'Error' ? 'badge--sync-failed' : 'badge--sync-completed'}`}>{connectionStates[connection.state] ?? connection.state}</span>
+              <Tag tone={needsAuthorization(connection.state) || connection.state === 'Error' ? 'danger' : 'neutral'}>{connectionStates[connection.state] ?? connection.state}</Tag>
             </header>
             <dl className="card-overview__facts">
               <div><dt>Cadastrada em</dt><dd>{day(connection.createdAt)}</dd></div>
@@ -68,7 +69,7 @@ export function AutomationConnections({ workspaceId, refreshKey, overview, onCha
             {links.length === 0
               ? <p className="meta">Nenhuma conta ou cartão vinculado a esta conexão ainda. Vincule em Contas → Integração bancária.</p>
               : <ul className="automation-connection__links" aria-label={`Contas e cartões de ${name}`}>{links.map(link => <li key={link.id}>
-                <span className="badge">{linkKindLabel[link.kind]}</span> {link.displayName}
+                <Tag>{linkKindLabel[link.kind]}</Tag> {link.displayName}
                 <span className="meta"> · {link.lastSyncedAt ? `sincronizada em ${dateTime(link.lastSyncedAt)}` : 'ainda não sincronizada'}{link.status !== 'Active' ? ` · ${link.status === 'ConsentExpired' ? 'autorização expirada' : 'requer atenção'}` : ''}</span>
               </li>)}</ul>}
           </li>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Tag, type TagTone } from './ui/Tag'
 import { describeSyncError, getSyncMonitor, intervalSourceLabels, syncStatusLabels, triggerLabels, type SyncConnection, type SyncMonitor } from '../api/pluggySyncStatus'
 import { syncConnection } from '../api/pluggyPoc'
 import { toUserMessage } from '../api/apiErrors'
@@ -6,6 +7,9 @@ import { syncHealthLabel, syncHealthNextStep, syncHealthQueryFailed, syncHealthR
 import { formatDate } from '../money'
 import { OperationalError, OperationalLoading } from './OperationalFeedback'
 import '../CardProjection.css'
+
+/** Só atenção (falta algo) e problema (falhou) ganham cor; concluída e em andamento ficam neutras. */
+const syncTones: Partial<Record<string, TagTone>> = { Failed: 'danger', ConsentExpired: 'danger', CompletedWithErrors: 'warning', SourceNotUpdated: 'warning', NeverSynced: 'warning' }
 
 const dateTime = (iso: string | null) => iso ? `${formatDate(iso.slice(0, 10))} ${new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })}` : '—'
 const duration = (seconds: number | null) => seconds === null ? '—' : seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`
@@ -70,7 +74,7 @@ function Connection({ workspaceId, connection, autoEnabled, highlighted, focusTi
   return <li className={`card-installments__chain${highlighted ? ' pluggy-sync__item--highlight' : ''}`} aria-current={highlighted || undefined} aria-label={`Sincronização de ${connection.label ?? connection.institution ?? 'conexão'}`}>
     <div>
       <h5 ref={title} tabIndex={-1} className="pluggy-sync__title">{connection.label ?? connection.institution ?? 'Conexão'}</h5>{' '}
-      <span className={`badge badge--sync-${connection.status.toLowerCase()}`}>{syncStatusLabels[connection.status]}</span>{' '}
+      <Tag tone={syncTones[connection.status]}>{syncStatusLabels[connection.status]}</Tag>{' '}
       <span className="meta">{connection.integratedAccounts} conta(s)/cartão(ões) integrado(s)</span>
     </div>
     {connection.health && <div className="pluggy-sync__health" data-state={connection.health.state}>

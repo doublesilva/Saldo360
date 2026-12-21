@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { Tag } from '../ui/Tag'
 import { detailedCompositionCodes, type FinancialDecision, type MonthlyAmounts, type MonthlyComponent, type MonthlyResult } from '../../api/overview'
 import type { PlanActualDashboard, PlanActualScopeChoice } from '../../api/planActual'
 import { formatDate } from '../../money'
@@ -27,7 +28,7 @@ export function OverviewResult({ competence, result, decision, plan, block, chil
   return <section className="ov-card ov-result" aria-labelledby="ov-result-title" aria-busy={block.loading || undefined}>
     <header className="ov-card__head">
       <div><h3 id="ov-result-title">Resultado do mês</h3><p className="ov-meta">{periodRange(competence)}</p></div>
-      {kind && <span className="ov-tag">{periodLabels[kind]}</span>}
+      {kind && <Tag>{periodLabels[kind]}</Tag>}
     </header>
     {block.error ? <OperationalError error={block.error} onRetry={block.retry} retryLabel="Recarregar o resultado" />
       : block.loading ? <ResultSkeleton />
@@ -56,7 +57,7 @@ function ResultBody({ result, decision, plan }: { result: MonthlyResult; decisio
       <p className="ov-label">{highlightLabel[result.periodKind]}</p>
       <FinancialAmount className="ov-result__value" value={main} />
       <p className="ov-result__status"><span className={`ov-status ov-status--${statusTone[result.status]}`}><span aria-hidden="true">{statusSymbol[result.status]}</span> {resultStatusText[result.status]}</span>
-        {result.state === 'Partial' && <span className="ov-tag ov-tag--warning">Parcial</span>}</p>
+        {result.state === 'Partial' && <Tag tone="warning">Parcial</Tag>}</p>
       {result.periodKind === 'Current' && <dl className="ov-result__split">
         <div><dt>Realizado até hoje</dt><dd className={`ov-mono${isNegative(result.result.realized) ? ' ov-negative' : ''}`}>{money(result.result.realized)}</dd></div>
         <div><dt>Ainda previsto no mês</dt><dd className={`ov-mono${isNegative(result.result.pending) ? ' ov-negative' : ''}`}>{money(result.result.pending)}</dd></div>
@@ -71,14 +72,14 @@ function ResultBody({ result, decision, plan }: { result: MonthlyResult; decisio
         <h4 className="ov-label">Saldo bancário observado</h4>
         <FinancialAmount className="ov-kpi__value" value={bank} />
         <p className="ov-kpi__caption">{bank === null ? 'O banco ainda não informou o saldo.' : decision?.context.bankPositionDate ? `Posição do banco em ${formatDate(decision.context.bankPositionDate)}` : 'Informado pelo banco'}
-          {isNegative(bank) && <> · <span className="ov-tag ov-tag--danger">Saldo negativo</span></>}</p>
+          {isNegative(bank) && <> · <Tag tone="danger">Saldo negativo</Tag></>}</p>
       </article>
       <article className="ov-kpi" aria-label={past ? 'Saldo no fechamento' : 'Saldo projetado no fechamento'}>
         <h4 className="ov-label">{past ? 'Saldo no fechamento' : 'Saldo projetado no fechamento'}</h4>
         {closing === undefined ? <Skeleton width="70%" height="1.4rem" />
           : <FinancialAmount className="ov-kpi__value" value={closing} />}
         <p className="ov-kpi__caption">{closing === null && plan ? explainReasons(plan.situation.reasons)[0] ?? 'Ainda não é possível calcular.' : past ? 'Saldo realizado no último dia do mês' : 'Projeção: não é o saldo do banco'}
-          {isNegative(closing) && <> · <span className="ov-tag ov-tag--danger">Saldo negativo</span></>}</p>
+          {isNegative(closing) && <> · <Tag tone="danger">Saldo negativo</Tag></>}</p>
       </article>
     </div>
 
@@ -130,7 +131,7 @@ function Bridge({ result, past }: { result: MonthlyResult; past: boolean }) {
   const bridge = result.bridge
   if (past) return null
   return <details className="ov-details ov-bridge">
-    <summary>Do saldo observado ao fechamento projetado{bridge.state === 'Partial' && <span className="ov-tag ov-tag--warning">Parcial</span>}</summary>
+    <summary>Do saldo observado ao fechamento projetado{bridge.state === 'Partial' && <Tag tone="warning">Parcial</Tag>}</summary>
     {bridge.state === 'Unavailable' ? <OperationalUnavailable reasons={bridge.reasons} />
       : <>
         <dl className="ov-bridge__rows">

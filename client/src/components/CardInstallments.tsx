@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Tag } from './ui/Tag'
 import { chainStatusLabels, getProjectedInstallments, originLabels, type CardInstallments as CardInstallmentsData, type InstallmentChain } from '../api/cardProjection'
 import { formatBrlDecimal, formatDate } from '../money'
 import { OperationalError, OperationalLoading, OperationalPartial } from './OperationalFeedback'
@@ -40,7 +41,7 @@ export function CardInstallments({ workspaceId, cardId, refreshKey = 0 }: { work
 
 function Chain({ chain }: { chain: InstallmentChain }) {
   return <li className="card-installments__chain">
-    <div><strong>{chain.description}</strong> <span className="badge">{chainStatusLabels[chain.status]}</span> {chain.estimated > 0 && <span className="badge badge--estimated">{chain.estimated} estimada(s)</span>}</div>
+    <div><strong>{chain.description}</strong> <Tag>{chainStatusLabels[chain.status]}</Tag> {chain.estimated > 0 && <Tag tone="warning">{chain.estimated} estimada(s)</Tag>}</div>
     <p className="meta">{chain.total} parcelas de {formatBrlDecimal(chain.amount)}</p>
     {chain.originalDescription && chain.originalDescription !== chain.description && <p className="meta">Descrição original do banco: {chain.originalDescription}</p>}
     {chain.unprojected > 0 && <p className="meta" role="status">{chain.unprojected} parcela(s) restante(s) sem evidência para projetar: não entram no total.</p>}

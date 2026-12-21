@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Tag } from '../ui/Tag'
 import { toUserMessage } from '../../api/apiErrors'
 import type { FinancialCategory } from '../../api/categories'
 import {
@@ -114,7 +115,7 @@ export function RecurringBudgetPanel({ workspaceId, competence, categories, refr
           <div className="rbp__main">
             <strong>{label}</strong>
             <span className="rbp__amount" data-unavailable={!defined || undefined}>{defined ? formatBrlDecimal(target.amount!) : target.removed ? 'Sem meta neste mês' : 'Sem meta configurada'}</span>
-            <span className={`ov-tag${target.origin === 'Inherited' ? ' ov-tag--ok' : target.origin === 'Customized' ? ' ov-tag--warning' : ''}`}>{originText(target)}</span>
+            <Tag>{originText(target)}</Tag>
           </div>
           {targetHint[target.target] && <p className="meta">{targetHint[target.target]}</p>}
           {run && defined && <p className="meta">Consumo {formatBrlDecimal(run.consumed)} · {isPositiveAmount(run.exceededAmount) ? `Excedido em ${formatBrlDecimal(run.exceededAmount)}` : `Disponível ${formatBrlDecimal(run.available)}`}</p>}
@@ -128,7 +129,7 @@ export function RecurringBudgetPanel({ workspaceId, competence, categories, refr
         </li>
       })}
       {budget.outsideCardsTarget !== null && <li className="rbp__row rbp__row--derived">
-        <div className="rbp__main"><strong>{targetLabel.OutsideCards}</strong><span className="rbp__amount">{formatBrlDecimal(budget.outsideCardsTarget)}</span><span className="ov-tag">Calculado</span></div>
+        <div className="rbp__main"><strong>{targetLabel.OutsideCards}</strong><span className="rbp__amount">{formatBrlDecimal(budget.outsideCardsTarget)}</span><Tag>Calculado</Tag></div>
         <p className="meta">{targetHint.OutsideCards}</p></li>}
     </ul>}
 

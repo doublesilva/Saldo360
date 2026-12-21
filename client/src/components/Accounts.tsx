@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { Tag } from './ui/Tag'
 import {
   ACCOUNT_INSTITUTION_MAX_LENGTH,
   ACCOUNT_NAME_MAX_LENGTH,
@@ -223,9 +224,9 @@ export function Accounts({
             <li key={account.id} id={`account-${account.id}`} className={account.isActive ? 'account' : 'account account--inactive'}>
               <div className="account__title">
                 <span className="account__name">{account.name}</span>
-                <span className={`badge badge--${account.financialScope.toLowerCase()}`}>{account.financialScope}</span>
-                <span className="badge">{account.origin === 'Pluggy' ? 'Origem: Pluggy' : 'Origem: Manual'}</span>
-                {account.isPrimary && <span className="badge badge--primary">Conta principal</span>}
+                <Tag>{account.financialScope}</Tag>
+                <Tag>{account.origin === 'Pluggy' ? 'Origem: Pluggy' : 'Origem: Manual'}</Tag>
+                {account.isPrimary && <Tag>Conta principal</Tag>}
               </div>
               <details className="account__detail" open={openIds.has(account.id)} onToggle={(event) => setOpen(account.id, event.currentTarget.open)}>
               <summary>Detalhes, conciliação e ações</summary>

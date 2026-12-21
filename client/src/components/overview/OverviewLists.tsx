@@ -1,4 +1,5 @@
 import type { OverviewAccounts, OverviewCommitments, OverviewGoals, OverviewRecent } from '../../api/overview'
+import { Tag } from '../ui/Tag'
 import { formatDate } from '../../money'
 import { todayInSaoPaulo } from '../../dates'
 import { OperationalError, OperationalLoading } from '../OperationalFeedback'
@@ -116,7 +117,7 @@ export function OverviewRecent({ recent, onOpenAll, workspaceId, onClassified, .
             <tbody role="rowgroup">{recent.items.map(item => <tr key={item.id} role="row">
               <td role="cell" className="ov-mono ov-muted ov-recent__date">{formatDate(item.date).slice(0, 5)}</td>
               <td role="cell" className="ov-recent__desc"><strong>{item.description}</strong><small className="ov-narrow">{item.categoryName ?? 'Sem categoria'} · {item.accountName}</small>
-                {item.awaitingClassification && <span className="ov-tag ov-tag--warning">Aguardando classificação</span>}
+                {item.awaitingClassification && <Tag tone="warning">Aguardando classificação</Tag>}
                 {item.awaitingClassification && classifiable && <OverviewClassify workspaceId={workspaceId!} transactionId={item.id} description={item.description} type={item.type}
                   categories={categories} onClassified={onClassified!} />}</td>
               <td role="cell" className="ov-wide">{item.categoryName ?? 'Sem categoria'}</td>

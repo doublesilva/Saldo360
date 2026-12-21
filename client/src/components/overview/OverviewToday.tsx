@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Tag } from '../ui/Tag'
 import type { DashboardOverview, FinancialDecision } from '../../api/overview'
 import type { OverdraftScenario } from '../../api/monthlyPlan'
 import { Icon } from '../Icon'
@@ -75,7 +76,7 @@ export function OverviewToday({ data, loading, outlook, competence, onNavigate }
       <summary>
         <h3 id="ov-today-title" className="ov-card__title">{current ? 'Hoje' : 'Situação do mês'}</h3>
         <span className={`ov-today__brief ${color}`}>{label}</span>
-        {verdict?.quality === 'Preliminary' && <span className="ov-tag ov-tag--warning">Preliminar</span>}
+        {verdict?.quality === 'Preliminary' && <Tag tone="warning">Preliminar</Tag>}
         <Icon name="chevron" />
       </summary>
       <div className="ov-today__body">

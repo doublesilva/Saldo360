@@ -37,7 +37,7 @@ describe('PluggySyncPanel', () => {
     render(<PluggySyncPanel workspaceId="w" />)
 
     const item = await screen.findByRole('listitem', { name: 'Sincronização de Itaú PF' })
-    expect(within(item).getByText('Sincronização concluída', { selector: '.badge' })).toBeTruthy()
+    expect(within(item).getByText('Sincronização concluída', { selector: '.tag' })).toBeTruthy()
     expect(text(within(item).getByText('Próxima sincronização').nextElementSibling)).toBe('30/10/2026 07:30')
     expect(text(within(item).getByText('Última sincronização bem-sucedida').nextElementSibling)).toBe('29/10/2026 07:30')
     expect(text(within(item).getByText('Última execução').nextElementSibling)).toBe('1 min 15 s · 12 novo(s), 3 atualizado(s)')
@@ -63,11 +63,11 @@ describe('PluggySyncPanel', () => {
     expect(within(screen.getByRole('listitem', { name: 'Sincronização de Expirada' })).getByRole('alert').textContent).toContain('autorização desta conexão expirou')
     expect(text(screen.getByRole('listitem', { name: 'Sincronização de Quase' }))).toContain('A autorização vence em 02/11/2026')
     const failed = screen.getByRole('listitem', { name: 'Sincronização de Falhou' })
-    expect(within(failed).getByText('Falha na sincronização', { selector: '.badge' })).toBeTruthy()
+    expect(within(failed).getByText('Falha na sincronização', { selector: '.tag' })).toBeTruthy()
     expect(text(failed)).toContain('a Pluggy demorou a responder (2 falhas seguidas)')
     expect(text(screen.getByRole('listitem', { name: 'Sincronização de Parada' }))).toContain('A instituição ainda não trouxe dados novos')
     expect(text(screen.getByRole('listitem', { name: 'Sincronização de Parada' }))).toContain('o Saldo360 verifica de novo sozinho') // automática ligada
-    expect(within(screen.getByRole('listitem', { name: 'Sincronização de Parcial' })).getByText('Concluída com erros', { selector: '.badge' })).toBeTruthy()
+    expect(within(screen.getByRole('listitem', { name: 'Sincronização de Parcial' })).getByText('Concluída com erros', { selector: '.tag' })).toBeTruthy()
   })
 
   it('"Sincronizar agora" usa a sincronização existente, mostra o progresso e recarrega o estado', async () => {

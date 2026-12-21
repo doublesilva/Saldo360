@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { Tag } from '../ui/Tag'
 import { FinancialAmount } from '../FinancialAmount'
 import { archiveBudgetTarget, updateBudgetTarget, type FinancialBudgetTarget, type FinancialBudgetTargetExecution } from '../../api/budgets'
 import { decimalToInput, formatBrlDecimal, formatBrlExact, parseAmount } from '../../money'
@@ -29,8 +30,8 @@ export function BudgetTargetCard({ workspaceId, budgetId, target, run, title, ca
     <div className="budget-target__header">
       <div><h3>{title}{target.category && !target.category.isActive && <span className="meta"> (inativa)</span>}</h3><span className="meta">Meta {formatBrlDecimal(run.planned)}</span></div>
       {run.coverage.noCards
-        ? <span className="budget-badge">Sem cartões cadastrados</span>
-        : <span className={`budget-badge budget-badge--${run.status}`}><span aria-hidden="true">{statusIcons[run.status]}</span> {statusLabels[run.status]}</span>}
+        ? <Tag tone="warning">Sem cartões cadastrados</Tag>
+        : <Tag tone={run.status === 'Exceeded' ? 'danger' : run.status === 'WithinBudget' ? 'neutral' : 'warning'}><span aria-hidden="true">{statusIcons[run.status]}</span> {statusLabels[run.status]}</Tag>}
     </div>
     <div className="budget-target__values">
       <span>Consumo <FinancialAmount as="strong" value={run.consumed} /></span>

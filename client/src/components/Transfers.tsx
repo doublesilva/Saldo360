@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Tag } from './ui/Tag'
 import { listAccounts, type FinancialAccount } from '../api/accounts'
 import { PlannedTransfers } from './PlannedTransfers'
 import {
@@ -199,9 +200,9 @@ export function Transfers({ workspaceId, onChanged }: { workspaceId: string; onC
                 <div className="transaction__meta meta">
                   <span>{formatDate(transfer.transferDate)}</span>
                   <span>{transfer.description}</span>
-                  {transfer.isCancelled && <span className="badge badge--cancelled">Cancelada</span>}
+                  {transfer.isCancelled && <Tag>Cancelada</Tag>}
                   {transfer.integration && (
-                    <span className="badge badge--realization">Integração bancária · {linkOriginLabels[transfer.integration.origin] ?? transfer.integration.origin}</span>
+                    <Tag>Integração bancária · {linkOriginLabels[transfer.integration.origin] ?? transfer.integration.origin}</Tag>
                   )}
                 </div>
                 {!transfer.isCancelled && (
