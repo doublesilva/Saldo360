@@ -5,6 +5,7 @@ import { archiveBudgetTarget, updateBudgetTarget, type FinancialBudgetTarget, ty
 import { decimalToInput, formatBrlDecimal, formatBrlExact, parseAmount } from '../../money'
 import { percentText } from '../overview/overviewText'
 import { BudgetBar } from '../ui/BudgetBar'
+import { ActionMenu } from '../ui/ActionMenu'
 import { BudgetComposition } from './BudgetComposition'
 import { groupHints, statusIcons, statusLabels } from './budgetText'
 
@@ -62,12 +63,14 @@ export function BudgetTargetCard({ workspaceId, budgetId, target, run, title, ca
       ? <TargetEditForm workspaceId={workspaceId} budgetId={budgetId} target={target} title={title} onDone={() => { setEditing(false); onChanged() }} onCancel={() => setEditing(false)} onError={onNotice} />
       : <div className="budget-target__actions">
         <button type="button" aria-expanded={open} onClick={onToggle}>{open ? 'Fechar composição' : 'Abrir composição'}</button>
-        {canEdit && <button type="button" onClick={() => setEditing(true)}>Editar</button>}
-        {canEdit && <button type="button" disabled={busy} onClick={() => {
-          if (!window.confirm(`Arquivar a meta ${title} (${formatBrlExact(target.plannedAmount)})? Isso retira a meta do orçamento, sem cancelar despesas.`)) return
-          setBusy(true)
-          void archiveBudgetTarget(workspaceId, budgetId, target.id).then((result) => result.ok ? onChanged() : onNotice(result.message)).finally(() => setBusy(false))
-        }}>Arquivar meta</button>}
+        {canEdit && <ActionMenu label={`meta ${title}`} actions={[
+          { label: 'Editar', onSelect: () => setEditing(true) },
+          { label: 'Arquivar meta', destructive: true, disabled: busy, onSelect: () => {
+            if (!window.confirm(`Arquivar a meta ${title} (${formatBrlExact(target.plannedAmount)})? Isso retira a meta do orçamento, sem cancelar despesas.`)) return
+            setBusy(true)
+            void archiveBudgetTarget(workspaceId, budgetId, target.id).then((result) => result.ok ? onChanged() : onNotice(result.message)).finally(() => setBusy(false))
+          } },
+        ]} />}
       </div>}
     {open && <BudgetComposition workspaceId={workspaceId} budgetId={budgetId} targetId={target.id} version={version} onReviewClassification={onReviewClassification} />}
   </article>

@@ -227,14 +227,14 @@ describe('FinancialBudgetsPage — metas fixas, todos os cartões e categorias',
     render(<FinancialBudgetsPage workspaceId="f1" initialCompetence="2026-10" />)
     const card = await screen.findByRole('article', { name: 'Meta Todos os cartões' })
 
-    fireEvent.click(within(card).getByRole('button', { name: 'Editar' }))
+    fireEvent.click(within(card).getByRole('button', { name: 'Mais ações: meta Todos os cartões' })); fireEvent.click(within(card).getByRole('menuitem', { name: 'Editar' }))
     fireEvent.change(within(card).getByLabelText('Valor do limite de Todos os cartões'), { target: { value: '4.500,00' } })
     fireEvent.click(within(card).getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(writes(calls)).toHaveLength(1))
     expect(writes(calls)[0].init!.method).toBe('PUT')
     expect(body(writes(calls)[0])).toEqual({ name: 'Todos os cartões', plannedAmount: '4500.00' })
 
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Arquivar meta' }))[0])
+    fireEvent.click((await screen.findAllByRole('button', { name: /^Mais ações: meta / }))[0]); fireEvent.click(screen.getByRole('menuitem', { name: 'Arquivar meta' }))
     await waitFor(() => expect(calls.some((c) => c.init?.method === 'DELETE')).toBe(true))
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('sem cancelar despesas'))
   })
@@ -418,7 +418,7 @@ describe('FinancialBudgetsPage — Acompanhamento do mês', () => {
     const before = summaryCalls()
     target = '4500.00'
     const card = await screen.findByRole('article', { name: 'Meta Todos os cartões' })
-    fireEvent.click(within(card).getByRole('button', { name: 'Editar' }))
+    fireEvent.click(within(card).getByRole('button', { name: 'Mais ações: meta Todos os cartões' })); fireEvent.click(within(card).getByRole('menuitem', { name: 'Editar' }))
     fireEvent.change(within(card).getByLabelText('Valor do limite de Todos os cartões'), { target: { value: '4.500,00' } })
     fireEvent.click(within(card).getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(summaryCalls()).toBeGreaterThan(before))

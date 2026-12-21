@@ -1811,17 +1811,6 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
 .recurrence-figures article { display: grid; gap: .2rem; padding: .8rem; border: 1px solid var(--border); border-radius: .6rem; background: var(--surface); }
 .recurrence-figures span, .recurrence-figures small { color: var(--muted); font-size: .85rem; }
 .recurrence-figures strong { font-family: var(--font-number, inherit); font-size: 1.35rem; font-variant-numeric: tabular-nums; }
-.recurrence-table__scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: .6rem; }
-.recurrence-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
-.recurrence-table th, .recurrence-table td { padding: .6rem .75rem; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; white-space: nowrap; }
-.recurrence-table thead th { color: var(--muted); font-size: .8rem; font-weight: 600; }
-.recurrence-table tbody tr:last-child > * { border-bottom: 0; }
-.recurrence-table tbody th { white-space: normal; min-width: 11rem; font-weight: 400; }
-.recurrence-table tbody th small { display: block; color: var(--muted); font-size: .8rem; }
-.recurrence-table__amount { text-align: right !important; font-variant-numeric: tabular-nums; }
-.recurrence-table__row--selected { background: var(--surface-muted); }
-.recurrence-table__open { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
-.recurrence-table__open:hover { text-decoration: underline; }
 .recurrence-switch { min-height: 2rem; padding: .1rem .7rem; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: .85rem; }
 .recurrence-switch[aria-checked="true"] { border-color: var(--accent); color: var(--accent); }
 .recurrence-details { display: grid; gap: .8rem; border: 1px solid var(--border); border-radius: .6rem; padding: 1rem; }

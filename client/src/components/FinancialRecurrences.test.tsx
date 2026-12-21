@@ -72,6 +72,20 @@ describe('FinancialRecurrences', () => {
     expect(screen.getByRole('button', { name: 'Antiga' })).toBeTruthy()
   })
 
+  it('lista com quantidade do filtro; no detalhe, só Editar fica à vista e as ações raras ficam em "Mais ações"', async () => {
+    mockApi([recurrence]); render(<FinancialRecurrences workspaceId="f1" />)
+    expect(await screen.findByText('1 recorrência em “Ativas”')).toBeTruthy()
+    fireEvent.click((await screen.findByRole('button', { name: 'Internet' })).closest('tr')!.querySelector('td') as HTMLElement) // a linha inteira abre o detalhe
+    const details = await screen.findByRole('heading', { level: 2, name: 'Internet' })
+    const actions = details.closest('article') as HTMLElement
+    expect(within(actions).getByRole('button', { name: 'Editar' })).toBeTruthy()
+    expect(within(actions).queryByRole('button', { name: 'Arquivar' })).toBeNull(); expect(within(actions).queryByRole('button', { name: 'Encerrar' })).toBeNull()
+    fireEvent.click(within(actions).getByRole('button', { name: 'Mais ações: Internet' }))
+    expect(within(actions).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Pausar', 'Encerrar', 'Arquivar'])
+    fireEvent.click(within(actions).getByRole('menuitem', { name: 'Pausar' }))
+    await waitFor(() => expect(calls.some(call => call.url.endsWith('/r1/pause') && call.method === 'POST')).toBe(true))
+  })
+
   it('pausa na própria linha e recarrega a tabela e os números', async () => {
     mockApi([recurrence])
     render(<FinancialRecurrences workspaceId="f1" />)
