@@ -46,7 +46,7 @@ it('remounts financial state after success, keeps workspace and reconsults the e
   const calls = api(); render(<PersonalFinance />)
   await screen.findByRole('heading', { name: 'Personal' })
   fireEvent.click(screen.getByRole('button', { name: 'Área Ajustes' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Configurações' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Configurações' })) // o destino Ajustes abre a lista; com a suíte em paralelo o redesenho pode atrasar
   fireEvent.change(await open(), { target: { value: 'APAGAR ORÇAMENTO' } })
   const before = calls.filter(c => c.url.includes('/financial-dashboard/overview?')).length
   fireEvent.click(screen.getByRole('button', { name: 'Apagar dados financeiros' }))
