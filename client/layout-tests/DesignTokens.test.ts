@@ -54,11 +54,25 @@ describe('Tokens semânticos (FINUX-29)', () => {
         expect(contrast(resolve(tokens, '--on-accent'), resolve(tokens, '--accent'))).toBeGreaterThanOrEqual(4.5)
         for (const surface of surfaces) expect(contrast(resolve(tokens, '--focus'), resolve(tokens, surface)), `foco sobre ${surface}`).toBeGreaterThanOrEqual(3)
       })
+      it('o contorno de campo e botão tem 3:1 sobre as superfícies (WCAG 1.4.11)', () => {
+        for (const surface of surfaces) expect(contrast(resolve(tokens, '--border-control'), resolve(tokens, surface)), `--border-control sobre ${surface}`).toBeGreaterThanOrEqual(3)
+      })
       it('as séries dos gráficos são distinguíveis do fundo (3:1, elemento gráfico)', () => {
         for (const name of textOnSurface.slice(6)) expect(contrast(resolve(tokens, name), resolve(tokens, '--surface')), name).toBeGreaterThanOrEqual(3)
       })
     })
   }
+
+  it('o menu do aplicativo usa tokens com contraste de texto (4,5:1)', () => {
+    const shell = themes['shell autenticado']
+    for (const [text, background] of [['--nav-text', '--nav-bg'], ['--nav-hover-text', '--nav-hover'], ['--nav-active-text', '--nav-active'], ['--muted', '--nav-bg'], ['--accent', '--nav-group-active']]) {
+      expect(contrast(resolve(shell, text), resolve(shell, background)), `${text} sobre ${background}`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('define os tokens de altura de controle, sombra, camada e título (FINUX-51)', () => {
+    for (const token of ['--text-xl', '--control-height', '--control-height-compact', '--shadow-overlay', '--scrim', '--z-sticky', '--z-nav', '--z-popover', '--z-dialog']) expect(light[token], token).toBeTruthy()
+  })
 
   it('define escalas de espaçamento, raios e tipografia e números tabulares', () => {
     for (const token of ['--space-1', '--space-6', '--radius-control', '--radius-panel', '--radius-pill', '--text-xs', '--text-metric', '--font-number', '--action', '--state-danger']) expect(light[token], token).toBeTruthy()

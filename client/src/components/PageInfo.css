@@ -47,7 +47,7 @@
   border: 1px solid var(--border);
   border-radius: .75rem;
   background: var(--surface);
-  box-shadow: 0 .5rem 1.5rem rgb(15 23 42 / 16%);
+  box-shadow: var(--shadow-overlay);
   font-size: .9rem;
   line-height: 1.5;
 }

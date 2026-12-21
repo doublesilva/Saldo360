@@ -17,7 +17,7 @@
 .ov > *, .ov-grid > *, .ov-grid__main > *, .ov-grid__side > *, .ov-budget-area > * { min-width: 0; }
 .ov h2, .ov h3, .ov p, .ov dl, .ov dd, .ov ul { margin: 0; }
 .ov ul { padding: 0; list-style: none; }
-.ov button { min-height: 2.25rem; border-radius: var(--ov-radius); border-color: var(--ov-border); background: var(--ov-card); color: var(--ov-fg); font-size: .875rem; }
+.ov button { min-height: 2.25rem; border-radius: var(--ov-radius); border-color: var(--border-control); background: var(--ov-card); color: var(--ov-fg); font-size: .875rem; }
 .ov .button--primary { background: var(--ov-primary); border-color: var(--ov-primary); color: var(--ov-primary-fg); font-weight: 650; }
 .ov .tag { border-color: var(--ov-border); color: var(--ov-muted); }
 .ov .tag--danger { color: var(--ov-danger); border-color: var(--ov-danger); }
@@ -46,17 +46,17 @@
 .ov-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 /* Sino de avisos (F7): a lista completa fica no cabeçalho; a página mostra só os dois primeiros. */
 .ov-bell { position: relative; }
-.ov .ov-bell__button { display: inline-flex; align-items: center; position: relative; border: 1px solid var(--ov-border); border-radius: var(--ov-radius); background: var(--ov-card); }
+.ov .ov-bell__button { display: inline-flex; align-items: center; position: relative; border: 1px solid var(--border-control); border-radius: var(--ov-radius); background: var(--ov-card); }
 .ov-bell__count { margin-left: .3rem; font-size: .75rem; font-weight: 700; }
 .ov-bell__button--urgent .ov-bell__count { color: var(--ov-danger); }
 .ov-bell__panel { position: absolute; right: 0; top: calc(100% + .4rem); z-index: 20; width: min(28rem, 92vw); max-height: 70vh; overflow: auto; padding: 1rem;
-  background: var(--ov-card); border: 1px solid var(--ov-border); border-radius: calc(var(--ov-radius) * 2); box-shadow: 0 12px 32px rgb(0 0 0 / .18); }
+  background: var(--ov-card); border: 1px solid var(--ov-border); border-radius: calc(var(--ov-radius) * 2); box-shadow: var(--shadow-overlay); }
 .ov-bell__panel:focus { outline: none; }
 .ov-bell__head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: .5rem; }
 .ov-bell__head h3 { margin: 0; font-size: 1rem; }
 /* Selo de qualidade dos dados (F10): uma linha no cabeçalho; os motivos abrem sob demanda. */
 .ov-quality-badge { position: relative; margin-top: .35rem; }
-.ov .ov-quality-badge__button { min-height: 1.9rem; padding: .15rem .6rem; border: 1px solid var(--ov-border); border-radius: 999px; background: none; color: var(--ov-muted); font-size: .8rem; }
+.ov .ov-quality-badge__button { min-height: 1.9rem; padding: .15rem .6rem; border: 1px solid var(--border-control); border-radius: 999px; background: none; color: var(--ov-muted); font-size: .8rem; }
 .ov .ov-quality-badge__button--partial { color: var(--ov-warning); border-color: currentColor; }
 .ov-quality-badge__panel { left: 0; right: auto; }
 .ov-quality-badge__list { display: grid; gap: .75rem; padding: 0; margin: .75rem 0 0; list-style: none; }
@@ -66,7 +66,7 @@
 .ov-month { display: flex; align-items: center; border: 1px solid var(--ov-border); border-radius: var(--ov-radius); background: var(--ov-card); }
 .ov-month .ov-icon-button { border: 0; background: none; color: var(--ov-muted); }
 .ov-month input, .ov-filters select { min-height: 2.25rem; color: var(--ov-fg); background: var(--ov-card); border: 0; font: inherit; font-size: .875rem; padding: 0 .4rem; box-sizing: border-box; color-scheme: dark; }
-.ov-filters select { border: 1px solid var(--ov-border); border-radius: var(--ov-radius); padding: 0 .6rem; max-width: 100%; }
+.ov-filters select { border: 1px solid var(--border-control); border-radius: var(--ov-radius); padding: 0 .6rem; max-width: 100%; }
 
 /* Cartões */
 .ov-card { background: var(--ov-card); border: 1px solid var(--ov-border); border-radius: var(--ov-radius); padding: 1.25rem; display: grid; gap: .9rem; align-content: start; }
@@ -201,7 +201,7 @@
 .ov-cat-other { background: var(--ov-cat-other); } .ov-cat-none { background: var(--ov-cat-none); }
 
 /* Diálogo "Ver todas" */
-.ov-dialog { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 1rem; background: rgb(0 0 0 / .6); }
+.ov-dialog { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 1rem; background: var(--scrim); }
 .ov-dialog__panel { display: grid; gap: 1rem; align-content: start; width: min(100%, 32rem); max-height: calc(100vh - 2rem); overflow-y: auto; padding: 1.25rem;
   background: var(--ov-card); border: 1px solid var(--ov-border); border-radius: var(--ov-radius); }
 
@@ -648,4 +648,4 @@
 
 /* Classificar na própria linha dos últimos lançamentos. */
 .ov-classify { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-top: .3rem; }
-.ov-classify select { width: 11rem; min-height: 2rem; max-width: 100%; padding: 0 .4rem; border: 1px solid var(--ov-border); border-radius: var(--ov-radius); background: var(--ov-card); color: var(--ov-fg); font: inherit; font-size: .8rem; }
+.ov-classify select { width: 11rem; min-height: 2rem; max-width: 100%; padding: 0 .4rem; border: 1px solid var(--border-control); border-radius: var(--ov-radius); background: var(--ov-card); color: var(--ov-fg); font: inherit; font-size: .8rem; }

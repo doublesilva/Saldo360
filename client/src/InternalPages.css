@@ -31,7 +31,7 @@
   font: inherit;
   color: var(--text);
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: .5rem;
   min-height: 2.75rem;
   max-width: 100%;

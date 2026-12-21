@@ -79,7 +79,7 @@
 .proj-chart svg { width: 100%; height: auto; max-height: 18rem; overflow: visible; }
 .proj-chart__zero { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3; }
 .proj-chart__selected { stroke: var(--border); stroke-width: 6; opacity: .45; }
-.proj-chart__axis { fill: var(--muted); font-size: 11px; }
+.proj-chart__axis { fill: var(--muted); font-size: calc(var(--text-xs) * var(--proj-unit, 1)); } /* compensa a escala do SVG: 12 px na tela */
 .proj-chart__hit { fill: transparent; cursor: pointer; }
 .proj-chart__hit:focus-visible { outline: 2px solid var(--accent); }
 .proj-series path { fill: none; stroke-width: 2.4; }

@@ -4,6 +4,7 @@
   --text: #1c1f24;
   --muted: #5f6672;
   --border: #dde1e7;
+  --border-control: #7a828f; /* campo e botão: 3:1 sobre as superfícies (WCAG 1.4.11); --border fica para divisores e painéis */
   --ok: #1a7f37;
   --fail: #c62828;
   --accent: #1f5fbf;
@@ -37,6 +38,15 @@
   --text-md: 1rem;
   --text-lg: 1.25rem;
   --text-metric: clamp(1.25rem, 2vw, 1.8rem);
+  --text-xl: 1.5rem;
+  --control-height: 2.75rem;
+  --control-height-compact: 2.25rem;
+  --shadow-overlay: 0 12px 32px rgb(0 0 0 / .35);
+  --scrim: rgb(0 0 0 / .55);
+  --z-sticky: 10;
+  --z-nav: 30;
+  --z-popover: 40;
+  --z-dialog: 100;
 
   color-scheme: light dark;
   font-family: var(--font-ui);
@@ -50,6 +60,7 @@
     --text: #e8eaed;
     --muted: #9aa1ad;
     --border: #2f343c;
+    --border-control: #737d8c;
     --ok: #4cc26b;
     --fail: #ef6b6b;
     --accent: #6ea8ff;
@@ -60,6 +71,7 @@
   }
 }
 
+small { font-size: max(var(--text-xs), .83em); }
 :where(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .saldo360-brand { inline-size: 2.25rem; block-size: 2.25rem; border-radius: var(--radius-control); object-fit: contain; flex: none; }
 .page-header__brand { display: flex; align-items: center; gap: var(--space-3); }
