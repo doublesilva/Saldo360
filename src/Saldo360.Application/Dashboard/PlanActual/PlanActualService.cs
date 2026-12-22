@@ -22,7 +22,7 @@ public sealed record ReviewFacts(IReadOnlyDictionary<Guid, int> InMonth, IReadOn
 /// <c>CardPayment</c> (pagamento de fatura) e, dentro dele, <c>HistoricalInvoicePayment</c> (fatura anterior ao corte de importação, que conta como despesa da conta).
 /// </summary>
 public sealed record RealizedMovementFact(Guid TransactionId, DateOnly Date, string Description, string? Account, string? Category, decimal Revenue, decimal NetExpense,
-    decimal Refund, decimal CardPayment, decimal HistoricalInvoicePayment);
+    decimal Refund, decimal CardPayment, decimal HistoricalInvoicePayment, decimal NonRevenue = 0m);
 /// <summary>Conexão Pluggy que alimenta uma conta bancária ou os cartões pagos por uma conta.</summary>
 public sealed record ConnectionLink(Guid ConnectionId, Guid? AccountId, Guid? CardPayerAccountId);
 

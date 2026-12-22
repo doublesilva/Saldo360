@@ -269,6 +269,8 @@ export function getBudgetSummary(workspaceId: string, competence: string, signal
 export type CompositionItemKind = 'Revenue' | 'PjRepasse' | 'Expense' | 'Refund' | 'HistoricalInvoicePayment' | 'CardInvoicePayment' | 'Transfer'
   | 'Planned' | 'Recurrence' | 'DebtInstallment' | 'BankScheduled' | 'OverdraftCharge' | 'ProjectedTax' | 'IncomeForecast' | 'ProjectedRepasse' | 'PlannedRepasse' | 'PlannedTransfer'
   | 'CardInvoice' | 'CardInvoiceScheduled'
+  // Só nos indicadores de decisão (neles, uma saída vem negativa).
+  | 'StartingBalance' | 'NonRevenue' | 'OverdraftDebited' | 'OverdraftRegistered' | 'CardPurchase' | 'CardAdjustment' | 'CardPending' | 'InvoiceDifference' | 'DebtPayment' | 'Adjustment'
 export interface CompositionItem { key: string; date: string; description: string; category: string | null; account: string | null; amount: string; kind: CompositionItemKind | string; estimated?: boolean }
 export interface CompositionItems {
   state: 'Complete' | 'Partial'; competence: string; code: string; total: string; official: string | null; items: CompositionItem[]

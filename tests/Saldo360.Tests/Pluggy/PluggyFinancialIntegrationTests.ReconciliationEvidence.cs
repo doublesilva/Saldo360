@@ -35,6 +35,33 @@ public sealed partial class PluggyFinancialIntegrationTests
         Assert.False(await WarnsAsync());
     }
 
+    /// <summary>FINUX-17: o disponível à vista só existe com o saldo conferido no banco; os itens vão do saldo de hoje ao menor saldo, e o que o reduz aparece como ajuste.</summary>
+    [Fact]
+    public async Task TheAmountFreeToSpendOpensThePathToTheLowestBalanceAndSaysWhatReducesIt()
+    {
+        var (c, account) = await ArrangeCleanHistoryAsync("finux17-disponivel");
+        var root = $"/api/financial-workspaces/{c.Workspace}";
+        var category = (await JsonOf(await PostAsync(c, $"{root}/categories", new { name = "Despesas sintéticas", type = "Expense" }))).GetProperty("id").GetGuid();
+        async Task<(string? Shown, JsonElement Part)> ReadAsync()
+        {
+            var shown = (await MonthOverviewAsync(c, "account", account)).GetProperty("decision").GetProperty("safeMargin").GetProperty("ownFundsAmount").GetString();
+            return (shown, await JsonGetAsync(c, $"{root}/financial-dashboard/composition-items?competence={MonthStart:yyyy-MM}&scope=account&accountId={account}&code=OwnFunds"));
+        }
+        async Task PlanAsync(decimal amount) => Assert.Equal(HttpStatusCode.Created, (await PostAsync(c, $"{root}/planned-transactions",
+            new { accountId = account, categoryId = category, type = "Expense", amount, dueDate = $"{Today:yyyy-MM-dd}", description = "Boleto" })).StatusCode);
+
+        await PlanAsync(1200m);
+        var (free, part) = await ReadAsync();
+        Assert.Equal(("3800.00", "Complete", "3800.00"), (free, Text(part, "state"), Text(part, "total")));
+        Assert.Equal([("StartingBalance", "5000.00"), ("Planned", "-1200.00")], part.GetProperty("items").EnumerateArray().Select(i => (Text(i, "kind"), Text(i, "amount"))));
+
+        await PlanAsync(4000m); // o saldo ficaria em -200: nada livre, e o ajuste diz por quê
+        (free, part) = await ReadAsync();
+        Assert.Equal(("0.00", "Complete", "0.00"), (free, Text(part, "state"), Text(part, "total")));
+        var adjustment = part.GetProperty("items").EnumerateArray().Last();
+        Assert.Equal(("Adjustment", "200.00", "O saldo ficaria negativo: nada livre para gastar"), (Text(adjustment, "kind"), Text(adjustment, "amount"), Text(adjustment, "description")));
+    }
+
     private async Task<JsonElement> MonthOverviewAsync(Ctx c, string scope, Guid? account = null) =>
         await JsonGetAsync(c, $"/api/financial-workspaces/{c.Workspace}/financial-dashboard/overview?competence={MonthStart:yyyy-MM}&scope={scope}" + (account is null ? "" : $"&accountId={account}"));
 

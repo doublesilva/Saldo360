@@ -6,6 +6,8 @@ import { formatDate } from '../../money'
 import { FinancialAmount } from '../FinancialAmount'
 import { Icon, type IconName } from '../Icon'
 import { OperationalError } from '../OperationalFeedback'
+import { IndicatorItems } from './IndicatorItems'
+import { indicatorIntro } from './indicatorIntro'
 import type { ResultBlock } from './OverviewResult'
 import { LoadingNote, TextReserve } from './OverviewSkeleton'
 import { explainReasons } from '../dataQualityText'
@@ -34,9 +36,9 @@ export function OverviewSummary({ competence, kind, result, decision, plan, plan
         : <Figure icon="coin" label={past ? 'Saldo de abertura' : `Saldo projetado no fim de ${monthName(competence, -1)}`} loading={balanceLoading} value={opening}
           caption={opening === null ? 'Ainda não é possível calcular' : past ? `Em ${formatDate(`${competence}-01`)} · calculado pelos lançamentos`
             : `Em ${formatDate(endOfMonth(`${addCalendarMonths(`${competence}-01`, -1)}`))} · saldo com que ${monthName(competence)} começa`} />}
-      <Figure icon="bars" label={past ? 'Saldo no fechamento' : 'Saldo bancário projetado'} loading={balanceLoading} value={closing}
+      <Figure icon="bars" label={past ? 'Saldo no fechamento' : 'Saldo bancário projetado'} loading={balanceLoading} value={closing} items="ProjectedClosing"
         caption={closing === null ? explainReasons(plan?.situation.reasons ?? [])[0] ?? 'Ainda não é possível calcular' : `Em ${formatDate(endOfMonth(`${competence}-01`))}${past ? ' · calculado pelos lançamentos' : ''}`} />
-      <Figure icon="target" label={past ? 'Resultado de caixa do mês' : 'Resultado de caixa projetado'} loading={loading} value={outcome} signed reserve={`${periodRange(competence)} · saldo inicial de -R$\u00a000.000,00`}
+      <Figure icon="target" label={past ? 'Resultado de caixa do mês' : 'Resultado de caixa projetado'} loading={loading} value={outcome} signed items="CashResult" reserve={`${periodRange(competence)} · saldo inicial de -R$\u00a000.000,00`}
         caption={outcome === null ? 'Ainda não é possível calcular' : <>{periodRange(competence)} · {opening !== null && !balanceLoading
           ? <>saldo inicial de <span className="ov-nowrap">{money(opening)}</span></> : 'entradas menos saídas de caixa'}</>} />
     </>}
@@ -53,7 +55,7 @@ function bankCaption(decision: FinancialDecision | null): string {
 }
 
 /** `reserve`: modelo do texto de apoio, para o cartão já nascer com a altura final (no resultado de caixa ele ocupa uma a três linhas, conforme a largura). */
-function Figure({ icon, label, value, caption, loading, reserve = 'Em 00/00/0000', signed = false }: { icon: IconName; label: string; value: string | null; caption: ReactNode; loading: boolean; reserve?: string; signed?: boolean }) {
+function Figure({ icon, label, value, caption, loading, reserve = 'Em 00/00/0000', signed = false, items }: { icon: IconName; label: string; value: string | null; caption: ReactNode; loading: boolean; reserve?: string; signed?: boolean; items?: string }) {
   return <article className="ov-card ov-kpi-card" aria-label={label}>
     <span className="ov-kpi-card__icon"><Icon name={icon} /></span>
     <div className="ov-kpi-card__body">
@@ -61,6 +63,7 @@ function Figure({ icon, label, value, caption, loading, reserve = 'Em 00/00/0000
       {loading ? <><LoadingNote>{`Carregando ${label.toLowerCase()}`}</LoadingNote><TextReserve className="ov-kpi-card__value" like="R$\u00a000.000,00" /><TextReserve className="ov-meta" like={reserve} /></> : <>
         <FinancialAmount className="ov-kpi-card__value" value={value} tone={signed && isPositiveAmount(value) ? 'income' : undefined} signed={signed} />
         <p className="ov-meta">{caption}</p>
+        {items && value !== null && <IndicatorItems code={items} label={label} intro={indicatorIntro[items]} />}
       </>}
     </div>
   </article>

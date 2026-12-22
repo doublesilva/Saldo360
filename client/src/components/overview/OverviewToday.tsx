@@ -3,6 +3,8 @@ import { Tag } from '../ui/Tag'
 import type { DashboardOverview, FinancialDecision } from '../../api/overview'
 import type { OverdraftScenario } from '../../api/monthlyPlan'
 import { Icon } from '../Icon'
+import { IndicatorItems } from './IndicatorItems'
+import { indicatorIntro } from './indicatorIntro'
 import type { Go } from './Overview'
 import { missingRateText, overdraftCostDetail, verdictText } from './decisionText'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
@@ -87,6 +89,7 @@ function MinimumBalance({ decision, consolidated }: { decision: FinancialDecisio
     <dd><span className={`ov-today__value ${minimum?.startsWith('-') ? 'ov-negative' : ''}`}>{money(minimum)}</span>
       {verdict?.minimumDate && <span className="ov-today__date"><Icon name="calendar" />{shortDate(verdict.minimumDate)}</span>}</dd>
     {consolidated && verdict?.accountName && <dd className="ov-meta">{verdict.accountName}</dd>}
+    {minimum && <dd><IndicatorItems code="MinimumBalance" label="Menor saldo previsto" intro={indicatorIntro.MinimumBalance} /></dd>}
   </dl>
 }
 
@@ -102,14 +105,14 @@ function TodayFacts({ decision, outlook, nowLabel }: { decision: FinancialDecisi
       <h4>{inOverdraft ? 'Uso do cheque especial' : 'Saldo'}</h4>
       {inOverdraft ? <Path from={usedToday} fromLabel={nowLabel} to={usedAtClosing} /> : <Path from={decision.context.bankBalance} fromLabel={nowLabel} to={decision.coverage.projectedClosing} />}
     </div>
-    {cost && <dl className="ov-today__part">
+    {cost && <div className="ov-today__part"><dl>
       <Row label="Juros e IOF no mês" note={cost.total !== null ? sentence(overdraftCostDetail(cost)) : missingRateText(cost)}>{cost.total !== null ? money(cost.total) : 'Não estimado'}</Row>
-    </dl>}
+    </dl>{cost.total !== null && <IndicatorItems code="OverdraftCost" label="Juros e IOF no mês" />}</div>}
     {inOverdraft && <OverdraftExit outlook={outlook} knownExitDate={decision.recovery.projectedExitDate} />}
     <div className="ov-today__available">
       <Icon name="wallet" />
       <dl><dt>Disponível para gastar à vista</dt><dd className="ov-today__value">{own !== null ? money(own) : 'Indisponível'}</dd></dl>
-      {own === null && <p className="ov-meta">{availabilityReason(decision)}</p>}
+      {own === null ? <p className="ov-meta">{availabilityReason(decision)}</p> : <IndicatorItems code="OwnFunds" label="Disponível para gastar à vista" intro={indicatorIntro.OwnFunds} />}
     </div>
   </>
 }

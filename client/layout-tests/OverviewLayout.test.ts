@@ -69,7 +69,7 @@ describe('Responsividade da Visão Geral', () => {
 describe('Composição Folio', () => {
   it('coloca os quatro níveis do painel no topo, o selo de qualidade no cabeçalho e as conferências no nível Investigar, no fim', () => {
     const page = src('components/overview/Overview.tsx')
-    const view = page.slice(page.indexOf('return <div className="ov"'))
+    const view = page.slice(page.indexOf('<div className="ov" aria-live'))
     const inOrder = (text: string, tags: string[]) => {
       const order = tags.map(tag => text.indexOf(tag))
       expect(order.every(index => index >= 0)).toBe(true)

@@ -38,13 +38,12 @@ public static class EssentialCoverageCalculator
         IReadOnlySet<Guid> pfAccounts, decimal? reserve)
     {
         if (essentialCategories.Count == 0) return Unavailable(Reasons.NoEssentialCategories);
-        var consumed = facts.Where(f => f.State is BudgetFactState.Realized or BudgetFactState.CardLaunched)
-            .Where(f => f.CardId is { } card ? cardPayers.TryGetValue(card, out var payer) && pfAccounts.Contains(payer) : f.AccountId is { } account && pfAccounts.Contains(account)).ToList();
+        var consumed = Consumed(facts, cardPayers, pfAccounts);
         var months = Enumerable.Range(0, WindowMonths).Select(first.AddMonths).ToList();
         // Mês sem nenhum gasto registrado é falta de histórico, não um mês de despesa zero: entraria na média para baixo.
         if (months.Any(month => !consumed.Any(f => InMonth(f, month)))) return Unavailable(Reasons.InsufficientHistory);
 
-        var essential = consumed.Where(f => f.CategoryId is { } id && essentialCategories.Contains(id)).ToList();
+        var essential = EssentialFacts(facts, essentialCategories, cardPayers, pfAccounts);
         var totals = months.Select(month => (Month: month, Total: essential.Where(f => InMonth(f, month)).Sum(f => f.Amount))).ToList();
         var lines = totals.Select(m => new EssentialMonthDto($"{m.Month.Year:0000}-{m.Month.Month:00}", PlanActualCalculator.Cents(m.Total))).ToList();
         var average = decimal.Round(totals.Sum(m => m.Total) / WindowMonths, 2, MidpointRounding.AwayFromZero);
@@ -58,25 +57,42 @@ public static class EssentialCoverageCalculator
         return new(uncategorized ? "Partial" : "Complete", PlanActualCalculator.Cents(average), coverage, lines, reasons);
     }
 
+    private static List<BudgetFact> Consumed(IReadOnlyList<BudgetFact> facts, IReadOnlyDictionary<Guid, Guid> cardPayers, IReadOnlySet<Guid> pfAccounts) =>
+        facts.Where(f => f.State is BudgetFactState.Realized or BudgetFactState.CardLaunched)
+            .Where(f => f.CardId is { } card ? cardPayers.TryGetValue(card, out var payer) && pfAccounts.Contains(payer) : f.AccountId is { } account && pfAccounts.Contains(account)).ToList();
+
+    /// <summary>Os gastos que formam a média essencial.</summary>
+    public static List<BudgetFact> EssentialFacts(IReadOnlyList<BudgetFact> facts, IReadOnlySet<Guid> essentialCategories, IReadOnlyDictionary<Guid, Guid> cardPayers, IReadOnlySet<Guid> pfAccounts) =>
+        Consumed(facts, cardPayers, pfAccounts).Where(f => f.CategoryId is { } id && essentialCategories.Contains(id)).ToList();
+
     private static bool InMonth(BudgetFact fact, DateOnly month) => fact.Date.Year == month.Year && fact.Date.Month == month.Month;
 }
 
 public sealed partial class DashboardOverviewService
 {
+    private sealed record EssentialBase(DateOnly First, IReadOnlyList<BudgetFact> Facts, IReadOnlyDictionary<Guid, string> CategoryPaths, IReadOnlySet<Guid> Essential,
+        IReadOnlyDictionary<Guid, Guid> Payers, IReadOnlySet<Guid> PfAccounts);
+
+    /// <summary>O que a cobertura lê; nulo sem categoria essencial marcada.</summary>
+    private async Task<EssentialBase?> ReadEssentialBaseAsync(Guid workspaceId, Guid userId, DateOnly today, CancellationToken ct)
+    {
+        var essential = (await categoryRepository.ListAsync(workspaceId, includeInactive: true, ct)).Where(c => c.Type == CategoryType.Expense && c.IsEssential).Select(c => c.Id).ToHashSet();
+        if (essential.Count == 0) return null;
+        var current = new DateOnly(today.Year, today.Month, 1);
+        var first = current.AddMonths(-EssentialCoverageCalculator.WindowMonths);
+        var (facts, paths) = await budgetFacts.ReadFactsAsync(workspaceId, first, current, ct);
+        var pf = (await accountService.ListAsync(workspaceId, userId, includeInactive: true, ct) ?? []).Where(a => a.FinancialScope == FinancialScope.PF).Select(a => a.Id).ToHashSet();
+        return new(first, facts, paths, essential, await CardPayersAsync(workspaceId, ct), pf);
+    }
+
     /// <summary>Vale para todas as contas PF e parte de hoje, não da competência nem da conta escolhidas. Sem categoria marcada, nenhum lançamento é lido.</summary>
     private async Task<OverviewEssentialsDto> BuildEssentialsAsync(Guid workspaceId, Guid userId, DateOnly today, OverviewGoalsDto goals, CancellationToken ct)
     {
         try
         {
-            var essential = (await categoryRepository.ListAsync(workspaceId, includeInactive: true, ct)).Where(c => c.Type == CategoryType.Expense && c.IsEssential).Select(c => c.Id).ToHashSet();
-            if (essential.Count == 0) return EssentialCoverageCalculator.Unavailable(EssentialCoverageCalculator.Reasons.NoEssentialCategories);
-            var current = new DateOnly(today.Year, today.Month, 1);
-            var first = current.AddMonths(-EssentialCoverageCalculator.WindowMonths);
-            var (facts, _) = await budgetFacts.ReadFactsAsync(workspaceId, first, current, ct);
-            var payers = (await cardRepository.ListAsync(workspaceId, includeArchived: true, ct)).Where(c => c.DefaultPaymentAccountId is not null).ToDictionary(c => c.Id, c => c.DefaultPaymentAccountId!.Value);
-            var pf = (await accountService.ListAsync(workspaceId, userId, includeInactive: true, ct) ?? []).Where(a => a.FinancialScope == FinancialScope.PF).Select(a => a.Id).ToHashSet();
+            if (await ReadEssentialBaseAsync(workspaceId, userId, today, ct) is not { } read) return EssentialCoverageCalculator.Unavailable(EssentialCoverageCalculator.Reasons.NoEssentialCategories);
             decimal? reserve = goals.EmergencyFund is { } fund ? decimal.Parse(fund.Allocated, CultureInfo.InvariantCulture) : null;
-            return EssentialCoverageCalculator.Build(first, facts, essential, payers, pf, reserve);
+            return EssentialCoverageCalculator.Build(read.First, read.Facts, read.Essential, read.Payers, read.PfAccounts, reserve);
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {

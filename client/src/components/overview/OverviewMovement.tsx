@@ -3,6 +3,8 @@ import { isNegativeDecimal, subtractMoneyDecimal } from '../../money'
 import type { PeriodKind } from './OverviewSummary'
 import { FinancialAmount } from '../FinancialAmount'
 import { Icon } from '../Icon'
+import { IndicatorItems } from './IndicatorItems'
+import { indicatorIntro } from './indicatorIntro'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
 import { isPositiveAmount, isZeroAmount, periodRange } from './overviewText'
 
@@ -30,8 +32,8 @@ export function OverviewMovement({ data, loading, competence, kind }: { data: Da
       <p className="ov-meta">{period}</p></div></header>
     {loading ? <><LoadingNote>Carregando a movimentação</LoadingNote><Skeleton width="100%" height="1.4rem" /><Skeleton width="80%" height="1rem" /><Skeleton width="100%" height="1.4rem" /></> : <>
       <div className="ov-movement__totals">
-        <Total side="in" label={future ? 'Receitas previstas' : 'Receitas recebidas'} value={income} />
-        <Total side="out" label={future ? 'Consumo previsto' : 'Consumo até hoje'} value={consumption} />
+        <Total side="in" label={future ? 'Receitas previstas' : 'Receitas recebidas'} value={income} items={future ? 'IncomePending' : 'IncomeRealized'} />
+        <Total side="out" label={future ? 'Consumo previsto' : 'Consumo até hoje'} value={consumption} items={future ? 'ProjectedConsumption' : 'Consumption'} />
       </div>
       <Bar income={income} consumption={consumption} />
       {fromPj && <div role="group" aria-label="Composição das receitas">
@@ -55,10 +57,11 @@ function Bar({ income, consumption }: { income: string | null; consumption: stri
   </div>
 }
 
-function Total({ side, label, value }: { side: 'in' | 'out'; label: string; value: string | null }) {
+function Total({ side, label, value, items }: { side: 'in' | 'out'; label: string; value: string | null; items: string }) {
   return <article className="ov-movement__total" aria-label={label}>
     <p className="ov-movement__label"><i className={`ov-movement__${side}`} aria-hidden="true" />{label}</p>
     <FinancialAmount as="strong" value={value} tone={side === 'in' ? 'income' : undefined} />
+    {value !== null && <IndicatorItems code={items} label={label} intro={indicatorIntro[items]} />}
   </article>
 }
 

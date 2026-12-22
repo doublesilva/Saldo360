@@ -226,6 +226,10 @@ public sealed class DashboardOverviewTests(PostgresFixture postgres) : PostgresA
         var covered = await Essentials();
         Assert.Equal(("Complete", "2.5"), (Text(covered, "state"), Text(covered, "coverageMonths")));
         Assert.Empty(Reasons(covered));
+
+        // FINUX-17: a média abre as despesas dos três meses fechados que ela divide por três.
+        var items = await GetAsync(s, $"{s.Root}/financial-dashboard/composition-items?code=EssentialSpending");
+        Assert.Equal(("Complete", "300.00", "300.00", 3), (Text(items, "state"), Text(items, "total"), Text(items, "official"), items.GetProperty("items").GetArrayLength()));
     }
 
     // ---- orçamento do mês ------------------------------------------------------------------------------------------------------

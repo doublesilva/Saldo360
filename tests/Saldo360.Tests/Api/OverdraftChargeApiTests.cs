@@ -187,6 +187,17 @@ public sealed class OverdraftChargeApiTests(PostgresFixture postgres) : Postgres
             Assert.Equal(("Calculated", "715.30", "715.30", "0.00", "0.00"), Parts(cost));
             Assert.Equal(JsonValueKind.Null, cost.GetProperty("nextDebitDate").ValueKind);
         }
+
+        // FINUX-17: o custo abre os encargos que o formam, com data e a marca do que ainda é estimativa.
+        async Task<JsonElement> Items(string month) => await GetAsync(s, $"financial-dashboard/composition-items?competence={month}&scope=account&accountId={s.Pf}&code=OverdraftCost");
+        var debited = await Items("2026-12");
+        Assert.Equal(("Complete", "715.30", "715.30"), (debited.GetProperty("state").GetString(), debited.GetProperty("total").GetString(), debited.GetProperty("official").GetString()));
+        Assert.Equal(("OverdraftDebited", "2026-12-15", false), (debited.GetProperty("items")[0].GetProperty("kind").GetString(), debited.GetProperty("items")[0].GetProperty("date").GetString(),
+            debited.GetProperty("items")[0].GetProperty("estimated").GetBoolean()));
+        var estimated = await Items("2027-01");
+        Assert.Equal("Complete", estimated.GetProperty("state").GetString());
+        Assert.Equal(["IOF do cheque especial", "Juros do cheque especial"], estimated.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("description").GetString()));
+        Assert.All(estimated.GetProperty("items").EnumerateArray(), i => Assert.True(i.GetProperty("estimated").GetBoolean()));
     }
 
     [Fact]

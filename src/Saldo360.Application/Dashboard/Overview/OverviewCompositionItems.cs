@@ -13,6 +13,7 @@ namespace Saldo360.Application.Dashboard.Overview;
 /// Um item de uma parte da composição do fluxo de caixa. <c>Amount</c> tem o sinal com que entra na parte (uma devolução reduz as despesas pagas, então é negativa).
 /// <c>Kind</c> realizado: Revenue, PjRepasse, Expense, Refund, HistoricalInvoicePayment, CardInvoicePayment ou Transfer. Previsto: Planned, Recurrence, DebtInstallment,
 /// BankScheduled, OverdraftCharge, ProjectedTax, IncomeForecast, ProjectedRepasse, PlannedRepasse, PlannedTransfer, CardInvoice ou CardInvoiceScheduled.
+/// Indicadores (FINUX-17): StartingBalance, NonRevenue, OverdraftDebited, OverdraftRegistered, CardPurchase, CardAdjustment, InvoiceDifference, CardPending, DebtPayment e Adjustment; neles, uma saída é negativa.
 /// <c>Estimated</c>: o valor é uma estimativa (juros do cheque especial, DAS, receita por horas, repasse projetado, fatura sem total do banco), não um valor conhecido.
 /// </summary>
 public sealed record CompositionItemDto(string Key, DateOnly Date, string Description, string? Category, string? Account, string Amount, string Kind, bool Estimated = false);
@@ -34,13 +35,14 @@ public sealed partial class DashboardOverviewService
     public async Task<PlanActualResult<CompositionItemsDto>> GetCompositionItemsAsync(Guid workspaceId, Guid userId, string? competence, string? scope, Guid? accountId, string? code,
         CancellationToken ct)
     {
-        var part = DetailedCompositionCodes.FirstOrDefault(c => string.Equals(c, code?.Trim(), StringComparison.OrdinalIgnoreCase));
+        var part = DetailedCompositionCodes.Concat(Indicators.All).FirstOrDefault(c => string.Equals(c, code?.Trim(), StringComparison.OrdinalIgnoreCase));
         if (part is null)
-            return new(PlanActualAccess.Invalid, null, new Dictionary<string, string[]> { ["code"] = [$"Use {string.Join(", ", DetailedCompositionCodes)}."] });
+            return new(PlanActualAccess.Invalid, null, new Dictionary<string, string[]> { ["code"] = [$"Use {string.Join(", ", DetailedCompositionCodes.Concat(Indicators.All))}."] });
         var resolved = await ResolveAsync(workspaceId, userId, competence, scope, accountId, ct);
         if (resolved.Error is { } error) return new(error.Access, null, error.Errors);
         var (month, requested, selected, today) = (resolved.Month!, resolved.Requested!, resolved.Selected, resolved.Today);
         _primaryAccountId = resolved.All.FirstOrDefault(a => a.IsPrimary)?.Id;
+        if (Indicators.All.Contains(part)) return new(PlanActualAccess.Allowed, await BuildIndicatorItemsAsync(workspaceId, userId, part, resolved, ct), null);
         var first = new DateOnly(int.Parse(month[..4], CultureInfo.InvariantCulture), int.Parse(month[5..], CultureInfo.InvariantCulture), 1);
         var last = first.AddMonths(1).AddDays(-1);
 
@@ -56,12 +58,8 @@ public sealed partial class DashboardOverviewService
             : await PendingItemsAsync(workspaceId, userId, part, first, last, today, selected, inScope, repasseSources, workspaceAccounts, ct);
 
         var ordered = items.OrderBy(i => i.Date).ThenByDescending(i => Dec(i.Amount)).ThenBy(i => i.Description, StringComparer.CurrentCultureIgnoreCase).ToList();
-        var total = ordered.Sum(i => Dec(i.Amount));
         var official = await OfficialCompositionAmountAsync(workspaceId, userId, month, requested, selected?.Id, part, ct);
-        var reasons = new List<string>();
-        if (official is null) reasons.Add("OfficialTotalUnavailable");
-        else if (Dec(official) != total) reasons.Add("UnexplainedDifference");
-        return new(PlanActualAccess.Allowed, new(reasons.Count == 0 ? "Complete" : "Partial", month, part, Money.Format(total), official, ordered, reasons), null);
+        return new(PlanActualAccess.Allowed, Compose(month, part, ordered, official), null);
     }
 
     private async Task<List<CompositionItemDto>> RealizedItemsAsync(Guid workspaceId, string part, DateOnly first, DateOnly last, FinancialAccountDto? selected,

@@ -56,6 +56,14 @@ public static class ExpenseDistributionCalculator
         public const string CardBasisDiffers = "CardBasisDiffers";
     }
 
+    /// <summary>
+    /// O consumo já realizado do escopo: cartão conta pela conta que paga a fatura; o resto, pela conta do lançamento. Parcela histórica conhecida do cartão é "pendente conhecida" em
+    /// Despesas do mês e fica de fora, para os dois totais conferirem.
+    /// </summary>
+    public static List<BudgetFact> Realized(IReadOnlyList<BudgetFact> facts, IReadOnlyDictionary<Guid, Guid> cardPayers, Guid? accountId) =>
+        facts.Where(f => f.State is BudgetFactState.Realized or BudgetFactState.CardLaunched && f.Origin != BudgetFactOrigin.CardKnownInstallment)
+            .Where(f => accountId is null || (f.CardId is { } card ? cardPayers.TryGetValue(card, out var payer) && payer == accountId : f.AccountId == accountId)).ToList();
+
     private static bool IsCardBucket(BudgetFact f) => f.Origin is BudgetFactOrigin.CardInstallment or BudgetFactOrigin.CardAdjustment;
 
     /// <summary>
@@ -66,9 +74,7 @@ public static class ExpenseDistributionCalculator
     public static ExpenseDistributionDto Build(string competence, IReadOnlyList<BudgetFact> facts, IReadOnlyDictionary<Guid, FinancialCategoryDto> categories,
         IReadOnlyDictionary<Guid, Guid> cardPayers, Guid? accountId, ExpenseReference? reference, int? top = null)
     {
-        // Parcela histórica conhecida do cartão é "pendente conhecida" em Despesas do mês: fica fora do realizado para os dois totais conferirem.
-        var realized = facts.Where(f => f.State is BudgetFactState.Realized or BudgetFactState.CardLaunched && f.Origin != BudgetFactOrigin.CardKnownInstallment)
-            .Where(f => accountId is null || (f.CardId is { } card ? cardPayers.TryGetValue(card, out var payer) && payer == accountId : f.AccountId == accountId)).ToList();
+        var realized = Realized(facts, cardPayers, accountId);
 
         (Guid? Id, string Name) MainOf(Guid? categoryId)
         {

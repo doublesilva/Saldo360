@@ -4,6 +4,8 @@ import { formatDate } from '../../money'
 import { FinancialAmount } from '../FinancialAmount'
 import { Icon } from '../Icon'
 import { Tag } from '../ui/Tag'
+import { IndicatorItems } from './IndicatorItems'
+import { indicatorIntro } from './indicatorIntro'
 import type { Go } from './Overview'
 import { LoadingNote, TextReserve } from './OverviewSkeleton'
 import { missingRateText, overdraftCostDetail, verdictText } from './decisionText'
@@ -38,19 +40,20 @@ export function OverviewVerdict({ data, loading, competence, onNavigate }: { dat
       </>}
     </div>
     <dl className="ov-verdict__facts">
-      <Fact label="Menor saldo previsto" loading={pending} value={minimum} note={[verdict?.minimumDate && `em ${formatDate(verdict.minimumDate)}`, consolidated && verdict?.accountName].filter(Boolean).join(' · ')} />
-      {(cost || pending) && <Fact label="Juros e IOF no mês" loading={pending} value={cost?.total ?? null} empty="Não estimado" note={cost && (cost.total !== null ? sentence(overdraftCostDetail(cost)) : missingRateText(cost))} />}
-      <Fact label="Disponível para gastar à vista" loading={pending} value={own} note={own === null && decision ? availabilityReason(decision) : null} />
+      <Fact label="Menor saldo previsto" loading={pending} value={minimum} note={[verdict?.minimumDate && `em ${formatDate(verdict.minimumDate)}`, consolidated && verdict?.accountName].filter(Boolean).join(' · ')} items="MinimumBalance" />
+      {(cost || pending) && <Fact label="Juros e IOF no mês" loading={pending} value={cost?.total ?? null} empty="Não estimado" note={cost && (cost.total !== null ? sentence(overdraftCostDetail(cost)) : missingRateText(cost))} items="OverdraftCost" />}
+      <Fact label="Disponível para gastar à vista" loading={pending} value={own} note={own === null && decision ? availabilityReason(decision) : null} items="OwnFunds" />
     </dl>
   </section>
 }
 
-function Fact({ label, value, note, loading, empty = 'Indisponível' }: { label: string; value: string | null; note?: ReactNode; loading: boolean; empty?: string }) {
+function Fact({ label, value, note, loading, empty = 'Indisponível', items }: { label: string; value: string | null; note?: ReactNode; loading: boolean; empty?: string; items: string }) {
   return <div>
     <dt>{label}</dt>
     {loading ? <><dd><TextReserve className="ov-verdict__value" like="R$ 00.000,00" /></dd><dd><TextReserve className="ov-meta" like="em 00/00/0000" /></dd></> : <>
       {value === null ? <dd className="ov-verdict__value ov-muted">{empty}</dd> : <FinancialAmount as="dd" className="ov-verdict__value" value={value} />}
       {note && <dd className="ov-meta">{note}</dd>}
+      {value !== null && <dd><IndicatorItems code={items} label={label} intro={indicatorIntro[items]} /></dd>}
     </>}
   </div>
 }

@@ -292,16 +292,26 @@ public static class FinancialDecisionCalculator
         if (rated.Any(input => !byAccount.TryGetValue(input.AccountId, out var account) || account.State == Unavailable))
             return withoutRate.Count == 0 ? null : new("RateNotInformed", null, null, null, null, null, null, null, withoutRate);
 
-        // O encargo vencido e ainda não debitado sai, no mínimo, hoje: a mesma regra da projeção.
-        DateOnly Due(DateOnly date, bool debited) => debited || date >= today ? date : today;
-        var rows = rated.SelectMany(input => (input.Snapshot.RegisteredOverdraftCharges ?? []).Select(c => (c.Kind, Date: Due(c.Date, c.Debited), c.Amount, Source: c.Debited ? "Debited" : "Registered"))
-                .Concat((input.Snapshot.ProjectedOverdraftCharges ?? []).Select(c => (c.Kind, c.Date, c.Amount, Source: "Estimated"))))
-            .Where(row => row.Date >= first && row.Date <= last).ToList();
+        var rows = rated.SelectMany(input => OverdraftCostRows(input.AccountId, input.Snapshot, first, last, today)).ToList();
         if (rows.Count == 0) return withoutRate.Count == 0 ? null : new("RateNotInformed", null, null, null, null, null, null, null, withoutRate);
-        string Sum(Func<(OverdraftChargeKind Kind, DateOnly Date, decimal Amount, string Source), bool> filter) => F(Cents(rows.Where(filter).Sum(row => row.Amount)));
+        string Sum(Func<OverdraftCostRow, bool> filter) => F(Cents(rows.Where(filter).Sum(row => row.Amount)));
         var ahead = rows.Where(row => row.Source != "Debited").ToList();
         return new(withoutRate.Count == 0 ? "Calculated" : "Partial", Sum(_ => true), Sum(r => r.Kind == OverdraftChargeKind.Interest), Sum(r => r.Kind == OverdraftChargeKind.Iof),
             Sum(r => r.Source == "Debited"), Sum(r => r.Source == "Registered"), Sum(r => r.Source == "Estimated"), ahead.Count == 0 ? null : ahead.Min(row => row.Date), withoutRate);
+    }
+
+    /// <summary>Um encargo do cheque especial na competência. <c>Source</c>: Debited (já lançado), Registered (conhecido, por debitar) ou Estimated.</summary>
+    public sealed record OverdraftCostRow(OverdraftChargeKind Kind, DateOnly Date, decimal Amount, string Source);
+
+    /// <summary>Os encargos que formam o custo da competência em uma conta; vazio sem a taxa cadastrada.</summary>
+    public static IReadOnlyList<OverdraftCostRow> OverdraftCostRows(Guid accountId, FinancialCalendarBalanceSnapshot snapshot, DateOnly first, DateOnly last, DateOnly today)
+    {
+        if (!snapshot.Accounts.Any(a => a.Id == accountId && a.OverdraftCharges is not null)) return [];
+        // O encargo vencido e ainda não debitado sai, no mínimo, hoje: a mesma regra da projeção.
+        DateOnly Due(DateOnly date, bool debited) => debited || date >= today ? date : today;
+        return (snapshot.RegisteredOverdraftCharges ?? []).Select(c => new OverdraftCostRow(c.Kind, Due(c.Date, c.Debited), c.Amount, c.Debited ? "Debited" : "Registered"))
+            .Concat((snapshot.ProjectedOverdraftCharges ?? []).Select(c => new OverdraftCostRow(c.Kind, c.Date, c.Amount, "Estimated")))
+            .Where(row => row.Date >= first && row.Date <= last).ToList();
     }
 
     // ---- Margem segura ---------------------------------------------------------------------------------------------------------------------------------------------

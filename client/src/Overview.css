@@ -199,10 +199,18 @@
 .ov-cat-5 { background: var(--ov-cat-5); } .ov-cat-6 { background: var(--ov-cat-6); } .ov-cat-7 { background: var(--ov-cat-7); }
 .ov-cat-other { background: var(--ov-cat-other); } .ov-cat-none { background: var(--ov-cat-none); }
 
-/* Diálogo "Ver todas" */
-.ov-dialog { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 1rem; background: var(--scrim); }
-.ov-dialog__panel { display: grid; gap: 1rem; align-content: start; width: min(100%, 32rem); max-height: calc(100vh - 2rem); overflow-y: auto; padding: 1.25rem;
+/* Janela com os itens de um indicador (FINUX-17) */
+.ov-dialog { position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center; padding: 1rem; background: var(--scrim); }
+.ov-dialog__panel { box-sizing: border-box; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 1rem; width: min(100%, 32rem); max-height: calc(100dvh - 2rem); padding: 1rem 1.25rem 1.25rem;
   background: var(--ov-card); border: 1px solid var(--ov-border); border-radius: var(--ov-radius); }
+/* O título e o botão de fechar ficam fora da rolagem da lista. */
+.ov-dialog__body { display: grid; gap: .75rem; align-content: start; overflow-y: auto; overscroll-behavior: contain; margin-right: -.75rem; padding-right: .75rem; }
+.ov-dialog__panel:focus { outline: none; }
+.ov-dialog__head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.ov-dialog__head h3 { font-size: 1.125rem; }
+.ov-dialog .ov-compitems { margin-top: 0; padding: 0; background: none; }
+.ov .ov-items-link { padding-inline: 0; }
+@container ov (min-width: 20rem) { .ov .ov-movement__total:last-child .ov-items-link { justify-self: end; } }
 
 /* Orçamento do mês */
 .ov-goal-rows { display: grid; gap: 1.25rem; }

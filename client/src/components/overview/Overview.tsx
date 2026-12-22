@@ -30,6 +30,7 @@ import { buildPriorityItems } from './priorityItems'
 import { loadDecisionSummary } from '../decisionQueue/queueModel'
 import { monthTitle, periodLabels, scopeLabel } from './overviewText'
 import { useLoad } from './useLoad'
+import { IndicatorItemsScope } from './IndicatorItems'
 import { CompetenceInput } from '../CompetenceInput'
 import { Icon } from '../Icon'
 import { useMediaQuery } from '../../useMediaQuery'
@@ -152,7 +153,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
   const setupGuide = <OverviewSetupGuide workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey} plan={sixMonths} pfBudget={{ loading: overviewBlock.loading, control: data?.pfBudgetControl ?? null }} onNavigate={onNavigate} />
   const newEntry = () => onNavigate('transactions', { newTransaction: true })
 
-  return <div className="ov" aria-live="polite">
+  return <IndicatorItemsScope workspaceId={workspaceId} competence={competence} scope={scope} consolidated={data?.scopeKind === 'all'}><div className="ov" aria-live="polite">
     <header className="ov-header">
       {/* Celular: mês e conta, sino e novo lançamento em uma linha; os campos abrem ao tocar no mês. */}
       {compact && <div className="ov-context">
@@ -234,5 +235,5 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
       </div>
       </details>
     </section>
-  </div>
+  </div></IndicatorItemsScope>
 }

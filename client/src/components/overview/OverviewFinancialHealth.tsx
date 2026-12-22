@@ -1,5 +1,7 @@
 import type { DashboardOverview } from '../../api/overview'
 import { formatDate } from '../../money'
+import { IndicatorItems } from './IndicatorItems'
+import { indicatorIntro } from './indicatorIntro'
 import type { Go } from './Overview'
 import { FinancialAmount } from '../FinancialAmount'
 import { SourceLine } from './OverviewProvenance'
@@ -48,11 +50,13 @@ export function OverviewFinancialHealth({ data, shownAbove, onNavigate }: { data
         {coverage?.firstNegativeDate && <p className="ov-meta">Primeiro dia com saldo negativo: {formatDate(coverage.firstNegativeDate)}</p>}
         {coverage?.firstBeyondLimitDate && <p className="ov-meta">Primeiro dia acima do limite: {formatDate(coverage.firstBeyondLimitDate)}</p>}
         <p className="ov-meta">Compromissos considerados na Agenda</p><FinancialAmount className="ov-mono" value={coverage?.obligationsConsidered ?? null} />
+        {coverage?.obligationsConsidered && coverage.period !== 'Closed' && <IndicatorItems code="Obligations" label="Compromissos considerados na Agenda" intro={indicatorIntro.Obligations} />}
         <button className="ov-link" type="button" onClick={() => onNavigate('calendar', { month: data.competence, calendarAccount: accountId ?? 'todas' })}>Ver Agenda ›</button>
       </article>
       <article><h5>Endividamento</h5><p className="ov-meta">Cheque especial utilizado no fechamento projetado</p><FinancialAmount className="ov-mono" value={recovery?.expectedClosingUsed ?? null} />
         {recovery?.expectedClosingUsed == null && <p className="ov-meta">{overdraftReason(decision)}</p>}
-        {!shownAbove && cost && <><p className="ov-meta">Juros e IOF do cheque especial no mês</p><FinancialAmount className="ov-mono" value={cost.total} /><p className="ov-meta">{overdraftCostDetail(cost) ?? missingRateText(cost)}</p></>}
+        {!shownAbove && cost && <><p className="ov-meta">Juros e IOF do cheque especial no mês</p><FinancialAmount className="ov-mono" value={cost.total} /><p className="ov-meta">{overdraftCostDetail(cost) ?? missingRateText(cost)}</p>
+          {cost.total !== null && <IndicatorItems code="OverdraftCost" label="Juros e IOF no mês" />}</>}
         {debtPayments && <><p className="ov-meta">Parcelas de dívidas consideradas na Agenda</p><FinancialAmount className="ov-mono" value={debtPayments.total} /></>}
         {recovery?.projectedExitDate && <p>Saída projetada em {formatDate(recovery.projectedExitDate)}</p>}
         <details><summary>Premissas da recuperação</summary><p className="ov-meta">A data considera as entradas registradas e a permanência fora do limite até o fechamento da competência. O indicador cobre o cheque especial da conta selecionada.</p>
@@ -67,6 +71,7 @@ export function OverviewFinancialHealth({ data, shownAbove, onNavigate }: { data
         <p className="financial-amount ov-mono" data-unavailable={essentials?.coverageMonths == null || undefined}>{coverageText(essentials?.coverageMonths ?? null)}</p>
         {essentials?.coverageMonths == null && <p className="ov-meta">{essentialReason(essentials)}</p>}
         {essentials?.monthlyAverage != null && <p className="ov-meta">Média essencial de {money(essentials.monthlyAverage)} por mês, nos últimos três meses fechados, em todas as contas pessoais.</p>}
+        {essentials?.monthlyAverage != null && <IndicatorItems code="EssentialSpending" label="Despesas essenciais" intro={indicatorIntro.EssentialSpending} />}
         {essentials?.state === 'Partial' && <p className="ov-meta">Há despesas sem categoria no período: a média pode ser maior e a cobertura, menor.</p>}
         <button className="ov-link" type="button" onClick={() => onNavigate('categories')}>Escolher despesas essenciais ›</button>
         <button className="ov-link" type="button" onClick={() => onNavigate('goals', reserve ? { goalId: reserve.goalId } : undefined)}>Ver objetivos e reservas ›</button>

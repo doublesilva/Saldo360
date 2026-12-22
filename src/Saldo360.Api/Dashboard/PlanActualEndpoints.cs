@@ -14,7 +14,7 @@ namespace Saldo360.Api.Dashboard;
 /// <item><c>financial-dashboard/budget-summary?competence=yyyy-MM</c>: total do orçamento PF da competência (mesmo cálculo de <c>pfBudgetControl.total</c>), sem os demais blocos.</item>
 /// <item><c>financial-dashboard/expense-distribution?competence=yyyy-MM&amp;scope=primary|all|account&amp;accountId=</c>: todas as categorias com gasto ("Ver todas" do dashboard).</item>
 /// <item><c>financial-dashboard/composition-items?competence=yyyy-MM&amp;scope=primary|all|account&amp;accountId=&amp;code=</c> (FINUX-17): os lançamentos e transferências de uma
-/// parte realizada da composição do fluxo de caixa, com a soma conferida contra o valor da parte.</item>
+/// parte da composição do fluxo de caixa ou de um indicador de decisão, com a soma conferida contra o valor exibido.</item>
 /// <item><c>financial-dashboard/card-target</c> (PUT): meta mensal de cartões da conta pagadora, a partir de uma competência.</item>
 /// </list>
 /// </summary>

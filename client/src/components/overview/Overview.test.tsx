@@ -667,6 +667,40 @@ describe('Visão Geral — composição do fluxo de caixa', () => {
     expect(within(card('Composição do fluxo de caixa')).getByRole('button', { name: 'Ver em Cartões ›' })).toBeTruthy()
   })
 
+  it('os indicadores do topo abrem os itens numa janela, com a soma conferida, e devolvem o foco ao fechar', async () => {
+    mockApi({ compositionItems: compositionItems({ code: 'MinimumBalance', total: '400.00', official: '400.00', items: [
+      { key: 'Balance:today', date: '2026-10-05', description: 'Saldo de hoje pelos lançamentos', category: null, account: 'Conta', amount: '1000.00', kind: 'StartingBalance' },
+      { key: 'Planned:1', date: '2026-10-20', description: 'Aluguel', category: 'Moradia', account: 'Conta', amount: '-600.00', kind: 'Planned' }] }) })
+    renderPage(); await loaded()
+    expect(calls.some(url => url.includes('composition-items'))).toBe(false)
+    const trigger = screen.getByRole('button', { name: 'Ver itens de menor saldo previsto' })
+    fireEvent.click(trigger)
+    const dialog = screen.getByRole('dialog', { name: 'Menor saldo previsto' })
+    await waitFor(() => expect(text(dialog)).toContain('Aluguel'))
+    expect(calls.find(url => url.includes('composition-items'))).toContain('code=MinimumBalance')
+    expect(text(dialog)).toContain('Do saldo de hoje até o dia do menor saldo')
+    expect(text(dialog)).toContain('Previsão · 20/10 · Moradia'); expect(text(dialog)).toContain('A soma confere com o valor do indicador')
+    // O foco não sai da janela com Tab e volta ao botão com Esc.
+    const close = within(dialog).getByRole('button', { name: 'Fechar' })
+    const list = within(dialog).getByRole('group', { name: 'Itens' })
+    list.focus(); fireEvent.keyDown(list, { key: 'Tab' }); expect(document.activeElement).toBe(close)
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true }); expect(document.activeElement).toBe(list)
+    fireEvent.keyDown(close, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull(); expect(document.activeElement).toBe(trigger)
+  })
+
+  it('indicador sem valor não oferece itens, e o mês futuro abre os previstos', async () => {
+    const base = decision()
+    mockApi({ overview: withSummary({ decision: decision({ safeMargin: { ...base.safeMargin, ownFundsAmount: null } }) }) }); renderPage(); await loaded()
+    expect(screen.queryByRole('button', { name: 'Ver itens de disponível para gastar à vista' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Ver itens de consumo até hoje' }))
+    await waitFor(() => expect(calls.find(url => url.includes('composition-items'))).toContain('code=Consumption'))
+    cleanup()
+    mockApi({ overview: withSummary({ monthlyResult: { ...monthlyResult, periodKind: 'Future', budget: { ...monthlyResult.budget, projectedIncome: '5000.00', projectedConsumption: '3000.00' } } }) }); renderPage(); await loaded()
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver itens de consumo previsto' }))
+    await waitFor(() => expect(calls.find(url => url.includes('composition-items'))).toContain('code=ProjectedConsumption'))
+  })
+
   it('uma diferença entre os itens e a parte aparece escrita, nunca escondida', async () => {
     mockApi({ compositionItems: compositionItems({ state: 'Partial', official: '320.00', reasons: ['UnexplainedDifference'] }) }); renderPage()
     await loaded()
@@ -1455,7 +1489,7 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
     const transfers = { state: 'Complete' as const, received: '0.00', sent: '0.00', net: '0.00', count: 1, items: [], receivedFromPj: '15000.00' }
     mockApi({ overview: withSummary({ transfers, monthlyResult: { ...monthlyResult, budget: { ...monthlyResult.budget, income: '16960.49' } } }) }); renderPage()
     await loaded()
-    expect(text(within(movement()).getByRole('article', { name: 'Receitas recebidas' }))).toBe('Receitas recebidasR$ 16.960,49')
+    expect(text(within(movement()).getByRole('article', { name: 'Receitas recebidas' }))).toBe('Receitas recebidasR$ 16.960,49Ver itens ›')
     expect(text(within(movement()).getByRole('group', { name: 'Composição das receitas' }))).toBe('Repasses da PJR$ 15.000,00Receitas própriasR$ 1.960,49')
   })
 
@@ -1463,7 +1497,7 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
     const transfers = { state: 'Complete' as const, received: '0.00', sent: '0.00', net: '0.00', count: 1, items: [], nonRevenue: '1236.10' }
     mockApi({ overview: withSummary({ transfers }) }); renderPage()
     await loaded()
-    expect(text(within(movement()).getByRole('article', { name: 'Receitas recebidas' }))).toBe('Receitas recebidasR$ 450,00')
+    expect(text(within(movement()).getByRole('article', { name: 'Receitas recebidas' }))).toBe('Receitas recebidasR$ 450,00Ver itens ›')
     expect(text(within(movement()).getByRole('article', { name: 'Entradas que não são receita' }))).toContain('R$ 1.236,10')
   })
 
@@ -1498,7 +1532,7 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
       cleanup()
       mockApi({ overview: withSummary({ transfers: { state: 'Complete', received: '0.00', sent: '0.00', net: '0.00', count: 0, items: [], receivedFromPj } }) }); renderPage()
       await loaded()
-      expect(text(within(movement()).getByRole('article', { name: 'Receitas recebidas' }))).toBe('Receitas recebidasR$ 450,00')
+      expect(text(within(movement()).getByRole('article', { name: 'Receitas recebidas' }))).toBe('Receitas recebidasR$ 450,00Ver itens ›')
     }
   })
 
@@ -1508,7 +1542,7 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
     const top = summary()
     expect(within(top).getAllByRole('article')).toHaveLength(3)
     expect(text(within(top).getByRole('article', { name: 'Saldo atual' }))).toBe('Saldo atual-R$ 1.000,00No banco, 04/11 às 09:00')
-    await waitFor(() => expect(text(within(top).getByRole('article', { name: 'Saldo bancário projetado' }))).toBe('Saldo bancário projetadoR$ 1.200,00Em 31/10/2026'))
+    await waitFor(() => expect(text(within(top).getByRole('article', { name: 'Saldo bancário projetado' }))).toBe('Saldo bancário projetadoR$ 1.200,00Em 31/10/2026Ver itens ›'))
     // Mês corrente: o resultado de caixa do topo é o projetado até o fim do mês; o orçamentário, ao lado, é o realizado até hoje, e cada um diz o seu período.
     expect(text(within(top).getByRole('article', { name: 'Resultado de caixa projetado' }))).toContain('01 a 31/10/2026 · ')
     expect(text(movement())).toContain('01 a 16/10/2026 · realizado até hoje')
