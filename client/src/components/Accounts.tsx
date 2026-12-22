@@ -25,8 +25,9 @@ import {
 } from '../api/accounts'
 import { isPluggyIntegrationAvailable } from '../api/pluggyIntegration'
 import { PluggyAccountLinkForm } from './PluggyAccountLinkForm'
-import { PluggyAccountPanel, PluggyIntegrationSection } from './PluggyIntegration'
-import { AccountsTable, type AccountFigures } from './AccountsTable'
+import { PluggyAccountPanel } from './PluggyIntegration'
+import { AccountSummary, AccountsTable, type AccountFigures } from './AccountsTable'
+import { useMediaQuery } from '../useMediaQuery'
 type ResponsibleUserOption = { userId: string; displayName: string; isCurrentUser: boolean }
 import { endOfMonth, todayInSaoPaulo } from '../dates'
 import { decimalToInput, formatBrlDecimal, formatDate, isNegativeDecimal, parseAmount } from '../money'
@@ -57,6 +58,8 @@ export function Accounts({
   /** Abre Lançamentos filtrado (conta, mês e tipo Transferência). */
   onOpenStatement?: (filters: { from: string; to: string; accountId: string; type: 'Transfer' }) => void
 }) {
+  // No celular o resumo fica em cada conta: a tabela, com sete colunas, obrigaria a rolar para o lado.
+  const compact = useMediaQuery('(max-width: 40rem)')
   const [list, setList] = useState<ListState>({ kind: 'loading' })
   const [includeInactive, setIncludeInactive] = useState(false)
   // Data-alvo da projeção: começa no último dia do mês atual (America/Sao_Paulo).
@@ -182,26 +185,19 @@ export function Accounts({
   return (
     <div className="accounts">
       <div className="accounts__header">
-        <h3>Contas</h3>
+        <div className="projection-target">
+          <label htmlFor="projection-through">Projetar até</label>
+          <input
+            id="projection-through"
+            type="date"
+            value={through}
+            min={today}
+            onChange={(event) => setThrough(event.target.value || endOfMonth(today))}
+          />
+        </div>
         <button type="button" className="button--primary" onClick={() => { setNewOrigin('Manual'); setEditing('new') }}>
           Nova conta
         </button>
-      </div>
-
-      <label className="checkbox">
-        <input type="checkbox" checked={includeInactive} onChange={(event) => setIncludeInactive(event.target.checked)} />
-        Mostrar contas inativas
-      </label>
-
-      <div className="projection-target">
-        <label htmlFor="projection-through">Projetar até</label>
-        <input
-          id="projection-through"
-          type="date"
-          value={through}
-          min={today}
-          onChange={(event) => setThrough(event.target.value || endOfMonth(today))}
-        />
       </div>
 
       {toggleError && (
@@ -217,7 +213,7 @@ export function Accounts({
         </p>
       )}
 
-      {list.kind === 'loaded' && list.accounts.length > 0 && <AccountsTable accounts={list.accounts} figures={figures} through={through} onOpen={openDetail} />}
+      {!compact && list.kind === 'loaded' && list.accounts.length > 0 && <AccountsTable accounts={list.accounts} figures={figures} through={through} onOpen={openDetail} />}
       {list.kind === 'loaded' && list.accounts.length > 0 && (
         <ul className="account-list">
           {list.accounts.map((account) => (
@@ -228,6 +224,7 @@ export function Accounts({
                 <Tag>{account.origin === 'Pluggy' ? 'Origem: Pluggy' : 'Origem: Manual'}</Tag>
                 {account.isPrimary && <Tag>Conta principal</Tag>}
               </div>
+              {compact && <AccountSummary account={account} figures={figures[account.id]} through={through} />}
               <details className="account__detail" open={openIds.has(account.id)} onToggle={(event) => setOpen(account.id, event.currentTarget.open)}>
               <summary>Detalhes, conciliação e ações</summary>
               <dl className="account__details">
@@ -289,7 +286,11 @@ export function Accounts({
           ))}
         </ul>
       )}
-      {integrationAvailable && <PluggyIntegrationSection workspaceId={workspaceId} refreshKey={`${reloadKey}:${balanceVersion}`} onChanged={reload} />}
+      <label className="checkbox">
+        <input type="checkbox" checked={includeInactive} onChange={(event) => setIncludeInactive(event.target.checked)} />
+        Mostrar contas inativas
+      </label>
+      {integrationAvailable && <p className="meta">Sincronização e conciliação dos cartões com o banco: Automação → Conexões.</p>}
     </div>
   )
 }

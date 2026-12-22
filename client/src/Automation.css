@@ -44,3 +44,4 @@
 .automation form[aria-label="Cadastrar Item da Pluggy"] > p { flex-basis: 100%; margin: 0; }
 .automation form[aria-label="Cadastrar Item da Pluggy"] label { display: grid; gap: .2rem; min-width: 0; flex: 1 1 14rem; }
 .automation form[aria-label="Cadastrar Item da Pluggy"] input { width: 100%; box-sizing: border-box; }
+.integration-detail > summary { margin: 0; padding: .65rem 0; }

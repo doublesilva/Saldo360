@@ -4,7 +4,7 @@ import type { AccountLink, AccountLinkDetail, AvailableAccount, CategorizationOv
 import type { PluggyConnection } from '../api/pluggyPoc'
 import type { FinancialAccount } from '../api/accounts'
 import { PluggyAccountLinkForm } from './PluggyAccountLinkForm'
-import { PluggyAccountPanel, PluggyCategorizationPanel, PluggyRecoveryPanel, PluggyReviewPanel } from './PluggyIntegration'
+import { PluggyAccountPanel, PluggyCategorizationPanel, PluggyIntegrationSection, PluggyRecoveryPanel, PluggyReviewPanel } from './PluggyIntegration'
 
 const api = vi.hoisted(() => ({
   listIntegrationConnections: vi.fn(), listAvailableAccounts: vi.fn(), linkAccount: vi.fn(), getLinkDetail: vi.fn(), applyOpeningBalanceSuggestion: vi.fn(),
@@ -226,6 +226,28 @@ describe('PluggyAccountPanel', () => {
     expect(text).toContain('Fechada pelo banco · Paga em parte · Conciliação incompleta. Banco R$ 300,00 · importado R$ 120,00 · diferença R$ 180,00 · pago (registrado) R$ 150,00 (há itens pendentes ou em revisão nesta fatura)')
     expect(text).toContain('Aberta · Não paga · Conciliação não verificada')
     expect(text).not.toContain('Saldo calculado pelo Saldo360')
+  })
+
+  it('mostra as três faturas mais recentes e deixa as anteriores recolhidas, sem perder nenhuma', async () => {
+    api.getLinkDetail.mockResolvedValue(cardDetail([12, 11, 10, 9, 8].map(month => bill({ closingDate: `2026-${String(month).padStart(2, '0')}-10` }))))
+    render(<PluggyAccountPanel workspaceId="w1" linkId="l1" refreshKey="0" />)
+    const recent = await screen.findByRole('list', { name: 'Faturas do banco' })
+    expect(within(recent).getAllByRole('listitem').map(item => /fechamento em (\S+)/.exec(item.textContent ?? '')?.[1])).toEqual(['10/12/2026', '10/11/2026', '10/10/2026'])
+    const older = screen.getByText('Faturas anteriores (2)').closest('details')!
+    expect(older.open).toBe(false)
+    expect(older.querySelectorAll('li')).toHaveLength(2)
+  })
+
+  it('a seção da Automação só consulta a conciliação do cartão que for aberto', async () => {
+    api.getLinkDetail.mockResolvedValue(cardDetail([bill()]))
+    const links = [{ id: 'l1', kind: 'Card', displayName: 'Cartão A' }, { id: 'l2', kind: 'Card', displayName: 'Cartão B' }, { id: 'l3', kind: 'Bank', displayName: 'Conta C' }] as never
+    render(<PluggyIntegrationSection workspaceId="w1" refreshKey="0" links={links} />)
+    expect(api.getLinkDetail).not.toHaveBeenCalled()
+    expect(screen.queryByText(/Conta C/)).toBeNull()
+    const details = screen.getByText('Cartão B').closest('details')!
+    details.open = true; fireEvent(details, new Event('toggle'))
+    expect(await screen.findByRole('list', { name: 'Faturas do banco' })).toBeTruthy()
+    expect(api.getLinkDetail.mock.calls.map(call => call[1])).toEqual(['l2'])
   })
 
   it('sugere fechamento e vencimento habituais pelo histórico do banco e só aplica com confirmação', async () => {

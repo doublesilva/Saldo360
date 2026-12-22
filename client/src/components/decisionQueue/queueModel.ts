@@ -2,7 +2,7 @@ import { getClassificationReview, type ClassificationReview, type ReviewItem as 
 import { listReview, type ReviewItem as ImportItem, type ReviewPage } from '../../api/pluggyIntegration'
 import { reviewReason } from '../../pluggyFormat'
 
-// Fila "Requer sua decisão": reúne, só para leitura, o que os fluxos existentes já encaminham para decisão humana — movimentos importados em revisão (Contas → Integração bancária)
+// Fila "Requer sua decisão": reúne, só para leitura, o que os fluxos existentes já encaminham para decisão humana — movimentos importados em revisão
 // e classificações importadas sem categoria segura (Automação → Revisar classificação). Motivo, impacto e alternativas vêm do diagnóstico de cada fonte; nada é inferido aqui.
 // Itens ainda em processamento automático (ex.: "ainda não avaliados") não entram. Uma decisão só é agrupada com outra quando existe identidade comum comprovada:
 // as duas APIs não compartilham identificador de movimento, então valor e descrição parecidos NUNCA unem itens.

@@ -79,6 +79,25 @@ describe('Accounts — origem Pluggy', () => {
     expect(detail.open).toBe(true)
   })
 
+  it('no celular o resumo fica em cada conta, sem a tabela larga e sem outra consulta', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 40rem)', media: query, addEventListener: () => {}, removeEventListener: () => {} }))
+    render(<Accounts workspaceId="w1" members={[]} />)
+    const summary = await screen.findByLabelText('Resumo de Itaú corrente')
+    await waitFor(() => expect(summary.textContent).toMatch(/Saldo do bancoR\$\s1\.500,75/))
+    expect(within(summary).getByText('Saldo calculado').nextSibling?.textContent).toBe('Indisponível')
+    expect(within(screen.getByLabelText('Resumo de Carteira')).queryByText('Saldo do banco')).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(api.getLinkDetail).toHaveBeenCalledTimes(1)
+  })
+
+  it('a conciliação dos cartões e a recuperação não ficam em Contas: a tela só diz onde estão', async () => {
+    render(<Accounts workspaceId="w1" members={[]} />)
+    expect(await screen.findByText(/conciliação dos cartões com o banco: Automação → Conexões/)).toBeTruthy()
+    expect(screen.queryByText(/Recuperação dos movimentos importados/)).toBeNull()
+    expect(api.listLinks).not.toHaveBeenCalled(); expect(api.listReview).not.toHaveBeenCalled()
+    expect(screen.queryByRole('heading', { name: 'Contas' })).toBeNull() // o título já está na barra superior
+  })
+
   it('mostra que o saldo veio da referência bancária (sem saldo inicial manual) e a data a partir da qual o histórico existe', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)

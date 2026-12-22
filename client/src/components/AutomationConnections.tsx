@@ -5,6 +5,7 @@ import type { PluggyConnection } from '../api/pluggyPoc'
 import type { AutomationOverview } from '../api/pluggyAutomation'
 import { connectionStates, dateTime, day } from '../pluggyFormat'
 import { OperationalEmpty, OperationalError, OperationalLoading } from './OperationalFeedback'
+import { PluggyIntegrationSection } from './PluggyIntegration'
 import { AddConnectionForm, PluggyLab } from './PluggyLab'
 import { PluggySyncPanel } from './PluggySyncPanel'
 
@@ -67,7 +68,7 @@ export function AutomationConnections({ workspaceId, refreshKey, overview, onCha
             {needsAuthorization(connection.state) && <p className="notice notice--warning" role="alert">Esta conexão precisa de autorização: renove-a no Meu Pluggy. Enquanto isso, nada é atualizado.</p>}
             {(connection.integrationError || connection.errorCode) && <p className="meta" role="status">{connection.integrationError ? `Falha de integração: ${connection.integrationError}` : `Código da instituição: ${connection.errorCode}`}</p>}
             {links.length === 0
-              ? <p className="meta">Nenhuma conta ou cartão vinculado a esta conexão ainda. Vincule em Contas → Integração bancária.</p>
+              ? <p className="meta">Nenhuma conta ou cartão vinculado a esta conexão ainda. Vincule em Contas → Nova conta ou em Cartões → Novo cartão.</p>
               : <ul className="automation-connection__links" aria-label={`Contas e cartões de ${name}`}>{links.map(link => <li key={link.id}>
                 <Tag>{linkKindLabel[link.kind]}</Tag> {link.displayName}
                 <span className="meta"> · {link.lastSyncedAt ? `sincronizada em ${dateTime(link.lastSyncedAt)}` : 'ainda não sincronizada'}{link.status !== 'Active' ? ` · ${link.status === 'ConsentExpired' ? 'autorização expirada' : 'requer atenção'}` : ''}</span>
@@ -81,6 +82,7 @@ export function AutomationConnections({ workspaceId, refreshKey, overview, onCha
     {visible.state === 'loaded' && visible.connections.length > 0 && <section className="card" aria-label="Sincronização por conexão">
       <PluggySyncPanel highlight={highlight} workspaceId={workspaceId} refreshKey={`${refreshKey}|${reload}`} onChanged={changed} />
     </section>}
+    {visible.state === 'loaded' && <PluggyIntegrationSection workspaceId={workspaceId} refreshKey={`${refreshKey}|${reload}`} links={visible.links} onChanged={changed} />}
     <details className="automation-diagnostics" onToggle={event => setDiagnostics(event.currentTarget.open)}>
       <summary>Diagnóstico técnico da Pluggy (avançado)</summary>
       {diagnostics && <PluggyLab workspaceId={workspaceId} embedded />}

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Tag } from './ui/Tag'
 import { locatePage } from './decisionQueue/queueModel'
 import {
-  applyCardScheduleSuggestion, applyOpeningBalanceSuggestion, confirmRefund, confirmTransfer, getCategorizationOverview, getLinkDetail, listLinks, listReview, previewRecovery, rejectTransfer,
+  applyCardScheduleSuggestion, applyOpeningBalanceSuggestion, confirmRefund, confirmTransfer, getCategorizationOverview, getLinkDetail, listReview, previewRecovery, rejectTransfer,
   reprocessImported, resolveReview, runCategorization,
   type AccountLink, type AccountLinkDetail, type CategorizationOverview, type CategorizationResult, type RecoveryPreview, type ReviewPage, type Resolution,
 } from '../api/pluggyIntegration'
@@ -93,42 +93,58 @@ export function PluggyAccountPanel({ workspaceId, linkId, refreshKey, onChanged,
             ? <> Sem sugestão do histórico do banco ({scheduleReasonLabels[r.card.closingScheduleReason ?? r.card.dueScheduleReason ?? ''] ?? 'indisponível'}).</>
             : null}
       </p>
-      {r.card.bills.length > 0 && <ul aria-label="Faturas do banco">
-        {r.card.bills.map(bill => <li key={`${bill.closingDate}-${bill.dueDate}`}>
-          Fatura com fechamento em {bill.closingDate ? formatDate(bill.closingDate) : NOT_INFORMED}{bill.dueDate ? ` e vencimento em ${formatDate(bill.dueDate)}` : ''}:
-          {' '}{billCycleLabels[bill.cycle] ?? bill.cycle} · {billPaymentLabels[bill.payment] ?? bill.payment} · {billReconciliationLabels[bill.reconciliation] ?? bill.reconciliation}.
-          {' '}Banco {money(bill.bankTotal)} · importado {money(bill.saldo360Total)}{bill.difference && bill.difference !== '0.00' ? ` · diferença ${money(bill.difference)}` : ''}
-          {bill.paidAmount && bill.paidAmount !== '0.00' ? ` · pago (registrado) ${money(bill.paidAmount)}` : ''}
-          {bill.creditedAmount && bill.creditedAmount !== '0.00' ? ` · abatido por estornos ${money(bill.creditedAmount)}` : ''}
-          {bill.reconciliationReason && bill.reconciliation !== 'Reconciled' ? ` (${billReconciliationReasonLabels[bill.reconciliationReason] ?? bill.reconciliationReason})` : ''}
-        </li>)}
-      </ul>}
+      {r.card.bills.length > 0 && <BankBills bills={r.card.bills.slice(0, RECENT_BILLS)} label="Faturas do banco" />}
+      {r.card.bills.length > RECENT_BILLS && <details>
+        <summary>Faturas anteriores ({r.card.bills.length - RECENT_BILLS})</summary>
+        <BankBills bills={r.card.bills.slice(RECENT_BILLS)} label="Faturas anteriores do banco" />
+      </details>}
     </>}
     {r.notes.map(note => <p key={note} className="meta">{note}</p>)}
     <div className="form__actions"><button type="button" onClick={() => void reprocess()} disabled={busy}>Reprocessar importados</button></div>
   </section>
 }
 
-/** Seção "Integração bancária": cartões integrados e a fila de revisão. Contas bancárias aparecem na própria lista de contas. */
-export function PluggyIntegrationSection({ workspaceId, refreshKey, onChanged }: { workspaceId: string; refreshKey: string; onChanged?: () => void }) {
-  const [links, setLinks] = useState<AccountLink[] | null>(null)
-  useEffect(() => {
-    const controller = new AbortController()
-    listLinks(workspaceId, controller.signal).then(setLinks).catch(() => undefined)
-    return () => controller.abort()
-  }, [workspaceId, refreshKey])
-  if (!links || links.length === 0) return null
+/** Quantas faturas do banco aparecem abertas; as demais ficam em "Faturas anteriores". A API já as devolve da mais recente para a mais antiga. */
+const RECENT_BILLS = 3
+
+type CardBill = NonNullable<AccountLinkDetail['reconciliation']['card']>['bills'][number]
+function BankBills({ bills, label }: { bills: CardBill[]; label: string }) {
+  return <ul aria-label={label}>
+    {bills.map(bill => <li key={`${bill.closingDate}-${bill.dueDate}`}>
+      Fatura com fechamento em {bill.closingDate ? formatDate(bill.closingDate) : NOT_INFORMED}{bill.dueDate ? ` e vencimento em ${formatDate(bill.dueDate)}` : ''}:
+      {' '}{billCycleLabels[bill.cycle] ?? bill.cycle} · {billPaymentLabels[bill.payment] ?? bill.payment} · {billReconciliationLabels[bill.reconciliation] ?? bill.reconciliation}.
+      {' '}Banco {money(bill.bankTotal)} · importado {money(bill.saldo360Total)}{bill.difference && bill.difference !== '0.00' ? ` · diferença ${money(bill.difference)}` : ''}
+      {bill.paidAmount && bill.paidAmount !== '0.00' ? ` · pago (registrado) ${money(bill.paidAmount)}` : ''}
+      {bill.creditedAmount && bill.creditedAmount !== '0.00' ? ` · abatido por estornos ${money(bill.creditedAmount)}` : ''}
+      {bill.reconciliationReason && bill.reconciliation !== 'Reconciled' ? ` (${billReconciliationReasonLabels[bill.reconciliationReason] ?? bill.reconciliationReason})` : ''}
+    </li>)}
+  </ul>
+}
+
+/**
+ * Conciliação dos cartões integrados e recuperação dos movimentos importados (Automação → Conexões). As contas bancárias mostram a conciliação em Contas,
+ * no detalhe de cada uma, e os movimentos em revisão ficam em "Requer sua decisão". Cada bloco só consulta a API quando é aberto.
+ */
+export function PluggyIntegrationSection({ workspaceId, refreshKey, links, onChanged }: { workspaceId: string; refreshKey: string; links: AccountLink[]; onChanged?: () => void }) {
   const cards = links.filter(link => link.kind === 'Card')
+  if (links.length === 0) return null
   return <section className="card" aria-labelledby="pluggy-integration-title">
-    <h3 id="pluggy-integration-title">Integração bancária (Pluggy)</h3>
-    <p className="meta">A sincronização, a categorização com IA e o histórico das execuções ficam em <strong>Automação</strong>.</p>
-    {cards.length > 0 && <>
-      <h4>Cartões integrados</h4>
-      <ul className="account-list">{cards.map(card => <li key={card.id} className="account"><PluggyAccountPanel workspaceId={workspaceId} linkId={card.id} refreshKey={refreshKey} onChanged={onChanged} /></li>)}</ul>
-    </>}
-    <PluggyReviewPanel workspaceId={workspaceId} refreshKey={refreshKey} onChanged={onChanged} />
-    <PluggyRecoveryPanel workspaceId={workspaceId} refreshKey={refreshKey} onChanged={onChanged} />
+    <h4 id="pluggy-integration-title">Conciliação dos cartões e recuperação</h4>
+    {cards.map(card => <LazyDetails key={card.id} summary={card.displayName}>
+      <PluggyAccountPanel workspaceId={workspaceId} linkId={card.id} refreshKey={refreshKey} onChanged={onChanged} />
+    </LazyDetails>)}
+    <LazyDetails summary="Recuperar movimentos importados">
+      <PluggyRecoveryPanel workspaceId={workspaceId} onChanged={onChanged} />
+    </LazyDetails>
   </section>
+}
+
+function LazyDetails({ summary, children }: { summary: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return <details className="account__detail integration-detail" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>{summary}</summary>
+    {open && children}
+  </details>
 }
 
 const AI_CONFIRMATION = 'Enviar à OpenAI, para sugerir categorias, a descrição saneada dos lançamentos que continuarem sem categoria? '
