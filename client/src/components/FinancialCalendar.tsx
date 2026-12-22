@@ -1,4 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { MonthNavigator } from './ui/MonthNavigator'
+import { PageHeader } from './ui/PageHeader'
+import { Segmented } from './ui/Segmented'
+import type { Choice } from './ui/Tabs'
 import { Tag } from './ui/Tag'
 import { listAccounts, primaryAccountOf, type FinancialAccount } from '../api/accounts'
 import type { CategoryType } from '../api/categories'
@@ -15,12 +19,14 @@ import {
   type FinancialCalendarResponse,
   type FinancialCalendarStatus,
 } from '../api/financialCalendar'
-import { addCalendarMonths, endOfMonth, formatMonthYear, startOfMonth, todayInSaoPaulo } from '../dates'
+import { endOfMonth, formatMonthYear, startOfMonth, todayInSaoPaulo } from '../dates'
 import { formatBrlDecimal, formatDate, isZeroDecimal } from '../money'
 import { valuesHidden } from '../privacy'
+import { useMediaQuery } from '../useMediaQuery'
 import { FinancialCalendarDetails } from './FinancialCalendarDetails'
 import { FinancialCalendarCardInvoices } from './FinancialCalendarCardInvoices'
 import { FinancialCalendarBudgetSummary } from './FinancialCalendarBudgetSummary'
+import { FinancialCalendarUpcoming } from './FinancialCalendarUpcoming'
 import { OperationalError, OperationalLoading, OperationalPartial, OperationalUnavailable } from './OperationalFeedback'
 
 type Load<T> = { kind: 'loading' } | { kind: 'loaded'; data: T } | { kind: 'error'; message: string }
@@ -28,6 +34,9 @@ type RequestLoad<T> =
   | { kind: 'loading'; requestKey: string }
   | { kind: 'loaded'; requestKey: string; data: T }
   | { kind: 'error'; requestKey: string; message: string }
+
+type CalendarView = 'month' | 'planning'
+const viewOptions: readonly Choice<CalendarView>[] = [['month', 'Mês'], ['planning', 'Próximos meses']]
 
 const weekDays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 const typeLabels: Record<CategoryType, string> = { Income: 'Receita', Expense: 'Despesa' }
@@ -70,7 +79,8 @@ function FinancialCalendarPageContent({ workspaceId, onChanged, initialMonth, on
   // A conta principal é só a seleção inicial; o consolidado continua a uma escolha de distância e a escolha do usuário nunca é sobrescrita.
   const accountChosen = useRef(initialAccount !== undefined)
   const [type, setType] = useState<CategoryType | ''>(initialType ?? '')
-  const [view, setView] = useState<'month' | 'planning'>('month')
+  const [view, setView] = useState<CalendarView>('month')
+  const mobile = useMediaQuery('(max-width: 40rem)')
   const [refreshKey, setRefreshKey] = useState(0)
   const [opened, setOpened] = useState<{ item: FinancialCalendarItem; trigger: HTMLElement } | null>(null)
   const [accounts, setAccounts] = useState<Load<FinancialAccount[]>>({ kind: 'loading' })
@@ -185,30 +195,25 @@ function FinancialCalendarPageContent({ workspaceId, onChanged, initialMonth, on
   const selectedItems = calendarItems.filter((item) => item.date === selectedDate)
 
   return (
-    <section className="financial-calendar" aria-labelledby="financial-calendar-title">
-      <FinancialCalendarHeader
-        month={month}
-        today={today}
+    <section className="financial-calendar" aria-label="Agenda">
+      <PageHeader
+        label="Mês e visualização da agenda"
+        context={view === 'month' && <MonthNavigator
+          value={month.slice(0, 7)}
+          current={today.slice(0, 7)}
+          onChange={(value) => selectMonth(`${value}-01`, value === today.slice(0, 7) ? today : undefined)}
+        />}
+        secondary={<Segmented label="Visualização da agenda" options={viewOptions} value={view} onChange={setView} />}
+      />
+      <CalendarFiltersForm
         accountId={accountId}
         type={type}
         accounts={accounts}
-        onPrevious={() => selectMonth(addCalendarMonths(month, -1))}
-        onNext={() => selectMonth(addCalendarMonths(month, 1))}
-        onToday={() => selectMonth(startOfMonth(today), today)}
         onAccountChange={(value) => { accountChosen.current = true; setAccountId(value) }}
         onTypeChange={setType}
         showTypeFilter={view === 'month'}
         notice={filterNotice}
       />
-
-      <div className="calendar-view-switch" role="group" aria-label="Visualização da agenda">
-        <button type="button" className={view === 'month' ? 'family-navigation__item--active' : ''} onClick={() => setView('month')}>
-          Mês
-        </button>
-        <button type="button" className={view === 'planning' ? 'family-navigation__item--active' : ''} onClick={() => setView('planning')}>
-          Próximos meses
-        </button>
-      </div>
 
       {view === 'month' && calendar.kind === 'loading' && <OperationalLoading>Carregando agenda…</OperationalLoading>}
       {view === 'month' && calendar.kind === 'error' && (
@@ -216,14 +221,20 @@ function FinancialCalendarPageContent({ workspaceId, onChanged, initialMonth, on
       )}
       {view === 'month' && calendar.kind === 'loaded' && (
         <>
-          <FinancialCalendarSummary summary={calendar.data.summary} context={[agendaAccountLabel(accountId, accounts), formatMonthYear(month), type ? `Somente ${typeFilterLabels[type].toLowerCase()}` : 'Todos os tipos de evento'].join(' · ')} />
-          <FinancialCalendarBudgetSummary
-            workspaceId={workspaceId}
-            competence={month}
-            refreshKey={refreshKey}
-            onNavigateToBudgets={(competence) => onNavigateToBudgets?.(competence)}
-          />
           <div className="calendar-layout">
+            <FinancialCalendarUpcoming
+              key={requestKey}
+              workspaceId={workspaceId}
+              month={month}
+              today={today}
+              accountId={accountId}
+              type={type}
+              items={calendarItems}
+              settled={balance.kind !== 'loading'}
+              limit={mobile ? 3 : 5}
+              refreshKey={refreshKey}
+              onOpen={(item, trigger) => setOpened({ item, trigger })}
+            />
             <FinancialCalendarGrid
               month={month}
               today={today}
@@ -239,18 +250,33 @@ function FinancialCalendarPageContent({ workspaceId, onChanged, initialMonth, on
               onCancelPlannedTransfer={(plannedId) => { void cancelPlannedTransfer(workspaceId, plannedId).then(handleFinancialChange).catch(() => undefined) }}
             />
           </div>
-          <FinancialCalendarCardInvoices workspaceId={workspaceId} month={month} accountId={accountId} selectedDate={selectedDate} refreshKey={refreshKey} onOpenCards={onNavigateToCards} />
+          <CalendarSection title="Faturas de cartão do mês" collapsed={mobile}>
+            <FinancialCalendarCardInvoices workspaceId={workspaceId} month={month} accountId={accountId} selectedDate={selectedDate} refreshKey={refreshKey} onOpenCards={onNavigateToCards} />
+          </CalendarSection>
+          <CalendarSection title="Totais do mês" collapsed={mobile}>
+            <FinancialCalendarSummary summary={calendar.data.summary} context={[agendaAccountLabel(accountId, accounts), formatMonthYear(month), type ? `Somente ${typeFilterLabels[type].toLowerCase()}` : 'Todos os tipos de evento'].join(' · ')} />
+          </CalendarSection>
+          <CalendarSection title="Situação do orçamento" collapsed={mobile}>
+            <FinancialCalendarBudgetSummary
+              workspaceId={workspaceId}
+              competence={month}
+              refreshKey={refreshKey}
+              onNavigateToBudgets={(competence) => onNavigateToBudgets?.(competence)}
+            />
+          </CalendarSection>
         </>
       )}
       {accounts.kind === 'loading' ? null : view === 'month' ? (
-        <FinancialCalendarBalanceEvolution
-          balance={balance}
-          from={from}
-          accountId={accountId}
-          accountLabel={agendaAccountLabel(accountId, accounts)}
-          selectedDate={selectedDate}
-          onSelectDate={setSelectedDate}
-        />
+        <CalendarSection title="Evolução do saldo" collapsed={mobile}>
+          <FinancialCalendarBalanceEvolution
+            balance={balance}
+            from={from}
+            accountId={accountId}
+            accountLabel={agendaAccountLabel(accountId, accounts)}
+            selectedDate={selectedDate}
+            onSelectDate={setSelectedDate}
+          />
+        </CalendarSection>
       ) : (
         <FinancialCalendarMonthlyPlanning
           workspaceId={workspaceId}
@@ -275,6 +301,16 @@ function FinancialCalendarPageContent({ workspaceId, onChanged, initialMonth, on
       )}
     </section>
   )
+}
+
+/** No celular, os blocos de conferência ficam recolhidos e só consultam a API ao abrir; no computador, aparecem direto. */
+function CalendarSection({ title, collapsed, children }: { title: string; collapsed: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  if (!collapsed) return children
+  return <details className="calendar-section" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <summary>{title}</summary>
+    {open && children}
+  </details>
 }
 
 export function FinancialCalendarMonthlyPlanning({
@@ -536,17 +572,20 @@ function FinancialCalendarBalanceContent({
         </svg>
       </div>
 
-      <div className="balance-table-wrap" role="region" aria-label="Valores diários da evolução do saldo" tabIndex={0}>
-        <table className="balance-table">
-          <caption className="sr-only">Valores diários da evolução do saldo</caption>
-          <thead>
-            <tr><th>Data</th><th>Base</th><th>Receitas</th><th>Despesas</th><th>Transferências</th><th>Fechamento</th></tr>
-          </thead>
-          <tbody>
-            {balance.days.map((day) => <BalanceDayRow key={day.date} day={day} selected={day.date === selectedDate} />)}
-          </tbody>
-        </table>
-      </div>
+      <details className="balance-days">
+        <summary>Valores dia a dia</summary>
+        <div className="balance-table-wrap" role="region" aria-label="Valores diários da evolução do saldo" tabIndex={0}>
+          <table className="balance-table">
+            <caption className="sr-only">Valores diários da evolução do saldo</caption>
+            <thead>
+              <tr><th>Data</th><th>Base</th><th>Receitas</th><th>Despesas</th><th>Transferências</th><th>Fechamento</th></tr>
+            </thead>
+            <tbody>
+              {balance.days.map((day) => <BalanceDayRow key={day.date} day={day} selected={day.date === selectedDate} />)}
+            </tbody>
+          </table>
+        </div>
+      </details>
     </>
   )
 }
@@ -586,52 +625,17 @@ function balanceUnavailableMessage(reason: FinancialCalendarBalanceResponse['una
     : 'Evolução indisponível: existe conta sem saldo inicial configurado.'
 }
 
-export function FinancialCalendarHeader({
-  month,
-  today,
-  accountId,
-  type,
-  accounts,
-  onPrevious,
-  onNext,
-  onToday,
-  onAccountChange,
-  onTypeChange,
-  showTypeFilter = true,
-  notice,
-}: {
-  month: string
-  today: string
+function CalendarFiltersForm({ accountId, type, accounts, onAccountChange, onTypeChange, showTypeFilter, notice }: {
   accountId: string
   type: CategoryType | ''
   accounts: Load<FinancialAccount[]>
-  onPrevious: () => void
-  onNext: () => void
-  onToday: () => void
   onAccountChange: (value: string) => void
   onTypeChange: (value: CategoryType | '') => void
-  showTypeFilter?: boolean
+  showTypeFilter: boolean
   notice?: string | null
 }) {
   return (
-    <header className="calendar-header">
-      <div>
-        <h2 id="financial-calendar-title">Agenda Financeira</h2>
-        <p className="calendar-header__month" aria-live="polite">
-          {formatMonthYear(month)}
-        </p>
-      </div>
-      <div className="calendar-navigation" aria-label="Navegação mensal">
-        <button type="button" onClick={onPrevious} aria-label="Mês anterior">
-          ←
-        </button>
-        <button type="button" onClick={onToday} disabled={month === startOfMonth(today)}>
-          Mês atual
-        </button>
-        <button type="button" onClick={onNext} aria-label="Próximo mês">
-          →
-        </button>
-      </div>
+    <>
       <div className="calendar-filters">
         <label>
           Conta
@@ -658,29 +662,38 @@ export function FinancialCalendarHeader({
       </div>
       {notice && <p role="status" className="meta calendar-filters__notice">{notice}</p>}
       {accounts.kind === 'error' && <p className="field-error">{accounts.message}</p>}
-    </header>
+    </>
   )
 }
 
 export function FinancialCalendarSummary({ summary, context }: { summary: FinancialCalendarResponse['summary']; context?: string }) {
+  // O total só acrescenta algo quando há devolução ou transferência; igual ao componente, seria o mesmo número duas vezes.
+  const totals: SummaryItem[] = [
+    { label: 'Entrou na conta em receitas', value: summary.realizedIncome, kind: 'income' },
+    { label: 'Saiu da conta em despesas', value: summary.realizedExpense, kind: 'expense' },
+    { label: 'Devoluções (já abatidas das despesas, fora das receitas)', value: summary.realizedRefunds, kind: 'income', optional: true },
+    { label: 'Transferências recebidas (não são receita)', value: summary.transfersReceived, kind: 'income', optional: true },
+    { label: 'Transferências enviadas (não são despesa)', value: summary.transfersSent, kind: 'expense', optional: true },
+    { label: 'Transferências entre as contas (neutralizadas no consolidado)', value: summary.transfersInternal, kind: 'income', optional: true },
+    { label: 'Total que entrou na conta (receitas + devoluções + transferências recebidas)', value: summary.totalInflows === summary.realizedIncome ? undefined : summary.totalInflows, kind: 'income', optional: true },
+    { label: 'Total que saiu da conta (despesas + devoluções abatidas + transferências enviadas)', value: summary.totalOutflows === summary.realizedExpense ? undefined : summary.totalOutflows, kind: 'expense', optional: true },
+    { label: 'Receitas pendentes', value: summary.pendingIncome, kind: 'income', planned: true },
+    { label: 'Despesas pendentes', value: summary.pendingExpense, kind: 'expense', planned: true },
+    { label: 'Receitas vencidas', value: summary.overdueIncome, kind: 'income', overdue: true },
+    { label: 'Despesas vencidas', value: summary.overdueExpense, kind: 'expense', overdue: true },
+  ]
+  const isZero = (item: SummaryItem) => !item.value || isZeroDecimal(item.value)
+  const zeroed = totals.filter((item) => isZero(item) && !item.optional).map((item) => item.label.toLowerCase())
   return (
     <section className="calendar-summary" aria-label="Resumo financeiro do mês">
       {context && <p className="meta calendar-summary__context">{context}</p>}
-      <SummaryValue label="Entrou na conta em receitas" value={summary.realizedIncome} kind="income" />
-      <SummaryValue label="Saiu da conta em despesas" value={summary.realizedExpense} kind="expense" />
-      {summary.realizedRefunds && !isZeroDecimal(summary.realizedRefunds) && <SummaryValue label="Devoluções (já abatidas das despesas, fora das receitas)" value={summary.realizedRefunds} kind="income" />}
-      {summary.transfersReceived && !isZeroDecimal(summary.transfersReceived) && <SummaryValue label="Transferências recebidas (não são receita)" value={summary.transfersReceived} kind="income" />}
-      {summary.transfersSent && !isZeroDecimal(summary.transfersSent) && <SummaryValue label="Transferências enviadas (não são despesa)" value={summary.transfersSent} kind="expense" />}
-      {summary.transfersInternal && !isZeroDecimal(summary.transfersInternal) && <SummaryValue label="Transferências entre as contas (neutralizadas no consolidado)" value={summary.transfersInternal} kind="income" />}
-      {summary.totalInflows !== undefined && <SummaryValue label="Total que entrou na conta (receitas + devoluções + transferências recebidas)" value={summary.totalInflows} kind="income" />}
-      {summary.totalOutflows !== undefined && <SummaryValue label="Total que saiu da conta (despesas + devoluções abatidas + transferências enviadas)" value={summary.totalOutflows} kind="expense" />}
-      <SummaryValue label="Receitas pendentes" value={summary.pendingIncome} kind="income" planned />
-      <SummaryValue label="Despesas pendentes" value={summary.pendingExpense} kind="expense" planned />
-      <SummaryValue label="Receitas vencidas" value={summary.overdueIncome} kind="income" overdue />
-      <SummaryValue label="Despesas vencidas" value={summary.overdueExpense} kind="expense" overdue />
+      {totals.filter((item) => !isZero(item)).map((item) => <SummaryValue key={item.label} {...item} value={item.value!} />)}
+      {zeroed.length > 0 && <p className="meta calendar-summary__context">Sem valor neste mês: {zeroed.join(', ')}.</p>}
     </section>
   )
 }
+
+interface SummaryItem { label: string; value: string | undefined; kind: 'income' | 'expense'; planned?: boolean; overdue?: boolean; /** Ausente do resumo quando zerado. */ optional?: boolean }
 
 function SummaryValue({
   label,

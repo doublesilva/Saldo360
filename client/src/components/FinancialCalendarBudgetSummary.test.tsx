@@ -54,7 +54,7 @@ describe('FinancialCalendarBudgetSummary', () => {
     ]))
     vi.mocked(getBudgetSummary).mockResolvedValue(summary())
     render(<FinancialCalendarBudgetSummary workspaceId="family-1" competence="2026-10-01" onNavigateToBudgets={vi.fn()} />)
-    expect((await screen.findAllByText('Orçamento excedido')).length).toBeGreaterThanOrEqual(2)
+    expect((await screen.findAllByText('Acima da meta')).length).toBeGreaterThanOrEqual(2)
     // O total é o do orçamento PF efetivo (o mesmo da Visão Geral e do Orçamento), não a soma das metas de categoria registradas à parte.
     expect(screen.getByText(/12\.500,00/)).toBeTruthy(); expect(screen.getByText(/14\.531,07/)).toBeTruthy(); expect(screen.getByText(/2\.031,07/)).toBeTruthy()
     expect(screen.queryByText(/300,00/)).toBeNull()

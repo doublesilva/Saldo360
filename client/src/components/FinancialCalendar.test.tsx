@@ -233,7 +233,7 @@ describe('FinancialCalendarPage — mês, calendário e compromissos', () => {
 
     const monthlySummary = await screen.findByLabelText('Resumo financeiro do mês')
     expect(within(monthlySummary).getByText(/↑ R\$\s9\.999\.999\.999\.999,99/)).toBeTruthy()
-    expect(within(screen.getByText('Receitas vencidas').parentElement!).getByText(/↑ R\$\s0,00/)).toBeTruthy()
+    expect(within(monthlySummary).getByText('Sem valor neste mês: receitas vencidas.')).toBeTruthy()
     expect(within(screen.getByText('Despesas vencidas').parentElement!).getByText(/↓ R\$\s10,05/)).toBeTruthy()
 
     let events = screen.getByLabelText(/Compromissos de 15\/12\/2026/)
@@ -283,7 +283,7 @@ describe('FinancialCalendarPage — mês, calendário e compromissos', () => {
     expect(screen.getByText('Nenhum acontecimento nesta data.')).toBeTruthy()
   })
 
-  it('exibe mês sem acontecimentos com os seis totais zerados fornecidos pela API', async () => {
+  it('mês sem acontecimentos: os seis totais zerados viram uma linha só', async () => {
     const zeroSummary = {
       realizedIncome: '0.00',
       realizedExpense: '0.00',
@@ -296,15 +296,8 @@ describe('FinancialCalendarPage — mês, calendário e compromissos', () => {
     render(<FinancialCalendarPage workspaceId="family-1" />)
 
     const monthlySummary = await screen.findByLabelText('Resumo financeiro do mês')
-    expect(within(monthlySummary).getAllByText(/R\$\s0,00/)).toHaveLength(6)
-    for (const label of [
-      'Entrou na conta em receitas',
-      'Saiu da conta em despesas',
-      'Receitas pendentes',
-      'Despesas pendentes',
-      'Receitas vencidas',
-      'Despesas vencidas',
-    ]) expect(within(monthlySummary).getByText(label)).toBeTruthy()
+    expect(within(monthlySummary).queryByText(/R\$/)).toBeNull()
+    expect(within(monthlySummary).getByText('Sem valor neste mês: entrou na conta em receitas, saiu da conta em despesas, receitas pendentes, despesas pendentes, receitas vencidas, despesas vencidas.')).toBeTruthy()
     expect(screen.getByText('Nenhum acontecimento nesta data.')).toBeTruthy()
   })
 
@@ -326,9 +319,76 @@ describe('FinancialCalendarPage — mês, calendário e compromissos', () => {
 
     const monthlySummary = await screen.findByLabelText('Resumo financeiro do mês')
     expect(within(monthlySummary).getByText(/Total que entrou na conta/).parentElement?.textContent).toMatch(/R\$\s12\.792,00/)
-    expect(within(monthlySummary).getByText(/Total que saiu da conta/).parentElement?.textContent).toMatch(/R\$\s40,00/)
+    // Sem devolução nem transferência enviada, o total de saídas seria o mesmo número das despesas: aparece uma vez só.
+    expect(within(monthlySummary).queryByText(/Total que saiu da conta/)).toBeNull()
+    expect(within(monthlySummary).getByText('Saiu da conta em despesas').parentElement?.textContent).toMatch(/R\$\s40,00/)
     expect(within(monthlySummary).getByText(/Transferências recebidas/).parentElement?.textContent).toMatch(/R\$\s12\.692,00/)
     expect(within(monthlySummary).getByText('Entrou na conta em receitas').parentElement?.textContent).toMatch(/R\$\s100,00/)
+  })
+})
+
+describe('FinancialCalendarPage — próximos compromissos', () => {
+  const upcoming = () => screen.findByRole('region', { name: 'Próximos compromissos' })
+
+  it('abre com o que vence primeiro, antes do calendário; vencidos ficam numa linha própria e realizados não entram', async () => {
+    mockApi()
+    render(<FinancialCalendarPage workspaceId="family-1" />)
+
+    const region = await upcoming()
+    expect(region.compareDocumentPosition(screen.getByRole('grid')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(region).getByText('1 vencido neste mês')).toBeTruthy()
+    const rows = within(region).getAllByRole('listitem').map((row) => row.textContent)
+    expect(rows.at(-1)).toMatch(/^Aluguel previsto−R\$\s1\.234,56Domingo, 20\/12 · Nubank$/)
+    expect(within(region).queryByText('Salário recebido')).toBeNull()
+
+    fireEvent.click(within(region).getByRole('button', { name: 'Aluguel previsto' }))
+    expect(await screen.findByRole('dialog', { name: 'Detalhes do compromisso' })).toBeTruthy()
+  })
+
+  it('ordena por data e mostra o restante só a pedido', async () => {
+    const many = [22, 19, 30, 18, 25, 21, 28].map((day) => item({ id: `p${day}`, source: 'PlannedTransaction', status: 'Pending', type: 'Expense', date: `2026-12-${day}`, description: `Conta ${day}` }))
+    mockApi(() => Response.json(response({ items: many })))
+    render(<FinancialCalendarPage workspaceId="family-1" />)
+
+    const region = await upcoming()
+    const names = () => within(region).getAllByRole('button', { name: /^Conta/ }).map((button) => button.textContent)
+    expect(names()).toEqual(['Conta 18', 'Conta 19', 'Conta 21', 'Conta 22', 'Conta 25'])
+    fireEvent.click(within(region).getByRole('button', { name: 'Ver mais 2' }))
+    expect(names()).toHaveLength(7)
+  })
+
+  it('sem nada mais em aberto no mês atual, mostra o próximo compromisso do mês seguinte', async () => {
+    const calls = mockApi((url) => Response.json(response({
+      items: url.includes('from=2027-01-01') ? [item({ id: 'jan', source: 'PlannedTransaction', status: 'Pending', type: 'Expense', date: '2027-01-05', description: 'Condomínio' })] : [item()],
+    })))
+    render(<FinancialCalendarPage workspaceId="family-1" />)
+
+    expect(await screen.findByRole('button', { name: 'Condomínio' })).toBeTruthy()
+    expect(screen.getByText('Nada mais em aberto em dezembro de 2026. Do próximo mês:')).toBeTruthy()
+    expect(calendarCalls(calls)).toHaveLength(2)
+    // O calendário continua no mês atual; só a lista olhou adiante.
+    expect(screen.getByRole('region', { name: 'Calendário de Dezembro de 2026' })).toBeTruthy()
+  })
+
+  it('falha ao olhar o mês seguinte é dita, sem afirmar que não há compromisso', async () => {
+    mockApi((url) => url.includes('from=2027-01-01') ? new Response(null, { status: 503 }) : Response.json(response({ items: [] })))
+    render(<FinancialCalendarPage workspaceId="family-1" />)
+    expect(await screen.findByText(/Não foi possível consultar o próximo mês/)).toBeTruthy()
+  })
+
+  it('no celular, os blocos de conferência ficam recolhidos e só consultam ao abrir', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 40rem)', media: query, addEventListener: () => {}, removeEventListener: () => {} }))
+    const calls = mockApi()
+    const rendered = render(<FinancialCalendarPage workspaceId="family-1" />)
+    await upcoming()
+    expect([...rendered.container.querySelectorAll('.calendar-section > summary')].map((summary) => summary.textContent)).toEqual(['Faturas de cartão do mês', 'Totais do mês', 'Situação do orçamento', 'Evolução do saldo'])
+    expect(calls.some((call) => call.url.includes('/invoice-overview'))).toBe(false)
+    expect(screen.queryByLabelText('Resumo financeiro do mês')).toBeNull()
+
+    const totals = screen.getByText('Totais do mês').parentElement as HTMLDetailsElement
+    totals.open = true
+    fireEvent(totals, new Event('toggle'))
+    expect(await screen.findByLabelText('Resumo financeiro do mês')).toBeTruthy()
   })
 })
 
@@ -398,7 +458,7 @@ describe('FinancialCalendarPage — navegação e filtros', () => {
     fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: 'Expense' } })
 
     await waitFor(() => expect(within(screen.getByText('Saiu da conta em despesas').parentElement!).getByText(/↓ R\$\s765,43/)).toBeTruthy())
-    expect(within(screen.getByText('Entrou na conta em receitas').parentElement!).getByText(/↑ R\$\s0,00/)).toBeTruthy()
+    expect(screen.queryByText('Entrou na conta em receitas')).toBeNull()
   })
 
   it('abre próximos meses, respeita a conta e retorna ao calendário da competência escolhida', async () => {
@@ -407,7 +467,7 @@ describe('FinancialCalendarPage — navegação e filtros', () => {
     await screen.findByText('Salário recebido')
 
     fireEvent.change(screen.getByLabelText('Conta'), { target: { value: itau.id } })
-    fireEvent.click(screen.getByRole('button', { name: 'Próximos meses' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Próximos meses' }))
     expect(await screen.findAllByRole('article')).toHaveLength(6)
     await waitFor(() => expect(monthlyCalls(calls).at(-1)!.url).toContain(`from=2026-12&accountId=${itau.id}`))
 
@@ -490,7 +550,7 @@ describe('FinancialCalendarPage — erros, família e concorrência', () => {
     ])
     fireEvent.click(within(navigation).getByRole('button', { name: 'Agenda' }))
 
-    expect(await screen.findByText('Agenda Financeira')).toBeTruthy()
+    expect(await screen.findByRole('region', { name: 'Agenda' })).toBeTruthy()
     await waitFor(() => expect(calendarCalls(calls)).toHaveLength(1))
   })
 })

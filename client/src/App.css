@@ -1006,29 +1006,6 @@ button {
   min-width: 0;
 }
 
-.calendar-header {
-  display: grid;
-  grid-template-columns: minmax(12rem, 1fr) auto;
-  gap: 0.75rem 1rem;
-  align-items: center;
-  margin-bottom: 1rem;
-}
-
-.calendar-header h2,
-.calendar-header__month {
-  margin: 0;
-}
-
-.calendar-view-switch {
-  display: flex;
-  gap: 0.4rem;
-  margin-bottom: 1rem;
-}
-
-.calendar-view-switch button {
-  min-height: 2.5rem;
-}
-
 .monthly-planning {
   min-width: 0;
 }
@@ -1151,28 +1128,11 @@ button {
   color: var(--muted);
 }
 
-.calendar-header__month {
-  color: var(--muted);
-  font-weight: 600;
-}
-
-.calendar-navigation {
-  display: flex;
-  gap: 0.35rem;
-}
-
-.calendar-navigation button:first-child,
-.calendar-navigation button:last-child {
-  min-width: 2.75rem;
-  padding-inline: 0.65rem;
-  font-size: 1.2rem;
-}
-
-.calendar-filters {
-  grid-column: 1 / -1;
+.financial-calendar .calendar-filters {
   display: grid;
-  grid-template-columns: repeat(2, minmax(10rem, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
 }
 
 .calendar-filters label {
@@ -1233,10 +1193,18 @@ button {
 .calendar-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(17rem, 1fr);
+  grid-template-areas: "grade proximos" "grade dia";
+  grid-template-rows: auto 1fr;
   gap: 1rem;
   align-items: start;
 }
 
+/* No código (e no celular) os próximos compromissos vêm primeiro; no computador ficam à direita do calendário, acima do dia escolhido. */
+.calendar-upcoming { grid-area: proximos; }
+.calendar-grid-section { grid-area: grade; }
+.calendar-events { grid-area: dia; }
+
+.calendar-upcoming,
 .calendar-grid-section,
 .calendar-events {
   min-width: 0;
@@ -1354,9 +1322,32 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
   gap: 0.25rem;
 }
 
+.calendar-upcoming h3,
 .calendar-events h3 {
   margin: 0 0 0.75rem;
 }
+
+.calendar-upcoming__list { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.calendar-upcoming__list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-3); align-items: baseline; }
+.calendar-upcoming__name { font-weight: 600; overflow-wrap: anywhere; }
+.calendar-upcoming__name button { text-align: start; }
+.calendar-upcoming__list :is(.meta, .tag) { grid-column: 1 / -1; justify-self: start; margin: 0; }
+.calendar-upcoming h3:has(+ .calendar-upcoming__overdue) { margin-bottom: 0; }
+.calendar-upcoming__overdue > summary { min-height: var(--control-height); padding-block: var(--space-3); box-sizing: border-box; cursor: pointer; color: var(--fail); font-weight: 600; }
+.calendar-upcoming__overdue > ul { margin-top: var(--space-2); }
+
+.balance-days > summary, .calendar-section > summary { cursor: pointer; min-height: var(--control-height); padding-block: var(--space-3); box-sizing: border-box; font-weight: 600; }
+.calendar-section { border-top: 1px solid var(--border); }
+.calendar-layout + .calendar-section { margin-top: var(--space-4); }
+/* O nome do bloco já está na linha que o abre. */
+.calendar-section :is(#calendar-budget-title, #calendar-card-invoices-title, #balance-evolution-title) { display: none; }
+.calendar-section .balance-evolution { margin-top: 0; padding-top: 0; border-top: 0; }
+
+.calendar-card-invoices { margin-block: var(--space-5); }
+.calendar-section .calendar-card-invoices { margin-block: 0 var(--space-4); }
+.calendar-card-invoices__list { display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); padding: 0; list-style: none; }
+.calendar-card-invoices__list li { display: grid; gap: var(--space-1); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-control); }
+.calendar-card-invoices__list .calendar-card-invoices__selected { border-color: var(--accent); }
 
 .calendar-event-list {
   display: flex;
@@ -1616,7 +1607,9 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
 
 @media (max-width: 48rem) {
   .calendar-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "proximos" "grade" "dia";
+    grid-template-rows: none;
   }
 
   .balance-evolution__heading {
@@ -1630,31 +1623,9 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .calendar-header {
-    grid-template-columns: 1fr;
-  }
-
-  .calendar-navigation,
-  .calendar-filters {
-    grid-column: 1;
-  }
-
-  .calendar-navigation button:nth-child(2) {
-    flex: 1;
-  }
-
-  .calendar-filters {
-    grid-template-columns: 1fr;
-  }
-
-  .calendar-view-switch,
   .monthly-planning__grid {
     display: flex;
     flex-direction: column;
-  }
-
-  .calendar-view-switch button {
-    width: 100%;
   }
 
   .calendar-grid-section {
@@ -1755,7 +1726,7 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
 .calendar-budget__alerts h4 { margin: 0; }
 .calendar-budget__heading .meta { margin: 0.25rem 0 0; }
 .calendar-budget__status { margin: 1rem 0; padding: 0.65rem 0.8rem; border-radius: 0.5rem; background: var(--surface); }
-.calendar-budget__status--Exceeded { border: 1px solid var(--fail); }
+.calendar-budget__status--Exceeded { border: 1px solid var(--warning); }
 .calendar-budget__status--LimitReached { border: 1px solid var(--warning); }
 .calendar-budget__status--ApproachingLimit { border: 1px solid var(--warning); }
 .calendar-budget__status--WithinBudget { border: 1px solid var(--border); }
@@ -1769,7 +1740,7 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
 .calendar-budget__alerts { margin-top: 1rem; }
 .calendar-budget__alerts ul { display: grid; gap: 0.55rem; margin: 0.65rem 0 0; padding: 0; list-style: none; }
 .calendar-budget-alert { padding: 0.7rem; border: 1px solid var(--border); border-radius: 0.5rem; background: var(--surface); }
-.calendar-budget-alert--Exceeded { border-color: var(--fail); }
+.calendar-budget-alert--Exceeded { border-color: var(--warning); }
 .calendar-budget-alert--LimitReached, .calendar-budget-alert--ApproachingLimit { border-color: var(--warning); }
 .calendar-budget-alert > div { justify-content: space-between; }
 .calendar-budget-alert dl { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; margin: 0.5rem 0 0; }

@@ -9,7 +9,7 @@
 
 .internal-page > * { min-width: 0; }
 .internal-page :where(h2, h3, h4, h5) { line-height: 1.3; letter-spacing: -.02em; }
-.internal-page :where(.accounts__header, .calendar-header, .credit-cards__heading, .credit-card-details__heading, .section-heading, .budgets__section-header, .budget-heading) {
+.internal-page :where(.accounts__header, .credit-cards__heading, .credit-card-details__heading, .section-heading, .budgets__section-header, .budget-heading) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

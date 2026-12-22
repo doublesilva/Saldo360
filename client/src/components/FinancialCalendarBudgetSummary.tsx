@@ -22,14 +22,14 @@ const statusLabels: Record<FinancialBudgetAlertStatus, string> = {
   WithinBudget: 'Dentro do orçamento',
   ApproachingLimit: 'Atenção',
   LimitReached: 'Limite atingido',
-  Exceeded: 'Orçamento excedido',
+  Exceeded: 'Acima da meta',
 }
 
 const statusIcons: Record<FinancialBudgetAlertStatus, string> = {
   WithinBudget: '✓',
   ApproachingLimit: '!',
   LimitReached: '●',
-  Exceeded: '×',
+  Exceeded: '!',
 }
 
 function errorMessage(error: unknown): string {

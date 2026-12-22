@@ -570,7 +570,7 @@ describe('FinancialCalendarDetails', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(confirm.mock.calls.at(-1)?.[0]).toMatch(/Aluguel realizado.*R\$ 800,00.*voltará a ficar pendente/)
-    const reopened = (await screen.findByText('Aluguel reaberto')).closest('li')!
+    const reopened = (await within(screen.getByRole('region', { name: 'Compromissos de 15/12/2026' })).findByText('Aluguel reaberto')).closest('li')!
     expect(within(reopened).getByText('Pendente')).toBeTruthy()
   })
 
