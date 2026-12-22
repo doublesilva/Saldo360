@@ -31,4 +31,10 @@ describe('Composição responsiva da Visão Geral', () => {
   it('mobile: navegação inferior com um atalho por área', () => {
     expect(shell).toContain('app-bottom-nav')
   })
+
+  it('mobile: em página curta a navegação inferior fica embaixo da tela, e não logo após o conteúdo', () => {
+    const shellCss = src('AppShell.css')
+    expect(shellCss).toMatch(/\.app-shell__main \{ display: flex; flex-direction: column; min-height: 100vh;/)
+    expect(shellCss).toMatch(/\.app-shell__main > \.app-content \{ flex: 1 0 auto; width: 100%; \}/)
+  })
 })

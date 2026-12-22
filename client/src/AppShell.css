@@ -125,7 +125,9 @@
 @media (max-width: 60rem) {
   .app-sidebar { width: 17rem; visibility: hidden; transform: translateX(-100%); }
   .app-sidebar--open { visibility: visible; transform: none; }
-  .app-shell__main { margin-left: 0; }
+  /* Ocupa a tela toda: em página curta a barra inferior (sticky) fica embaixo, e não logo após o conteúdo. */
+  .app-shell__main { display: flex; flex-direction: column; min-height: 100vh; margin-left: 0; }
+  .app-shell__main > .app-content { flex: 1 0 auto; width: 100%; }
   .workspace-reset-result { margin-left: 0; }
   .app-menu-toggle, .app-sidebar__close { display: block; }
   .app-sidebar__close { margin-left: auto; padding: .25rem .65rem; font-size: 1.3rem; }
