@@ -46,6 +46,9 @@ export function AppShell({ section, planningTab, onNavigate, workspaceName, cont
   const [open, setOpen] = useState(false)
   const [mobile, setMobile] = useState(() => window.matchMedia?.('(max-width: 60rem)').matches ?? false)
   const [expandedGroup, setExpandedGroup] = useState(activeGroup.id)
+  // Mudou de destino: abre a lista dele. É feito no próprio desenho, e não depois dele, para nunca desfazer um clique dado logo na abertura.
+  const [followedGroup, setFollowedGroup] = useState(activeGroup.id)
+  if (followedGroup !== activeGroup.id) { setFollowedGroup(activeGroup.id); setExpandedGroup(activeGroup.id) }
   const toggle = useRef<HTMLButtonElement>(null)
   const menuTrigger = useRef<HTMLButtonElement | null>(null)
   const sidebar = useRef<HTMLElement>(null)
@@ -55,7 +58,6 @@ export function AppShell({ section, planningTab, onNavigate, workspaceName, cont
   const title = groups.flatMap(group => [...group.items]).find(([id]) => id === target)?.[1] ?? 'Visão Geral'
   const go = (id: string) => { onNavigate(id); setOpen(false); requestAnimationFrame(() => heading.current?.focus()) }
   const close = () => { setOpen(false); requestAnimationFrame(() => (menuTrigger.current?.isConnected ? menuTrigger.current : toggle.current)?.focus()) }
-  useEffect(() => { setExpandedGroup(activeGroup.id) }, [activeGroup.id])
   useEffect(() => {
     if (!window.matchMedia) return
     const viewport = window.matchMedia('(max-width: 60rem)')

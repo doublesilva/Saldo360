@@ -104,7 +104,8 @@ describe('rotas — a tela e os filtros ficam na URL', () => {
     const before = window.history.length
     render(<PersonalFinance />)
     expect(await screen.findByRole('heading', { level: 1, name: 'Previsões' })).toBeTruthy()
-    expect(path()).toBe('/compromissos?aba=previsoes')
+    // A URL antiga é trocada por replace depois de a tela aparecer: espera o ajuste em vez de assumir a ordem.
+    await waitFor(() => expect(path()).toBe('/compromissos?aba=previsoes'))
     expect(window.history.length).toBe(before)
     expect(screen.queryByText(/Parte do link não era válida/)).toBeNull()
     expect(screen.getByRole('tab', { name: 'Previsões' }).getAttribute('aria-selected')).toBe('true')
