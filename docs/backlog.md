@@ -71,7 +71,7 @@ P0 cobre confiabilidade financeira e precede a liberação dos novos indicadores
 | FINUX-20 | Simulador de renegociação de dívidas | P2 | Entregue | Partir de T13 e explicitar premissas, encargos e fluxo. |
 | FINUX-21 | Comparação entre planejamento e realização | P2 | Entregue | Evoluir T10.1 e T10.2 usando as mesmas bases. Integrar a distinção de caixa e consumo do item 1. |
 | FINUX-22 | Recomendações financeiras contextualizadas | P2 | Entregue | Mostrar causa, impacto e alternativas sustentadas pelos dados. |
-| FINUX-23 | Resumo financeiro automático via Telegram | P2 | Parcial: parte 1 (vínculo, agenda, cancelamento e aviso sem valores) pronta na máquina em 22/12/2026, falta publicar; parte 2 (valores com prévia e consentimento próprio) não iniciada | Desligado por padrão; depende do bot e da credencial no servidor. [Especificação](FINUX-23-resumo-telegram.md). |
+| FINUX-23 | Resumo financeiro automático via Telegram | P2 | Parcial: parte 1 (vínculo, agenda, cancelamento e aviso sem valores) em produção desde 22/12/2026; parte 2 (valores com prévia e consentimento próprio) implementada em 22/12/2026; falta testar com o Telegram real | Desligado por padrão; depende do bot e da credencial no servidor. [Especificação](FINUX-23-resumo-telegram.md). |
 | FINUX-24 | Otimizar experiência PWA e instalação mobile | P2 | Parcial: falta instalar em aparelho real | Verificar instalação e desempenho em condições representativas. |
 | FINUX-25 | Evolução do patrimônio líquido | P3 | Parcial: nada é salvo | Definir cobertura de ativos, passivos e referências de avaliação. |
 | FINUX-26 | Planejamento de reserva de emergência | P3 | Parcial: nada é salvo | Evoluir os objetivos de T14 para cobertura de despesas essenciais. |

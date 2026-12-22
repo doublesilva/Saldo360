@@ -7,6 +7,9 @@ public enum TelegramSummaryFrequency { Daily, Weekly, Monthly }
 public enum TelegramRevocationReason { User, Chat, ChatBlocked, TooManyAttempts }
 public enum TelegramDeliveryStatus { Pending, Sending, Sent, Failed, Uncertain, Cancelled }
 
+/// <summary>Indicadores da Visão Geral que a pessoa pode autorizar na mensagem. A ordem é a da mensagem.</summary>
+public enum TelegramIndicator { BankBalance, MinimumBalance, ProjectedClosing, OwnFunds }
+
 /// <summary>Quando enviar, no horário de Brasília. O dia do mês vai até 28 para existir em todos os meses.</summary>
 public sealed record TelegramSummarySchedule(TelegramSummaryFrequency Frequency, int? Weekday, int? DayOfMonth, int MinuteOfDay)
 {
@@ -60,6 +63,11 @@ public sealed class TelegramSummarySubscription : Entity
     public int MinuteOfDay { get; private set; }
     public DateTimeOffset? ConsentedAt { get; private set; }
     public int? ConsentVersion { get; private set; }
+    /// <summary>Consentimento separado para valores: quais indicadores, de qual conta e com qual versão do conteúdo. Nulos = mensagem sem valores.</summary>
+    public string? ValuesIndicators { get; private set; }
+    public Guid? ValuesAccountId { get; private set; }
+    public DateTimeOffset? ValuesConsentedAt { get; private set; }
+    public int? ValuesConsentVersion { get; private set; }
     public DateTimeOffset? RevokedAt { get; private set; }
     public TelegramRevocationReason? RevokedReason { get; private set; }
     public DateTimeOffset? NextRunAt { get; private set; }
@@ -68,6 +76,8 @@ public sealed class TelegramSummarySubscription : Entity
     public uint Version { get; private set; }
 
     public TelegramSummarySchedule Schedule => new(Frequency, Weekday, DayOfMonth, MinuteOfDay);
+
+    public IReadOnlyList<TelegramIndicator> Indicators => ValuesIndicators is null ? [] : ValuesIndicators.Split(',').Select(Enum.Parse<TelegramIndicator>).ToList();
 
     public static TelegramSummarySubscription Create(Guid workspaceId, Guid userId, TelegramSummarySchedule schedule, string challengeHash, DateTimeOffset expiresAt, DateTimeOffset now)
     {
@@ -117,6 +127,20 @@ public sealed class TelegramSummarySubscription : Entity
         (NextRunAt, UpdatedAt) = (Schedule.NextAfter(now), now);
     }
 
+    public void AllowValues(IReadOnlyCollection<TelegramIndicator> indicators, Guid accountId, int consentVersion, DateTimeOffset now)
+    {
+        if (Status != TelegramSummaryStatus.Active) throw new InvalidOperationException("Só um vínculo ativo pode levar valores.");
+        if (indicators.Count == 0 || indicators.Any(i => !Enum.IsDefined(i))) throw new ArgumentException("Escolha os indicadores.", nameof(indicators));
+        (ValuesIndicators, ValuesAccountId) = (string.Join(',', indicators.Distinct().Order()), accountId);
+        (ValuesConsentedAt, ValuesConsentVersion, UpdatedAt) = (now, consentVersion, now);
+    }
+
+    public void RemoveValues(DateTimeOffset now)
+    {
+        ClearValues();
+        UpdatedAt = now;
+    }
+
     public void Advance(DateTimeOffset now) => (NextRunAt, UpdatedAt) = (Schedule.NextAfter(now), now);
 
     public void Revoke(TelegramRevocationReason reason, DateTimeOffset now)
@@ -136,7 +160,10 @@ public sealed class TelegramSummarySubscription : Entity
     {
         (ChallengeHash, CodeHash, ChallengeExpiresAt, CodeAttempts, ProtectedChatId) = (null, null, null, 0, null);
         (ConsentedAt, ConsentVersion, NextRunAt) = (null, null, null);
+        ClearValues();
     }
+
+    private void ClearValues() => (ValuesIndicators, ValuesAccountId, ValuesConsentedAt, ValuesConsentVersion) = (null, null, null, null);
 }
 
 /// <summary>
@@ -152,6 +179,8 @@ public sealed class TelegramSummaryDelivery : Entity
     public Guid SubscriptionId { get; private init; }
     public DateTimeOffset DueAt { get; private init; }
     public int ContentVersion { get; private init; }
+    /// <summary>Versão do conteúdo com valores usada na última tentativa; nulo = a mensagem saiu sem valores.</summary>
+    public int? ValuesVersion { get; private set; }
     public TelegramDeliveryStatus Status { get; private set; }
     public int Attempts { get; private set; }
     public DateTimeOffset? NextAttemptAt { get; private set; }
@@ -167,10 +196,10 @@ public sealed class TelegramSummaryDelivery : Entity
         Status = TelegramDeliveryStatus.Pending, NextAttemptAt = now, CreatedAt = now,
     };
 
-    public void Start(DateTimeOffset now)
+    public void Start(int? valuesVersion, DateTimeOffset now)
     {
         if (Status != TelegramDeliveryStatus.Pending) throw new InvalidOperationException("A entrega não está pendente.");
-        (Status, StartedAt, NextAttemptAt, Attempts) = (TelegramDeliveryStatus.Sending, now, null, Attempts + 1);
+        (Status, StartedAt, NextAttemptAt, Attempts, ValuesVersion) = (TelegramDeliveryStatus.Sending, now, null, Attempts + 1, valuesVersion);
     }
 
     public void Retry(DateTimeOffset nextAttemptAt, string diagnostic) => (Status, NextAttemptAt, Diagnostic) = (TelegramDeliveryStatus.Pending, nextAttemptAt, diagnostic);

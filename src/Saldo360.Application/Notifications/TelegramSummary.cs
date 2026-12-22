@@ -29,9 +29,12 @@ public sealed partial class TelegramOptions
 public static class TelegramSummaryContent
 {
     public const int Version = 1;
+    /// <summary>Versão da mensagem com valores, com consentimento próprio (<see cref="TelegramValuesComposer"/>).</summary>
+    public const int ValuesVersion = 1;
+    public const string HowToCancel = "Para cancelar, envie /parar.";
 
-    public static string Notice(string? appUrl) =>
-        "Seu resumo do Saldo360 está disponível.\n" + (appUrl is null ? "Abra o aplicativo para ver." : $"Abra o aplicativo para ver: {appUrl}") + "\n\nPara cancelar, envie /parar.";
+    public static string OpenApp(string? appUrl) => appUrl is null ? "Abra o aplicativo para ver." : $"Abra o aplicativo para ver: {appUrl}";
+    public static string Notice(string? appUrl) => $"Seu resumo do Saldo360 está disponível.\n{OpenApp(appUrl)}\n\n{HowToCancel}";
 
     public static string Code(string code) => $"Código de confirmação do Saldo360: {code}\n\nDigite-o em Configurações para ativar o aviso. Ele vale por 10 minutos. Se não foi você, ignore esta mensagem.";
     public const string InvalidLink = "Este link não é válido ou já venceu. Gere outro em Configurações, no Saldo360.";
@@ -39,15 +42,21 @@ public static class TelegramSummaryContent
 }
 
 public sealed record TelegramScheduleDto(TelegramSummaryFrequency Frequency, int? Weekday, int? DayOfMonth, string Time);
-public sealed record TelegramLastDeliveryDto(DateTimeOffset DueAt, TelegramDeliveryStatus Status, string? Diagnostic);
+public sealed record TelegramLastDeliveryDto(DateTimeOffset DueAt, TelegramDeliveryStatus Status, string? Diagnostic, bool WithValues);
+
+/// <summary>Valores autorizados. <c>Paused</c> = a conta principal mudou ou o conteúdo tem outra versão: as mensagens saem sem valores até novo consentimento.</summary>
+public sealed record TelegramValuesDto(IReadOnlyList<TelegramIndicator> Indicators, DateTimeOffset ConsentedAt, bool Paused);
+
+/// <summary>Prévia com os valores de agora. O consentimento devolve <c>AccountId</c> e <c>Version</c>, para valer só para o que foi mostrado.</summary>
+public sealed record TelegramValuesPreviewDto(string Text, Guid AccountId, int Version, IReadOnlyList<TelegramIndicator> Omitted);
 
 /// <summary><c>Available</c> = o servidor tem o bot configurado. <c>Status</c> nulo = nunca vinculado; um pedido vencido aparece como <c>Expired</c>.</summary>
 public sealed record TelegramSummaryDto(bool Available, string? Status, TelegramScheduleDto? Schedule, DateTimeOffset? ExpiresAt, DateTimeOffset? ConsentedAt, DateTimeOffset? NextRunAt,
-    string? RevokedReason, TelegramLastDeliveryDto? LastDelivery, int ContentVersion, string Preview);
+    string? RevokedReason, TelegramLastDeliveryDto? LastDelivery, int ContentVersion, string Preview, TelegramValuesDto? Values = null);
 
 public sealed record TelegramLinkDto(string Url, DateTimeOffset ExpiresAt);
 
-public enum TelegramSummaryOutcome { Ok, NotFound, Unavailable, InvalidSchedule, ConsentRequired, AlreadyActive, NotAwaitingApproval, WrongCode, TooManyAttempts, NotActive }
+public enum TelegramSummaryOutcome { Ok, NotFound, Unavailable, InvalidSchedule, ConsentRequired, AlreadyActive, NotAwaitingApproval, WrongCode, TooManyAttempts, NotActive, InvalidIndicators, ValuesUnavailable }
 public sealed record TelegramSummaryResult<T>(TelegramSummaryOutcome Outcome, T? Value = default);
 
 public interface ITelegramSummaryService
@@ -56,6 +65,9 @@ public interface ITelegramSummaryService
     Task<TelegramSummaryResult<TelegramLinkDto>> StartLinkAsync(Guid workspaceId, Guid userId, TelegramSummarySchedule? schedule, CancellationToken ct);
     Task<TelegramSummaryResult<TelegramSummaryDto>> ApproveAsync(Guid workspaceId, Guid userId, string? code, int? consentVersion, CancellationToken ct);
     Task<TelegramSummaryResult<TelegramSummaryDto>> RescheduleAsync(Guid workspaceId, Guid userId, TelegramSummarySchedule? schedule, CancellationToken ct);
+    Task<TelegramSummaryResult<TelegramValuesPreviewDto>> PreviewValuesAsync(Guid workspaceId, Guid userId, IReadOnlyList<TelegramIndicator>? indicators, CancellationToken ct);
+    Task<TelegramSummaryResult<TelegramSummaryDto>> AllowValuesAsync(Guid workspaceId, Guid userId, IReadOnlyList<TelegramIndicator>? indicators, Guid? accountId, int? consentVersion, CancellationToken ct);
+    Task<TelegramSummaryResult<TelegramSummaryDto>> RemoveValuesAsync(Guid workspaceId, Guid userId, CancellationToken ct);
     Task<TelegramSummaryResult<TelegramSummaryDto>> RevokeAsync(Guid workspaceId, Guid userId, CancellationToken ct);
 }
 

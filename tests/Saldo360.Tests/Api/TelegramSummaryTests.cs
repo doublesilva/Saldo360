@@ -271,6 +271,99 @@ public sealed class TelegramSummaryTests(PostgresFixture postgres) : PostgresApi
         Assert.False((await StateAsync(other, w2)).GetProperty("available").GetBoolean());
     }
 
+    private async Task<Guid> PrimaryAccountAsync(string session, Guid w, string name)
+    {
+        var root = $"/api/financial-workspaces/{w}/accounts";
+        var id = (await ReadAsync<JsonElement>(await SendWithCsrfAsync(HttpMethod.Post, root, session, new { name, type = "Checking", financialScope = "PF" }))).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await SendWithCsrfAsync(HttpMethod.Put, $"{root}/{id}/primary", session)).StatusCode);
+        return id;
+    }
+
+    private Task<HttpResponseMessage> AllowValuesAsync(string session, Guid w, Guid? account, int? version = TelegramSummaryContent.ValuesVersion, params string[] indicators) =>
+        SendWithCsrfAsync(HttpMethod.Put, Path(w, "/values"), session, new { indicators = indicators.Length == 0 ? ["OwnFunds", "BankBalance"] : indicators, accountId = account, consentVersion = version });
+
+    [Fact]
+    public async Task Values_NeedTheirOwnConsent_ForTheAccountAndVersionShown()
+    {
+        var (session, w) = await ActiveAsync("tg-valores");
+        const string preview = "/values/preview?indicators=BankBalance&indicators=OwnFunds";
+        Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(HttpMethod.Get, Path(w, preview), session)).StatusCode); // sem conta principal
+        var account = await PrimaryAccountAsync(session, w, "Conta Sigilosa");
+
+        var shown = await SendAsync(HttpMethod.Get, Path(w, preview), session);
+        var body = await ReadAsync<JsonElement>(shown);
+        Assert.Equal((account, 1), (body.GetProperty("accountId").GetGuid(), body.GetProperty("version").GetInt32()));
+        Assert.DoesNotContain("Sigilosa", body.GetProperty("text").GetString());
+        Assert.True(shown.Headers.CacheControl!.NoStore);
+        Assert.Equal(JsonValueKind.Null, (await StateAsync(session, w)).GetProperty("values").ValueKind); // ver a prévia não autoriza nada
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(HttpMethod.Get, Path(w, "/values/preview"), session)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await AllowValuesAsync(session, w, account, version: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await AllowValuesAsync(session, w, Guid.NewGuid())).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await AllowValuesAsync(session, w, account, 1, "BankBalance", "Transactions")).StatusCode);
+        var other = await SignInAsync("tg-valores-outra");
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, Path(w, preview), other)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await AllowValuesAsync(other, w, account)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendWithCsrfAsync(HttpMethod.Delete, Path(w, "/values"), other)).StatusCode);
+
+        var allowed = (await ReadAsync<JsonElement>(await AllowValuesAsync(session, w, account))).GetProperty("values");
+        Assert.Equal(["BankBalance", "OwnFunds"], allowed.GetProperty("indicators").EnumerateArray().Select(i => i.GetString()!));
+        Assert.False(allowed.GetProperty("paused").GetBoolean());
+
+        await PrimaryAccountAsync(session, w, "Outra conta");
+        Assert.True((await StateAsync(session, w)).GetProperty("values").GetProperty("paused").GetBoolean());
+        _clock.Now = FirstRun;
+        await Runner().RunDueAsync(default);
+        Assert.Equal(TelegramSummaryContent.Notice("https://app.example.test"), Assert.Single(_bot.Sent).Text); // outra conta principal: sem valores
+
+        Assert.Equal(HttpStatusCode.OK, (await SendWithCsrfAsync(HttpMethod.Delete, Path(w), session)).StatusCode);
+        await using var db = Db();
+        Assert.Null((await db.TelegramSummarySubscriptions.AsNoTracking().SingleAsync()).ValuesIndicators); // cancelar o aviso leva junto
+        Assert.Equal(HttpStatusCode.Conflict, (await AllowValuesAsync(session, w, (await PrimaryAccountAsync(session, w, "Terceira")))).StatusCode);
+    }
+
+    [Fact]
+    public async Task ValuesWithdrawnWhileTheMessageIsBuilt_AreNotSent()
+    {
+        var (session, w) = await ActiveAsync("tg-valores-retira");
+        var account = await PrimaryAccountAsync(session, w, "Conta");
+        Assert.Equal(HttpStatusCode.OK, (await AllowValuesAsync(session, w, account)).StatusCode);
+        _clock.Now = FirstRun;
+        await Runner().RunDueAsync(default);
+        Assert.Contains("Fora desta mensagem", Assert.Single(_bot.Sent).Text); // autorizado, mas sem dado do banco
+        Assert.Null((await DeliveryAsync()).ValuesVersion);
+        _bot.Sent.Clear();
+
+        _clock.Now = FirstRun.AddDays(1);
+        var scopes = new HookedScopes(Factory.Services.GetRequiredService<IServiceScopeFactory>(), typeof(TelegramValuesComposer),
+            () => SendWithCsrfAsync(HttpMethod.Delete, Path(w, "/values"), session).GetAwaiter().GetResult().EnsureSuccessStatusCode());
+        await new TelegramSummaryRunner(scopes, _bot, Factory.Services.GetRequiredService<TelegramSecrets>(), Factory.Services.GetRequiredService<TelegramOptions>(), _clock).RunDueAsync(default);
+        Assert.True(scopes.Ran);
+        Assert.Equal(TelegramSummaryContent.Notice("https://app.example.test"), Assert.Single(_bot.Sent).Text);
+    }
+
+    /// <summary>Executa uma ação quando o escopo que montou a mensagem termina, antes da reserva.</summary>
+    private sealed class HookedScopes(IServiceScopeFactory inner, Type watched, Action afterwards) : IServiceScopeFactory
+    {
+        public bool Ran { get; private set; }
+        public IServiceScope CreateScope() => new Scope(this, inner.CreateScope());
+
+        private sealed class Scope(HookedScopes owner, IServiceScope scope) : IServiceScope, IServiceProvider, IAsyncDisposable
+        {
+            private bool _used;
+            public IServiceProvider ServiceProvider => this;
+            public object? GetService(Type type) { _used |= type == owner.WatchedType; return scope.ServiceProvider.GetService(type); }
+            public void Dispose() => scope.Dispose();
+            public async ValueTask DisposeAsync()
+            {
+                await ((IAsyncDisposable)scope).DisposeAsync();
+                if (_used) { owner.Ran = true; owner.Afterwards(); }
+            }
+        }
+        private Type WatchedType => watched;
+        private Action Afterwards => afterwards;
+    }
+
     [Fact]
     public async Task RealClient_MapsEachAnswer_AndNeverLogsTheCredential()
     {

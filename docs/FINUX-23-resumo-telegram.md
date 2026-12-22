@@ -2,12 +2,22 @@
 
 ## Entrega em duas partes
 
-- **Parte 1 (pronta em 22/12/2026, falta publicar):** vínculo com confirmação dos dois lados, agenda, cancelamento e aviso sem valores.
-- **Parte 2 (não iniciada):** valores da Visão Geral, com prévia e consentimento separado.
+- **Parte 1 (em produção desde 22/12/2026, desligada até configurar o bot):** vínculo com confirmação dos dois lados, agenda, cancelamento e aviso sem valores.
+- **Parte 2 (22/12/2026):** valores da Visão Geral, com prévia e consentimento separado.
 
 Como a parte 1 funciona: em Configurações, a pessoa escolhe quando receber e abre um link de uso único, válido por 10 minutos. O bot envia um código à conversa privada; a pessoa o digita no aplicativo e consente com o texto mostrado. O cancelamento é feito em Configurações, com `/parar` na conversa ou ao bloquear o bot, e apaga o identificador da conversa. O servidor consulta o Telegram, então nenhum endereço do Saldo360 precisa ficar exposto.
 
 Estados de uma entrega: só limite de envio e conexão que nem se abriu são tentados de novo, até 5 vezes. Entrega sem confirmação do Telegram fica registrada como incerta e não se repete. Uma janela perdida há mais de 12 horas não é enviada com atraso. Mudar o conteúdo exige nova versão e novo consentimento.
+
+Como a parte 2 funciona: com o aviso ativo, a pessoa escolhe entre saldo no banco, menor saldo previsto no mês, saldo projetado no fim do mês e disponível para gastar à vista, vê a mensagem com os valores de agora e autoriza. O consentimento registra os indicadores, a conta principal e a versão (`TelegramSummaryContent.ValuesVersion`). Se a conta principal ou a versão mudar, os valores ficam suspensos até nova autorização e o aviso segue sem eles. Parar de enviar valores não cancela o aviso; cancelar o aviso apaga também essa autorização.
+
+Regras dos valores (`TelegramValuesComposer`):
+
+- São os mesmos campos da Visão Geral para a conta principal no mês corrente; nada é recalculado. O nome da conta não segue.
+- Nenhum valor segue sem sincronização em dia e posição do banco de até 48 horas.
+- Os três valores projetados exigem ainda veredito confirmado e cobertura completa; "disponível para gastar" exige margem calculada sem ressalvas. O que falta é citado na mensagem como fora dela.
+- A autorização é lida ao montar a mensagem e de novo ao reservar o envio. Se mudou no intervalo, sai o aviso sem valores.
+- O texto da mensagem não é guardado nem registrado; a entrega guarda só se levou valores e em qual versão.
 
 ## Consentimento e conteúdo
 

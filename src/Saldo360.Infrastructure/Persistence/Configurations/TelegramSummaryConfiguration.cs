@@ -16,6 +16,8 @@ internal sealed class TelegramSummarySubscriptionConfiguration : IEntityTypeConf
             // Sem consentimento registrado não há vínculo ativo; cancelado, a conversa não fica guardada.
             t.HasCheckConstraint("ck_telegram_summary_subscriptions_consent", "(status = 'Active') = (consented_at IS NOT NULL AND consent_version IS NOT NULL AND next_run_at IS NOT NULL)");
             t.HasCheckConstraint("ck_telegram_summary_subscriptions_chat", "(status IN ('AwaitingApproval','Active')) = (protected_chat_id IS NOT NULL)");
+            // Valores têm consentimento próprio, completo ou ausente, e só num vínculo ativo.
+            t.HasCheckConstraint("ck_telegram_summary_subscriptions_values", "num_nonnulls(values_indicators, values_account_id, values_consented_at, values_consent_version) IN (0, 4) AND (values_indicators IS NULL OR status = 'Active')");
             t.HasCheckConstraint("ck_telegram_summary_subscriptions_schedule",
                 "minute_of_day BETWEEN 0 AND 1439 AND ((frequency = 'Daily' AND weekday IS NULL AND day_of_month IS NULL) OR (frequency = 'Weekly' AND weekday IS NOT NULL AND weekday BETWEEN 0 AND 6 AND day_of_month IS NULL) OR (frequency = 'Monthly' AND weekday IS NULL AND day_of_month IS NOT NULL AND day_of_month BETWEEN 1 AND 28))");
         });
@@ -27,7 +29,9 @@ internal sealed class TelegramSummarySubscriptionConfiguration : IEntityTypeConf
         b.Property(x => x.ChallengeHash).HasMaxLength(64);
         b.Property(x => x.CodeHash).HasMaxLength(64);
         b.Property(x => x.ProtectedChatId).HasMaxLength(1024);
+        b.Property(x => x.ValuesIndicators).HasMaxLength(120);
         b.Ignore(x => x.Schedule);
+        b.Ignore(x => x.Indicators);
         b.HasIndex(x => x.WorkspaceId).IsUnique();
         b.HasIndex(x => x.ChallengeHash).IsUnique();
         b.HasIndex(x => x.NextRunAt);

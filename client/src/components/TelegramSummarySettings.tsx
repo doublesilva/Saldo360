@@ -5,6 +5,7 @@ import {
   type TelegramFrequency, type TelegramLink, type TelegramSchedule, type TelegramSummary,
 } from '../api/telegramSummary'
 import { OperationalError, OperationalLoading } from './OperationalFeedback'
+import { TelegramValuesSettings } from './TelegramValuesSettings'
 import { FormTitle } from './ui/FormTitle'
 
 const weekdays = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado']
@@ -72,7 +73,7 @@ export function TelegramSummarySettings({ workspaceId }: { workspaceId: string }
     {!summary && loadError === null && <OperationalLoading>Carregando o aviso pelo Telegram…</OperationalLoading>}
     {!summary && loadError !== null && <OperationalError error={loadError} onRetry={() => { setLoadError(null); setReload(value => value + 1) }} />}
     {summary && <>
-      {status === null && <p>Receba um lembrete para ver seu resumo. A mensagem não leva valores, contas nem nomes.</p>}
+      {status === null && <p>Receba um lembrete para ver seu resumo. A mensagem não leva contas nem nomes, e só leva valores se você autorizar depois.</p>}
       {status === 'Revoked' && summary.revokedReason && <p role="status">{revokedText[summary.revokedReason]} Nenhuma mensagem será enviada.</p>}
       {status === 'Expired' && <p role="status">O pedido venceu antes de ser confirmado. Gere outro link para continuar.</p>}
       {(status === null || status === 'Revoked' || status === 'Expired') &&
@@ -92,7 +93,7 @@ export function TelegramSummarySettings({ workspaceId }: { workspaceId: string }
       {status === 'Active' && <>
         <p><strong>Ativo:</strong> {summary.schedule && scheduleText(summary.schedule)}, no horário de Brasília.</p>
         {summary.available ? summary.nextRunAt && <p>Próximo aviso: {when(summary.nextRunAt)}.</p> : <p role="note">O envio está desligado neste servidor. Você ainda pode cancelar o aviso.</p>}
-        {summary.lastDelivery && <p className="meta">Último aviso, de {when(summary.lastDelivery.dueAt)}: {deliveryText[summary.lastDelivery.status]}.</p>}
+        {summary.lastDelivery && <p className="meta">Último aviso, de {when(summary.lastDelivery.dueAt)}: {deliveryText[summary.lastDelivery.status]}{summary.lastDelivery.status === 'Sent' && (summary.lastDelivery.withValues ? ', com valores' : ', sem valores')}.</p>}
         {editing ? <>
           <FormTitle as="h4">Mudar o horário</FormTitle>
           <ScheduleForm initial={summary.schedule ?? defaultSchedule} submit="Salvar horário" busy={busy} onCancel={() => setEditing(false)}
@@ -101,7 +102,8 @@ export function TelegramSummarySettings({ workspaceId }: { workspaceId: string }
           <button type="button" disabled={busy} onClick={() => setEditing(true)}>Mudar o horário</button>
           <button type="button" disabled={busy} onClick={() => void cancel()}>Cancelar aviso</button>
         </div>}
-        <p className="meta">Você também pode cancelar enviando /parar na conversa.</p>
+        {(summary.available || summary.values) && <TelegramValuesSettings workspaceId={workspaceId} summary={summary} onChange={setSummary} />}
+        <p className="meta">Você também pode cancelar o aviso enviando /parar na conversa.</p>
       </>}
       {error && <p className="field-error" role="alert">{error}</p>}
     </>}

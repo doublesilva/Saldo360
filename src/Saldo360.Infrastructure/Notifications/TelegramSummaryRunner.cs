@@ -34,10 +34,11 @@ internal sealed class TelegramSummaryRunner(IServiceScopeFactory scopes, ITelegr
         foreach (var (id, workspace) in await ListAsync(db => db.TelegramSummaryDeliveries.Where(d => d.Status == TelegramDeliveryStatus.Pending && d.NextAttemptAt <= now).Select(d => new Target(d.Id, d.WorkspaceId)), ct))
         {
             ct.ThrowIfCancellationRequested();
-            long? chat = null;
-            if (!await InScopeAsync(workspace, async db => { chat = await ReserveAsync(db, id, now, ct); return true; })) continue; // outra instância reservou primeiro
-            if (chat is null) { notSent++; continue; }
-            var result = await bot.SendMessageAsync(chat.Value, TelegramSummaryContent.Notice(options.SafeAppUrl), ct);
+            var values = await ComposeValuesAsync(id, ct);
+            (long Chat, bool WithValues)? reserved = null;
+            if (!await InScopeAsync(workspace, async db => { reserved = await ReserveAsync(db, id, values, now, ct); return true; })) continue; // outra instância reservou primeiro
+            if (reserved is not { } target) { notSent++; continue; }
+            var result = await bot.SendMessageAsync(target.Chat, target.WithValues ? values!.Message.Text : TelegramSummaryContent.Notice(options.SafeAppUrl), ct);
             var status = TelegramDeliveryStatus.Pending;
             // O resultado é gravado mesmo se o servidor estiver encerrando: a mensagem já saiu.
             await ChangeAsync(id, workspace, (_, delivery) => { Record(delivery, result, clock.GetUtcNow()); status = delivery.Status; }, CancellationToken.None);
@@ -60,8 +61,31 @@ internal sealed class TelegramSummaryRunner(IServiceScopeFactory scopes, ITelegr
         return true;
     }
 
-    /// <summary>Reserva a entrega e devolve a conversa; nulo quando não pode mais ser enviada (cancelada ou sem consentimento para esta versão).</summary>
-    private async Task<long?> ReserveAsync(Saldo360DbContext db, Guid id, DateTimeOffset now, CancellationToken ct)
+    private sealed record ComposedValues(string Indicators, TelegramValuesMessage Message);
+
+    /// <summary>
+    /// Monta a mensagem com valores quando há consentimento para eles, só com leituras e antes da reserva. Sem a Visão Geral, ou com outra conta principal, devolve nulo e o
+    /// aviso sai sem valores.
+    /// </summary>
+    private async Task<ComposedValues?> ComposeValuesAsync(Guid deliveryId, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<Saldo360DbContext>();
+        var subscription = await db.TelegramSummarySubscriptions.AsNoTracking().SingleOrDefaultAsync(s => db.TelegramSummaryDeliveries.Any(d => d.Id == deliveryId && d.SubscriptionId == s.Id), ct);
+        if (subscription is not { Status: TelegramSummaryStatus.Active, ValuesIndicators: { } indicators, ValuesConsentVersion: TelegramSummaryContent.ValuesVersion }) return null;
+        try
+        {
+            var message = await scope.ServiceProvider.GetRequiredService<TelegramValuesComposer>().ComposeAsync(subscription.WorkspaceId, subscription.UserId, subscription.Indicators, ct);
+            return message is not null && message.AccountId == subscription.ValuesAccountId ? new(indicators, message) : null;
+        }
+        catch (Exception) when (!ct.IsCancellationRequested) { return null; } // sem registrar a causa: ela poderia citar valores
+    }
+
+    /// <summary>
+    /// Reserva a entrega e devolve a conversa; nulo quando não pode mais ser enviada (cancelada ou sem consentimento para esta versão). Os valores só seguem se a
+    /// autorização ainda for exatamente a que os gerou.
+    /// </summary>
+    private async Task<(long Chat, bool WithValues)?> ReserveAsync(Saldo360DbContext db, Guid id, ComposedValues? values, DateTimeOffset now, CancellationToken ct)
     {
         var delivery = await db.TelegramSummaryDeliveries.SingleOrDefaultAsync(d => d.Id == id, ct);
         if (delivery is not { Status: TelegramDeliveryStatus.Pending }) return null;
@@ -69,9 +93,11 @@ internal sealed class TelegramSummaryRunner(IServiceScopeFactory scopes, ITelegr
         var consented = subscription.Status == TelegramSummaryStatus.Active && subscription.ConsentVersion == delivery.ContentVersion && delivery.ContentVersion == TelegramSummaryContent.Version;
         var chat = consented ? secrets.Unprotect(subscription.ProtectedChatId) : null;
         if (chat is null) delivery.Finish(TelegramDeliveryStatus.Cancelled, consented ? "ChatUnreadable" : "NoConsent", now);
-        else delivery.Start(now);
+        var withValues = values is not null && subscription.ValuesIndicators == values.Indicators && subscription.ValuesAccountId == values.Message.AccountId
+            && subscription.ValuesConsentVersion == TelegramSummaryContent.ValuesVersion;
+        if (chat is not null) delivery.Start(withValues && values!.Message.Included.Count > 0 ? TelegramSummaryContent.ValuesVersion : null, now);
         await db.SaveChangesAsync(ct);
-        return chat;
+        return chat is { } target ? (target, withValues) : null;
     }
 
     private static void Record(TelegramSummaryDelivery delivery, TelegramSendResult result, DateTimeOffset now)

@@ -6,7 +6,7 @@ import { TelegramSummarySettings } from './TelegramSummarySettings'
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
 const base: TelegramSummary = {
-  available: true, status: null, schedule: null, expiresAt: null, consentedAt: null, nextRunAt: null, revokedReason: null, lastDelivery: null, contentVersion: 1,
+  available: true, status: null, schedule: null, expiresAt: null, consentedAt: null, nextRunAt: null, revokedReason: null, lastDelivery: null, contentVersion: 1, values: null,
   preview: 'Seu resumo do Saldo360 está disponível.',
 }
 const schedule = { frequency: 'Weekly' as const, weekday: 1, dayOfMonth: null, time: '08:00' }
@@ -84,4 +84,35 @@ it('some sem o bot no servidor, mas deixa cancelar um aviso ativo', async () => 
   expect(await screen.findByRole('button', { name: 'Cancelar aviso' })).toBeTruthy()
   expect(screen.getByText(/envio está desligado/)).toBeTruthy()
   await act(async () => {})
+})
+
+it('só inclui valores depois da prévia e do consentimento próprio', async () => {
+  const allowed: TelegramSummary = { ...active, values: { indicators: ['BankBalance', 'OwnFunds'], consentedAt: '2026-12-22T15:00:00Z', paused: false } }
+  const preview = () => new Response(JSON.stringify({ text: 'Saldo no banco: R$ 10,00', accountId: 'conta', version: 1, omitted: [] }))
+  const server = api(active, {
+    'GET /values/preview?indicators=BankBalance': preview, 'GET /values/preview?indicators=BankBalance&indicators=OwnFunds': preview,
+    'PUT /values': () => new Response(JSON.stringify(allowed)), 'DELETE /values': () => new Response(JSON.stringify(active)),
+  })
+  render(<TelegramSummarySettings workspaceId="w" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Incluir valores' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Ver prévia' }))
+  fireEvent.click(await screen.findByLabelText(/Autorizo enviar estes valores/))
+  fireEvent.click(screen.getByLabelText('Disponível para gastar à vista'))
+  expect(screen.queryByText('Saldo no banco: R$ 10,00')).toBeNull() // outra escolha pede outra prévia
+  fireEvent.click(screen.getByRole('button', { name: 'Ver prévia' }))
+  expect((await screen.findByRole('button', { name: 'Enviar com valores' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(server.calls).toEqual([])
+  fireEvent.click(screen.getByLabelText(/Autorizo enviar estes valores/))
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar com valores' }))
+  expect(await screen.findByText(/saldo no banco, disponível para gastar à vista/)).toBeTruthy()
+  expect(server.calls[0].body).toEqual({ indicators: ['BankBalance', 'OwnFunds'], accountId: 'conta', consentVersion: 1 })
+  fireEvent.click(screen.getByRole('button', { name: 'Parar de enviar valores' }))
+  expect(await screen.findByText('Hoje a mensagem não leva valores.')).toBeTruthy()
+})
+
+it('avisa quando os valores estão suspensos', async () => {
+  api({ ...active, values: { indicators: ['BankBalance'], consentedAt: '2026-12-22T15:00:00Z', paused: true } })
+  render(<TelegramSummarySettings workspaceId="w" />)
+  expect(await screen.findByText(/Os valores estão suspensos/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Rever os valores' })).toBeTruthy()
 })

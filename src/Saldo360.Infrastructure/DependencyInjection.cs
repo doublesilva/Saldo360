@@ -156,6 +156,7 @@ public static class DependencyInjection
         services.AddSingleton<Saldo360.Infrastructure.Notifications.TelegramSummaryRunner>();
         services.AddSingleton<Saldo360.Infrastructure.Notifications.TelegramChatHandler>();
         services.AddScoped<Saldo360.Application.Notifications.ITelegramSummaryService, Saldo360.Infrastructure.Notifications.TelegramSummaryService>();
+        services.AddScoped<Saldo360.Application.Notifications.TelegramValuesComposer>();
         services.AddHostedService<Saldo360.Infrastructure.Notifications.TelegramDeliveryHostedService>();
         services.AddHostedService<Saldo360.Infrastructure.Notifications.TelegramUpdatesHostedService>();
     }
