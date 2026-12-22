@@ -38,6 +38,9 @@ public sealed class FinancialWriteGuardCoverageTests(PostgresFixture postgres) :
 
     private static readonly string[] CreatedAfterTheGuard = [.. LaterFinancial, .. PluggyAndRecovery];
 
+    /// <summary>Nascem com o gatilho na própria migration: voltar atrás remove as tabelas, não só o gatilho.</summary>
+    private static readonly string[] CreatedWithTheGuard = ["telegram_summary_deliveries", "telegram_summary_subscriptions"];
+
     private static async Task<IEnumerable<string>> UnguardedAsync(Saldo360DbContext db)
     {
         // tgtype 31 = BEFORE, FOR EACH ROW, INSERT + UPDATE + DELETE; tgenabled 'O' = ativo.
@@ -69,7 +72,8 @@ public sealed class FinancialWriteGuardCoverageTests(PostgresFixture postgres) :
         using var operation = FinancialWriteScope.Enter(w.Id);
         await using var writer = Db();
         var rows = new Dictionary<string, string>();
-        foreach (var table in CreatedAfterTheGuard)
+        string[] guarded = [.. CreatedAfterTheGuard, .. CreatedWithTheGuard];
+        foreach (var table in guarded)
         {
             var select = $"SELECT to_jsonb(t)::text AS \"Value\" FROM \"{table}\" t WHERE workspace_id = {{0}} LIMIT 1";
             rows[table] = (await writer.Database.SqlQueryRaw<string>(select, w.Id).ToListAsync()).Single();
@@ -93,7 +97,7 @@ public sealed class FinancialWriteGuardCoverageTests(PostgresFixture postgres) :
             catch (PostgresException error) { outcomes[table] = error.MessageText; }
         }
 
-        Assert.Equal(CreatedAfterTheGuard.ToDictionary(t => t, _ => "FINANCIAL_WORKSPACE_RESET_CONFLICT"), outcomes);
+        Assert.Equal(guarded.ToDictionary(t => t, _ => "FINANCIAL_WORKSPACE_RESET_CONFLICT"), outcomes);
         await using var db = Db();
         var preview = await new FinancialWorkspaceResetService(db).PreviewAsync(w.Id, w.OwnerUserId, default);
         Assert.All(preview.Counts, item => Assert.Equal(0, item.Value));

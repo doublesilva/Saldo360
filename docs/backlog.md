@@ -71,7 +71,7 @@ P0 cobre confiabilidade financeira e precede a liberação dos novos indicadores
 | FINUX-20 | Simulador de renegociação de dívidas | P2 | Entregue | Partir de T13 e explicitar premissas, encargos e fluxo. |
 | FINUX-21 | Comparação entre planejamento e realização | P2 | Entregue | Evoluir T10.1 e T10.2 usando as mesmas bases. Integrar a distinção de caixa e consumo do item 1. |
 | FINUX-22 | Recomendações financeiras contextualizadas | P2 | Entregue | Mostrar causa, impacto e alternativas sustentadas pelos dados. |
-| FINUX-23 | Resumo financeiro automático via Telegram | P2 | Não iniciado (só a especificação) | Plano de consentimento, segurança e entrega documentado. [Especificação](FINUX-23-resumo-telegram.md). |
+| FINUX-23 | Resumo financeiro automático via Telegram | P2 | Parcial: parte 1 (vínculo, agenda, cancelamento e aviso sem valores) pronta na máquina em 22/12/2026, falta publicar; parte 2 (valores com prévia e consentimento próprio) não iniciada | Desligado por padrão; depende do bot e da credencial no servidor. [Especificação](FINUX-23-resumo-telegram.md). |
 | FINUX-24 | Otimizar experiência PWA e instalação mobile | P2 | Parcial: falta instalar em aparelho real | Verificar instalação e desempenho em condições representativas. |
 | FINUX-25 | Evolução do patrimônio líquido | P3 | Parcial: nada é salvo | Definir cobertura de ativos, passivos e referências de avaliação. |
 | FINUX-26 | Planejamento de reserva de emergência | P3 | Parcial: nada é salvo | Evoluir os objetivos de T14 para cobertura de despesas essenciais. |
@@ -80,7 +80,7 @@ P0 cobre confiabilidade financeira e precede a liberação dos novos indicadores
 | FINUX-29 | Consolidar tokens e tipografia | P1 | Entregue | Mapear as variáveis de `index.css`, `AppShell.css` e `Overview.css` para tokens semânticos compartilhados de superfície, texto, borda, foco, ação e estados. Definir escalas de espaçamento, raios e tipografia com números tabulares. Validar contraste nos temas em uso. Depende de FINUX-28. |
 | FINUX-30 | Padronizar os componentes financeiros | P1 | Entregue | Reutilizar e documentar cartão de indicador, valor monetário, seletor de competência e escopo, alerta, gráfico e lista. Demonstrar carregamento, vazio, erro, dado parcial e indisponível. Exibir BRL com precisão de centavos no detalhe, distinguir zero de indisponível e identificar saldo próprio, limite, realizado e projetado com texto. Depende de FINUX-29. |
 | FINUX-31 | Documentar a composição responsiva e aplicá-la à Visão Geral | P1 | Entregue | Vincular FINUX-08 e FINUX-10 a FINUX-12. No desktop, colocar resumo e próximas ações na primeira faixa, com análise e composição abaixo. No mobile, manter competência e escopo no topo, indicador principal acima da dobra, até quatro indicadores e dois alertas iniciais, navegação inferior e detalhes sob demanda. Depende de FINUX-29 e FINUX-30. |
-| FINUX-32 | Homologar layout, acessibilidade e leitura financeira | P1 | Parcial: títulos (D9), zoom de 200%, teclado e anúncios prontos em 22/12/2026, falta publicar; faltam leitor de tela e compreensão em 10 s com pessoas ([roteiro](FINUX-32-roteiro-homologacao.md)) | Registrar capturas com dados sintéticos em 360×800, 390×844, 768×1024, 1440×900 e 1920×1080. Verificar ausência de rolagem horizontal, leitura de valores longos e negativos, foco, teclado, leitor de tela, contraste e estados com rótulo (WCAG 2.2 AA). Medir compreensão da saúde em até 10 segundos e acesso ao Plano mensal em até duas interações. Conferir os mesmos valores por competência e escopo nos dois layouts. Depende de FINUX-31. |
+| FINUX-32 | Homologar layout, acessibilidade e leitura financeira | P1 | Parcial: títulos (D9), zoom de 200%, teclado e anúncios em produção desde 22/12/2026 (`15f6026`), conferidos nas 19 telas; faltam leitor de tela e compreensão em 10 s com pessoas ([roteiro](FINUX-32-roteiro-homologacao.md)) | Registrar capturas com dados sintéticos em 360×800, 390×844, 768×1024, 1440×900 e 1920×1080. Verificar ausência de rolagem horizontal, leitura de valores longos e negativos, foco, teclado, leitor de tela, contraste e estados com rótulo (WCAG 2.2 AA). Medir compreensão da saúde em até 10 segundos e acesso ao Plano mensal em até duas interações. Conferir os mesmos valores por competência e escopo nos dois layouts. Depende de FINUX-31. |
 | FINUX-33 | Estender o padrão às telas financeiras | P2 | Parcial: faltam as demais telas | Após FINUX-32, migrar Agenda e Movimentações, depois Planejamento e Orçamento. Reusar componentes, preservar rotas, filtros e os contratos da API e validar a rastreabilidade do indicador ao lançamento com FINUX-17. |
 | FINUX-34 | Veredito de saúde financeira calculado no backend | P1 | Entregue | Expor no contrato da Visão Geral um estado único (coberto, depende de crédito, insuficiência projetada, dados insuficientes), uma frase de resposta, a causa principal, a data crítica e a qualidade do dado. Reusar a cobertura da decisão, a recuperação do cheque especial e o contrato de qualidade. O frontend apenas apresenta. Depende de FINUX-07. **Implementado (17/12/2026):** `decision.verdict` (aditivo) com estado, causa (saldo próprio, usa o cheque especial, passa do limite, depende da receita estimada ou o motivo da indisponibilidade), data crítica, déficit, conta (no consolidado, a pior), o caminho sem receitas estimadas quando ele piora, saída prevista do cheque especial e qualidade (confirmado, preliminar, indisponível). Próximas ações e Saúde financeira só traduzem os códigos. Motivo, em produção: em janeiro a conta PF só fica dentro do limite com a receita PJ estimada, e a tela não dizia isso. |
 | FINUX-35 | Visão mobile dedicada "Hoje" | P1 | Entregue; faltam telas de investigação próprias | Tela executiva de cerca de uma altura de tela: competência e escopo, veredito, disponibilidade segura, menor saldo projetado com data, cheque especial atual → fechamento → saída prevista, até duas ações e atalhos para Agenda, Orçamento e simulação. Detalhes em telas de investigação, não em rolagem. Mesmo domínio e API do desktop, que continua analítico. Medir com FINUX-32: veredito acima da dobra e compreensão em até 10 segundos. Depende de FINUX-34 e FINUX-36. **Implementado (17/12/2026):** no celular a Visão Geral abre com o bloco "Hoje" (veredito e qualidade, menor saldo previsto com data, cheque especial hoje → fechamento → saída prevista ou saldo hoje → fechamento, disponibilidade segura ou o motivo de não ter valor, atalhos para Agenda, Orçamento e Simular) e as próximas ações sem repetir o veredito; o resto fica recolhido em "Análise do mês". Antes, a página tinha 4,6 telas em 390×844 e o veredito só aparecia recolhido no fim. Sem mudança no servidor nem no desktop. **Revisto (em produção em 19/12/2026, `a6cb27a`, conferido no celular):** a análise do mês voltou a ser a visão padrão do celular e o "Hoje" virou uma linha recolhida com o veredito. Aberto, mostra o menor saldo com a data, o uso do cheque especial hoje e no fechamento, juros e IOF, os dois cenários de saída, a disponibilidade e os atalhos. As próximas ações vêm logo após o resumo e voltam a avisar sobre cobertura e cheque especial. Pendente: levar cada detalhe a telas de investigação próprias e medir com FINUX-32 (compreensão em até 10 segundos, zoom de 200%). |
@@ -246,6 +246,31 @@ Hipóteses testadas só nesse ambiente, p75 do LCP em cache (7 a 8 aberturas):
 No 4G comum, no lento e no 3G, a versão nova foi mais rápida nos 9 pares, com e sem cache. Na rede local a diferença é ruído. Reaproveitamento conferido só no Edge (mesmo motor do Chrome); um navegador que não o faça repete dois pedidos pequenos. O visitante sem sessão faz um pedido a mais, respondido com 401.
 
 Nenhuma das hipóteses da tabela anterior basta na primeira abertura depois de um deploy (p75 de 3,4 a 4,5 s): ali é preciso também dividir o JavaScript, o que não foi medido. Não foram medidos: celular real, perda de sinal, a latência da VPN ou do acesso externo e a consulta de DNS.
+
+**Medição de conclusão (#50, 22/12/2026)**
+
+Resposta da Visão Geral em produção, na rede de casa, competência do mês corrente, só leitura:
+
+| Caso | Amostras | p50 | p75 | p95 |
+| --- | --- | --- | --- | --- |
+| Conta principal, pedido isolado (`f0784d5`) | 30 | 0,88 s | 0,92 s | 0,96 s |
+| Consolidado, pedido isolado (`f0784d5`) | 30 | 1,15 s | 1,17 s | 1,26 s |
+| Conta PJ, pedido isolado (`f0784d5`) | 30 | 1,11 s | 1,17 s | 1,25 s |
+| Conta principal, junto com as consultas da abertura (`15f6026`) | 20 | 0,89 s | 0,90 s | 0,97 s |
+| Consolidado, junto com as consultas da abertura (`15f6026`) | 20 | 1,21 s | 1,26 s | 1,29 s |
+
+O p95 cumpre a meta de 1,5 s. A primeira abertura logo depois do deploy ficou fora dessas amostras: 2,25 s de espera do servidor, uma única observação.
+
+Celular simulado (390×844, CPU 4×, dados sintéticos, esperas do servidor iguais às observadas, 8 aberturas por caso, p75):
+
+| Rede | LCP em cache | Hoje preenchido, em cache | LCP depois de um deploy | Hoje preenchido, depois de um deploy |
+| --- | --- | --- | --- | --- |
+| 4G bom | 0,77 s | 1,78 s | 1,01 s | 2,05 s |
+| 4G comum | 1,08 s | 2,22 s | 1,62 s | 2,75 s |
+| 4G lento | 1,08 s | 2,28 s | 2,04 s | 3,23 s |
+| 3G | 1,62 s | 2,98 s | 2,68 s | 4,01 s |
+
+**Atenção ao ler o LCP:** nas 64 aberturas o elemento medido foi o marcador de carregamento do cartão, não o valor. A meta de 2,5 s é cumprida no 4G pela métrica, mas a informação só cumpre esse tempo no 4G quando os arquivos já estão em cache ou no 4G bom. Comprimir as respostas da API foi testado no medidor: 4G lento depois de um deploy 3,23 → 2,95 s, sem ganho claro nos outros casos. Não foi adotado, porque não alcança a meta e as respostas da API ficam sem compressão de propósito. Não foram medidos: celular real, perda de sinal e VPN.
 
 ### Referências de layout e design system
 

@@ -139,8 +139,25 @@ public static class DependencyInjection
         services.AddSingleton<IAiCompletionProvider, OpenAiCompletionProvider>();
 
         AddPluggyPoc(services, configuration);
+        AddTelegramSummary(services, configuration);
 
         return services;
+    }
+
+    /// <summary>Aviso pelo Telegram (FINUX-23), desligado por padrão. A credencial do bot faz parte do endereço da chamada: o cliente não pode ter registros de URL.</summary>
+    private static void AddTelegramSummary(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddSingleton(configuration.GetSection(Saldo360.Application.Notifications.TelegramOptions.SectionName).Get<Saldo360.Application.Notifications.TelegramOptions>() ?? new());
+        services.AddHttpClient(Saldo360.Infrastructure.Notifications.TelegramBotClient.ClientName, client =>
+                client.Timeout = TimeSpan.FromSeconds(Saldo360.Infrastructure.Notifications.TelegramBotClient.LongPollSeconds + 15))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }).RemoveAllLoggers();
+        services.AddSingleton<Saldo360.Application.Notifications.ITelegramBotClient, Saldo360.Infrastructure.Notifications.TelegramBotClient>();
+        services.AddSingleton<Saldo360.Infrastructure.Notifications.TelegramSecrets>();
+        services.AddSingleton<Saldo360.Infrastructure.Notifications.TelegramSummaryRunner>();
+        services.AddSingleton<Saldo360.Infrastructure.Notifications.TelegramChatHandler>();
+        services.AddScoped<Saldo360.Application.Notifications.ITelegramSummaryService, Saldo360.Infrastructure.Notifications.TelegramSummaryService>();
+        services.AddHostedService<Saldo360.Infrastructure.Notifications.TelegramDeliveryHostedService>();
+        services.AddHostedService<Saldo360.Infrastructure.Notifications.TelegramUpdatesHostedService>();
     }
 
     /// <summary>POC Pluggy (somente leitura). Credenciais só por user-secrets/variáveis de ambiente (<c>Pluggy__ClientSecret</c>).</summary>

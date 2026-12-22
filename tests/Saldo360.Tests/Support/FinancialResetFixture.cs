@@ -6,6 +6,7 @@ using Saldo360.Domain.Categories;
 using Saldo360.Domain.CreditCards;
 using Saldo360.Domain.Debts;
 using Saldo360.Domain.Goals;
+using Saldo360.Domain.Notifications;
 using Saldo360.Domain.Planning;
 using Saldo360.Domain.Pluggy;
 using Saldo360.Domain.Recurrences;
@@ -107,7 +108,9 @@ internal static class FinancialResetFixture
         var pluggyChange = PluggyTransactionChange.Create(pluggyTransaction, pluggyTransaction.Observe(pluggySnapshot with { Status = PluggyTransactionStatus.Posted }, pluggyRun.Id, now), pluggyRun.Id, now);
         var confirmationEvent = Saldo360.Domain.Planning.FinancialAmountConfirmationEvent.Create(w, recurrence.Id, date, null, Saldo360.Domain.Planning.AmountConfirmationEventKind.Ambiguous, null, null, 10m, null, "Synthetic", null, now);
         var recoverySnapshot = OverdraftRecoverySnapshot.Create(w, account.Id, new DateOnly(date.Year, date.Month, 1), -100m, date, 0m, 0m, -50m, "Complete", string.Empty, now);
-        db.AddRange(recoverySnapshot, confirmationEvent, account, destination, category, realized, recurring, invoicePlanned, debtPlanned, transaction, refundTransaction, bankRefund, transfer, plannedTransfer,
+        var telegram = TelegramSummarySubscription.Create(w, u, new(TelegramSummaryFrequency.Daily, null, null, 480), Guid.NewGuid().ToString("N"), now.AddMinutes(10), now);
+        var telegramDelivery = TelegramSummaryDelivery.Queue(telegram, now, 1, now);
+        db.AddRange(telegram, telegramDelivery, recoverySnapshot, confirmationEvent, account, destination, category, realized, recurring, invoicePlanned, debtPlanned, transaction, refundTransaction, bankRefund, transfer, plannedTransfer,
             recurrence, materialization, settlement, budget, target, aggregateTarget, ruleChange, provenance, card, invoice, purchase, adjustment, batch,
             imported, reconciliation, debt, installment, debtTx, debtPayment, debtReconciliation, goal, allocation,
             scenario, parameter, document, binding, checkpoint, service, identifier, pluggyLink, pluggyRun, pluggyTransaction, pluggyTransaction2, pluggyChange, pluggyAccountLink, pluggyPosting, pluggyPosting2, pluggyRejection, pluggyBill, pluggyBillPayment, balanceAnchor, pluggySyncState, automationSettings, categorizationRun, cardTarget, planLine, planHistory, nonWorkingDay, incomeForecast, incomeForecastMonth, foodProvision);

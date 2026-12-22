@@ -289,6 +289,20 @@ credenciais no Git, na imagem, em logs ou em chat. Confirme o estado efetivo lis
 e flags booleanas, nunca `Pluggy__ClientSecret`. As variáveis antigas `CREDIT_CARD_STATEMENT_AGENT_*` não são
 lidas e podem ser removidas do `.env`; a IA usa `AI_AGENT_ENABLED` e `AI_AGENT_MODEL`.
 
+## Aviso pelo Telegram em produção
+
+Desligado por padrão (FINUX-23). Para ligar, crie o bot com o `@BotFather` e preencha somente no `.env` do servidor:
+
+```dotenv
+TELEGRAM_ENABLED=true
+TELEGRAM_BOT_TOKEN=<preencher somente no servidor>
+TELEGRAM_BOT_USERNAME=<nome do bot, sem @>
+```
+
+Aplique pelo workflow **Deploy Saldo360**. O servidor precisa de saída para `api.telegram.org`; nenhuma porta de entrada é aberta. Use um bot só do Saldo360:
+dois programas lendo o mesmo bot perdem mensagens um do outro. Ligar não envia nada: cada pessoa ainda precisa vincular a conversa e consentir. Com
+`TELEGRAM_ENABLED=false` nada é enviado, mas o cancelamento no aplicativo continua funcionando.
+
 ## Primeiro deploy
 
 ### Agente de faturas OpenAI: configuração não é ativação

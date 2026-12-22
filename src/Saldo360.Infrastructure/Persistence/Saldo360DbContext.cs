@@ -102,6 +102,8 @@ public sealed class Saldo360DbContext(DbContextOptions<Saldo360DbContext> option
     public DbSet<Saldo360.Domain.Pluggy.PluggyCardBillPayment> PluggyCardBillPayments => Set<Saldo360.Domain.Pluggy.PluggyCardBillPayment>();
     public DbSet<Saldo360.Domain.Accounts.FinancialAccountBalanceAnchor> FinancialAccountBalanceAnchors => Set<Saldo360.Domain.Accounts.FinancialAccountBalanceAnchor>();
     public DbSet<FinancialGoalAllocation> FinancialGoalAllocations => Set<FinancialGoalAllocation>();
+    public DbSet<Saldo360.Domain.Notifications.TelegramSummarySubscription> TelegramSummarySubscriptions => Set<Saldo360.Domain.Notifications.TelegramSummarySubscription>();
+    public DbSet<Saldo360.Domain.Notifications.TelegramSummaryDelivery> TelegramSummaryDeliveries => Set<Saldo360.Domain.Notifications.TelegramSummaryDelivery>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {

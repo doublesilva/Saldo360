@@ -15,6 +15,7 @@ const labels: Record<string, string> = {
   debtInstallmentReconciliations: 'Conciliações de dívidas', goals: 'Objetivos', goalAllocations: 'Alocações',
   planningScenarios: 'Cenários', planningMonthlyParameters: 'Parâmetros mensais', documentInboxItems: 'Documentos',
   serviceAccountBindings: 'Vínculos financeiros de serviços', emailCollectorCheckpoints: 'Checkpoints de coleta',
+  telegramSummarySubscriptions: 'Vínculo do aviso pelo Telegram', telegramSummaryDeliveries: 'Avisos pelo Telegram',
 }
 
 export function FinancialReset({ workspaceId, onReset }: { workspaceId: string; onReset: (result: ResetResult) => void }) {

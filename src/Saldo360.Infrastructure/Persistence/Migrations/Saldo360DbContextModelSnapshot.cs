@@ -2854,6 +2854,211 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Saldo360.Domain.Notifications.TelegramSummaryDelivery", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<int>("ContentVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("content_version");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Diagnostic")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("diagnostic");
+
+                    b.Property<DateTimeOffset>("DueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_at");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("SubscriptionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subscription_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_telegram_summary_deliveries");
+
+                    b.HasIndex("WorkspaceId")
+                        .HasDatabaseName("ix_telegram_summary_deliveries_workspace_id");
+
+                    b.HasIndex("Status", "NextAttemptAt")
+                        .HasDatabaseName("ix_telegram_summary_deliveries_status_next_attempt_at");
+
+                    b.HasIndex("SubscriptionId", "DueAt", "ContentVersion")
+                        .IsUnique()
+                        .HasDatabaseName("ix_telegram_summary_deliveries_subscription_id_due_at_content_");
+
+                    b.ToTable("telegram_summary_deliveries", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_telegram_summary_deliveries_pending", "(status = 'Pending') = (next_attempt_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_telegram_summary_deliveries_status", "status IN ('Pending','Sending','Sent','Failed','Uncertain','Cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("Saldo360.Domain.Notifications.TelegramSummarySubscription", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ChallengeExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("challenge_expires_at");
+
+                    b.Property<string>("ChallengeHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("challenge_hash");
+
+                    b.Property<int>("CodeAttempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("code_attempts");
+
+                    b.Property<string>("CodeHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("code_hash");
+
+                    b.Property<int?>("ConsentVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("consent_version");
+
+                    b.Property<DateTimeOffset?>("ConsentedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consented_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int?>("DayOfMonth")
+                        .HasColumnType("integer")
+                        .HasColumnName("day_of_month");
+
+                    b.Property<string>("Frequency")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("frequency");
+
+                    b.Property<int>("MinuteOfDay")
+                        .HasColumnType("integer")
+                        .HasColumnName("minute_of_day");
+
+                    b.Property<DateTimeOffset?>("NextRunAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_run_at");
+
+                    b.Property<string>("ProtectedChatId")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("protected_chat_id");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<string>("RevokedReason")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("revoked_reason");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<int?>("Weekday")
+                        .HasColumnType("integer")
+                        .HasColumnName("weekday");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_telegram_summary_subscriptions");
+
+                    b.HasIndex("ChallengeHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_telegram_summary_subscriptions_challenge_hash");
+
+                    b.HasIndex("NextRunAt")
+                        .HasDatabaseName("ix_telegram_summary_subscriptions_next_run_at");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_telegram_summary_subscriptions_user_id");
+
+                    b.HasIndex("WorkspaceId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_telegram_summary_subscriptions_workspace_id");
+
+                    b.ToTable("telegram_summary_subscriptions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_telegram_summary_subscriptions_chat", "(status IN ('AwaitingApproval','Active')) = (protected_chat_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_telegram_summary_subscriptions_consent", "(status = 'Active') = (consented_at IS NOT NULL AND consent_version IS NOT NULL AND next_run_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_telegram_summary_subscriptions_schedule", "minute_of_day BETWEEN 0 AND 1439 AND ((frequency = 'Daily' AND weekday IS NULL AND day_of_month IS NULL) OR (frequency = 'Weekly' AND weekday IS NOT NULL AND weekday BETWEEN 0 AND 6 AND day_of_month IS NULL) OR (frequency = 'Monthly' AND weekday IS NULL AND day_of_month IS NOT NULL AND day_of_month BETWEEN 1 AND 28))");
+
+                            t.HasCheckConstraint("ck_telegram_summary_subscriptions_status", "status IN ('AwaitingChat','AwaitingApproval','Active','Revoked')");
+                        });
+                });
+
             modelBuilder.Entity("Saldo360.Domain.Planning.FinancialAmountConfirmationEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6819,6 +7024,40 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_financial_goal_allocations_financial_goals_workspace_id_goa");
+                });
+
+            modelBuilder.Entity("Saldo360.Domain.Notifications.TelegramSummaryDelivery", b =>
+                {
+                    b.HasOne("Saldo360.Domain.Notifications.TelegramSummarySubscription", null)
+                        .WithMany()
+                        .HasForeignKey("SubscriptionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_telegram_summary_deliveries_telegram_summary_subscriptions_");
+
+                    b.HasOne("Saldo360.Domain.Workspaces.FinancialWorkspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_telegram_summary_deliveries_financial_workspaces_workspace_");
+                });
+
+            modelBuilder.Entity("Saldo360.Domain.Notifications.TelegramSummarySubscription", b =>
+                {
+                    b.HasOne("Saldo360.Domain.Users.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_telegram_summary_subscriptions_application_users_user_id");
+
+                    b.HasOne("Saldo360.Domain.Workspaces.FinancialWorkspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_telegram_summary_subscriptions_financial_workspaces_workspa");
                 });
 
             modelBuilder.Entity("Saldo360.Domain.Planning.FinancialAmountConfirmationEvent", b =>

@@ -18,6 +18,7 @@ using Saldo360.Api.Goals;
 using Saldo360.Api.Dashboard;
 using Saldo360.Api.Entries;
 using Saldo360.Api.MonthlyPlan;
+using Saldo360.Api.Notifications;
 using Saldo360.Api.Pluggy;
 using Saldo360.Api.Errors;
 using Saldo360.Api.Observability;
@@ -100,5 +101,6 @@ app.MapFinancialEntriesEndpoints();
 app.MapMonthlyPlanEndpoints();
 app.MapPluggyPocEndpoints();
 app.MapPluggyFinancialEndpoints();
+app.MapTelegramSummaryEndpoints();
 
 app.Run();

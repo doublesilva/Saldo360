@@ -1,5 +1,14 @@
 # FINUX-23 — Plano para o resumo automático via Telegram
 
+## Entrega em duas partes
+
+- **Parte 1 (pronta em 22/12/2026, falta publicar):** vínculo com confirmação dos dois lados, agenda, cancelamento e aviso sem valores.
+- **Parte 2 (não iniciada):** valores da Visão Geral, com prévia e consentimento separado.
+
+Como a parte 1 funciona: em Configurações, a pessoa escolhe quando receber e abre um link de uso único, válido por 10 minutos. O bot envia um código à conversa privada; a pessoa o digita no aplicativo e consente com o texto mostrado. O cancelamento é feito em Configurações, com `/parar` na conversa ou ao bloquear o bot, e apaga o identificador da conversa. O servidor consulta o Telegram, então nenhum endereço do Saldo360 precisa ficar exposto.
+
+Estados de uma entrega: só limite de envio e conexão que nem se abriu são tentados de novo, até 5 vezes. Entrega sem confirmação do Telegram fica registrada como incerta e não se repete. Uma janela perdida há mais de 12 horas não é enviada com atraso. Mudar o conteúdo exige nova versão e novo consentimento.
+
 ## Consentimento e conteúdo
 
 - A opção começa desligada. O titular do orçamento escolhe periodicidade, horário no fuso do orçamento e quais indicadores incluir. Uma confirmação no aplicativo registra consentimento, escopo e versão do conteúdo.
