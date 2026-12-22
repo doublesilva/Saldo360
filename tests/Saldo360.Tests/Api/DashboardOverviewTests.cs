@@ -191,6 +191,43 @@ public sealed class DashboardOverviewTests(PostgresFixture postgres) : PostgresA
     }
 
 
+    // ---- despesas essenciais ---------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task TheEmergencyFundCoversMonthsOfTheCategoriesMarkedAsEssential()
+    {
+        var s = await ArrangeAsync("ov-essentials");
+        async Task<JsonElement> Essentials() => (await GetAsync(s, s.Overview())).GetProperty("essentials");
+        async Task Post(string path, object body)
+        {
+            var response = await SendWithCsrfAsync(HttpMethod.Post, $"{s.Root}/{path}", s.Session, body);
+            Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        }
+        string[] Reasons(JsonElement e) => e.GetProperty("reasons").EnumerateArray().Select(r => r.GetString()!).ToArray();
+
+        Assert.Equal(["NoEssentialCategories"], Reasons(await Essentials()));
+
+        var mark = await SendWithCsrfAsync(HttpMethod.Put, $"{s.Root}/categories/{s.Expense}", s.Session, new { name = "Despesas", isActive = true, isEssential = true });
+        Assert.Equal(HttpStatusCode.OK, mark.StatusCode);
+        Assert.Equal(["InsufficientHistory"], Reasons(await Essentials()));
+
+        var month = new DateOnly(Today.Year, Today.Month, 1);
+        foreach (var back in new[] { 1, 2, 3 })
+            await Post("transactions", new { accountId = s.Pf, categoryId = s.Expense, type = "Expense", amount = "100.00", transactionDate = month.AddMonths(-back).AddDays(9), description = "Mercado" });
+        // O mês corrente ainda não fechou: não entra na média.
+        await Post("transactions", new { accountId = s.Pf, categoryId = s.Expense, type = "Expense", amount = "77.00", transactionDate = month, description = "Mercado do mês" });
+        var withoutFund = await Essentials();
+        Assert.Equal(("Complete", "100.00", JsonValueKind.Null), (Text(withoutFund, "state"), Text(withoutFund, "monthlyAverage"), withoutFund.GetProperty("coverageMonths").ValueKind));
+        Assert.Equal(["NoEmergencyFund"], Reasons(withoutFund));
+
+        var goal = (await ReadAsync<IdDto>(await SendWithCsrfAsync(HttpMethod.Post, $"{s.Root}/financial-goals", s.Session,
+            new { name = "Reserva", goalType = "EmergencyFund", targetAmount = "1000.00", priority = "High" }))).Id;
+        await Post($"financial-goals/{goal}/contributions", new { operationId = Guid.NewGuid(), financialAccountId = s.Pf, amount = "250.00", effectiveDate = Today });
+        var covered = await Essentials();
+        Assert.Equal(("Complete", "2.5"), (Text(covered, "state"), Text(covered, "coverageMonths")));
+        Assert.Empty(Reasons(covered));
+    }
+
     // ---- orçamento do mês ------------------------------------------------------------------------------------------------------
 
     private async Task<Guid> BudgetWithTargetAsync(Setup s, string competence, string name, decimal planned, Guid category)

@@ -203,6 +203,29 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     expect(text(await openBell(card('Próximas ações')))).toContain('Excesso de R$ 2.760,40 sobre a meta.')
   })
 
+  it('FINUX-13: a reserva mostra quantos meses de despesas essenciais cobre e a ressalva da base incompleta', async () => {
+    mockApi({ overview: withSummary({ essentials: { state: 'Partial', monthlyAverage: '1000.00', coverageMonths: '2.5', months: [], reasons: ['UncategorizedExpenses'] } }) }); renderPage()
+    await loaded()
+    const reserve = screen.getByRole('heading', { name: 'Reserva e proteção', hidden: true }).closest('article')!
+    expect(text(reserve)).toContain('Despesas essenciais cobertas pela reserva2,5 meses')
+    expect(text(reserve)).toContain('Média essencial de R$ 1.000,00 por mês')
+    expect(text(reserve)).toContain('Há despesas sem categoria no período')
+    fireEvent.click(within(reserve).getByText('Escolher despesas essenciais ›'))
+    expect(navigations.at(-1)).toMatchObject({ section: 'categories' })
+  })
+
+  it('FINUX-13: as cinco dimensões da saúde financeira têm valor ou o motivo de não ter', async () => {
+    const base = decision()
+    mockApi({ overview: withSummary({ essentials: { state: 'Unavailable', monthlyAverage: null, coverageMonths: null, months: [], reasons: ['NoEssentialCategories'] }, decision: {
+      ...base, coverage: { ...base.coverage, minimumBalance: null, unavailableReason: 'BalanceUnavailable' }, safeMargin: { ...base.safeMargin, ownFundsAmount: null, reasons: ['BalanceUnavailable'] },
+      recovery: { ...base.recovery, state: 'NotApplicable', reason: 'ConsolidatedScope', expectedClosingUsed: null } }, monthlyResult: { ...monthlyResult, periodKind: 'Past' } }) }); renderPage('2026-09')
+    await loaded()
+    const dimensions = [...document.querySelectorAll('.ov-financial-health__dimensions article')]
+    expect(dimensions.map(d => text(d.querySelector('h5')))).toEqual(['Liquidez', 'Equilíbrio de caixa', 'Endividamento', 'Reserva e proteção', 'Comprometimento da renda'])
+    const reasons = ['O saldo projetado não pôde ser calculado.', 'O saldo projetado não pôde ser calculado.', 'Calculado por conta: escolha uma conta para ver.', 'Marque em Categorias quais despesas são essenciais.', 'Ainda falta separar a renda recorrente confiável']
+    dimensions.forEach((d, index) => { expect(text(d)).toContain('Indisponível'); expect(text(d)).toContain(reasons[index]) })
+  })
+
   it('FINUX-54: mês encerrado não mostra a situação do mês; a saúde financeira guarda os números', async () => {
     mockApi({ overview: withSummary({ monthlyResult: { ...monthlyResult, periodKind: 'Past' } }) }); renderPage('2026-09')
     await loaded()
@@ -338,7 +361,8 @@ describe('Visão Geral — composição do dashboard Folio', () => {
       expect(text(today())).toContain('Os pagamentos dependem do cheque especial.')
       expect(text(today())).toContain('Menor saldo previsto-R$ 10.809,2824 nov 2026')
       expect(text(today())).toContain('Uso do cheque especialHojeR$ 1.000,00No fechamentoR$ 10.809,28')
-      expect(text(today())).toContain('Saída do cheque especialProjeção atualSó com o já conhecido01 jun 2027')
+      // A saída vem da projeção de seis meses, lida à parte: pode chegar depois do veredito.
+      await waitFor(() => expect(text(today())).toContain('Saída do cheque especialProjeção atualSó com o já conhecido01 jun 2027'))
       expect(text(today())).toContain('Disponível para gastar à vistaIndisponívelO saldo calculado diverge do saldo informado pelo banco.')
       // O "Hoje" fica recolhido: a linha dele diz o veredito, e as ações e o sino avisam sem precisar abri-lo.
       const details = today().querySelector('details')!

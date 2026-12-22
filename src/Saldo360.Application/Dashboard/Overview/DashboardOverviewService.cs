@@ -95,7 +95,7 @@ public sealed record OverviewQualityDto(string Competence, string ScopeKind, Gui
 public sealed record DashboardOverviewDto(string Competence, DateOnly AsOf, string ScopeKind, Guid? ScopeAccountId, OverviewAccountsDto Accounts, OverviewCommitmentsDto Commitments, OverviewGoalsDto Goals,
     OverviewBudgetDto Budget, OverviewRecentDto Recent, OverviewClassificationDto Classification, OverviewTransfersDto? Transfers = null, OverviewCashFlowDto? CashFlow = null,
     FinancialDecisionDto? Decision = null, BudgetControlDto? BudgetControl = null, ExpenseDistributionDto? ExpenseDistribution = null, BudgetControlDto? PfBudgetControl = null, OverviewMonthlyResultDto? MonthlyResult = null,
-    OverviewQualityDto? Quality = null, PlanActualDashboardDto? PlanActual = null);
+    OverviewQualityDto? Quality = null, PlanActualDashboardDto? PlanActual = null, OverviewEssentialsDto? Essentials = null);
 
 public sealed partial class DashboardOverviewService(
     IFinancialWorkspaceRepository workspaces,
@@ -211,6 +211,7 @@ public sealed partial class DashboardOverviewService(
         var commitments = await TimedAsync("commitments", () => BuildCommitmentsAsync(workspaceId, userId, selected?.Id, today, ct));
         commitments = commitments with { CardPayments = await TimedAsync("cardPayments", () => BuildCardPaymentsAsync(workspaceId, userId, selected?.Id, today, ct)) };
         var goals = await TimedAsync("goals", () => BuildGoalsAsync(workspaceId, userId, ct));
+        var essentials = await TimedAsync("essentials", () => BuildEssentialsAsync(workspaceId, userId, today, goals, ct));
         var budget = await TimedAsync("budget", () => BuildBudgetAsync(workspaceId, userId, month, ct));
         var recent = await TimedAsync("recent", () => BuildRecentAsync(workspaceId, userId, month, selected?.Id, today, ct));
         var classification = await TimedAsync("classification", () => BuildClassificationAsync(workspaceId, ct));
@@ -243,7 +244,7 @@ public sealed partial class DashboardOverviewService(
             ["monthlyResult"] = DescribeQuality(monthlyResult?.State, "MonthlyResultCoverage", monthlyResult?.Reasons),
             ["balanceBridge"] = DescribeQuality(monthlyResult?.Bridge.State, "BalanceBridgeCoverage", monthlyResult?.Bridge.Reasons),
         });
-        return PlanActualResult<DashboardOverviewDto>.Ok(new(month, today, kind, selected?.Id, accounts, commitments, goals, budget, recent, classification, transfers, cashFlow, decision, budgetControl, distribution, pfBudgetControl, monthlyResult, quality, sharedPlan));
+        return PlanActualResult<DashboardOverviewDto>.Ok(new(month, today, kind, selected?.Id, accounts, commitments, goals, budget, recent, classification, transfers, cashFlow, decision, budgetControl, distribution, pfBudgetControl, monthlyResult, quality, sharedPlan, essentials));
     }
 
     private readonly RequestTimings timings = requestTimings ?? new();

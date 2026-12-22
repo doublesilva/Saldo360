@@ -6,6 +6,7 @@ import {
   getCategoryImpact,
   listCategories,
   updateCategory,
+  setCategoryEssential,
   setCategoryExcludedFromRevenue,
   type CategoryImpact,
   type CategoryType,
@@ -188,6 +189,18 @@ function CategorySection({
     }
   }
 
+  // Sem confirmação: só muda a cobertura da reserva e se desfaz no mesmo botão.
+  const handleEssentialToggle = async (category: FinancialCategory) => {
+    setFeedback(null)
+    try {
+      const result = await setCategoryEssential(workspaceId, category, !category.isEssential)
+      if (!result.ok) setFeedback({ text: firstError(result.errors) })
+      onChanged()
+    } catch (failure: unknown) {
+      setFeedback({ text: errorMessage(failure) })
+    }
+  }
+
   const handleDelete = async (category: FinancialCategory, hasSubcategories = false) => {
     setFeedback(null)
     try {
@@ -255,6 +268,10 @@ function CategorySection({
         </div>
       )}
 
+      {type === 'Expense' && categories.length > 0 && (
+        <p className="meta">Marque como essenciais as despesas que não podem parar, como moradia e mercado. A Saúde financeira mostra quantos meses delas a sua reserva cobre.</p>
+      )}
+
       {categories.length === 0 ? (
         <p className="meta">Nenhuma categoria de {singular} {includeInactive ? '' : 'ativa '}cadastrada.</p>
       ) : (
@@ -269,6 +286,7 @@ function CategorySection({
               setRenamingId={setRenamingId}
               onToggle={handleToggle}
               onRevenueToggle={handleRevenueToggle}
+              onEssentialToggle={handleEssentialToggle}
               onDelete={handleDelete}
               onChanged={onChanged}
             />
@@ -306,6 +324,7 @@ function CategoryGroupItem({
   setRenamingId,
   onToggle,
   onRevenueToggle,
+  onEssentialToggle,
   onDelete,
   onChanged,
 }: {
@@ -316,6 +335,7 @@ function CategoryGroupItem({
   setRenamingId: (id: string | null) => void
   onToggle: (category: FinancialCategory, hasSubcategories?: boolean) => Promise<void>
   onRevenueToggle: (category: FinancialCategory) => Promise<void>
+  onEssentialToggle: (category: FinancialCategory) => Promise<void>
   onDelete: (category: FinancialCategory, hasSubcategories?: boolean) => Promise<void>
   onChanged: () => void
 }) {
@@ -342,6 +362,7 @@ function CategoryGroupItem({
             <span className="meta"> (indisponível: categoria principal inativa)</span>
           )}
           {category.excludedFromRevenue && <span className="meta"> (não é receita: fica no saldo, fora de Receitas)</span>}
+          {category.isEssential && <span className="meta"> (essencial)</span>}
         </span>
         <span className="category__actions">
           <button type="button" onClick={() => setRenamingId(category.id)}>
@@ -356,6 +377,12 @@ function CategoryGroupItem({
           {!isSub && category.type === 'Income' && (
             <button type="button" onClick={() => void onRevenueToggle(category)}>
               {category.excludedFromRevenue ? 'Contar como receita' : 'Não é receita'}
+            </button>
+          )}
+          {/* A marca da principal vale para as subcategorias: enquanto ela existir, não há o que marcar em cada uma. */}
+          {category.type === 'Expense' && (!isSub || (main && !main.isEssential)) && (
+            <button type="button" onClick={() => void onEssentialToggle(category)}>
+              {category.isEssential ? 'Desmarcar essencial' : 'Marcar essencial'}
             </button>
           )}
           {!isSub && category.isActive && (

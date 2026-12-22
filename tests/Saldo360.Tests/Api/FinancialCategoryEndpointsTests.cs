@@ -292,7 +292,35 @@ public sealed class FinancialCategoryEndpointsTests(PostgresFixture postgres) : 
         var body = await (await SendAsync(HttpMethod.Get, CategoriesUrl, _owner)).Content.ReadAsStringAsync();
 
         using var document = JsonDocument.Parse(body);
-        Assert.Equal(["id", "name", "type", "isActive", "createdAt", "parentCategoryId", "parentName", "isAvailable", "excludedFromRevenue", "path"], document.RootElement[0].EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["id", "name", "type", "isActive", "createdAt", "parentCategoryId", "parentName", "isAvailable", "excludedFromRevenue", "isEssential", "path"], document.RootElement[0].EnumerateObject().Select(p => p.Name));
+    }
+
+    [Fact]
+    public async Task OnlyExpenseCategoriesCanBeEssential_AndTheMainOneMarksItsSubcategories()
+    {
+        await ArrangeAsync();
+        async Task<JsonElement> Row(Guid id)
+        {
+            using var document = JsonDocument.Parse(await (await SendAsync(HttpMethod.Get, CategoriesUrl, _owner)).Content.ReadAsStringAsync());
+            return document.RootElement.EnumerateArray().Single(c => c.GetProperty("id").GetGuid() == id).Clone();
+        }
+        Task<HttpResponseMessage> Put(Guid id, object body) => SendWithCsrfAsync(HttpMethod.Put, $"{CategoriesUrl}/{id}", _owner, body);
+
+        var income = await CreateAsync(_owner, "Bônus", "Income");
+        await AssertValidationErrorAsync(await Put(income.Id, new { name = "Bônus", isActive = true, isEssential = true }), "isEssential");
+
+        var home = await CreateAsync(_owner, "Casa essencial", "Expense");
+        var sub = await ReadAsync<CategoryDto>(await SendWithCsrfAsync(HttpMethod.Post, CategoriesUrl, _owner, new { name = "Luz", parentCategoryId = home.Id }));
+        Assert.False((await Row(home.Id)).GetProperty("isEssential").GetBoolean());
+
+        Assert.Equal(HttpStatusCode.OK, (await Put(sub.Id, new { name = "Luz", isActive = true, isEssential = true })).StatusCode);
+        Assert.Equal((false, true), ((await Row(home.Id)).GetProperty("isEssential").GetBoolean(), (await Row(sub.Id)).GetProperty("isEssential").GetBoolean()));
+        Assert.Equal(HttpStatusCode.OK, (await Put(sub.Id, new { name = "Luz", isActive = true, isEssential = false })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await Put(home.Id, new { name = "Casa essencial", isActive = true, isEssential = true })).StatusCode);
+        // Renomear sem enviar a opção não a desliga.
+        Assert.Equal(HttpStatusCode.OK, (await Put(home.Id, new { name = "Moradia essencial", isActive = true })).StatusCode);
+        Assert.Equal((true, true), ((await Row(home.Id)).GetProperty("isEssential").GetBoolean(), (await Row(sub.Id)).GetProperty("isEssential").GetBoolean()));
     }
 
     [Fact]

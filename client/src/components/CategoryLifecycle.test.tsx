@@ -290,3 +290,29 @@ describe('Categories: entrada que não é receita', () => {
     expect(within(item).getByRole('button', { name: 'Contar como receita' })).toBeTruthy()
   })
 })
+
+describe('Categories: despesa essencial', () => {
+  it('marca sem perguntar, enviando nome e situação como estão, e só oferece a marca em despesas', async () => {
+    const receita: FinancialCategory = { ...moradia, id: 'i9', name: 'Salário', type: 'Income' }
+    const calls = mockApi({ categories: [moradia, lazer, receita], putResponse: () => Response.json({ ...lazer, isEssential: true }) })
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    render(<Categories workspaceId="f1" />)
+
+    expect(within(await itemOf('Salário')).queryByRole('button', { name: 'Marcar essencial' })).toBeNull()
+    fireEvent.click(within(await itemOf('Lazer')).getByRole('button', { name: 'Marcar essencial' }))
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(confirm).not.toHaveBeenCalled()
+    expect(writes(calls)[0].url).toBe(`${base}/c3`)
+    expect(JSON.parse(String(writes(calls)[0].init?.body))).toEqual({ name: 'Lazer', isActive: true, isEssential: true })
+  })
+
+  it('com a principal marcada, a subcategoria mostra o efeito herdado e não oferece a marca', async () => {
+    mockApi({ categories: [{ ...moradia, isEssential: true }, { ...energia, isEssential: true }] })
+    render(<Categories workspaceId="f1" />)
+
+    const item = await itemOf('Moradia')
+    expect(within(item).getAllByText(/\(essencial\)/)).toHaveLength(2)
+    expect(within(item).getAllByRole('button', { name: /essencial/ }).map((button) => button.textContent)).toEqual(['Desmarcar essencial'])
+  })
+})

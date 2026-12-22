@@ -26,6 +26,12 @@ export interface OverviewCommitments { state: BlockState; asOf: string; horizonT
 export interface OverviewGoal { goalId: string; name: string; priority: string; target: string; allocated: string; remaining: string; progressPercent: string; targetDate: string | null; funded: boolean }
 export interface OverviewGoals { state: BlockState; activeCount: number; completedCount: number; items: OverviewGoal[]; emergencyFund?: { goalId: string; name: string; allocated: string; target: string } | null }
 
+/**
+ * Cobertura das despesas essenciais pela reserva de emergência: média dos três últimos meses fechados das categorias marcadas, em todas as contas PF.
+ * `Partial`: há despesa sem categoria no período. O que não tem base vem nulo, com o motivo em `reasons`.
+ */
+export interface OverviewEssentials { state: BlockState; monthlyAverage: string | null; coverageMonths: string | null; months: { competence: string; total: string }[]; reasons: string[] }
+
 export type BudgetStatus = 'WithinBudget' | 'ApproachingLimit' | 'LimitReached' | 'Exceeded'
 /**
  * Uma meta do mês (R03). `group` = Category, FixedExpenses ou AllCards. Consumido = efetivo + cartão lançado; `pending` = previsto adicional. As perspectivas
@@ -236,6 +242,8 @@ export interface DashboardOverview {
   /** Aditivo (T14.3): resultado de caixa × resultado orçamentário e ponte do saldo (null quando indisponível). */
   monthlyResult?: MonthlyResult | null
   planActual?: PlanActualDashboard | null
+  /** Aditivo (FINUX-13): cobertura das despesas essenciais. */
+  essentials?: OverviewEssentials | null
   quality?: { competence: string; scopeKind: DashboardOverview['scopeKind']; scopeAccountId: string | null; asOf: string; calculatedAt: string; blocks: Record<string, { state: BlockState; reasons: string[] }> } | null
 }
 

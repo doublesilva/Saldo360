@@ -102,11 +102,11 @@ public sealed class FinancialCategoryService(
             : null;
 
     /// <summary>
-    /// Renomeia, ativa/desativa e marca (só principal de receita) se é entrada que não é receita. O tipo e a categoria principal não são editáveis. Desativar uma principal torna as subcategorias indisponíveis para novas
+    /// Renomeia, ativa/desativa e marca (só principal de receita) se é entrada que não é receita ou (só despesa) se é essencial. O tipo e a categoria principal não são editáveis. Desativar uma principal torna as subcategorias indisponíveis para novas
     /// classificações (sem alterá-las); registros já classificados continuam legíveis.
     /// </summary>
     public async Task<CategoryResult> UpdateAsync(
-        Guid workspaceId, Guid categoryId, Guid userId, string? name, bool? isActive, CancellationToken cancellationToken, bool? excludedFromRevenue = null)
+        Guid workspaceId, Guid categoryId, Guid userId, string? name, bool? isActive, CancellationToken cancellationToken, bool? excludedFromRevenue = null, bool? isEssential = null)
     {
         if (!await IsParticipantAsync(workspaceId, userId, cancellationToken)
             || await categories.FindAsync(workspaceId, categoryId, cancellationToken) is not { } category)
@@ -123,6 +123,11 @@ public sealed class FinancialCategoryService(
         if (isActive is null)
         {
             errors["isActive"] = ["Informe se a categoria está ativa."];
+        }
+
+        if (isEssential is true && !category.CanBeEssential)
+        {
+            errors["isEssential"] = ["Só uma categoria de despesa pode ser essencial."];
         }
 
         if (excludedFromRevenue is true && !category.CanBeExcludedFromRevenue)
@@ -149,6 +154,7 @@ public sealed class FinancialCategoryService(
         category.Update(normalized, isActive!.Value);
         // Nulo = mantém: o cliente antigo, que não conhece a opção, não a desliga sem querer.
         if (excludedFromRevenue is { } excluded) category.SetExcludedFromRevenue(excluded);
+        if (isEssential is { } essential) category.SetEssential(essential);
         return await categories.TrySaveChangesAsync(cancellationToken)
             ? CategoryResult.Ok((await categories.GetAsync(workspaceId, category.Id, cancellationToken))!)
             : CategoryResult.Conflict;

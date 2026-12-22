@@ -39,7 +39,7 @@ import '../../Overview.css'
 // Visão móvel (V4/FINUX-35): no celular, o que se consulta todo dia vem primeiro; orçamento, evolução, contas e metas ficam recolhidos em seguida.
 const compactMedia = '(max-width: 42rem)'
 
-export type OverviewSection = 'accounts' | 'cards' | 'goals' | 'budgets' | 'calendar' | 'transactions' | 'transfers' | 'automation' | 'planning'
+export type OverviewSection = 'accounts' | 'cards' | 'goals' | 'budgets' | 'calendar' | 'transactions' | 'transfers' | 'automation' | 'planning' | 'categories'
 /** Contexto levado ao detalhe: o mês da Agenda, a competência do orçamento ou o recorte da lista de lançamentos. */
 export interface OverviewNavigation { planningTab?: 'projection' | 'six' | 'scenarios'; planningScope?: PlanActualScopeChoice; recoveryScope?: PlanActualScopeChoice; month?: string; calendarAccount?: string; competence?: string; budgetGroup?: BudgetGroup; transactions?: { from: string; to: string; accountId: string | null; expenseNature?: ExpenseNature; type?: 'Transfer' }; newTransaction?: boolean; goalId?: string; automationTab?: 'connections' | 'automations' | 'decisions' | 'history'; connectionIds?: string[]; review?: { kind: 'nature' | 'category'; from?: string; to?: string } }
 

@@ -5,7 +5,7 @@ namespace Saldo360.Application.Categories;
 /// <summary>
 /// Categoria como exibida ao dono do orçamento. Não expõe o criador. Subcategoria tem <see cref="ParentCategoryId"/> (e o nome da principal);
 /// <see cref="IsAvailable"/> diz se ela pode receber NOVAS classificações: ativa e, no caso de subcategoria, com a principal também ativa.
-/// A leitura de registros já classificados nunca depende disso. <see cref="ExcludedFromRevenue"/> é o efeito real: a da principal vale para as subcategorias.
+/// A leitura de registros já classificados nunca depende disso. <see cref="ExcludedFromRevenue"/> e <see cref="IsEssential"/> são o efeito real: a marca da principal vale para as subcategorias.
 /// </summary>
 public sealed record FinancialCategoryDto(
     Guid Id,
@@ -16,7 +16,8 @@ public sealed record FinancialCategoryDto(
     Guid? ParentCategoryId = null,
     string? ParentName = null,
     bool IsAvailable = true,
-    bool ExcludedFromRevenue = false)
+    bool ExcludedFromRevenue = false,
+    bool IsEssential = false)
 {
     /// <summary>"Categoria / Subcategoria" (ou só o nome, numa principal).</summary>
     public string Path => ParentName is null ? Name : $"{ParentName} / {Name}";

@@ -23,6 +23,8 @@ export interface FinancialCategory {
    * Marcada numa categoria principal de receita; numa subcategoria vem o efeito herdado da principal.
    */
   excludedFromRevenue?: boolean
+  /** Despesa essencial, usada só na cobertura da reserva. Marcada na principal ou numa subcategoria; a marca da principal vale para as subcategorias. */
+  isEssential?: boolean
   /** "Categoria / Subcategoria", ou só o nome numa categoria principal. */
   path?: string
 }
@@ -127,6 +129,11 @@ export function setCategoryExcludedFromRevenue(
   excludedFromRevenue: boolean,
 ): Promise<SaveCategoryResult> {
   return send('PUT', categoriesUrl(workspaceId, category.id), { name: category.name, isActive: category.isActive, excludedFromRevenue }, 200)
+}
+
+/** Marca (ou desmarca) uma categoria de despesa como essencial. Não altera saldo, orçamento nem lançamentos. */
+export function setCategoryEssential(workspaceId: string, category: FinancialCategory, isEssential: boolean): Promise<SaveCategoryResult> {
+  return send('PUT', categoriesUrl(workspaceId, category.id), { name: category.name, isActive: category.isActive, isEssential }, 200)
 }
 
 /** Efeito de excluir ou inativar a categoria (registros vinculados e configurações ativas dependentes). */

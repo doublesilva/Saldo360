@@ -41,6 +41,14 @@ public sealed class FinancialCategory : Entity
 
     public bool CanBeExcludedFromRevenue => Type == CategoryType.Income && !IsSubcategory;
 
+    /// <summary>
+    /// FINUX-39: despesa que a pessoa considera essencial (moradia, mercado, saúde). Escolha dela, nunca deduzida da natureza "Fixa". Pode ser marcada na principal (vale para as
+    /// subcategorias) ou só numa subcategoria. Serve apenas à cobertura da reserva: não altera saldo, orçamento nem classificação.
+    /// </summary>
+    public bool IsEssential { get; private set; }
+
+    public bool CanBeEssential => Type == CategoryType.Expense;
+
     public DateTimeOffset CreatedAt { get; private init; }
 
     public Guid CreatedByUserId { get; private init; }
@@ -85,6 +93,12 @@ public sealed class FinancialCategory : Entity
     {
         if (excluded && !CanBeExcludedFromRevenue) throw new InvalidOperationException("Só uma categoria principal de receita pode ficar fora das receitas.");
         ExcludedFromRevenue = excluded;
+    }
+
+    public void SetEssential(bool essential)
+    {
+        if (essential && !CanBeEssential) throw new InvalidOperationException("Só uma categoria de despesa pode ser essencial.");
+        IsEssential = essential;
     }
 
     /// <summary>

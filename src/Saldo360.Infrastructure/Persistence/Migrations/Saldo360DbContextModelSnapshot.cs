@@ -756,6 +756,10 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
 
+                    b.Property<bool>("IsEssential")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_essential");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
