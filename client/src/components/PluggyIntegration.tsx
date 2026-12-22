@@ -130,7 +130,7 @@ export function PluggyIntegrationSection({ workspaceId, refreshKey, links, onCha
   const cards = links.filter(link => link.kind === 'Card')
   if (links.length === 0) return null
   return <section className="card" aria-labelledby="pluggy-integration-title">
-    <h4 id="pluggy-integration-title">Conciliação dos cartões e recuperação</h4>
+    <h3 id="pluggy-integration-title">Conciliação dos cartões e recuperação</h3>
     {cards.map(card => <LazyDetails key={card.id} summary={card.displayName}>
       <PluggyAccountPanel workspaceId={workspaceId} linkId={card.id} refreshKey={refreshKey} onChanged={onChanged} />
     </LazyDetails>)}
@@ -185,7 +185,7 @@ export function PluggyCategorizationPanel({ workspaceId, refreshKey, onChanged }
   if (!overview) return null
   const { counts, ai } = overview
   return <section aria-labelledby="pluggy-categorization-title">
-    <h4 id="pluggy-categorization-title">Categorização dos lançamentos importados</h4>
+    <h3 id="pluggy-categorization-title">Categorização dos lançamentos importados</h3>
     <p className="meta">
       Ordem: sua escolha → regras do domínio (pagamento de fatura e transferências não são consumo) → categoria informada pelo banco → IA, somente para o que sobrar.
     </p>
@@ -283,7 +283,7 @@ export function PluggyReviewPanel({ workspaceId, refreshKey, onChanged, only, on
   }, [workspaceId, onChanged])
 
   return <section aria-labelledby="pluggy-review-title">
-    <h4 id="pluggy-review-title">{only ? 'Revisão do movimento' : `Movimentos para revisar${page ? ` (${page.total})` : ''}`}</h4>
+    <h3 id="pluggy-review-title">{only ? 'Revisão do movimento' : `Movimentos para revisar${page ? ` (${page.total})` : ''}`}</h3>
     {missing && <p role="status" className="notice">Este movimento não está mais em revisão: foi resolvido agora, pela automação ou em outra aba. A fila foi atualizada.</p>}
     {!only && <p className="meta">Movimentos que o banco informou, mas sem classificação ou vínculo seguro. Os <strong>ainda não contabilizados</strong> ficam fora de receitas, despesas e saldos até você decidir; os <strong>já contabilizados</strong> continuam nos totais. Transferências e pagamentos de fatura nunca são identificados só pela descrição.</p>}
     {error && <p role="alert" className="notice notice--error">{error}</p>}
@@ -372,7 +372,7 @@ export function PluggyRecoveryPanel({ workspaceId, onChanged }: { workspaceId: s
     <li>{label}: receitas {money(f.income)} · despesas {money(f.expense)} · transferências recebidas {money(f.transfersIn)} · enviadas {money(f.transfersOut)} · efeito no saldo {money(f.net)}</li>
 
   return <section aria-labelledby="pluggy-recovery-title">
-    <h4 id="pluggy-recovery-title">Recuperação dos movimentos importados</h4>
+    <h3 id="pluggy-recovery-title">Recuperação dos movimentos importados</h3>
     <p className="meta">A prévia não altera nada. Informe um valor para rastrear um movimento (do importado até o efeito nos totais).</p>
     <div className="form__actions">
       <label>Rastrear valor (opcional)<input inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} placeholder="55,99" /></label>

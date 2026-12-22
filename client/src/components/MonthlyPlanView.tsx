@@ -87,12 +87,12 @@ export function MonthlyPlanView({ workspaceId, competence, scope, refreshKey, on
       onCopied={(result: CopyResult) => saved(`Planejamento copiado: ${result.linesCopied} linha(s)${result.linesSkipped > 0 ? `; ${result.linesSkipped} linha(s) não puderam ser copiadas (conta ou categoria inativa)` : ''}${result.recalculatedHourlyLines.length > 0 ? `; ${result.recalculatedHourlyLines.length} receita(s) por hora tiveram os dias faturáveis limitados ao calendário do mês` : ''}.`)} />}
     {panel?.type === 'history' && <PlanHistoryPanel workspaceId={workspaceId} competence={plan.competence} subjectId={panel.subjectId} title={panel.title} onClose={() => setPanel(null)} />}
 
-    {plan.pendencies.length > 0 && <section className="monthly-plan__pendencies" aria-label="Pendências do planejamento"><h5>Pendências</h5>
+    {plan.pendencies.length > 0 && <section className="monthly-plan__pendencies" aria-label="Pendências do planejamento"><h3>Pendências</h3>
       <ul>{plan.pendencies.map(item => <li key={item.code}>{pendencyText[item.code] ?? item.code}{item.code !== 'NoPlan' ? ` (${item.count})` : ''}</li>)}</ul></section>}
 
     <section className="monthly-plan__section monthly-plan__goals" aria-labelledby="plan-goals-title">
       <div className="monthly-plan__goals-head">
-        <h4 id="plan-goals-title">Metas do Orçamento</h4>
+        <h3 id="plan-goals-title">Metas do Orçamento</h3>
         {onNavigateToBudgets && <button type="button" onClick={() => onNavigateToBudgets(plan.competence)}>Editar no Orçamento</button>}
       </div>
       <p className="meta">As metas são definidas na página Orçamento e valem para o mês inteiro, não só para a conta escolhida aqui.</p>
@@ -104,7 +104,7 @@ export function MonthlyPlanView({ workspaceId, competence, scope, refreshKey, on
       <ExecutionCard title="Receitas" ariaLabel="Receitas: planejado, projetado e realizado" indicator={plan.execution.income} realizedLabel="Recebido" />
       <ExecutionCard title="Despesas (consumo)" ariaLabel="Despesas: planejado, projetado e realizado" indicator={plan.execution.consumption} realizedLabel="Efetivo" undefinedText={noExpensePlan}
         undefinedNote={allAccounts ? undefined : 'A meta de gasto vale para o mês inteiro e está em Metas do Orçamento, acima.'} />
-      <article className="card plan-card" aria-label="Resultado e reservas planejados"><header><h5>Resultado planejado</h5></header>
+      <article className="card plan-card" aria-label="Resultado e reservas planejados"><header><h3>Resultado planejado</h3></header>
         <p className="plan-card__main"><small>Receita planejada − despesa planejada</small><strong>{plannedMoney(plan.planned.result)}</strong></p>
         <dl className="plan-card__facts">
           <div><dt>Receitas planejadas</dt><dd>{plannedMoney(plan.planned.income)}{plan.planned.incomeSource && <small> · {sourceText[plan.planned.incomeSource] ?? plan.planned.incomeSource}</small>}</dd></div>
@@ -119,7 +119,7 @@ export function MonthlyPlanView({ workspaceId, competence, scope, refreshKey, on
     </div>
 
     <section className="monthly-plan__section" aria-labelledby="plan-lines-title">
-      <h5 id="plan-lines-title">Receitas, despesas e transferências planejadas</h5>
+      <h3 id="plan-lines-title">Receitas, despesas e transferências planejadas</h3>
       {plan.lines.length === 0 ? <p className="meta">Nenhuma linha neste mês{allAccounts ? '' : ' para a conta selecionada'}.</p> : <div className="monthly-plan__table-wrap"><table className="monthly-plan__table">
         <caption className="sr-only">Linhas do planejamento do mês</caption>
         <thead><tr><th scope="col">Descrição</th><th scope="col">Tipo</th><th scope="col">Conta</th><th scope="col">Categoria</th><th scope="col">Original</th><th scope="col">Vigente</th><th scope="col">Data esperada</th><th scope="col">Ações</th></tr></thead>
@@ -158,7 +158,7 @@ function GoalsTable({ plan }: { plan: MonthlyPlan }) {
   ]
   if (goals.length === 0) return <p className="meta">Nenhuma meta por grupo ou categoria neste mês.</p>
   return <>
-    <div className="monthly-plan__table-wrap"><table className="monthly-plan__table">
+    <div className="monthly-plan__table-wrap" role="region" aria-label="Metas do Orçamento e consumo do mês" tabIndex={0}><table className="monthly-plan__table">
       <caption className="sr-only">Metas do Orçamento e consumo do mês</caption>
       <thead><tr><th scope="col">Grupo ou categoria</th><th scope="col">Meta</th><th scope="col">Consumo</th><th scope="col">Previsto adicional</th><th scope="col">Projetado</th><th scope="col">Disponível projetado</th><th scope="col">Situação</th></tr></thead>
       <tbody>{goals.map(({ id, title, note, amount, run }) => <tr key={id}>
@@ -183,7 +183,7 @@ function GoalStatus({ run }: { run: LimitExecution }) {
 
 function ExecutionCard({ title, ariaLabel, indicator, realizedLabel, undefinedText = 'Não definido', undefinedNote }: { title: string; ariaLabel: string; indicator: PlanIndicator; realizedLabel: string; undefinedText?: string; undefinedNote?: string }) {
   const defined = indicator.plannedState === 'Defined'
-  return <article className="card plan-card" aria-label={ariaLabel}><header><h5>{title}</h5></header>
+  return <article className="card plan-card" aria-label={ariaLabel}><header><h3>{title}</h3></header>
     <p className="plan-card__main" aria-label={realizedLabel}><small>{realizedLabel}</small><strong>{money(indicator.realized)}</strong></p>
     <dl className="plan-card__facts">
       <div><dt>Planejado</dt><dd>{defined ? money(indicator.planned) : undefinedText}</dd></div>

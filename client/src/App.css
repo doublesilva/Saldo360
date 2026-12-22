@@ -439,7 +439,7 @@ button {
   gap: 0.5rem;
 }
 
-.accounts__header h3 {
+.accounts__header h2 {
   margin: 0;
 }
 
@@ -609,7 +609,7 @@ button {
   border-top: 1px solid var(--border);
 }
 
-.categories h3 {
+.categories h2 {
   margin-bottom: 0;
 }
 
@@ -620,7 +620,7 @@ button {
   gap: 1rem;
 }
 
-.category-section h4 {
+.category-section h3 {
   margin: 0 0 0.5rem;
 }
 
@@ -995,7 +995,7 @@ button {
   font-weight: 700;
 }
 
-.family-section h3 {
+.family-section h2, .recurrence-details h3, .planned-detail h3 {
   margin-top: 0;
 }
 
@@ -1033,12 +1033,12 @@ button {
 .planning-chart__bar small { grid-column: 2; color: var(--muted); }
 .planning-parameters { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .75rem; }
 .planning-parameter { display: grid; gap: .5rem; padding: .8rem; border: 1px solid var(--border); border-radius: .5rem; }
-.planning-parameter h5 { margin: 0; }
+.planning-parameter h4 { margin: 0; }
 .planning-parameter textarea { min-height: 3rem; }
 .planning-parameter button { justify-self: start; }
 @media (max-width: 700px) { .planning-chart { grid-template-columns: 1fr; } .planning-table { font-size: .85rem; } .planning-toolbar { align-items: stretch; } }
 
-.monthly-planning__heading h3,
+.monthly-planning__heading h2,
 .monthly-planning__heading p {
   margin: 0;
 }
@@ -1322,8 +1322,8 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
   gap: 0.25rem;
 }
 
-.calendar-upcoming h3,
-.calendar-events h3 {
+.calendar-upcoming h2,
+.calendar-events h2 {
   margin: 0 0 0.75rem;
 }
 
@@ -1332,7 +1332,7 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
 .calendar-upcoming__name { font-weight: 600; overflow-wrap: anywhere; }
 .calendar-upcoming__name button { text-align: start; }
 .calendar-upcoming__list :is(.meta, .tag) { grid-column: 1 / -1; justify-self: start; margin: 0; }
-.calendar-upcoming h3:has(+ .calendar-upcoming__overdue) { margin-bottom: 0; }
+.calendar-upcoming h2:has(+ .calendar-upcoming__overdue) { margin-bottom: 0; }
 .calendar-upcoming__overdue > summary { min-height: var(--control-height); padding-block: var(--space-3); box-sizing: border-box; cursor: pointer; color: var(--fail); font-weight: 600; }
 .calendar-upcoming__overdue > ul { margin-top: var(--space-2); }
 
@@ -1478,7 +1478,7 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
   gap: 0.75rem;
 }
 
-.balance-evolution__heading h3,
+.balance-evolution__heading h2,
 .balance-evolution__heading p {
   margin: 0;
 }
@@ -1722,8 +1722,8 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
 }
 
 .calendar-budget__heading { justify-content: space-between; gap: 1rem; }
-.calendar-budget__heading h3,
-.calendar-budget__alerts h4 { margin: 0; }
+.calendar-budget__heading h2,
+.calendar-budget__alerts h3 { margin: 0; }
 .calendar-budget__heading .meta { margin: 0.25rem 0 0; }
 .calendar-budget__status { margin: 1rem 0; padding: 0.65rem 0.8rem; border-radius: 0.5rem; background: var(--surface); }
 .calendar-budget__status--Exceeded { border: 1px solid var(--warning); }
@@ -1779,7 +1779,7 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
 .projection-row > strong { white-space:nowrap; }
 .invoice-details { margin:1rem 0; padding:1rem; border:1px solid var(--border); border-radius:.6rem; }
 .invoice-details ul { padding-left:1.2rem; }.payment-row button,.purchase-row button { min-height:2rem; padding:.25rem .6rem; }
-.section-heading { margin-top:1.2rem; }.section-heading h5 { margin:0; }.inline-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(10rem,1fr)); align-items:end; }.inline-form h5,.inline-form .field-error,.inline-form .form__actions { grid-column:1/-1; }
+.section-heading { margin-top:1.2rem; }.section-heading :is(h3, h4) { margin:0; }.inline-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(10rem,1fr)); align-items:end; }.inline-form :is(h3, h4),.inline-form .field-error,.inline-form .form__actions { grid-column:1/-1; }
 @media (max-width: 48rem) { .credit-cards__layout { grid-template-columns:1fr; }.credit-card-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(10rem,1fr)); }.credit-card-list > h4 { grid-column:1/-1; }.credit-card-details__heading,.credit-cards__heading { align-items:flex-start; flex-direction:column; }.invoice-card,.purchase-row,.payment-row { flex-wrap:wrap; } }
 @media (max-width: 30rem) { .credit-card-form .form-row { flex-direction:column; display:flex; }.credit-card-form .form__actions { flex-wrap:wrap; }.credit-card-form .form__actions button { width:100%; } }
 
@@ -1790,7 +1790,7 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
 .import-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: .7rem; padding: .7rem; border: 1px solid var(--border); border-radius: .5rem; }
 .import-row small { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; }
 .dialog { display: grid; gap: .7rem; margin: 1rem 0; padding: 1rem; border: 2px solid var(--accent); border-radius: .6rem; background: var(--surface-muted); }
-.dialog h5 { margin: 0; }
+.dialog :is(h3, h4) { margin: 0; }
 .import-panel dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; }
 .import-panel dl > div { padding: .6rem; background: var(--surface-muted); border-radius: .4rem; }
 .import-panel dt { color: var(--muted); font-size: .8rem; }.import-panel dd { margin: .2rem 0 0; overflow-wrap: anywhere; }
@@ -1838,7 +1838,7 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
   border-radius: 0.5rem;
 }
 
-.category-defaults__preview h5 {
+.category-defaults__preview h4 {
   margin: 0.75rem 0 0.25rem;
 }
 

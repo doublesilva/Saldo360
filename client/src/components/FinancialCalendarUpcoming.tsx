@@ -45,7 +45,7 @@ export function FinancialCalendarUpcoming({ workspaceId, month, today, accountId
   const shown = expanded ? upcoming : upcoming.slice(0, limit)
 
   return <section className="calendar-upcoming" aria-labelledby="calendar-upcoming-title">
-    <h3 id="calendar-upcoming-title">Próximos compromissos</h3>
+    <h2 id="calendar-upcoming-title">Próximos compromissos</h2>
     {overdue.length > 0 && <details className="calendar-upcoming__overdue">
       <summary>{overdue.length === 1 ? '1 vencido neste mês' : `${overdue.length} vencidos neste mês`}</summary>
       <UpcomingList items={overdue} today={today} onOpen={onOpen} />

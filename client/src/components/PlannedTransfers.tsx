@@ -47,7 +47,7 @@ export function PlannedTransfers({ workspaceId, accounts, onChanged }: { workspa
 
   return (
     <section className="card planned-transfers" aria-labelledby="planned-transfers-title">
-      <h3 id="planned-transfers-title">Transferências previstas</h3>
+      <h2 id="planned-transfers-title">Transferências previstas</h2>
       <p className="meta">
         Planeje uma transferência futura entre contas suas. Ela aparece na Agenda e no saldo projetado (saída na origem e entrada no destino; no consolidado das duas contas não muda nada), mas não é
         receita, despesa nem transferência realizada. Quando a transferência acontecer, a previsão é associada a ela; se houver mais de uma possibilidade, você escolhe.

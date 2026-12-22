@@ -61,7 +61,7 @@ export function SixMonthPlanView({ workspaceId, from, scope, refreshKey, onScope
       {unknown > 0 && <p>Em {unknown} {unknown === 1 ? 'mês' : 'meses'} faltam dados para avaliar o risco: veja “O que sinaliza risco”, abaixo.</p>}
       <p className="meta">{summary.monthsWithoutPlan} mês(es) sem planejamento · resultado projetado no período: <strong>{money(summary.projectedResult)}</strong>{summary.plannedResult !== null ? ` · planejado: ${money(summary.plannedResult)}` : ''}</p>
     </section>
-    <div className="monthly-plan__table-wrap">
+    <div className="monthly-plan__table-wrap" role="region" aria-label="Planejamento de seis meses" tabIndex={0}>
       <table className="monthly-plan__table monthly-plan__table--months">
         <caption className="sr-only">Planejamento de seis meses: receitas, despesas, resultado, obrigações, cobertura e risco por competência</caption>
         <thead><tr><th scope="col">Indicador</th>{plan.months.map(month => <th scope="col" key={month.competence}>{formatMonthYear(`${month.competence}-01`)}<small>{periodLabels[month.periodKind]}</small></th>)}</tr></thead>
@@ -75,7 +75,7 @@ export function SixMonthPlanView({ workspaceId, from, scope, refreshKey, onScope
     {plan.integrated && <IntegratedProjectionView projection={plan.integrated} />}
     <IncomeForecastEditor workspaceId={workspaceId} from={from} onChanged={() => setReload(value => value + 1)} />
     {withoutFutureIncome && <p className="meta" role="note">A cobertura mostrada é a das obrigações cadastradas, não a do planejamento financeiro integral: há meses futuros sem receitas cadastradas, e faturas de cartão só entram quando existirem no sistema. O saldo projetado desses meses considera apenas despesas.</p>}
-    {reasons.length > 0 && <section aria-label="Motivos de risco"><h5>O que sinaliza risco</h5><ul className="plan-card__notes">{plan.months.filter(month => month.riskReasons.length > 0).map(month =>
+    {reasons.length > 0 && <section aria-label="Motivos de risco"><h3>O que sinaliza risco</h3><ul className="plan-card__notes">{plan.months.filter(month => month.riskReasons.length > 0).map(month =>
       <li key={month.competence}><strong>{formatMonthYear(`${month.competence}-01`)}:</strong> {month.riskReasons.map(reason => riskReasonText[reason]).filter(Boolean).join(' ')}{month.coverage.accountName ? ` Conta: ${month.coverage.accountName}.` : ''}</li>)}</ul></section>}
     <p className="meta">Meses futuros mostram apenas os compromissos já conhecidos (faturas, parcelas, previsões e recorrências materializadas): nenhuma receita ou despesa é inventada para preencher o período. O plano é meta e não altera o saldo projetado da Agenda.</p>
   </div>
@@ -88,7 +88,7 @@ function RecoverySummary({ plan }: { plan: SixMonthPlan }) {
   // Chegando pelo atalho "Ver recuperação" (ou por link/recarga), o resumo fica em destaque e o foco vai ao título.
   useEffect(() => { title.current?.focus(); title.current?.scrollIntoView?.({ block: 'start' }) }, [])
   return <section className="monthly-plan__summary monthly-plan__summary--highlight" aria-labelledby="recovery-summary-title">
-    <h4 id="recovery-summary-title" ref={title} tabIndex={-1}>Recuperação do cheque especial · {plan.scope.accountName ?? 'Conta'}</h4>
+    <h3 id="recovery-summary-title" ref={title} tabIndex={-1}>Recuperação do cheque especial · {plan.scope.accountName ?? 'Conta'}</h3>
     <p>{firstCovered
       ? `Primeiro fechamento projetado com saldo não negativo e cobertura completa: ${formatMonthYear(`${firstCovered.competence}-01`)}.`
       : 'Os dados disponíveis ainda não indicam um fechamento sem saldo negativo no horizonte consultado.'}</p>

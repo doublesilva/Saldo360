@@ -4,6 +4,7 @@ import { listAvailableAccounts, listIntegrationConnections, linkAccount, type Av
 import type { PluggyConnection } from '../api/pluggyPoc'
 import { decimalToInput, parseAmount } from '../money'
 import { money, text } from '../pluggyFormat'
+import { FormTitle } from './ui/FormTitle'
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Falha inesperada.')
 
@@ -86,7 +87,7 @@ export function PluggyAccountLinkForm({ workspaceId, manualAccounts, only, onLin
   }
 
   return <form className="form accounts" onSubmit={submit} noValidate aria-labelledby="pluggy-link-title">
-    <h3 id="pluggy-link-title">{only === 'Card' ? 'Novo cartão integrado (Pluggy)' : 'Nova conta integrada (Pluggy)'}</h3>
+    <FormTitle id="pluggy-link-title">{only === 'Card' ? 'Novo cartão integrado (Pluggy)' : 'Nova conta integrada (Pluggy)'}</FormTitle>
     <p className="meta">A conta ou o cartão é escolhido entre os que a Pluggy devolve para o Item cadastrado. O Saldo360 só lê os dados: nenhuma operação financeira é iniciada no banco.</p>
 
     {connections && connections.length === 0 && <p className="meta">Nenhum Item cadastrado neste orçamento. Cadastre o Item no Laboratório Pluggy antes de integrar contas.</p>}

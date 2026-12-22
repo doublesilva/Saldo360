@@ -126,6 +126,23 @@ describe('rotas — a tela e os filtros ficam na URL', () => {
     expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Recorrências' }))
   })
 
+  // FINUX-32: o leitor de tela navega pelos títulos, pela região principal e pelo nome da aba.
+  it.each(['/', '/agenda', '/lancamentos', '/transferencias', '/contas', '/cartoes', '/orcamento', '/planejamento?aba=plano-mensal', '/planejamento?aba=projecao', '/planejamento?aba=seis-meses',
+    '/planejamento?aba=cenarios', '/planejamento?aba=dias-uteis', '/compromissos?aba=previsoes', '/compromissos?aba=recorrencias', '/compromissos?aba=dividas', '/objetivos', '/categorias', '/configuracoes',
+  ])('%s tem um h1, não pula níveis de título, uma região principal e nome próprio na aba', async url => {
+    mockApi(); open(url); render(<PersonalFinance />)
+    const main = await screen.findByRole('main')
+    // As telas já estão baixadas; espera as primeiras respostas da API simulada (as que falham mostram o aviso no lugar).
+    await waitFor(() => { expect(main.childElementCount).toBeGreaterThan(0); expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(1) })
+    const headings = screen.getAllByRole('heading').map(heading => ({ level: Number(heading.tagName[1]), text: heading.textContent }))
+    expect(headings.filter(heading => heading.level === 1)).toHaveLength(1)
+    expect(headings[0].level).toBe(1)
+    expect(headings.filter((heading, index) => index > 0 && heading.level > headings[index - 1].level + 1)).toEqual([])
+    expect(document.title).toBe(`${headings[0].text} · Saldo360`)
+    // Nenhuma tela inteira é região viva: o leitor de tela releria tudo a cada mudança.
+    expect([main, ...main.children].filter(element => element.hasAttribute('aria-live') && element.getAttribute('role') !== 'status')).toEqual([])
+  })
+
   it('voltar e avançar restauram a seção e o recorte de cada entrada', async () => {
     mockApi(); render(<PersonalFinance />)
     fireEvent.change(await screen.findByLabelText('Competência'), { target: { value: '2026-08' } })

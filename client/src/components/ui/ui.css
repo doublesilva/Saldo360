@@ -59,7 +59,7 @@
 .financial-list__table .financial-list__name { min-width: 11rem; white-space: normal; font-weight: 400; }
 .financial-list__name small { display: block; color: var(--muted); font-size: var(--text-xs); }
 .financial-list__table .financial-list__amount { text-align: end; font-variant-numeric: tabular-nums; }
-.financial-list .financial-list__open { min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
+.financial-list .financial-list__open { min-height: var(--space-5); padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
 .financial-list .financial-list__open:hover { text-decoration: underline; }
 .financial-list__pages { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); color: var(--muted); font-size: var(--text-sm); }
 

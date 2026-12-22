@@ -49,7 +49,7 @@ export function PluggyCardsPreview({ workspaceId }: { workspaceId: string }) {
   if (accounts === null) return <OperationalLoading>Consultando os cartões na Pluggy…</OperationalLoading>
   const cards = accounts.flatMap(entry => entry.items.map(account => ({ connection: entry.connection, account })))
   return <section className="pluggy-cards" aria-labelledby="pluggy-cards-title">
-    <h3 id="pluggy-cards-title">Cartões identificados pela Pluggy</h3>
+    <h4 id="pluggy-cards-title">Cartões identificados pela Pluggy</h4>
     <p className="meta">Somente leitura: esta tela não vincula nem cria cartões e não importa compras. Para vincular, use o cadastro de contas e cartões.</p>
     {cards.length === 0 && <p className="meta">Nenhum cartão de crédito foi identificado nas conexões.</p>}
     <label htmlFor="pluggy-cutoff">Data inicial de importação (proposta)</label>
@@ -68,7 +68,7 @@ function CardEntry({ workspaceId, connection, account, importFrom }: { workspace
   }
   const last4 = account.maskedNumber?.replace(/\D/g, '').slice(-4)
   return <li className="pluggy-cards__item">
-    <h4>{account.displayName}</h4>
+    <h5>{account.displayName}</h5>
     <p className="meta">{connection.institution ?? 'Instituição não informada'} · {last4 ? `final ${last4}` : 'final não informado'} · <span className={`pluggy-cards__status pluggy-cards__status--${status.tone}`}>{status.label}</span></p>
     {state.kind === 'idle' && <button type="button" onClick={open}>Ver prévia do cartão</button>}
     {state.kind === 'loading' && <OperationalLoading>Consultando o cartão na Pluggy…</OperationalLoading>}
@@ -100,7 +100,7 @@ function PreviewDetails({ preview }: { preview: CardPreview }) {
 
 function CutoffImpact({ cutoff }: { cutoff: NonNullable<CardPreview['cutoff']> }) {
   return <section aria-label="Impacto da data de corte" className="pluggy-cards__cutoff">
-    <h5>Impacto do corte em {formatDate(cutoff.importFrom)}</h5>
+    <h6>Impacto do corte em {formatDate(cutoff.importFrom)}</h6>
     <p className="meta">{cutoff.importedTransactions} lançamento(s) a partir do corte seriam importados; {cutoff.excludedTransactions} anterior(es) ficariam de fora.
       {' '}{cutoff.installmentSeriesStartedBefore} compra(s) parcelada(s) feita(s) antes do corte têm {cutoff.installmentsInsideWindow} parcela(s) dentro da janela.</p>
     {cutoff.billsSpanningCutoff.length > 0 && <table className="monthly-plan__table"><caption>Faturas que misturam lançamentos de antes e depois do corte</caption>

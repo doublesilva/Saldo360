@@ -17,6 +17,7 @@ import { undoTransfer } from '../api/pluggyIntegration'
 import { linkOriginLabels } from '../pluggyFormat'
 import { todayInSaoPaulo } from '../dates'
 import { formatBrlDecimal, formatBrlExact, formatDate, isZeroDecimal, parseAmount } from '../money'
+import { FormTitle } from './ui/FormTitle'
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Erro desconhecido.'
@@ -142,7 +143,7 @@ export function Transfers({ workspaceId, onChanged }: { workspaceId: string; onC
   return (
     <div className="transfers">
       <div className="accounts__header">
-        <h3>Transferências</h3>
+        <h2>Transferências</h2>
         <button type="button" className="button--primary" onClick={() => setCreating(true)}>
           Nova transferência
         </button>
@@ -338,7 +339,7 @@ function TransferForm({
 
   return (
     <form className="form transfers" onSubmit={handleSubmit} noValidate>
-      <h3>Nova transferência</h3>
+      <FormTitle>Nova transferência</FormTitle>
       <p className="meta">
         Só transferências já realizadas, entre contas do orçamento. A origem pode ficar negativa: o Saldo360 não bloqueia
         por saldo insuficiente. Não há categoria: transferência não é receita nem despesa.

@@ -3,7 +3,7 @@
 .automation .card { margin-top: 1rem; min-width: 0; }
 .automation-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1rem; align-items: start; margin-top: 1rem; }
 .automation-cards .automation-card { margin-top: 0; }
-.automation-card h4, .automation .card h4 { margin-top: 0; }
+.automation-card h3, .automation .card h3 { margin-top: 0; }
 .automation-card__controls { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; margin: .8rem 0; }
 .automation-card__controls label { display: grid; gap: .2rem; min-width: 0; }
 .automation-card__controls .automation-card__check { display: flex; align-items: center; gap: .5rem; flex-basis: 100%; }

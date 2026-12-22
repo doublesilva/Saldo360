@@ -62,7 +62,7 @@ export function InvitePanel({ familyId }: { familyId: string }) {
 
   return (
     <div className="invite-panel">
-      <h3>Convidar pessoa</h3>
+      <h5>Convidar pessoa</h5>
 
       {state.kind === 'created' ? (
         <>

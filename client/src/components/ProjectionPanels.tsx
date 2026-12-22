@@ -21,7 +21,7 @@ export function ProjectionIndicators({ scenarios, competence }: { scenarios: Pro
       if (!month) return null
       const unavailable = month.overdraft === null
       return <section key={scenario.name} className={`proj-indicator proj-indicator--${scenario.name}`} aria-label={`Indicadores do cenário ${scenarioLabels[scenario.name]}`}>
-        <h5>{scenarioLabels[scenario.name]}<span className={`proj-badge ${month.complete ? '' : 'proj-badge--partial'}`}>{month.complete ? 'Cobertura completa' : 'Projeção parcial'}</span></h5>
+        <h3>{scenarioLabels[scenario.name]}<span className={`proj-badge ${month.complete ? '' : 'proj-badge--partial'}`}>{month.complete ? 'Cobertura completa' : 'Projeção parcial'}</span></h3>
         <dl>
           <div><dt>Saldo final PF do mês</dt><dd><Amount value={month.pf.closing} /></dd></div>
           <div><dt>Resultado financeiro do mês</dt><dd><Amount value={month.pf.result} signed /></dd></div>
@@ -112,10 +112,10 @@ const sections: Section[] = [
 export function ProjectionDetail({ scenarios, competence }: { scenarios: ProjectionScenario[]; competence: string }) {
   const title = formatMonthYear(`${competence}-01`)
   return <section className="proj-detail" aria-labelledby="proj-detail-title">
-    <h4 id="proj-detail-title">Detalhamento · {title}</h4>
+    <h3 id="proj-detail-title">Detalhamento · {title}</h3>
     {sections.map(section => <div key={section.title} className="monthly-plan__section">
-      <h5>{section.title}</h5>
-      <div className="monthly-plan__table-wrap">
+      <h4>{section.title}</h4>
+      <div className="monthly-plan__table-wrap" role="region" aria-label={`${section.title} de ${title}`} tabIndex={0}>
         <table className="monthly-plan__table proj-detail__table">
           <caption className="sr-only">{section.title} de {title}</caption>
           <thead><tr><th scope="col">Item</th>{scenarios.map(scenario => <th scope="col" key={scenario.name}>{scenarioLabels[scenario.name]}</th>)}</tr></thead>

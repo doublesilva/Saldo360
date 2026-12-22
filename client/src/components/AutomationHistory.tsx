@@ -48,7 +48,7 @@ export function AutomationHistory({ workspaceId, refreshKey, initialKind = '' }:
   const filtered = kind !== '' || state !== '' || from !== '' || to !== ''
 
   return <section className="card" aria-labelledby="automation-history-title">
-    <h4 id="automation-history-title">Histórico de execuções</h4>
+    <h3 id="automation-history-title">Histórico de execuções</h3>
     <form className="automation-history__filters" onSubmit={event => event.preventDefault()} aria-label="Filtros do histórico">
       <label>Automação<select value={kind} onChange={event => filter(() => setKind(event.target.value as '' | RunKind))}>
         <option value="">Todas</option>{(Object.keys(runKindLabels) as RunKind[]).map(item => <option key={item} value={item}>{runKindLabels[item]}</option>)}</select></label>

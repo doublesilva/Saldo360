@@ -50,7 +50,7 @@ export function Families({ initialFamily = null }: { initialFamily?: FamilyDetai
 
   return (
     <section className="card" aria-labelledby="families-title">
-      <h2 id="families-title">Núcleo familiar</h2>
+      <h4 id="families-title">Núcleo familiar</h4>
 
       {list.kind === 'loading' && <p className="status status--pending">Carregando…</p>}
       {list.kind === 'error' && <p className="status status--down">{list.message}</p>}
@@ -119,7 +119,7 @@ function CreateFamilyForm({ onCreated, onCancel }: { onCreated: (family: FamilyD
 
   return (
     <form className="form" onSubmit={handleSubmit} noValidate>
-      <h3>Criar núcleo familiar</h3>
+      <h5>Criar núcleo familiar</h5>
       <label htmlFor="family-name">Nome</label>
       <input
         id="family-name"
@@ -167,7 +167,7 @@ function FamilyView({ family, onBack }: { family: FamilyDetails | string; onBack
   return <section className="card"><button type="button" onClick={onBack}>← Núcleos familiares</button>
     {state.kind === 'loading' && <p role="status">Carregando…</p>}
     {state.kind === 'error' && <p role="alert">{state.message}</p>}
-    {state.kind === 'loaded' && <><h2>{state.family.name}</h2><p>Relação social. Os orçamentos pessoais permanecem privados.</p>
+    {state.kind === 'loaded' && <><h4>{state.family.name}</h4><p>Relação social. Os orçamentos pessoais permanecem privados.</p>
       <ul>{state.family.members.map(member => <li key={member.memberId}>{member.displayName} · {roleLabels[member.role]}</li>)}</ul>
       {state.family.myRole === 'Owner' && <InvitePanel familyId={state.family.id} />}
     </>}

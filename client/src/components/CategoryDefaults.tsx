@@ -115,7 +115,7 @@ function DefaultsPreview({
       </p>
       {sections.map((section) => (
         <section key={section.type} aria-label={`Padrão de ${section.title.toLowerCase()}`}>
-          <h5>{section.title}</h5>
+          <h4>{section.title}</h4>
           <ul className="category-defaults__list">
             {preview.categories
               .filter((category) => category.type === section.type)

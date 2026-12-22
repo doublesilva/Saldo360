@@ -56,13 +56,13 @@ export function WorkingCalendarView({ workspaceId, competence }: { workspaceId: 
         <div><dt>Feriados e dias não trabalhados em dia de semana</dt><dd>{visible.data.nonWorkingWeekdays}</dd></div>
         <div><dt>Dias úteis</dt><dd><strong>{visible.data.businessDays}</strong></dd></div>
       </dl>
-      <h5 id="system-holidays">Feriados do sistema</h5>
+      <h3 id="system-holidays">Feriados do sistema</h3>
       {visible.data.systemHolidays.length === 0 ? <p className="meta">Nenhum feriado de São Paulo neste mês.</p>
         : <ul className="monthly-plan__days-list" aria-labelledby="system-holidays">{visible.data.systemHolidays.map(day => <li key={day.date}>
           <span>{formatDate(day.date)} · {day.description}{day.weekend ? weekendNote : ''}</span>
         </li>)}</ul>}
       <p className="meta">Se trabalhar num feriado do sistema, ajuste os dias faturáveis na previsão de receita.</p>
-      <h5 id="own-days">Dias cadastrados por você</h5>
+      <h3 id="own-days">Dias cadastrados por você</h3>
       {visible.data.nonWorkingDays.length === 0 ? <p className="meta">Nenhum dia cadastrado por você neste mês.</p>
         : <ul className="monthly-plan__days-list" aria-labelledby="own-days">{visible.data.nonWorkingDays.map(day => <li key={day.id}>
           <span>{formatDate(day.date)} · {day.kind === 'Holiday' ? 'Feriado' : 'Dia não trabalhado'} · {day.description}{day.weekend ? weekendNote : day.systemHoliday ? ' (já é feriado do sistema: não altera os dias úteis)' : ''}</span>
@@ -70,7 +70,7 @@ export function WorkingCalendarView({ workspaceId, competence }: { workspaceId: 
         </li>)}</ul>}
     </>}
     <form className="dialog monthly-plan__form" onSubmit={event => void add(event)} aria-label="Cadastrar dia não trabalhado">
-      <h5>Cadastrar feriado ou dia não trabalhado</h5>
+      <h3>Cadastrar feriado ou dia não trabalhado</h3>
       {error && <p className="status status--down" role="alert">{error}</p>}
       <label>Data<input type="date" value={date} min={`${competence}-01`} max={endOfMonth(`${competence}-01`)} onChange={event => setDate(event.target.value)} /></label>
       <label>Tipo<select value={kind} onChange={event => setKind(event.target.value as 'Holiday' | 'NonWorking')}><option value="Holiday">Feriado</option><option value="NonWorking">Dia não trabalhado</option></select></label>

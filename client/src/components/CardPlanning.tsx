@@ -30,7 +30,7 @@ export function CardPlanning({ workspaceId, refreshKey = 0 }: { workspaceId: str
 
   return <section className="card-planning" aria-labelledby="card-planning-title">
     <div className="section-heading">
-      <div><h3 id="card-planning-title">A pagar nos próximos meses</h3><p className="meta">Faturas confirmadas pelo banco, projetadas e estimadas. Nada aqui é lançamento realizado.</p></div>
+      <div><h2 id="card-planning-title">A pagar nos próximos meses</h2><p className="meta">Faturas confirmadas pelo banco, projetadas e estimadas. Nada aqui é lançamento realizado.</p></div>
       <label>Horizonte<select value={months} onChange={event => setMonths(Number.parseInt(event.target.value, 10))}><option value={3}>3 meses</option><option value={6}>6 meses</option><option value={12}>12 meses</option></select></label>
     </div>
     {visible.state === 'loading' && <OperationalLoading>Calculando a projeção…</OperationalLoading>}
@@ -50,9 +50,9 @@ function Loaded({ data }: { data: ObligationProjection }) {
       </table>
     </div>
     {data.items.some(item => !item.coverage.complete) && <OperationalPartial>{explainByMonth(data.items.map(item => ({ competence: item.month, reasons: item.coverage.reasons })))}</OperationalPartial>}
-    <h4>Por conta pagadora</h4>
+    <h3>Por conta pagadora</h3>
     <Grouping data={data} kind="payer" />
-    <h4>Por cartão</h4>
+    <h3>Por cartão</h3>
     <Grouping data={data} kind="card" />
   </>
 }

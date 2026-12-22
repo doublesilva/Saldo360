@@ -2,7 +2,7 @@
 .card-overview__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; margin-top: 1rem; }
 .card-overview__card { border: 1px solid var(--border); border-radius: .6rem; padding: 1rem; background: var(--surface, transparent); min-width: 0; }
 .card-overview__card header { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
-.card-overview__card h4 { margin: 0; overflow-wrap: anywhere; }
+.card-overview__card h3 { margin: 0; overflow-wrap: anywhere; }
 .card-overview__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; margin: .8rem 0; }
 .card-overview__facts dt { color: var(--muted); font-size: .8rem; }
 .card-overview__facts dd { margin: .1rem 0 0; font-weight: 600; overflow-wrap: anywhere; }

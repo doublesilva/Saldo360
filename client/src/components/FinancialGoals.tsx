@@ -7,6 +7,7 @@ import { toUserMessage } from '../api/apiErrors'
 import { GoalCard } from './goals/GoalCard'
 import { GoalDetails } from './goals/GoalDetails'
 import { goalTypeLabels } from './goals/goalText'
+import { FormTitle } from './ui/FormTitle'
 import '../Goals.css'
 
 /**
@@ -62,7 +63,7 @@ export function FinancialGoals({ workspaceId, refreshKey = 0, onChanged, onNavig
 
   const today = todayInSaoPaulo()
   return <section className="family-section goals" aria-labelledby="goals-title">
-    <h3 id="goals-title">Objetivos financeiros</h3>
+    <h2 id="goals-title">Objetivos financeiros</h2>
     <p className="meta">Objetivos são metas de acumulação: quanto você já reservou para um alvo. Eles são diferentes dos limites do Orçamento, que controlam quanto gastar. Reservar valor aqui não cria receita, despesa nem transferência.</p>
     {error && <p className="status status--down" role="alert">{error}</p>}
     <GoalSummaryView summary={summary} availability={availability} accounts={accounts} />
@@ -115,7 +116,7 @@ function GoalForm({ workspaceId, onDone, onCancel }: { workspaceId: string; onDo
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey)
   }, [onCancel])
   return <aside className="goals__panel" role="dialog" aria-modal="false" aria-labelledby="goal-form-title"><form className="form" onSubmit={submit}>
-    <h4 id="goal-form-title">Novo objetivo</h4>
+    <FormTitle as="h3" id="goal-form-title">Novo objetivo</FormTitle>
     <label htmlFor="goal-name">Nome</label><input id="goal-name" value={name} onChange={event => setName(event.target.value)} required />
     <label htmlFor="goal-type">Modalidade</label>
     <select id="goal-type" value={type} onChange={event => setType(event.target.value)}>{Object.entries(goalTypeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>

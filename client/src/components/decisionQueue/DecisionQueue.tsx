@@ -80,7 +80,7 @@ export function DecisionQueue({ workspaceId, refreshKey = '', onChanged }: { wor
   const title = queue ? ` (${queue.total}${queue.totalComplete ? '' : ', contagem parcial'})` : ''
 
   if (selected) return <section className="decision-queue" aria-labelledby="decision-queue-title">
-    <h4 id="decision-queue-title">Requer sua decisão</h4>
+    <h3 id="decision-queue-title">Requer sua decisão</h3>
     <button type="button" className="button--link" onClick={back}>‹ Voltar à fila</button>
     <p className="meta">Revisando: <strong>{selected.description}</strong>. Nada muda até você usar uma das ações abaixo.</p>
     {selected.source === 'import'
@@ -89,7 +89,7 @@ export function DecisionQueue({ workspaceId, refreshKey = '', onChanged }: { wor
   </section>
 
   return <section className="decision-queue" aria-labelledby="decision-queue-title">
-    <h4 id="decision-queue-title" ref={titleRef} tabIndex={-1}>Requer sua decisão{title}</h4>
+    <h3 id="decision-queue-title" ref={titleRef} tabIndex={-1}>Requer sua decisão{title}</h3>
     <p className="meta">Pendências que a automação não resolveu sozinha. Primeiro as que estão fora dos totais; depois as demais, da mais recente para a mais antiga. Consultar a fila não sincroniza com o banco nem altera lançamentos.</p>
     {loading && !queue && <OperationalLoading>Carregando as pendências…</OperationalLoading>}
     {queue && queue.items.length === 0 && queue.failedSources.length === 0 && !loading && <OperationalEmpty>Nenhuma pendência requer sua decisão agora.</OperationalEmpty>}

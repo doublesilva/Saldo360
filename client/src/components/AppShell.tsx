@@ -56,6 +56,8 @@ export function AppShell({ section, planningTab, onNavigate, workspaceName, cont
   // Abertura da tela (link direto, recarga ou volta do login): o foco vai ao título, a menos que algo já tenha recebido foco.
   useEffect(() => { if (!document.activeElement || document.activeElement === document.body) heading.current?.focus() }, [])
   const title = groups.flatMap(group => [...group.items]).find(([id]) => id === target)?.[1] ?? 'Visão Geral'
+  // Cada tela tem o próprio nome na aba e no histórico; o leitor de tela anuncia esse nome ao abrir a página.
+  useEffect(() => { document.title = `${title} · Saldo360`; return () => { document.title = 'Saldo360' } }, [title])
   const go = (id: string) => { onNavigate(id); setOpen(false); requestAnimationFrame(() => heading.current?.focus()) }
   const close = () => { setOpen(false); requestAnimationFrame(() => (menuTrigger.current?.isConnected ? menuTrigger.current : toggle.current)?.focus()) }
   useEffect(() => {
@@ -112,13 +114,13 @@ export function AppShell({ section, planningTab, onNavigate, workspaceName, cont
           </button>)}</div>}
         </section>
       })}</nav>
-      <div className="app-sidebar__workspace"><span className="meta">Orçamento pessoal</span><h2>{workspaceName}</h2><small>Privado · somente você</small></div>
+      <div className="app-sidebar__workspace"><span className="meta">Orçamento pessoal</span><strong>{workspaceName}</strong><small>Privado · somente você</small></div>
       {/* No celular o usuário e o "Sair" ficam no menu (Mais): o cabeçalho cabe em uma linha. */}
       {mobile && userArea && <div className="app-sidebar__user">{userArea}</div>}
     </aside>
     <div className="app-shell__main" inert={open}>
       <header className="app-topbar"><div className="app-topbar__title"><button ref={toggle} className="app-menu-toggle" type="button" aria-label="Abrir menu lateral" aria-controls="finance-sidebar" aria-expanded={open} onClick={event => { menuTrigger.current = event.currentTarget; setExpandedGroup(activeGroup.id); setOpen(true) }}>☰</button><img className="saldo360-brand app-topbar__brand" src="/saldo360-brand.png" width={26} height={26} alt="" /><div className="page-info-heading"><h1 ref={heading} tabIndex={-1}>{title}</h1><PageInfo key={target} title={title}><p>{section === 'planning' ? planningHelp[planningTab ?? 'monthly'] : pageHelp[section]}</p></PageInfo></div></div><div className="app-topbar__user">{actions && <div className="app-topbar__actions">{actions}</div>}<button type="button" className="app-privacy-toggle" aria-label="Ocultar valores" aria-pressed={hidden} title={hidden ? 'Mostrar valores' : 'Ocultar valores'} onClick={() => setValuesHidden(!hidden)}><Icon name={hidden ? 'eyeOff' : 'eye'} /></button>{!mobile && userArea}</div><div className="app-topbar__controls">{controls}</div></header>
-      <div id="finance-content" tabIndex={-1} className={section === 'overview' ? 'app-content' : 'app-content internal-page'}>{children}</div>
+      <main id="finance-content" tabIndex={-1} className={section === 'overview' ? 'app-content' : 'app-content internal-page'}>{children}</main>
       {mobile && <nav className="app-bottom-nav" aria-label="Atalhos da navegação" aria-hidden={open || undefined}>{bottomBar.map(shortcut => {
         const current = shortcut.target ? shortcut.id === activeGroup.id : !bottomBar.some(other => other.id === activeGroup.id)
         return <button key={shortcut.id} type="button" aria-current={current ? 'location' : undefined}

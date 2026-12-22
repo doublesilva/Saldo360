@@ -75,10 +75,10 @@ export function FinancialCalendarBudgetSummary({
   const total = current.kind === 'loaded' ? current.summary.total : null
   const defined = current.kind === 'loaded' && current.summary.state !== 'TargetNotDefined' && current.summary.state !== 'Unavailable' && total?.targetDefined === true
   return (
-    <section className="calendar-budget" aria-labelledby="calendar-budget-title" aria-live="polite">
+    <section className="calendar-budget" aria-labelledby="calendar-budget-title">
       <div className="calendar-budget__heading">
         <div>
-          <h3 id="calendar-budget-title">Situação do orçamento</h3>
+          <h2 id="calendar-budget-title">Situação do orçamento</h2>
           <p className="meta">Todas as contas PF · {formatMonthYear(`${competence.slice(0, 7)}-01`)}</p>
           <p className="meta">Independente dos filtros da Agenda</p>
         </div>
@@ -141,7 +141,7 @@ function CalendarBudgetAlerts({ budget, execution }: { budget: FinancialBudget; 
 
   return (
     <section className="calendar-budget__alerts" aria-labelledby="calendar-budget-alerts-title">
-      <h4 id="calendar-budget-alerts-title">Categorias que exigem atenção</h4>
+      <h3 id="calendar-budget-alerts-title">Categorias que exigem atenção</h3>
       {targets.length === 0 ? <p className="meta">Nenhuma meta ativa exige atenção.</p> : (
         <ul>
           {targets.map(({ item, name }) => (

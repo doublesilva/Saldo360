@@ -44,7 +44,7 @@ it.each([409, 500])('does not present success on HTTP %s and invalidates confirm
 })
 it('remounts financial state after success, keeps workspace and reconsults the empty home', async () => {
   const calls = api(); render(<PersonalFinance />)
-  await screen.findByRole('heading', { name: 'Personal' })
+  await screen.findByText('Personal', { selector: '.app-sidebar__workspace strong' })
   fireEvent.click(screen.getByRole('button', { name: 'Área Ajustes' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Configurações' })) // o destino Ajustes abre a lista; com a suíte em paralelo o redesenho pode atrasar
   fireEvent.change(await open(), { target: { value: 'APAGAR ORÇAMENTO' } })

@@ -75,7 +75,7 @@ export function FinancialProjectionView({ workspaceId, from, refreshKey }: { wor
       <ProjectionDetail scenarios={scenarios} competence={selected} />
 
       <section aria-labelledby="proj-quality-title" className="proj-quality">
-        <h4 id="proj-quality-title">Qualidade dos dados</h4>
+        <h3 id="proj-quality-title">Qualidade dos dados</h3>
         {groups.length + notes.length === 0 ? <p className="meta">Nenhum aviso: a cobertura é completa para o horizonte consultado.</p>
           : <ul className="plan-card__notes">
             {[...groups, ...notes].map(group => <li key={group.code} data-severity={group.message.severity}>

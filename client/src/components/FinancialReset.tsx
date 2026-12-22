@@ -42,7 +42,7 @@ export function FinancialReset({ workspaceId, onReset }: { workspaceId: string; 
     catch (cause: unknown) { setError(cause instanceof Error ? cause.message : 'Falha no reset.'); setPreview(null); setConfirmation('') }
     finally { setBusy(false) }
   }
-  return <section aria-labelledby="reset-settings-title"><h3 id="reset-settings-title">Configurações</h3><h4>Zona de perigo</h4>
+  return <section aria-labelledby="reset-settings-title"><h2 id="reset-settings-title">Configurações</h2><h3>Zona de perigo</h3>
     <p>Seu usuário, sessão, vínculos sociais e contas de serviço pessoais serão preservados.</p>
     {!open && <button type="button" onClick={() => { setOpen(true); setPreview(null); setConfirmation(''); setError(null); setLoading(true) }}>Resetar orçamento</button>}
     {open && <form onSubmit={submit} aria-busy={busy || loading}>

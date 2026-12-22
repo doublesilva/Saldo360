@@ -31,9 +31,11 @@ function App() {
     if (session.state.kind === 'authenticated' && new URLSearchParams(window.location.search).get('login') === 'failed') window.history.replaceState(null, '', window.location.pathname)
   }, [session.state.kind])
 
+  // Com a sessão aberta, a região principal é só o conteúdo da tela (AppShell): menu e barra superior ficam fora dela.
+  const Page = financialArea ? 'div' : 'main'
   return (
     // A chave troca o elemento inteiro quando a sessão chega: a tela de entrada e o orçamento são telas diferentes, não a mesma que mudou de lugar.
-    <main key={financialArea ? 'finance' : 'entry'} className={`page${financialArea ? ' page--authenticated' : ''}`}>
+    <Page key={financialArea ? 'finance' : 'entry'} className={`page${financialArea ? ' page--authenticated' : ''}`}>
       {!financialArea && <header className="page-header">
         <div className="page-header__brand">
           <img className="saldo360-brand" src="/saldo360-brand.png" width={36} height={36} alt="" />
@@ -62,7 +64,7 @@ function App() {
       ) : (
         <SessionGate session={session} />
       )}
-    </main>
+    </Page>
   )
 }
 

@@ -44,7 +44,7 @@ export function AutomationCenter({ workspaceId, refreshKey = '', onChanged, entr
   const goHistory = (kind: '' | 'Sync' | 'Categorization') => { setHistoryKind(kind); setTab('history') }
 
   return <section className="family-section automation" aria-labelledby="automation-title">
-    <div className="section-heading"><h3 id="automation-title">Automação</h3></div>
+    <div className="section-heading"><h2 id="automation-title">Automação</h2></div>
     <Tabs label="Seções da automação" idPrefix="automation" items={tabs} value={tab} onChange={setTab} />
     <TabPanel idPrefix="automation" value={tab}>
       {visible.state === 'loading' && tab !== 'history' && tab !== 'decisions' && <OperationalLoading>Carregando a central de automação…</OperationalLoading>}

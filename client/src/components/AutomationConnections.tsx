@@ -38,14 +38,14 @@ export function AutomationConnections({ workspaceId, refreshKey, overview, onCha
   }, [workspaceId, key, available])
 
   if (!available) return <section className="card" aria-labelledby="automation-connections-title">
-    <h4 id="automation-connections-title">Conexões bancárias</h4>
+    <h3 id="automation-connections-title">Conexões bancárias</h3>
     <p className="notice" role="status">A integração bancária não está disponível neste ambiente (desligada ou sem credenciais configuradas). Nada é consultado enquanto isso.</p>
   </section>
 
   const changed = () => { setReload(value => value + 1); onChanged() }
   return <>
     <section className="card" aria-labelledby="automation-connections-title">
-      <h4 id="automation-connections-title">Conexões bancárias</h4>
+      <h3 id="automation-connections-title">Conexões bancárias</h3>
       {visible.state === 'loading' && <OperationalLoading>Carregando as conexões…</OperationalLoading>}
       {visible.state === 'error' && <OperationalError error={visible.error} onRetry={() => setReload(value => value + 1)} />}
       {visible.state === 'loaded' && visible.connections.length === 0 && <OperationalEmpty>Nenhuma conexão cadastrada. Cadastre abaixo o itemId obtido no Meu Pluggy.</OperationalEmpty>}

@@ -6,6 +6,7 @@ import { formatMonthYear } from '../../dates'
 import { parseAmount } from '../../money'
 import { CategoryOptions } from '../CategoryOptions'
 import { groupTitles } from './budgetText'
+import { FormTitle } from '../ui/FormTitle'
 
 function firstError(errors: Record<string, string[]>): string {
   return Object.values(errors).flat()[0] ?? 'Verifique os dados informados.'
@@ -54,7 +55,7 @@ export function BudgetTargetForm({ workspaceId, competence, budget, categories, 
   }
 
   return <form className="budget-target-form" onSubmit={submit} noValidate aria-label="Nova meta">
-    <h2>Nova meta</h2>
+    <FormTitle>Nova meta</FormTitle>
     <p className="meta">Competência: <strong>{formatMonthYear(`${competence}-01`)}</strong></p>
     <label htmlFor="budget-target-type">Tipo de meta</label>
     <select id="budget-target-type" value={grouping} onChange={(event) => { setGrouping(event.target.value as BudgetGroupingType); setError(null) }}>

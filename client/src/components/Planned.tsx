@@ -31,6 +31,7 @@ import { PageHeader } from './ui/PageHeader'
 import { FinancialList } from './ui/FinancialList'
 import { ActionMenu } from './ui/ActionMenu'
 import { useMediaQuery } from '../useMediaQuery'
+import { FormTitle } from './ui/FormTitle'
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Erro desconhecido.'
@@ -502,7 +503,7 @@ export function RealizeForm({
 
   return (
     <form className="form planned" onSubmit={handleSubmit} noValidate>
-      <h3>Realizar previsão</h3>
+      <FormTitle as="h3">Realizar previsão</FormTitle>
       <p>
         <strong>{planned.description}</strong> — {typeLabels[planned.type]} de {formatBrlDecimal(planned.currentAmount)} prevista
         para {formatDate(planned.dueDate)}, em {planned.account.name} ({planned.category.name}).
@@ -686,7 +687,7 @@ export function PlannedForm({
 
   return (
     <form className="form planned" onSubmit={handleSubmit} noValidate>
-      <h3>{planned ? 'Editar previsão' : 'Nova previsão'}</h3>
+      <FormTitle>{planned ? 'Editar previsão' : 'Nova previsão'}</FormTitle>
       <p className="meta">
         Previsão não é movimentação: não entra no saldo realizado e não vira lançamento sozinha. A data prevista pode
         ser passada, hoje ou futura.

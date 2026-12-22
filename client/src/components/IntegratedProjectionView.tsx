@@ -65,10 +65,10 @@ export function IntegratedProjectionView({ projection }: { projection: Integrate
   const reasons = explainByMonth(projection.months.map(month => ({ competence: month.competence, reasons: month.complete ? [] : month.quality.filter(code => code !== 'IncomeReceiptExceedsForecast') })))
   const partial = projection.months.some(month => !month.complete)
   return <section className="monthly-plan__integrated" aria-labelledby="integrated-title">
-    <h4 id="integrated-title">Projeção integrada · {projection.pjAccountName ?? 'PJ'} e {projection.pfAccountName ?? 'PF'}</h4>
+    <h3 id="integrated-title">Projeção integrada · {projection.pjAccountName ?? 'PJ'} e {projection.pfAccountName ?? 'PF'}</h3>
     {projection.recoveryOverPeriod !== null && <p className="meta">Recuperação do limite no período, pela projeção: <strong>{money(projection.recoveryOverPeriod)}</strong></p>}
     {partial && <OperationalPartial>{reasons}</OperationalPartial>}
-    <div className="monthly-plan__table-wrap">
+    <div className="monthly-plan__table-wrap" role="region" aria-label="Projeção integrada por mês" tabIndex={0}>
       <table className="monthly-plan__table monthly-plan__table--months">
         <caption className="sr-only">Projeção integrada: receita PJ, disponibilidade, repasses, conta PF e cheque especial por competência</caption>
         <thead><tr><th scope="col">Indicador</th>{projection.months.map(month => <th scope="col" key={month.competence}>{formatMonthYear(`${month.competence}-01`)}<small>{periodLabels[month.periodKind]}</small></th>)}</tr></thead>

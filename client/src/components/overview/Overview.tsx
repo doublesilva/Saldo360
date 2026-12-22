@@ -153,7 +153,9 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
   const setupGuide = <OverviewSetupGuide workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey} plan={sixMonths} pfBudget={{ loading: overviewBlock.loading, control: data?.pfBudgetControl ?? null }} onNavigate={onNavigate} />
   const newEntry = () => onNavigate('transactions', { newTransaction: true })
 
-  return <IndicatorItemsScope workspaceId={workspaceId} competence={competence} scope={scope} consolidated={data?.scopeKind === 'all'}><div className="ov" aria-live="polite">
+  return <IndicatorItemsScope workspaceId={workspaceId} competence={competence} scope={scope} consolidated={data?.scopeKind === 'all'}><div className="ov">
+    {/* Um aviso curto ao terminar de carregar: a página inteira como região viva faria o leitor de tela repetir tudo a cada mudança. */}
+    <p className="visually-hidden" role="status">{data && !overviewBlock.loading && !planBlock.loading ? `${monthTitle(competence)} carregado.` : ''}</p>
     <header className="ov-header">
       {/* Celular: mês e conta, sino e novo lançamento em uma linha; os campos abrem ao tocar no mês. */}
       {compact && <div className="ov-context">

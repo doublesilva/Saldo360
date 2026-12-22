@@ -68,7 +68,7 @@ export function Categories({ workspaceId }: { workspaceId: string }) {
 
   return (
     <div className="categories">
-      <h3>Categorias</h3>
+      <h2>Categorias</h2>
 
       <CategoryDefaults workspaceId={workspaceId} onApplied={reload} />
 
@@ -225,7 +225,7 @@ function CategorySection({
 
   return (
     <section className="category-section" aria-labelledby={`category-section-${type}`}>
-      <h4 id={`category-section-${type}`}>{title}</h4>
+      <h3 id={`category-section-${type}`}>{title}</h3>
 
       <form className="category-add" onSubmit={handleCreate} noValidate>
         <label htmlFor={inputId} className="visually-hidden">

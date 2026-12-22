@@ -6,6 +6,7 @@ import { toUserMessage } from '../api/apiErrors'
 import { decimalToInput, parseAmount } from '../money'
 import { addCalendarMonths, endOfMonth, formatMonthYear } from '../dates'
 import { actionLabels, dateTime, money, natureLabels } from './monthlyPlanText'
+import { FormTitle } from './ui/FormTitle'
 
 const natures = (kind: PlanLineKind): PlanLineNature[] => kind === 'Expense' ? ['Fixed', 'Variable', 'Recurring', 'Extraordinary', 'Reserve'] : ['Recurring', 'Fixed', 'Variable', 'Extraordinary']
 
@@ -79,7 +80,7 @@ export function PlanLineForm({ workspaceId, competence, kind, line, accounts, ca
 
   const title = `${line ? 'Revisar' : 'Adicionar'} ${kind === 'Income' ? 'receita planejada' : kind === 'Expense' ? 'despesa planejada' : 'transferência prevista'}`
   return <form className="dialog monthly-plan__form" role="dialog" aria-labelledby="plan-line-title" onSubmit={event => void submit(event)}>
-    <h5 id="plan-line-title">{title} · {formatMonthYear(`${competence}-01`)}</h5>
+    <FormTitle as="h3" id="plan-line-title">{title} · {formatMonthYear(`${competence}-01`)}</FormTitle>
     {kind === 'Transfer' && <p className="meta">A transferência planejada só prevê o caixa de cada conta: não é receita nem despesa consolidada e não cria nenhuma transferência realizada.</p>}
     {error && <p className="status status--down" role="alert">{error}</p>}
     <label>Descrição<input value={description} onChange={event => setDescription(event.target.value)} maxLength={200} required /></label>
@@ -131,7 +132,7 @@ export function CopyPlanDialog({ workspaceId, competence, onCopied, onCancel }: 
     try { onCopied(await copyMonthlyPlan(workspaceId, from, competence)) } catch (failure) { setError(toUserMessage(failure)) } finally { setBusy(false) }
   }
   return <div className="dialog" role="dialog" aria-labelledby="plan-copy-title">
-    <h5 id="plan-copy-title">Copiar planejamento de {formatMonthYear(`${from}-01`)}</h5>
+    <h3 id="plan-copy-title">Copiar planejamento de {formatMonthYear(`${from}-01`)}</h3>
     <p>As receitas, despesas e transferências planejadas de {formatMonthYear(`${from}-01`)} serão copiadas para {formatMonthYear(`${competence}-01`)}. Lançamentos realizados, previsões, faturas e metas <strong>não</strong> são copiados: as metas são da página Orçamento. Nada é sobrescrito: o mês de destino precisa estar sem linhas.</p>
     {error && <p className="status status--down" role="alert">{error}</p>}
     <div className="form__actions"><button className="button--primary" type="button" onClick={() => void confirm()} disabled={busy}>{busy ? 'Copiando…' : 'Confirmar cópia'}</button><button type="button" onClick={onCancel} disabled={busy}>Cancelar</button></div>
@@ -150,7 +151,7 @@ export function PlanHistoryPanel({ workspaceId, competence, subjectId, title, on
     return () => controller.abort()
   }, [workspaceId, competence, subjectId])
   return <section className="dialog" role="dialog" aria-labelledby="plan-history-title">
-    <h5 id="plan-history-title">{title}</h5>
+    <h3 id="plan-history-title">{title}</h3>
     {error && <p className="status status--down" role="alert">{error}</p>}
     {!entries && !error && <p role="status">Carregando histórico…</p>}
     {entries?.length === 0 && <p className="meta">Nenhuma alteração registrada neste mês.</p>}

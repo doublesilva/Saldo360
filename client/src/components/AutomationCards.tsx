@@ -78,7 +78,7 @@ export function AutomationCards({ workspaceId, overview, onChanged, onOpenConnec
     {message && <p role="status" className="notice">{message}</p>}
 
     <section className="card automation-card" aria-labelledby="automation-sync-title">
-      <h4 id="automation-sync-title">Sincronização bancária</h4>
+      <h3 id="automation-sync-title">Sincronização bancária</h3>
       <p><Tag>{syncStateText[sync.state]}</Tag>
         {sync.connectionsNeedingAttention > 0 && <span className="meta"> · {sync.connectionsNeedingAttention} conexão(ões) precisam de atenção</span>}</p>
       <dl className="card-overview__facts">
@@ -110,7 +110,7 @@ export function AutomationCards({ workspaceId, overview, onChanged, onOpenConnec
     </section>
 
     <section className="card automation-card" aria-labelledby="automation-ai-title">
-      <h4 id="automation-ai-title">Categorização com IA</h4>
+      <h3 id="automation-ai-title">Categorização com IA</h3>
       <p><Tag tone={ai.status === 'Available' ? 'neutral' : 'danger'}>{ai.status === 'TemporaryError' ? 'Agente com erro temporário' : ai.available ? `Agente disponível${ai.model ? ` (${ai.model})` : ''}` : 'Agente indisponível'}</Tag>{' '}
         <span className="meta">{categorizationStateText[categorization.state]}</span></p>
       {aiReason && <p className="meta" role="status">{aiReason} A categorização local (regras e categoria do banco) continua funcionando.</p>}

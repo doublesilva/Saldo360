@@ -14,7 +14,7 @@ export function BudgetTracking({ workspaceId, competence, refreshKey = 0, headin
   workspaceId: string; competence: string; refreshKey?: number
   /** Onde definir a meta, quando não há: muda conforme a página que mostra o acompanhamento. */
   undefinedHint?: string
-  /** O Orçamento usa seções h2 (título único na barra superior); o Plano mensal ainda usa h4. */
+  /** O Orçamento usa seções h2 (título único na barra superior); no Plano mensal ele fica dentro da seção de metas, em h4. */
   headingLevel?: 2 | 4
 }) {
   const { load, retry } = useLoad(`${workspaceId}|${competence}|${refreshKey}`, useCallback((signal: AbortSignal) => getBudgetSummary(workspaceId, competence, signal), [workspaceId, competence]))

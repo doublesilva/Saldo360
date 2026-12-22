@@ -355,7 +355,7 @@ export function FinancialCalendarMonthlyPlanning({
     <section className="monthly-planning" aria-labelledby="monthly-planning-title">
       <div className="monthly-planning__heading">
         <div>
-          <h3 id="monthly-planning-title">Planejamento dos próximos seis meses</h3>
+          <h2 id="monthly-planning-title">Planejamento dos próximos seis meses</h2>
           <p className="meta">{accountId ? 'Conta selecionada' : 'Consolidado do orçamento'}</p>
         </div>
       </div>
@@ -479,7 +479,7 @@ function FinancialCalendarBalanceEvolution({ balance, from, accountId, accountLa
     <section className="balance-evolution" aria-labelledby="balance-evolution-title">
       <div className="balance-evolution__heading">
         <div>
-          <h3 id="balance-evolution-title">Evolução do saldo</h3>
+          <h2 id="balance-evolution-title">Evolução do saldo</h2>
           <p className="meta">{accountLabel ?? (accountId ? 'Conta selecionada' : 'Consolidado do orçamento')} · {formatMonthYear(from)} · Histórico realizado e projeção · Independente do tipo de evento</p>
         </div>
         <div className="balance-evolution__legend" aria-label="Legenda da evolução">
@@ -834,7 +834,7 @@ export function FinancialCalendarEvents({
 }) {
   return (
     <section className="calendar-events" aria-live="polite" aria-labelledby="calendar-events-title">
-      <h3 id="calendar-events-title">Compromissos de {formatDate(date)}</h3>
+      <h2 id="calendar-events-title">Compromissos de {formatDate(date)}</h2>
       {items.length === 0 ? (
         <p className="meta">Nenhum acontecimento nesta data.</p>
       ) : (

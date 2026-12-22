@@ -31,6 +31,7 @@ import { useMediaQuery } from '../useMediaQuery'
 type ResponsibleUserOption = { userId: string; displayName: string; isCurrentUser: boolean }
 import { endOfMonth, todayInSaoPaulo } from '../dates'
 import { decimalToInput, formatBrlDecimal, formatDate, isNegativeDecimal, parseAmount } from '../money'
+import { FormTitle } from './ui/FormTitle'
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Erro desconhecido.'
@@ -595,7 +596,7 @@ function AccountForm({
 
   return (
     <form className="form accounts" onSubmit={handleSubmit} noValidate>
-      <h3>{account ? 'Editar conta' : 'Nova conta'}</h3>
+      <FormTitle>{account ? 'Editar conta' : 'Nova conta'}</FormTitle>
 
       <label htmlFor="account-name">Nome</label>
       <input

@@ -52,7 +52,7 @@ export function PlanningHub({ workspaceId, refreshKey = 0, onChanged, initialTab
   }, [tab, competence, scope, recovery])
 
   return <section className="family-section planning-hub" aria-labelledby="planning-hub-title">
-    <div className="section-heading"><h3 id="planning-hub-title">Planejamento</h3></div>
+    <div className="section-heading"><h2 id="planning-hub-title">Planejamento</h2></div>
     <Tabs label="Seções do planejamento" idPrefix="planning" items={tabs} value={tab} onChange={setTab} />
     {filters && <div className="planning-hub__filters">
       <label>{tab === 'six' ? 'Competência inicial' : 'Competência'}<CompetenceInput value={competence} onChange={setCompetence} /></label>

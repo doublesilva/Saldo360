@@ -26,6 +26,7 @@ import { expenseNatureLabels, expenseNatures, type ExpenseNature } from '../api/
 import { hasAvailableCategory } from '../categoryTree'
 import { CategoryFilterOptions, CategoryOptions } from './CategoryOptions'
 import { ExpenseNatureField } from './ExpenseNatureField'
+import { FormTitle } from './ui/FormTitle'
 import '../Entries.css'
 
 function errorMessage(error: unknown): string {
@@ -362,7 +363,7 @@ export function Transactions({
   return (
     <div className="entries">
       <header className="entries__header">
-        <h3>Lançamentos</h3>
+        <h2>Lançamentos</h2>
         <button type="button" className="button--primary" onClick={() => setEditing('new')}>+ Novo lançamento</button>
       </header>
 
@@ -639,7 +640,7 @@ export function TransactionForm({
 
   return (
     <form className="form transactions" onSubmit={handleSubmit} noValidate>
-      <h3>{transaction ? 'Editar lançamento' : 'Novo lançamento'}</h3>
+      <FormTitle>{transaction ? 'Editar lançamento' : 'Novo lançamento'}</FormTitle>
       <p className="meta">
         Só movimentações já realizadas: a data é o dia em que o dinheiro entrou ou saiu da conta, e não pode ser
         futura. Datas anteriores ao saldo inicial da conta são aceitas como histórico, mas não entram de novo no saldo.

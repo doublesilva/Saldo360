@@ -9,7 +9,7 @@
 .plan-actual__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; align-items: start; }
 .plan-card { min-width: 0; display: grid; gap: .6rem; align-content: start; overflow-wrap: anywhere; }
 .plan-card header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
-.plan-card h5 { margin: 0; font-size: 1rem; }
+.plan-card h3 { margin: 0; font-size: 1rem; }
 .plan-card .meta, .plan-card p { margin: 0; }
 .plan-card__main { display: grid; gap: .1rem; }
 .plan-card__main small { color: var(--muted); font-size: .8rem; }

@@ -8,7 +8,11 @@
 }
 
 .internal-page > * { min-width: 0; }
-.internal-page :where(h2, h3, h4, h5) { line-height: 1.3; letter-spacing: -.02em; }
+/* Página: h1 na barra superior; h2 = seção, h3 = painel, h4 em diante = parte de um painel. O nível diz a estrutura; o tamanho vem daqui, não do navegador. */
+.internal-page :where(h2, h3, h4, h5, h6) { line-height: 1.3; letter-spacing: -.02em; }
+:where(.internal-page) :where(h2) { margin-block: 1em; font-size: 1.17rem; }
+:where(.internal-page) :where(h3) { margin-block: 1.33em; font-size: 1rem; }
+:where(.internal-page) :where(h4, h5, h6) { margin-block: 1.4em; font-size: .9rem; }
 .internal-page :where(.accounts__header, .credit-cards__heading, .credit-card-details__heading, .section-heading, .budgets__section-header, .budget-heading) {
   display: flex;
   flex-wrap: wrap;

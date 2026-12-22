@@ -122,7 +122,7 @@ export function FinancialBudgetsPage({ workspaceId, initialCompetence, initialGr
   const review = onReviewClassification ? () => onReviewClassification({ from: `${competence}-01`, to: lastDay(competence) }) : undefined
 
   return (
-    <div className="budgets" aria-live="polite">
+    <div className="budgets">
       <PageHeader label="Mês e ações do orçamento" context={<MonthNavigator value={competence} onChange={selectMonth} current={startOfMonth(todayInSaoPaulo()).slice(0, 7)} />}
         secondary={onNavigateToAgenda && <button type="button" className="button--link" onClick={() => onNavigateToAgenda(competence)}>Ver na Agenda</button>}
         primary={<button type="button" className="button--primary" onClick={() => setForm({})}>Nova meta</button>} />

@@ -152,7 +152,7 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
   }
 
   return <section className="card" aria-labelledby="classification-review-title" id="classification-review">
-    <h4 id="classification-review-title">{only ? 'Revisão da classificação' : 'Revisar classificação'}</h4>
+    <h3 id="classification-review-title">{only ? 'Revisão da classificação' : 'Revisar classificação'}</h3>
     {missing && <p role="status" className="notice">Este registro não está mais pendente: foi classificado agora, pela automação ou em outra aba. A fila foi atualizada.</p>}
     <p className="meta">Corrija a categoria e o tipo de despesa dos registros que ainda não têm classificação segura, inclusive compras de cartão importadas do banco. A sua escolha é guardada e não é desfeita por novas sincronizações nem pela IA.</p>
     {!only && <form className="automation-history__filters" onSubmit={event => event.preventDefault()} aria-label="Filtros da revisão">

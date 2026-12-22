@@ -77,7 +77,7 @@ export function GoalDetails({ workspaceId, goal, progress, allocations, accounts
   }
 
   return <article className="card goal-details" aria-label={`Detalhe de ${goal.name}`}>
-    <h4>{goal.name}</h4>
+    <h3>{goal.name}</h3>
     <p className="meta">{goalTypeLabels[goal.goalType] ?? goal.goalType} · Estado: {goalStatusLabels[goal.status] ?? goal.status} · {deadline.text}</p>
     <GoalProgressBar name={goal.name} progress={progress} />
     <p>Meta: {formatBrlDecimal(goal.targetAmount)} · Alocado: {progress ? formatBrlDecimal(progress.allocatedAmount) : 'Carregando…'} · Restante: {progress ? formatBrlDecimal(progress.remainingToTarget) : '—'}</p>
@@ -100,7 +100,7 @@ export function GoalDetails({ workspaceId, goal, progress, allocations, accounts
       {goal.status !== 'Active' && <p className="meta">Só objetivos ativos recebem aportes e retiradas.</p>}
     </form>
     <p className="meta">Alocar reserva parte do saldo de uma conta para este objetivo. Não cria receita, despesa nem transferência, não altera o saldo bancário e não soma de novo ao saldo.</p>
-    <h5>Alocações que explicam o progresso</h5>
+    <h4>Alocações que explicam o progresso</h4>
     {allocations.length === 0 ? <p className="meta">Nenhuma alocação registrada: o progresso é zero porque nada foi reservado para este objetivo.</p>
       : <>
         <p className="meta">Alocado = aportes ativos − retiradas ativas ({active.length} ativa(s){cancelled.length > 0 ? `, ${cancelled.length} cancelada(s) fora da conta` : ''}).</p>

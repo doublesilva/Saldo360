@@ -38,7 +38,7 @@ export function PluggySyncPanel({ workspaceId, refreshKey = '', onChanged, highl
   const refresh = useCallback(() => { setReload(value => value + 1); onChanged?.() }, [onChanged])
   if (visible.state === 'loaded' && (visible.data.connections ?? []).length === 0) return null
   return <section className="pluggy-sync" aria-labelledby="pluggy-sync-title">
-    <h4 id="pluggy-sync-title">Sincronização</h4>
+    <h3 id="pluggy-sync-title">Sincronização</h3>
     {visible.state === 'loading' && <OperationalLoading>Carregando a sincronização…</OperationalLoading>}
     {visible.state === 'error' && <>
       <p className="pluggy-sync__query-failed"><strong>{syncHealthQueryFailed}</strong> O estado das conexões é desconhecido até a consulta funcionar.</p>
@@ -73,7 +73,7 @@ function Connection({ workspaceId, connection, autoEnabled, highlighted, focusTi
   const reason = describeSyncError(connection.lastError)
   return <li className={`card-installments__chain${highlighted ? ' pluggy-sync__item--highlight' : ''}`} aria-current={highlighted || undefined} aria-label={`Sincronização de ${connection.label ?? connection.institution ?? 'conexão'}`}>
     <div>
-      <h5 ref={title} tabIndex={-1} className="pluggy-sync__title">{connection.label ?? connection.institution ?? 'Conexão'}</h5>{' '}
+      <h4 ref={title} tabIndex={-1} className="pluggy-sync__title">{connection.label ?? connection.institution ?? 'Conexão'}</h4>{' '}
       <Tag tone={syncTones[connection.status]}>{syncStatusLabels[connection.status]}</Tag>{' '}
       <span className="meta">{connection.integratedAccounts} conta(s)/cartão(ões) integrado(s)</span>
     </div>

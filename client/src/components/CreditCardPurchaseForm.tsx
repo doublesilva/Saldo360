@@ -7,6 +7,7 @@ import { OperationalError } from './OperationalFeedback'
 import type { ExpenseNature } from '../api/expenseNature'
 import { CategoryOptions } from './CategoryOptions'
 import { ExpenseNatureField } from './ExpenseNatureField'
+import { FormTitle } from './ui/FormTitle'
 
 export function CreditCardPurchaseForm({ workspaceId, cards, cardId, categories, purchase, competence, onDone, onCancel }: {
   workspaceId: string; cards: FinancialCreditCard[]; cardId: string; categories: FinancialCategory[]; purchase?: CreditCardPurchase; competence?: string; onDone: (cardId: string) => void; onCancel: () => void
@@ -59,7 +60,7 @@ export function CreditCardPurchaseForm({ workspaceId, cards, cardId, categories,
   }
   const submit = (event: FormEvent) => { event.preventDefault(); void run(true) }
   return <form className="form credit-card-form" onSubmit={submit}>
-    <h5>{purchase ? 'Editar compra' : 'Nova compra'}</h5>
+    <FormTitle as="h4">{purchase ? 'Editar compra' : 'Nova compra'}</FormTitle>
     <label>Cartão<select value={selected} disabled={!!purchase || busy} onChange={e => setSelected(e.target.value)}>{cards.filter(c => !c.isArchived || c.id === selected).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
     {purchase && <p className="meta">A edição preserva a identidade e o cartão da compra. Histórico quitado ou consolidado é protegido.</p>}
     <label>Descrição<input value={description} maxLength={200} onChange={e => setDescription(e.target.value)} required /></label>
@@ -76,7 +77,7 @@ export function CreditCardPurchaseForm({ workspaceId, cards, cardId, categories,
     <p className="meta">Cartão e parcelas não definem o tipo de despesa: ele só muda quando você escolhe.</p>
     <button type="button" disabled={busy} onClick={() => void run(false)}>Revisar resumo</button>
     {/* Conferência do que será salvo: mostra o valor mesmo com "Ocultar valores" ligado. */}
-    {current && <section aria-label="Resumo da compra" className="purchase-preview"><h6>Resumo calculado pelo servidor</h6><p>Total original: <strong>{formatBrlExact(current.totalAmount)}</strong></p><p>Já pagas: {current.previouslyPaidInstallments} · Primeira pendente: {current.previouslyPaidInstallments + 1}/{current.installmentCount}</p><p>Restam {current.installments.length} parcelas · Valor restante: <strong>{formatBrlExact(current.remainingAmount)}</strong></p><ul>{current.installments.map(i => <li key={i.number}>{i.number}/{current.installmentCount} · {i.competence} · vence {i.dueDate} · {formatBrlExact(i.amount)}</li>)}</ul></section>}
+    {current && <section aria-label="Resumo da compra" className="purchase-preview"><h5>Resumo calculado pelo servidor</h5><p>Total original: <strong>{formatBrlExact(current.totalAmount)}</strong></p><p>Já pagas: {current.previouslyPaidInstallments} · Primeira pendente: {current.previouslyPaidInstallments + 1}/{current.installmentCount}</p><p>Restam {current.installments.length} parcelas · Valor restante: <strong>{formatBrlExact(current.remainingAmount)}</strong></p><ul>{current.installments.map(i => <li key={i.number}>{i.number}/{current.installmentCount} · {i.competence} · vence {i.dueDate} · {formatBrlExact(i.amount)}</li>)}</ul></section>}
     {error != null && <OperationalError error={error} />}
     <div className="form__actions"><button className="button--primary" disabled={busy || !current}>{busy ? 'Processando…' : purchase ? 'Salvar alterações' : 'Adicionar'}</button><button type="button" disabled={busy} onClick={onCancel}>Cancelar</button></div>
   </form>

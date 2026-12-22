@@ -64,7 +64,7 @@
 .app-sidebar__items > button[aria-current='page'] .nav-marker { border-color: var(--accent); background: var(--accent); }
 @media (pointer: fine) and (min-width: 60.01rem) { .app-sidebar__items > button { min-height: var(--control-height-compact); } }
 .app-sidebar__workspace { margin: 1.5rem .5rem 0; border-top: 1px solid var(--border); padding-top: 1rem; }
-.app-sidebar__workspace h2 { margin: .2rem 0; font-size: .9rem; overflow-wrap: anywhere; }
+.app-sidebar__workspace strong { display: block; margin: .2rem 0; font-size: .9rem; overflow-wrap: anywhere; }
 .app-sidebar__workspace small { color: var(--muted); font-size: .75rem; }
 .app-sidebar__user { margin: 1rem .5rem 0; border-top: 1px solid var(--border); padding-top: 1rem; }
 .app-sidebar__user .user-menu { justify-content: space-between; margin: 0; overflow-wrap: anywhere; }
@@ -87,7 +87,7 @@
 .app-content > .family-section:not(.dashboard-page) { padding: 1.5rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); }
 .app-menu-toggle, .app-sidebar__close, .app-shell__scrim { display: none; }
 .app-shell .card { border-radius: 1rem; background: var(--surface); padding: 1.35rem; }
-.app-shell .card :is(h4, h5) { font-size: .95rem; font-weight: 600; margin: 0 0 .8rem; letter-spacing: -.015em; }
+.app-shell .card :is(h3, h4, h5) { font-size: .95rem; font-weight: 600; margin: 0 0 .8rem; letter-spacing: -.015em; }
 .app-shell .operational-feedback--loading { background: var(--surface-muted); color: var(--muted); }
 .app-shell .operational-feedback--error { background: color-mix(in srgb, var(--fail) 16%, var(--surface)); color: var(--text); }
 .app-shell :is(.operational-feedback--partial, .operational-feedback--unavailable) { background: var(--surface-muted); }

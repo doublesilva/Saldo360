@@ -30,7 +30,7 @@ export function CardOverview({ workspaceId, refreshKey = 0, onOpenCard }: { work
 
   return <section className="card-overview" aria-labelledby="card-overview-title">
     <div className="section-heading">
-      <div><h3 id="card-overview-title">Faturas do mês por cartão</h3><p className="meta">Fatura fechada vale o total do banco; aberta e futura são projeções.</p></div>
+      <div><h2 id="card-overview-title">Faturas do mês por cartão</h2><p className="meta">Fatura fechada vale o total do banco; aberta e futura são projeções.</p></div>
       <label>Mês<input type="month" value={competence} onChange={event => { if (event.target.value) setCompetence(event.target.value) }} /></label>
     </div>
     {visible.state === 'loading' && <OperationalLoading>Carregando cartões…</OperationalLoading>}
@@ -56,7 +56,7 @@ function Loaded({ data, onOpenCard }: { data: InvoiceOverview; onOpenCard?: (car
 function CardSummary({ card, onOpenCard }: { card: CardOverviewItem; onOpenCard?: (cardId: string) => void }) {
   return <article className="card-overview__card" aria-label={card.name}>
     <header>
-      <h4>{card.name}</h4>
+      <h3>{card.name}</h3>
       {card.scope && <Tag>Cartão {card.scope}</Tag>}
       {card.origin !== 'Pluggy' && <Tag>Manual</Tag>}
     </header>

@@ -36,7 +36,7 @@ export function FinancialCalendarCardInvoices({ workspaceId, month, accountId, s
       .sort((a, b) => a.invoice.due.localeCompare(b.invoice.due) || a.card.name.localeCompare(b.card.name, 'pt-BR'))
     : []
   return <section className="calendar-card-invoices" aria-labelledby="calendar-card-invoices-title">
-    <h4 id="calendar-card-invoices-title">Faturas de cartão do mês</h4>
+    <h3 id="calendar-card-invoices-title">Faturas de cartão do mês</h3>
     {visible.state === 'loading' && <OperationalLoading>Carregando as faturas…</OperationalLoading>}
     {visible.state === 'error' && <OperationalError error={visible.message} onRetry={() => setRetry(value => value + 1)} />}
     {visible.state === 'loaded' && !visible.complete && <p className="notice notice--warning" role="status">Parte das faturas ainda é estimada ou está incompleta; os valores marcados como estimados podem mudar quando o banco fechar a fatura.</p>}
