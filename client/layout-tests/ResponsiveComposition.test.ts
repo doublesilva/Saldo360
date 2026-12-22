@@ -32,6 +32,12 @@ describe('Composição responsiva da Visão Geral', () => {
     expect(shell).toContain('app-bottom-nav')
   })
 
+  it('desktop: nenhuma tela limita a largura do aplicativo inteiro; o limite é só o do conteúdo', () => {
+    // FINUX-53: a Agenda aberta estreitava a página toda, com uma faixa vazia à direita.
+    for (const file of ['App.css', 'AppShell.css', 'InternalPages.css']) expect(src(file)).not.toMatch(/\.page:has\(/)
+    expect(src('AppShell.css')).toMatch(/\.app-content \{ max-width: 100rem;/)
+  })
+
   it('mobile: em página curta a navegação inferior fica embaixo da tela, e não logo após o conteúdo', () => {
     const shellCss = src('AppShell.css')
     expect(shellCss).toMatch(/\.app-shell__main \{ display: flex; flex-direction: column; min-height: 100vh;/)

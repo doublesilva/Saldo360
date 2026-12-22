@@ -1614,12 +1614,6 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
   border: 0;
 }
 
-@media (min-width: 48rem) {
-  .page:has(.financial-calendar) {
-    max-width: 74rem;
-  }
-}
-
 @media (max-width: 48rem) {
   .calendar-layout {
     grid-template-columns: 1fr;
