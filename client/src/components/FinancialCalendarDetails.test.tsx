@@ -570,7 +570,8 @@ describe('FinancialCalendarDetails', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(confirm.mock.calls.at(-1)?.[0]).toMatch(/Aluguel realizado.*R\$ 800,00.*voltará a ficar pendente/)
-    const reopened = (await within(screen.getByRole('region', { name: 'Compromissos de 15/12/2026' })).findByText('Aluguel reaberto')).closest('li')!
+    // Depois da ação a agenda recarrega e a lista do dia sai da tela por um instante: procura a região e o item juntos até aparecerem.
+    const reopened = (await waitFor(() => within(screen.getByRole('region', { name: 'Compromissos de 15/12/2026' })).getByText('Aluguel reaberto'))).closest('li')!
     expect(within(reopened).getByText('Pendente')).toBeTruthy()
   })
 
