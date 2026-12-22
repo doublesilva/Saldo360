@@ -5,7 +5,7 @@ using Saldo360.Domain.Notifications;
 namespace Saldo360.Tests.Application;
 
 [Trait("Category", "CORE")]
-[Trait("Area", "Notifications")]
+[Trait("Area", "Platform")]
 public sealed class TelegramSummaryScheduleTests
 {
     // 22/12/2026 é terça-feira; 08:00 em Brasília = 11:00 UTC.

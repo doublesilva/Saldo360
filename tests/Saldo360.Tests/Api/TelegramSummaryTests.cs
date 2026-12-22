@@ -16,7 +16,7 @@ namespace Saldo360.Tests.Api;
 /// </summary>
 [Collection(PostgresSecondaryCollection.Name)]
 [Trait("Category", "CORE")]
-[Trait("Area", "Notifications")]
+[Trait("Area", "Platform")]
 [Trait("Dependency", "PostgreSQL")]
 public sealed class TelegramSummaryTests(PostgresFixture postgres) : PostgresApiTestBase(postgres, new DateOnly(2026, 12, 22))
 {

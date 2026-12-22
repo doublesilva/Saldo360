@@ -44,6 +44,8 @@ public sealed record ReadOnlyBudgetDestinationSnapshot(int SchemaVersion, Guid W
         if (AppliedMigrations.Contains("20261024004947_AddOfficialInvoiceConsolidation", StringComparer.Ordinal)) expected.Add("financial_credit_card_invoice_consolidations");
         // Item links of the Pluggy laboratory (T09.1 POC) are workspace-scoped and must be empty like every other table.
         if (AppliedMigrations.Contains("20261028121402_AddPluggyItemLinks", StringComparer.Ordinal)) expected.Add("pluggy_item_links");
+        if (AppliedMigrations.Contains("20261222222245_AddTelegramSummary", StringComparer.Ordinal))
+            foreach (var table in new[] { "telegram_summary_subscriptions", "telegram_summary_deliveries" }) expected.Add(table);
         if (AppliedMigrations.Contains("20261028135409_AddPluggyTransactionImport", StringComparer.Ordinal))
             foreach (var table in new[] { "pluggy_sync_runs", "pluggy_imported_transactions", "pluggy_transaction_changes" }) expected.Add(table);
         if (AppliedMigrations.Contains("20261028172653_AddPluggyFinancialIntegration", StringComparer.Ordinal))
