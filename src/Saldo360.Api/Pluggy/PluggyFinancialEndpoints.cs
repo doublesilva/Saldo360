@@ -56,6 +56,7 @@ public static class PluggyFinancialEndpoints
         // R04: revisão da classificação (tipo de despesa e categoria) dos registros que originam as contagens, inclusive compras de cartão.
         group.MapGet("/classification-review", ClassificationReview);
         group.MapPost("/classification-review/batch", ApplyClassificationBatch).AddEndpointFilter<ValidateCsrfTokenFilter>();
+        group.MapPost("/classification-review/nature", ConfirmNatureSuggestion).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapPost("/classification-review/learned/{postingId:guid}/revoke", RevokeLearnedCategory).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapPut("/classification-review/learned/{postingId:guid}", EditLearnedCategory).AddEndpointFilter<ValidateCsrfTokenFilter>();
         return app;
@@ -208,6 +209,10 @@ public static class PluggyFinancialEndpoints
         : PluggyPocEndpoints.Map(await service.ApplyCategoryBatchAsync(workspaceId, userId, request.PostingIds, request.CategoryId,
             request.PreviewAmount, clock.GetUtcNow(), ct, request.LearnMerchant), Results.Ok);
 
+    private static async Task<IResult> ConfirmNatureSuggestion(Guid workspaceId, NatureSuggestionRequest request, CurrentUser user, ClassificationReviewService service, TimeProvider clock, CancellationToken ct) =>
+        await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized()
+        : PluggyPocEndpoints.Map(await service.ConfirmNatureSuggestionAsync(workspaceId, userId, request.RecordIds, request.ExpenseNature, request.From, request.To, clock.GetUtcNow(), ct), Results.Ok);
+
     private static async Task<IResult> RevokeLearnedCategory(Guid workspaceId, Guid postingId, CurrentUser user, ClassificationReviewService service, CancellationToken ct) =>
         await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized()
         : PluggyPocEndpoints.Map(await service.RevokeMerchantLearningAsync(workspaceId, userId, postingId, ct), Results.Ok);
@@ -287,14 +292,17 @@ public sealed record ClassificationReviewItemResponse(ClassificationAction Actio
     Saldo360.Domain.Categories.ExpenseNature ExpenseNature, string? CardName, string? AccountName, bool Imported, bool CanChangeCategory, bool CanChangeNature, string Scope, Guid? SuggestedCategoryId);
 
 public sealed record ClassificationBatchRequest(IReadOnlyList<Guid>? PostingIds, Guid CategoryId, string? PreviewAmount, bool LearnMerchant = false);
+/// <summary>Confirmação de uma sugestão de tipo: os registros e o período exatamente como exibidos.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record NatureSuggestionRequest(IReadOnlyList<Guid>? RecordIds, Saldo360.Domain.Categories.ExpenseNature ExpenseNature, DateOnly From, DateOnly To);
 public sealed record EditLearnedCategoryRequest(Guid CategoryId);
 
 public sealed record ClassificationReviewResponse(string Kind, DateOnly? From, DateOnly? To, bool WholeBudget, IReadOnlyList<ClassificationReviewItemResponse> Items, int Total, int Page, int PageSize, int UnclassifiableCount,
-    IReadOnlyList<ClassificationReviewGroup>? Groups = null, IReadOnlyList<LearnedMerchantRule>? LearnedMerchantRules = null)
+    IReadOnlyList<ClassificationReviewGroup>? Groups = null, IReadOnlyList<LearnedMerchantRule>? LearnedMerchantRules = null, IReadOnlyList<NatureSuggestionGroup>? NatureSuggestions = null)
 {
     public static ClassificationReviewResponse Of(ClassificationReviewPage page) => new(page.Kind, page.From, page.To, page.WholeBudget,
         page.Items.Select(i => new ClassificationReviewItemResponse(i.Action, i.RecordId, i.CardId, i.Date, i.Description, Saldo360.Domain.Common.Money.Format(i.Amount), i.CategoryId, i.CategoryPath, i.Nature,
-            i.CardName, i.AccountName, i.Imported, i.CanChangeCategory, i.CanChangeNature, i.Scope, i.SuggestedCategoryId)).ToList(), page.Total, page.Page, page.PageSize, page.UnclassifiableCount, page.Groups, page.LearnedMerchantRules);
+            i.CardName, i.AccountName, i.Imported, i.CanChangeCategory, i.CanChangeNature, i.Scope, i.SuggestedCategoryId)).ToList(), page.Total, page.Page, page.PageSize, page.UnclassifiableCount, page.Groups, page.LearnedMerchantRules, page.NatureSuggestions);
 }
 
 /// <summary>Preferências de automação do orçamento. Qualquer outro campo é recusado.</summary>

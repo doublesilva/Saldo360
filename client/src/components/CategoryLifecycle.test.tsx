@@ -316,3 +316,32 @@ describe('Categories: despesa essencial', () => {
     expect(within(item).getAllByRole('button', { name: /essencial/ }).map((button) => button.textContent)).toEqual(['Desmarcar essencial'])
   })
 })
+
+describe('Categories: sugestões de essenciais', () => {
+  it('só lê ao abrir, mostra a evidência e marca apenas a categoria confirmada', async () => {
+    let marked = false
+    const calls: { url: string; method: string; body?: string }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input); const method = init?.method ?? 'GET'
+      calls.push({ url, method, body: init?.body as string | undefined })
+      if (url === '/auth/csrf') return Response.json({ token: 'csrf' })
+      if (method === 'PUT') { marked = true; return Response.json({ ...moradia, isEssential: true }) }
+      if (url.endsWith('/essential-suggestions'))
+        return Response.json(marked ? [] : [{ categoryId: moradia.id, name: 'Moradia', parentName: null, monthsWithExpenses: 3, monthsAnalyzed: 3, includesSubcategories: true }])
+      return Response.json([moradia, energia])
+    }))
+    render(<Categories workspaceId="f1" />)
+    await itemOf('Moradia')
+    expect(calls.some((call) => call.url.endsWith('/essential-suggestions'))).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sugerir categorias essenciais' }))
+    const region = await screen.findByRole('region', { name: 'Categorias essenciais sugeridas' })
+    expect(region.textContent).toContain('Gasto em 3 dos últimos 3 meses fechados · inclui as subcategorias')
+    expect(calls.some((call) => call.method === 'PUT')).toBe(false)
+
+    fireEvent.click(within(region).getByRole('button', { name: 'Marcar Moradia como essencial' }))
+    expect(await screen.findByText('"Moradia" marcada como essencial.')).toBeTruthy()
+    expect(calls.filter((call) => call.method === 'PUT').map((call) => JSON.parse(call.body!))).toEqual([{ name: 'Moradia', isActive: true, isEssential: true }])
+    expect(await screen.findByText(/Nenhuma categoria a sugerir/)).toBeTruthy()
+  })
+})

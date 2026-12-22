@@ -3,7 +3,10 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
+using Saldo360.Application.Classification;
 using Saldo360.Domain.Budgets;
+using Saldo360.Domain.Categories;
 using Saldo360.Domain.CreditCards;
 using Saldo360.Domain.Common;
 using Saldo360.Tests.Support;
@@ -361,6 +364,83 @@ public sealed class BudgetTargetsR03Tests(PostgresFixture postgres) : PostgresAp
         return await db.FinancialWorkspaces.Where(w => w.Id == _family.Id).Select(w => w.OwnerUserId).SingleAsync();
     }
 
+    // ---- Sugestões de tipo e de categoria essencial (FINUX-62) ----------------------------------------------------------------
+
+    [Fact]
+    public async Task ANatureSuggestionOnlyCountsInTheFixedTargetAfterConfirmationAndNeverOverridesAChoiceMadeMeanwhile()
+    {
+        await ArrangeAsync("nature");
+        for (var month = -2; month <= 0; month++) await TransactionAsync(_power, "120.00", null, "Conta de energia", Today.AddMonths(month));
+        var card = await CardAsync("Cartão");
+        await PurchaseAsync(card, _media, "50.00", "Fixed", description: "Streaming"); await PurchaseAsync(card, _media, "50.00", description: "Streaming");
+        var budget = await BudgetAsync(Competence());
+        var target = await AddTargetAsync(budget, new { groupingType = "FixedExpenses", plannedAmount = "600.00" });
+
+        var period = (from: FirstDay(), to: DateOnly.Parse(FirstDay(1)).AddDays(-1).ToString("yyyy-MM-dd"));
+        var suggestions = await SuggestionsAsync();
+        Assert.Equal(new[] { ("Conta de energia", "Fixed", "MonthlyRepetition", 3), ("Streaming", "Fixed", "ConfirmedHistory", 1) },
+            suggestions.Select(s => (s.GetProperty("description").GetString()!, s.GetProperty("nature").GetString()!, s.GetProperty("basis").GetString()!, s.GetProperty("records").GetArrayLength())));
+        Assert.Equal("50.00", (await ExecutionAsync(budget)).Target(target).Text("consumed")); // sugerir não muda a meta
+
+        var energy = Ids(suggestions[0]);
+        Assert.Equal(HttpStatusCode.Conflict, (await ConfirmAsync(_owner, energy, "Variable")).StatusCode); // outro tipo não é a sugestão exibida
+        Assert.Equal(HttpStatusCode.Conflict, (await ConfirmAsync(_owner, energy.Take(2).ToArray(), "Fixed")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ConfirmAsync(_owner, [], "Fixed")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await ConfirmAsync(_outsider, energy, "Fixed")).StatusCode);
+        Assert.Equal("50.00", (await ExecutionAsync(budget)).Target(target).Text("consumed"));
+
+        Assert.Equal(HttpStatusCode.OK, (await ConfirmAsync(_owner, energy, "Fixed")).StatusCode);
+        Assert.Equal("170.00", (await ExecutionAsync(budget)).Target(target).Text("consumed")); // só a conta deste mês entra nesta competência
+        Assert.Equal(HttpStatusCode.OK, (await ConfirmAsync(_owner, Ids(suggestions[1]), "Fixed")).StatusCode);
+        Assert.Equal("220.00", (await ExecutionAsync(budget)).Target(target).Text("consumed"));
+        Assert.Empty(await SuggestionsAsync());
+        Assert.Equal(HttpStatusCode.Conflict, (await ConfirmAsync(_owner, energy, "Fixed")).StatusCode); // já classificadas
+
+        async Task<List<JsonElement>> SuggestionsAsync()
+        {
+            var response = await SendAsync(HttpMethod.Get, $"{Base}/pluggy-integration/classification-review?kind=nature&from={period.from}&to={period.to}", _owner);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await ReadAsync<JsonElement>(response)).GetProperty("natureSuggestions").EnumerateArray().ToList();
+        }
+        Task<HttpResponseMessage> ConfirmAsync(string session, Guid[] recordIds, string expenseNature) =>
+            SendWithCsrfAsync(HttpMethod.Post, $"{Base}/pluggy-integration/classification-review/nature", session, new { recordIds, expenseNature, period.from, period.to });
+        static Guid[] Ids(JsonElement suggestion) => suggestion.GetProperty("records").EnumerateArray().Select(r => r.GetProperty("recordId").GetGuid()).ToArray();
+    }
+
+    [Fact]
+    public async Task ANatureBatchIsAllOrNothingWhenOneRecordChangedAfterTheReading()
+    {
+        await ArrangeAsync("nature-batch");
+        var untouched = await TransactionAsync(_power, "120.00", null); var chosen = await TransactionAsync(_power, "120.00", "Variable");
+        using var scope = Factory.Services.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IExpenseNatureBatchRepository>();
+        Assert.False(await repository.ApplyAsync(_family.Id, _family.OwnerUserId, [untouched, chosen], [], ExpenseNature.Fixed, DateTimeOffset.UtcNow, default));
+        await using var db = Db();
+        var saved = await db.FinancialTransactions.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Nature);
+        Assert.Equal((ExpenseNature.Undefined, ExpenseNature.Variable), (saved[untouched], saved[chosen]));
+    }
+
+    [Fact]
+    public async Task EssentialSuggestionsNeedATypicalCategoryWithRegularSpendingAndMarkNothing()
+    {
+        await ArrangeAsync("essential");
+        foreach (var month in new[] { -1, -2 })
+        {
+            await TransactionAsync(_food, "80.00", "Variable", date: DateOnly.Parse(FirstDay(month)));
+            await TransactionAsync(_leisure, "80.00", "Fixed", date: DateOnly.Parse(FirstDay(month))); // fixa não quer dizer essencial
+        }
+        await TransactionAsync(_housing, "900.00", "Fixed", date: DateOnly.Parse(FirstDay(-1))); // um mês só não é gasto regular
+
+        var url = $"{Base}/categories/essential-suggestions";
+        var suggestion = Assert.Single((await ReadAsync<JsonElement>(await SendAsync(HttpMethod.Get, url, _owner))).EnumerateArray());
+        Assert.Equal((_food, 2, 3), (suggestion.GetProperty("categoryId").GetGuid(), suggestion.GetProperty("monthsWithExpenses").GetInt32(), suggestion.GetProperty("monthsAnalyzed").GetInt32()));
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, url, _outsider)).StatusCode);
+        await using (var db = Db()) Assert.False(await db.FinancialCategories.AnyAsync(c => c.IsEssential));
+
+        Assert.Equal(HttpStatusCode.OK, (await SendWithCsrfAsync(HttpMethod.Put, $"{Base}/categories/{_food}", _owner, new { name = "Alimentação", isActive = true, isEssential = true })).StatusCode);
+        Assert.Equal(0, (await ReadAsync<JsonElement>(await SendAsync(HttpMethod.Get, url, _owner))).GetArrayLength());
+    }
+
     private async Task<Guid> CategoryAsync(string name, Guid? parent = null)
     {
         var response = await SendWithCsrfAsync(HttpMethod.Post, $"{Base}/categories", _owner, parent is null ? new { name, type = "Expense" } : (object)new { name, parentCategoryId = parent });
@@ -386,10 +466,10 @@ public sealed class BudgetTargetsR03Tests(PostgresFixture postgres) : PostgresAp
         Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
     }
 
-    private async Task<Guid> TransactionAsync(Guid category, string amount, string? nature, string description = "Despesa")
+    private async Task<Guid> TransactionAsync(Guid category, string amount, string? nature, string description = "Despesa", DateOnly? date = null)
     {
         var response = await SendWithCsrfAsync(HttpMethod.Post, $"{Base}/transactions", _owner,
-            new { accountId = _account, categoryId = category, type = "Expense", description, amount, transactionDate = Today, expenseNature = nature });
+            new { accountId = _account, categoryId = category, type = "Expense", description, amount, transactionDate = date ?? Today, expenseNature = nature });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await ReadAsync<IdDto>(response)).Id;
     }

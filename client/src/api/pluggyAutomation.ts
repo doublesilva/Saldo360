@@ -50,7 +50,12 @@ export interface ClassificationReviewGroup {
   /** Só no grupo por loja de marketplace: o usuário escolhe quais movimentos entram no lote. */
   items?: { postingId: string; date: string; description: string; amount: string; bankHint: string | null }[] | null
 }
+export interface NatureSuggestion {
+  description: string; accountName: string | null; cardName: string | null; nature: 'Fixed' | 'Variable'; basis: 'ConfirmedHistory' | 'MonthlyRepetition' | 'FrequentPurchases'
+  occurrences: number; months: number; minAmount: string; maxAmount: string; amount: string; records: { recordId: string; date: string; description: string; amount: string }[]
+}
 export interface ClassificationReview {
+  natureSuggestions?: NatureSuggestion[] | null
   kind: ReviewKind; from: string | null; to: string | null; wholeBudget: boolean; items: ReviewItem[]; total: number; page: number; pageSize: number; unclassifiableCount: number
   groups?: ClassificationReviewGroup[] | null
   learnedMerchantRules?: { postingId: string; merchantName: string; description: string; accountLabel: string | null; categoryId: string; taught?: boolean; matching?: number; total?: number }[] | null
@@ -86,6 +91,10 @@ export function getClassificationReview(workspaceId: string, filter: { kind: Rev
 export const applyClassificationBatch = (workspaceId: string, postingIds: string[], categoryId: string, previewAmount: string, learnMerchant = false) =>
   send<{ applied: number; skippedChanged: number }>('POST', `${base(workspaceId)}/classification-review/batch`,
     { postingIds, categoryId, previewAmount, ...(learnMerchant ? { learnMerchant: true } : {}) }, 'Falha ao aplicar a classificação em lote.')
+
+/** Confirma a sugestão exibida; se ela mudou desde a leitura, o servidor recusa e nada é gravado. */
+export const confirmNatureSuggestion = (workspaceId: string, recordIds: string[], expenseNature: ExpenseNature, from: string, to: string) =>
+  send<number>('POST', `${base(workspaceId)}/classification-review/nature`, { recordIds, expenseNature, from, to }, 'Falha ao confirmar a sugestão.')
 
 export const revokeLearnedMerchant = (workspaceId: string, postingId: string) =>
   send<number>('POST', `${base(workspaceId)}/classification-review/learned/${encodeURIComponent(postingId)}/revoke`, {}, 'Falha ao desativar o aprendizado.')

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AutomationOverview, AutomationRun, ClassificationReview, ReviewItem } from '../api/pluggyAutomation'
+import type { AutomationOverview, AutomationRun, ClassificationReview, NatureSuggestion, ReviewItem } from '../api/pluggyAutomation'
 import { AutomationCenter } from './AutomationCenter'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
@@ -37,7 +37,7 @@ const review = (items: ReviewItem[], overrides: Partial<ClassificationReview> = 
   kind: 'nature', from: '2026-10-01', to: '2026-10-31', wholeBudget: false, items, total: items.length, page: 1, pageSize: 10, unclassifiableCount: 0, ...overrides,
 })
 
-interface Api { syncMonitor?: unknown; overview?: AutomationOverview | Response | 'fail'; runs?: AutomationRun[]; review?: ClassificationReview; failPut?: boolean }
+interface Api { syncMonitor?: unknown; overview?: AutomationOverview | Response | 'fail'; runs?: AutomationRun[]; review?: ClassificationReview; failPut?: boolean; natureConflict?: boolean }
 function mockApi(api: Api = {}) {
   const calls: { url: string; method: string; body?: string }[] = []
   vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -51,6 +51,7 @@ function mockApi(api: Api = {}) {
     if (url.endsWith('/classification-review/batch') && method === 'POST') return json({ applied: 2, skippedChanged: 0 })
     if (url.includes('/classification-review/learned/') && method === 'PUT') return json(2)
     if (url.endsWith('/revoke') && method === 'POST') return json(2)
+    if (url.endsWith('/classification-review/nature') && method === 'POST') return api.natureConflict ? json({ title: 'Estas despesas mudaram desde a leitura.' }, 409) : json(3)
     if (url.includes('/classification-review')) return json(api.review ?? review([reviewItem()]))
     if (url.includes('/pluggy-integration/connections')) return json([{ id: 'c1', label: 'Itaú PF', itemReference: 'item', institution: 'MeuPluggy', institutionType: null, isOpenFinance: null, state: 'Healthy', status: null, executionStatus: null, lastUpdatedAt: '2026-10-29T09:00:00Z', consentExpiresAt: null, errorCode: null, errorMessage: null, integrationError: null, createdAt: '2026-09-01T10:00:00Z' }])
     if (url.endsWith('/pluggy-integration/links')) return json([{ id: 'l1', connectionId: 'c1', kind: 'Bank', displayName: 'Itaú corrente', status: 'Active', lastSyncedAt: '2026-10-29T10:31:00Z' }, { id: 'l2', connectionId: 'c1', kind: 'Card', displayName: 'Itaú Visa', status: 'Active', lastSyncedAt: null }])
@@ -470,5 +471,36 @@ describe('Central de automação — saúde por conexão', () => {
     cleanup(); mockApi({ syncMonitor: monitor([late]) }); render(<AutomationCenter workspaceId="w" />)
     const health = text((await screen.findByRole('listitem', { name: 'Sincronização de Banco A' })).querySelector('.pluggy-sync__health'))
     expect(health).toContain('Atrasada · A importação esperada até'); expect(health).toContain('Os movimentos das contas desta conexão podem estar desatualizados.')
+  })
+})
+
+describe('Central de automação — sugestões de tipo', () => {
+  const energy: NatureSuggestion = {
+    description: 'Conta de energia', accountName: 'Itaú corrente', cardName: null, nature: 'Fixed', basis: 'MonthlyRepetition', occurrences: 3, months: 3, minAmount: '90.00', maxAmount: '150.00', amount: '360.00',
+    records: [{ recordId: 't3', date: '2026-10-10', description: 'Conta de energia', amount: '120.00' }, { recordId: 't2', date: '2026-09-10', description: 'Conta de energia', amount: '150.00' }, { recordId: 't1', date: '2026-08-10', description: 'Conta de energia', amount: '90.00' }],
+  }
+  const open = () => render(<AutomationCenter workspaceId="w" entry={{ key: 1, tab: 'automations' }} />)
+
+  it('mostra a evidência e o que muda, e só grava quando a pessoa confirma', async () => {
+    const calls = mockApi({ review: review([reviewItem()], { natureSuggestions: [energy] }) }); open()
+    const section = await screen.findByRole('region', { name: 'Sugestões de tipo' })
+    expect(text(section).replace(/\s/g, ' ')).toContain('Cobrada uma vez por mês em 3 meses, de R$ 90,00 a R$ 150,00.')
+    expect(text(section).replace(/\s/g, ' ')).toContain('Ver as 3 despesas que mudam · R$ 360,00')
+    expect(calls.filter(call => call.method !== 'GET')).toEqual([])
+
+    fireEvent.click(within(section).getByRole('button', { name: 'Confirmar Conta de energia como Fixa' }))
+    const saved = await screen.findByText('Conta de energia: 3 despesas classificadas como Fixa.')
+    await waitFor(() => expect(document.activeElement).toBe(saved)) // o botão sumiu: o foco não volta ao início da página
+    const writes = calls.filter(call => call.method === 'POST' && call.url.endsWith('/classification-review/nature'))
+    expect(writes.map(call => JSON.parse(call.body!))).toEqual([{ recordIds: ['t3', 't2', 't1'], expenseNature: 'Fixed', from: '2026-10-01', to: '2026-10-31' }])
+  })
+
+  it('explica a sugestão que vem das escolhas anteriores e mostra o conflito sem dizer que salvou', async () => {
+    mockApi({ review: review([reviewItem()], { natureSuggestions: [{ ...energy, basis: 'ConfirmedHistory', occurrences: 1 }] }), natureConflict: true }); open()
+    const section = await screen.findByRole('region', { name: 'Sugestões de tipo' })
+    expect(text(section).replace(/\s/g, ' ')).toContain('Você já classificou 1 despesa igual como Fixa.')
+    fireEvent.click(within(section).getByRole('button', { name: 'Confirmar Conta de energia como Fixa' }))
+    expect(await within(section).findByRole('alert')).toBeTruthy()
+    expect(screen.queryByText(/classificadas como/)).toBeNull()
   })
 })

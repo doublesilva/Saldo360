@@ -9,6 +9,7 @@ import { endOfMonth, startOfMonth, todayInSaoPaulo } from '../dates'
 import { formatBrlDecimal, formatDate, sumMoneyDecimals } from '../money'
 import { categoryPath } from '../categoryTree'
 import { CategoryOptions } from './CategoryOptions'
+import { NatureSuggestions } from './NatureSuggestions'
 import { locatePage } from './decisionQueue/queueModel'
 import { OperationalEmpty, OperationalError, OperationalLoading } from './OperationalFeedback'
 
@@ -39,6 +40,8 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
 }) {
   const today = todayInSaoPaulo()
   const missingNotified = useRef(false)
+  const savedMessage = useRef<HTMLParagraphElement>(null)
+  const focusSaved = useRef(false)
   const [kind, setKind] = useState<ReviewKind>(initial?.kind ?? 'nature')
   const [from, setFrom] = useState(initial?.from ?? startOfMonth(today))
   const [to, setTo] = useState(initial?.to ?? endOfMonth(today))
@@ -81,6 +84,11 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
     if (!missing || missingNotified.current) return
     missingNotified.current = true; onChanged?.()
   }, [missing, onChanged])
+  // A sugestão confirmada sai da tela com o botão: o foco segue para o aviso, em vez de voltar ao início da página.
+  useEffect(() => {
+    if (!focusSaved.current) return
+    focusSaved.current = false; savedMessage.current?.focus()
+  }, [reload])
   const batchItems = batch?.group.items ?? null
   const batchIds = (batch?.group.postingIds ?? []).filter(id => !batch?.excluded.includes(id))
   const batchAmount = batchItems ? sumMoneyDecimals(batchItems.filter(item => batchIds.includes(item.postingId)).map(item => item.amount)) : batch?.group.amount ?? '0.00'
@@ -209,7 +217,7 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
         {errors.batch && <p role="alert" className="field-error">{errors.batch}</p>}
       </div>}
     </details> : null}
-    {saved && <p role="status" className="notice">{saved}</p>}
+    {saved && <p role="status" className="notice" ref={savedMessage} tabIndex={-1}>{saved}</p>}
     {data && !only && kind === 'category' && data.learnedMerchantRules?.length ? <details>
       <summary>Categorias aprendidas</summary>
       <ul className="classification-review">{data.learnedMerchantRules.map(rule => <li key={rule.postingId} className="classification-review__item">
@@ -232,6 +240,8 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
         {errors[rule.postingId] && <p role="alert" className="field-error">{errors[rule.postingId]}</p>}
       </li>)}</ul>
     </details> : null}
+    {!invalidPeriod && data && !only && kind === 'nature' && data.from && data.to && data.natureSuggestions?.length ? <NatureSuggestions workspaceId={workspaceId} suggestions={data.natureSuggestions}
+      from={data.from} to={data.to} onConfirmed={message => { setSaved(message); focusSaved.current = true; setReload(value => value + 1); onChanged?.() }} /> : null}
     {!invalidPeriod && visible.state === 'loading' && <OperationalLoading>Carregando a lista…</OperationalLoading>}
     {!invalidPeriod && visible.state === 'error' && <OperationalError error={visible.error} onRetry={() => setReload(value => value + 1)} />}
     {!invalidPeriod && data && !only && data.items.length === 0 && <OperationalEmpty>{kind === 'nature' ? 'Nenhuma despesa classificável sem tipo neste período.' : 'Nenhum lançamento importado aguardando categoria.'}</OperationalEmpty>}

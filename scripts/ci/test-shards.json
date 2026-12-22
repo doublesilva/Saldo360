@@ -157,6 +157,7 @@
     "Saldo360.Tests.Application.BankSourceTests",
     "Saldo360.Tests.Application.BudgetControlCalculatorTests",
     "Saldo360.Tests.Application.BudgetSpreadsheetMapperTests",
+    "Saldo360.Tests.Application.ExpenseNatureSuggesterTests",
     "Saldo360.Tests.Application.ClassificationReviewGroupingTests",
     "Saldo360.Tests.Application.CreditCardBalanceProjectionTests",
     "Saldo360.Tests.Application.CreditCardInvoiceCalendarTests",

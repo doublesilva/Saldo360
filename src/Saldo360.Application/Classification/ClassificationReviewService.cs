@@ -30,8 +30,13 @@ public sealed record ClassificationReviewGroup(Guid AccountLinkId, string? Accou
     IReadOnlyList<Guid>? PostingIds = null, bool CanLearnMerchant = false, IReadOnlyList<ClassificationReviewSample>? Samples = null,
     Guid? SuggestedCategoryId = null, IReadOnlyList<ClassificationReviewGroupItem>? Items = null);
 
+public sealed record NatureSuggestionRecord(Guid RecordId, DateOnly Date, string Description, string Amount);
+/// <summary>Sugestão de tipo exibida com a evidência. Nada é gravado sem a confirmação, que vale exatamente para <c>Records</c>.</summary>
+public sealed record NatureSuggestionGroup(string Description, string? AccountName, string? CardName, ExpenseNature Nature, NatureSuggestionBasis Basis, int Occurrences, int Months,
+    string MinAmount, string MaxAmount, string Amount, IReadOnlyList<NatureSuggestionRecord> Records);
+
 public sealed record ClassificationReviewPage(string Kind, DateOnly? From, DateOnly? To, bool WholeBudget, IReadOnlyList<ClassificationReviewItem> Items, int Total, int Page, int PageSize, int UnclassifiableCount,
-    IReadOnlyList<ClassificationReviewGroup>? Groups = null, IReadOnlyList<LearnedMerchantRule>? LearnedMerchantRules = null);
+    IReadOnlyList<ClassificationReviewGroup>? Groups = null, IReadOnlyList<LearnedMerchantRule>? LearnedMerchantRules = null, IReadOnlyList<NatureSuggestionGroup>? NatureSuggestions = null);
 
 public enum ClassificationReviewAccess { Allowed, NotFound, Invalid }
 
@@ -44,7 +49,7 @@ public sealed record ClassificationReviewResult(ClassificationReviewAccess Acces
 /// Lista de revisão da classificação (R04). Mostra exatamente os registros que originam as contagens de "sem tipo de despesa" (mesma lista do orçamento, inclusive
 /// compras de cartão) e de "sem categoria segura" (lançamentos e compras importados pela Pluggy). É edição de classificação: nada aqui concilia nem confere documentos.
 /// </summary>
-public sealed class ClassificationReviewService(IFinancialWorkspaceRepository workspaces, IFinancialBudgetExecutionRepository facts, IPluggyCategorizationRepository categorization)
+public sealed class ClassificationReviewService(IFinancialWorkspaceRepository workspaces, IFinancialBudgetExecutionRepository facts, IPluggyCategorizationRepository categorization, IExpenseNatureBatchRepository natures)
 {
     public const string NatureKind = "nature";
     public const string CategoryKind = "category";
@@ -66,13 +71,60 @@ public sealed class ClassificationReviewService(IFinancialWorkspaceRepository wo
     private async Task<ClassificationReviewResult> NatureAsync(Guid workspaceId, DateOnly? from, DateOnly? to, int page, int pageSize, DateOnly today, CancellationToken ct)
     {
         // Sem período: o mês corrente (o mesmo recorte do orçamento do mês).
-        var start = from ?? new DateOnly(today.Year, today.Month, 1);
-        var end = to ?? start.AddMonths(1).AddDays(-1);
-        var (all, paths) = await facts.ReadFactsAsync(workspaceId, start, end.AddDays(1), ct);
-        var undefined = all.Where(fact => fact.Nature == ExpenseNature.Undefined && fact.Amount > 0m).ToList();
+        var (start, end) = NaturePeriod(from, to, today);
+        var (window, paths) = await facts.ReadFactsAsync(workspaceId, NatureWindowStart(start, end), end.AddDays(1), ct);
+        var undefined = window.Where(fact => fact.Date >= start && fact.Nature == ExpenseNature.Undefined && fact.Amount > 0m).ToList();
         var classifiable = undefined.Where(fact => fact.IsClassifiable).OrderBy(fact => fact.Date).ThenBy(fact => fact.Description, StringComparer.CurrentCultureIgnoreCase).ThenBy(fact => fact.RecordId).ToList();
         var items = classifiable.Skip((page - 1) * pageSize).Take(pageSize).Select(fact => ToItem(fact, paths)).ToList();
-        return new(ClassificationReviewAccess.Allowed, new(NatureKind, start, end, false, items, classifiable.Count, page, pageSize, undefined.Count - classifiable.Count));
+        return new(ClassificationReviewAccess.Allowed, new(NatureKind, start, end, false, items, classifiable.Count, page, pageSize, undefined.Count - classifiable.Count,
+            NatureSuggestions: page == 1 ? ExpenseNatureSuggester.Suggest(window, start, end).Take(MaxGroups).Select(ToGroup).ToList() : null));
+    }
+
+    private static (DateOnly Start, DateOnly End) NaturePeriod(DateOnly? from, DateOnly? to, DateOnly today)
+    {
+        var start = from ?? new DateOnly(today.Year, today.Month, 1);
+        return (start, to ?? start.AddMonths(1).AddDays(-1));
+    }
+
+    /// <summary>A evidência precisa de meses anteriores ao período em revisão.</summary>
+    private static DateOnly NatureWindowStart(DateOnly start, DateOnly end)
+    {
+        var history = new DateOnly(end.Year, end.Month, 1).AddMonths(1 - ExpenseNatureSuggester.HistoryMonths);
+        return history < start ? history : start;
+    }
+
+    private static NatureSuggestionGroup ToGroup(NatureSuggestion suggestion)
+    {
+        var records = RecordsOf(suggestion);
+        var latest = records[0];
+        return new(latest.Description, latest.AccountName, latest.CardName, suggestion.Nature, suggestion.Basis, suggestion.Occurrences, suggestion.Months,
+            Money.Format(suggestion.MinAmount), Money.Format(suggestion.MaxAmount), Money.Format(records.Sum(fact => fact.Amount)),
+            records.Select(fact => new NatureSuggestionRecord(EditableIdOf(fact), fact.Date, fact.Description, Money.Format(fact.Amount))).ToList());
+    }
+
+    /// <summary>Os registros a que a confirmação se aplica, do mais recente ao mais antigo.</summary>
+    private static List<BudgetFact> RecordsOf(NatureSuggestion suggestion) => suggestion.Pending.OrderByDescending(fact => fact.Date).ThenBy(fact => fact.RecordId).Take(MaxBatchSize).ToList();
+
+    /// <summary>No cartão, o tipo fica na compra.</summary>
+    private static Guid EditableIdOf(BudgetFact fact) => fact.PurchaseId ?? fact.RecordId;
+
+    /// <summary>
+    /// Confirma uma sugestão de tipo. A sugestão é recalculada para o mesmo período: se os registros, o tipo sugerido ou a evidência mudaram desde a leitura, nada é gravado.
+    /// </summary>
+    public async Task<PluggyResult<int>> ConfirmNatureSuggestionAsync(Guid workspaceId, Guid userId, IReadOnlyList<Guid>? recordIds, ExpenseNature nature, DateOnly from, DateOnly to,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        if (await workspaces.GetOwnerRoleAsync(workspaceId, userId, ct) is null) return PluggyResult<int>.NotFound();
+        if (recordIds is not { Count: >= 1 and <= MaxBatchSize } || nature == ExpenseNature.Undefined || from > to)
+            return PluggyResult<int>.Invalid("Revise os dados exibidos antes de confirmar a sugestão.");
+        var (window, _) = await facts.ReadFactsAsync(workspaceId, NatureWindowStart(from, to), to.AddDays(1), ct);
+        var requested = recordIds.ToHashSet();
+        var records = ExpenseNatureSuggester.Suggest(window, from, to).Where(suggestion => suggestion.Nature == nature).Select(RecordsOf)
+            .FirstOrDefault(items => requested.SetEquals(items.Select(EditableIdOf)));
+        if (records is null || !await natures.ApplyAsync(workspaceId, userId, records.Where(fact => !fact.IsCard).Select(EditableIdOf).ToHashSet(),
+                records.Where(fact => fact.IsCard).Select(EditableIdOf).ToHashSet(), nature, now, ct))
+            return new(PluggyAccess.Conflict, Message: "Estas despesas mudaram desde a leitura e nada foi gravado.");
+        return PluggyResult<int>.Ok(requested.Count);
     }
 
     private static ClassificationReviewItem ToItem(BudgetFact fact, IReadOnlyDictionary<Guid, string> paths)

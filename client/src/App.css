@@ -1842,6 +1842,30 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
   margin: 0.75rem 0 0.25rem;
 }
 
+.essential-suggestions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.essential-suggestions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+}
+.essential-suggestions li + li {
+  border-top: 1px solid var(--border);
+}
+.essential-suggestions li > span {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.essential-suggestions .meta {
+  display: block;
+}
+
 .category-defaults__list,
 .category-defaults__list ul {
   list-style: none;

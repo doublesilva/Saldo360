@@ -23,6 +23,9 @@
 .classification-review__main { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
 .classification-review__main strong { overflow-wrap: anywhere; min-width: 0; }
 .classification-review__item > button { margin: .5rem .5rem 0 0; }
+.nature-suggestions { margin-top: 1rem; }
+.nature-suggestions h4 { margin: 0; }
+.nature-suggestions details > ul { margin: .4rem 0 0; padding-left: 1.2rem; overflow-wrap: anywhere; }
 .classification-review__edit { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; margin-top: .5rem; }
 .classification-review__edit label:not(.checkbox) { display: grid; gap: .2rem; min-width: 0; }
 .classification-review__edit select { max-width: 100%; }

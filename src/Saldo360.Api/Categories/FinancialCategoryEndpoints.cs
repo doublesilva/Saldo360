@@ -15,6 +15,7 @@ public static class FinancialCategoryEndpoints
         categories.MapPut("/{categoryId:guid}", Update).AddEndpointFilter<ValidateCsrfTokenFilter>();
         categories.MapGet("/{categoryId:guid}/impact", Impact);
         categories.MapDelete("/{categoryId:guid}", Delete).AddEndpointFilter<ValidateCsrfTokenFilter>();
+        categories.MapGet("/essential-suggestions", EssentialSuggestions);
         categories.MapGet("/defaults", PreviewDefaults);
         categories.MapPost("/defaults", ApplyDefaults).AddEndpointFilter<ValidateCsrfTokenFilter>();
         return app;
@@ -63,6 +64,20 @@ public static class FinancialCategoryEndpoints
                 statusCode: StatusCodes.Status409Conflict),
             _ => Results.NotFound(),
         };
+    }
+
+    /// <summary>Categorias que costumam ser essenciais e têm gasto regular (não altera nada; a marcação é feita pela edição da categoria).</summary>
+    private static async Task<IResult> EssentialSuggestions(
+        Guid workspaceId, CurrentUser currentUser, EssentialCategorySuggestionService suggestions, TimeProvider clock, CancellationToken cancellationToken)
+    {
+        if (await currentUser.GetUserIdAsync(cancellationToken) is not { } userId)
+        {
+            return Results.Unauthorized();
+        }
+
+        return await suggestions.ListAsync(workspaceId, userId, Saldo360.Domain.Common.BusinessCalendar.Today(clock.GetUtcNow()), cancellationToken) is { } list
+            ? Results.Ok(list)
+            : Results.NotFound();
     }
 
     /// <summary>O que "Adicionar categorias padrão" criaria neste orçamento (não altera nada).</summary>

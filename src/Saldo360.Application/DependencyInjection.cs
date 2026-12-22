@@ -37,6 +37,7 @@ public static class DependencyInjection
         services.AddScoped<FinancialAccountService>();
         services.AddSingleton<IDefaultCategoryCatalog>(StandardDefaultCategoryCatalog.Instance);
         services.AddScoped<FinancialCategoryService>();
+        services.AddScoped<Saldo360.Application.Categories.EssentialCategorySuggestionService>();
         services.AddScoped<FinancialTransactionService>();
         services.AddScoped<FinancialTransferService>();
         services.AddScoped<FinancialPlannedTransferService>();

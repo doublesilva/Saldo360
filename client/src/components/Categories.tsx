@@ -14,6 +14,7 @@ import {
 } from '../api/categories'
 import { groupCategories, isAvailable, type CategoryGroup } from '../categoryTree'
 import { CategoryDefaults } from './CategoryDefaults'
+import { EssentialSuggestions } from './EssentialSuggestions'
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Erro desconhecido.'
@@ -71,6 +72,7 @@ export function Categories({ workspaceId }: { workspaceId: string }) {
       <h2>Categorias</h2>
 
       <CategoryDefaults workspaceId={workspaceId} onApplied={reload} />
+      <EssentialSuggestions workspaceId={workspaceId} onMarked={reload} />
 
       <label className="checkbox">
         <input type="checkbox" checked={includeInactive} onChange={(event) => setIncludeInactive(event.target.checked)} />

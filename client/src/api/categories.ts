@@ -132,8 +132,24 @@ export function setCategoryExcludedFromRevenue(
 }
 
 /** Marca (ou desmarca) uma categoria de despesa como essencial. Não altera saldo, orçamento nem lançamentos. */
-export function setCategoryEssential(workspaceId: string, category: FinancialCategory, isEssential: boolean): Promise<SaveCategoryResult> {
+export function setCategoryEssential(workspaceId: string, category: Pick<FinancialCategory, 'id' | 'name' | 'isActive'>, isEssential: boolean): Promise<SaveCategoryResult> {
   return send('PUT', categoriesUrl(workspaceId, category.id), { name: category.name, isActive: category.isActive, isEssential }, 200)
+}
+
+export interface EssentialSuggestion {
+  categoryId: string
+  name: string
+  parentName: string | null
+  monthsWithExpenses: number
+  monthsAnalyzed: number
+  includesSubcategories: boolean
+}
+
+/** Categorias que costumam ser essenciais e têm gasto regular. Não marca nada. */
+export async function listEssentialSuggestions(workspaceId: string): Promise<EssentialSuggestion[]> {
+  const response = await fetch(`${categoriesUrl(workspaceId)}/essential-suggestions`, { headers: jsonHeaders })
+  if (!response.ok) throw new Error(`Falha ao carregar as sugestões (HTTP ${response.status}).`)
+  return (await response.json()) as EssentialSuggestion[]
 }
 
 /** Efeito de excluir ou inativar a categoria (registros vinculados e configurações ativas dependentes). */
