@@ -30,8 +30,8 @@ export function CardOverview({ workspaceId, refreshKey = 0, onOpenCard }: { work
 
   return <section className="card-overview" aria-labelledby="card-overview-title">
     <div className="section-heading">
-      <div><h3 id="card-overview-title">Visão dos cartões</h3><p className="meta">Faturas do mês por cartão. Fatura fechada vale o total do banco; aberta e futura são projeções.</p></div>
-      <label>Competência<input type="month" value={competence} onChange={event => { if (event.target.value) setCompetence(event.target.value) }} /></label>
+      <div><h3 id="card-overview-title">Faturas do mês por cartão</h3><p className="meta">Fatura fechada vale o total do banco; aberta e futura são projeções.</p></div>
+      <label>Mês<input type="month" value={competence} onChange={event => { if (event.target.value) setCompetence(event.target.value) }} /></label>
     </div>
     {visible.state === 'loading' && <OperationalLoading>Carregando cartões…</OperationalLoading>}
     {visible.state === 'error' && <OperationalError error={visible.error} onRetry={() => setReload(value => value + 1)} />}
@@ -42,10 +42,10 @@ export function CardOverview({ workspaceId, refreshKey = 0, onOpenCard }: { work
 function Loaded({ data, onOpenCard }: { data: InvoiceOverview; onOpenCard?: (cardId: string) => void }) {
   const partial = data.cards.filter(card => !card.coverage.complete)
   return <>
-    <dl className="credit-card-limit" aria-label="Resumo da competência">
-      <div><dt>Obrigação da competência</dt><dd>{formatBrlDecimal(data.obligation)}</dd></div>
-      <div><dt>Pagamentos registrados</dt><dd>{formatBrlDecimal(data.paid)}</dd></div>
-      <div><dt>Saldo a pagar</dt><dd>{formatBrlDecimal(data.remaining)}</dd></div>
+    <dl className="credit-card-limit" aria-label="Resumo do mês">
+      <div><dt>Faturas do mês</dt><dd>{formatBrlDecimal(data.obligation)}</dd></div>
+      <div><dt>Pago</dt><dd>{formatBrlDecimal(data.paid)}</dd></div>
+      <div><dt>Falta pagar</dt><dd>{formatBrlDecimal(data.remaining)}</dd></div>
     </dl>
     {partial.length > 0 && <OperationalPartial>{`Os totais acima podem mudar por causa de ${partial.map(card => card.name).join(', ')}: o motivo está em cada cartão.`}</OperationalPartial>}
     {data.cards.length === 0 && <p className="meta">Nenhum cartão cadastrado.</p>}
@@ -58,7 +58,7 @@ function CardSummary({ card, onOpenCard }: { card: CardOverviewItem; onOpenCard?
     <header>
       <h4>{card.name}</h4>
       {card.scope && <Tag>Cartão {card.scope}</Tag>}
-      <Tag>{card.origin === 'Pluggy' ? 'Origem: Pluggy' : 'Origem: Manual'}</Tag>
+      {card.origin !== 'Pluggy' && <Tag>Manual</Tag>}
     </header>
     <p className="meta">{card.issuer}{card.lastFour ? ` · •••• ${card.lastFour}` : ''} · {syncLabels[card.sync.status] ?? card.sync.status}{card.sync.lastSyncedAt ? ` em ${formatDate(card.sync.lastSyncedAt.slice(0, 10))}` : ''}</p>
     <dl className="card-overview__facts">
@@ -69,7 +69,7 @@ function CardSummary({ card, onOpenCard }: { card: CardOverviewItem; onOpenCard?
       {card.overdueRemaining !== '0.00' && <div><dt>Em atraso</dt><dd>{formatBrlDecimal(card.overdueRemaining)}</dd></div>}
     </dl>
     {!card.coverage.complete && <OperationalPartial reasons={card.coverage.reasons} />}
-    {card.invoices.length === 0 ? <p className="meta">Sem fatura nesta competência.</p> : card.invoices.map(invoice => <InvoiceRow key={`${invoice.competence}-${invoice.closing}`} invoice={invoice} />)}
+    {card.invoices.length === 0 ? <p className="meta">Sem fatura neste mês.</p> : <details><summary>Composição e conferência</summary>{card.invoices.map(invoice => <InvoiceRow key={`${invoice.competence}-${invoice.closing}`} invoice={invoice} />)}</details>}
     {onOpenCard && <button type="button" onClick={() => onOpenCard(card.cardId)}>Ver compras e parcelas</button>}
   </article>
 }

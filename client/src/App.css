@@ -1788,9 +1788,13 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
 
 .credit-cards__heading,.credit-card-details__heading,.section-heading,.credit-card-details__heading,.form-row { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
 .credit-cards > .tabs { margin-bottom:1rem; }
+.credit-card-details__heading > .form__actions { flex-wrap:nowrap; }
+.credit-card-details > details > summary, .card-overview__card > details > summary { padding:.6rem 0; cursor:pointer; }
+.credit-cards__month { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+.credit-cards__month > input { flex:1 1 8rem; min-width:0; }
 .credit-cards__layout { display:grid; grid-template-columns:minmax(12rem,18rem) minmax(0,1fr); gap:1rem; margin-top:1rem; }
 .credit-card-details,.credit-card-form { min-width:0; overflow-wrap:anywhere; }
-.credit-card-list__usage { width:100%; font-size:.85rem; }
+.credit-card-list__usage { display:grid; gap:.1rem; width:100%; font-size:.85rem; }
 .credit-card-list__usage progress { display:block; width:100%; height:.5rem; margin:.5rem 0; accent-color:var(--accent); }
 .credit-card-form label,.credit-card-form .form-row { min-width:0; }
 .credit-card-form input,.credit-card-form select { max-width:100%; min-width:0; }

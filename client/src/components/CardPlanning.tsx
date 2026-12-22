@@ -30,7 +30,7 @@ export function CardPlanning({ workspaceId, refreshKey = 0 }: { workspaceId: str
 
   return <section className="card-planning" aria-labelledby="card-planning-title">
     <div className="section-heading">
-      <div><h3 id="card-planning-title">Planejamento dos cartões</h3><p className="meta">Obrigações por mês: confirmadas pelo banco, projetadas e estimadas. Nada aqui é lançamento realizado.</p></div>
+      <div><h3 id="card-planning-title">A pagar nos próximos meses</h3><p className="meta">Faturas confirmadas pelo banco, projetadas e estimadas. Nada aqui é lançamento realizado.</p></div>
       <label>Horizonte<select value={months} onChange={event => setMonths(Number.parseInt(event.target.value, 10))}><option value={3}>3 meses</option><option value={6}>6 meses</option><option value={12}>12 meses</option></select></label>
     </div>
     {visible.state === 'loading' && <OperationalLoading>Calculando a projeção…</OperationalLoading>}

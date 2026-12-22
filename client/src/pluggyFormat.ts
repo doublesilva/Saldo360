@@ -28,7 +28,10 @@ export const classificationLabels: Record<string, string> = {
 }
 export const importStatusLabels: Record<string, string> = { Pending: 'Pendente', Posted: 'Efetivada', Unknown: 'Desconhecido', Cancelled: 'Cancelada' }
 export const syncStatusLabels: Record<string, string> = { Running: 'Em andamento', Completed: 'Concluída', CompletedWithErrors: 'Concluída com erros', Failed: 'Falhou' }
-export const dateTime = (value: string | null) => (value ? `${formatDate(value.slice(0, 10))} ${value.slice(11, 16)}` : NOT_INFORMED)
+/** Data e hora no horário de Brasília: a API devolve o instante em UTC, e perto da meia-noite o dia também muda. */
+export const dateTime = (value: string | null) => (value
+  ? new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '')
+  : NOT_INFORMED)
 
 // ---- T09.3: integração das contas ----------------------------------------------------------------------------------
 

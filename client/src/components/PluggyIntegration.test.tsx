@@ -250,6 +250,12 @@ describe('PluggyAccountPanel', () => {
     expect(api.getLinkDetail.mock.calls.map(call => call[1])).toEqual(['l2'])
   })
 
+  it('a hora da sincronização sai no horário de Brasília, inclusive quando o dia muda', async () => {
+    api.getLinkDetail.mockResolvedValue(detail({}, { lastSyncedAt: '2026-12-22T01:30:00Z' }))
+    render(<PluggyAccountPanel workspaceId="w1" linkId="l1" refreshKey="0" />)
+    expect((await screen.findByText('Última sincronização')).nextSibling?.textContent).toBe('21/12/2026 22:30')
+  })
+
   it('sugere fechamento e vencimento habituais pelo histórico do banco e só aplica com confirmação', async () => {
     api.getLinkDetail.mockResolvedValue(cardDetail([bill()], { currentClosingDay: 15, currentDueDay: 15, suggestedClosingDay: 8, suggestedDueDay: null, closingScheduleReason: null, dueScheduleReason: null }))
     api.applyCardScheduleSuggestion.mockResolvedValue(cardDetail([bill()], { currentClosingDay: 8, currentDueDay: 15 }))

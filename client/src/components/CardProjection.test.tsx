@@ -84,7 +84,7 @@ describe('CardOverview', () => {
     render(<CardOverview workspaceId="w" />)
     await screen.findByRole('article', { name: 'Itaú Empresas Visa' })
 
-    fireEvent.change(screen.getByLabelText('Competência'), { target: { value: '2026-12' } })
+    fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2026-12' } })
 
     await waitFor(() => expect(fetchMock.mock.calls.some(call => String(call[0]).includes('competence=2026-12'))).toBe(true))
     expect(fetchMock.mock.calls.every(call => !call[1]?.method || call[1].method === 'GET')).toBe(true)
@@ -199,7 +199,7 @@ describe('FinancialCreditCardsPage — abas de visão e planejamento', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Resumo' }))
     expect(await screen.findByRole('article', { name: 'Platinum' })).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: 'Planejamento' }))
-    expect(await screen.findByRole('heading', { name: 'Planejamento dos cartões' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'A pagar nos próximos meses' })).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: 'Cartões' }))
     expect(await screen.findByText('Parcelas projetadas (informadas e estimadas)')).toBeTruthy()
   })

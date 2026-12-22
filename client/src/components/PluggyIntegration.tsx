@@ -6,6 +6,7 @@ import {
   reprocessImported, resolveReview, runCategorization,
   type AccountLink, type AccountLinkDetail, type CategorizationOverview, type CategorizationResult, type RecoveryPreview, type ReviewPage, type Resolution,
 } from '../api/pluggyIntegration'
+import { PluggyCardsPreview } from './PluggyCardsPreview'
 import { formatBrlDecimal, formatDate, isNegativeDecimal } from '../money'
 import { aiStopLabels, billCycleLabels, billPaymentLabels, billReconciliationLabels, billReconciliationReasonLabels, candidateBlockLabels, dateTime, refundBlockLabels, recoveryEffectLabels, scheduleReasonLabels, linkStatusLabels, money, NOT_INFORMED, resolutionLabels, reviewReason, unavailableReasonLabels } from '../pluggyFormat'
 
@@ -133,6 +134,9 @@ export function PluggyIntegrationSection({ workspaceId, refreshKey, links, onCha
     {cards.map(card => <LazyDetails key={card.id} summary={card.displayName}>
       <PluggyAccountPanel workspaceId={workspaceId} linkId={card.id} refreshKey={refreshKey} onChanged={onChanged} />
     </LazyDetails>)}
+    <LazyDetails summary="Cartões identificados no banco (prévia, só leitura)">
+      <PluggyCardsPreview workspaceId={workspaceId} />
+    </LazyDetails>
     <LazyDetails summary="Recuperar movimentos importados">
       <PluggyRecoveryPanel workspaceId={workspaceId} onChanged={onChanged} />
     </LazyDetails>

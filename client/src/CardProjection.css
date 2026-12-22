@@ -21,7 +21,10 @@
 .card-installments__table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .card-installments__table th, .card-installments__table td { padding: .3rem .4rem; border-bottom: 1px solid var(--border); text-align: left; }
 @media (max-width: 40rem) {
-  .card-overview__facts { grid-template-columns: 1fr 1fr; }
+  .card-overview__card { padding: .75rem; }
+  .card-overview__card > p { margin: .3rem 0; }
+  .card-overview__facts { grid-template-columns: 1fr 1fr; margin: .4rem 0; }
+  .card-overview__grid { gap: .75rem; }
   .card-planning__table th, .card-planning__table td { padding: .35rem .4rem; font-size: .85rem; }
 }
 

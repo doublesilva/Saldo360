@@ -47,7 +47,7 @@ describe('FinancialCreditCardsPage', () => {
     }))
     render(<FinancialCreditCardsPage workspaceId="workspace" onChanged={changed} />)
     await screen.findAllByText('Platinum')
-    fireEvent.change(screen.getByLabelText('Competência das faturas'), { target: { value: '2030-11' } })
+    fireEvent.change(screen.getByLabelText('Mês das faturas'), { target: { value: '2030-11' } })
     fireEvent.click(await screen.findByRole('button', { name: /novembro de 2030.*o valor ainda pode mudar/i }))
     fireEvent.click(screen.getByRole('button', { name: 'Adicionar lançamento' }))
     expect((screen.getByLabelText('Primeira competência pendente (opcional para compra nova)') as HTMLInputElement).value).toBe('2030-11')
@@ -92,10 +92,35 @@ describe('FinancialCreditCardsPage', () => {
     expect((await screen.findAllByText('Platinum')).length).toBeGreaterThan(0)
     await waitFor(() => expect(screen.getAllByText(/10\.000,00/).length).toBeGreaterThan(0))
     expect(screen.getAllByText(/•••• 0012/).length).toBeGreaterThan(0)
-    expect(screen.getByText('Manual')).toBeTruthy()
+    expect(screen.getByText(/Banco · •••• 0012 · Manual/)).toBeTruthy()
     expect(screen.getAllByText('Cartões').length).toBeGreaterThan(0)
-    expect((await screen.findByLabelText('Resumo dos cartões')).textContent).toContain('Faturas da competência')
-    expect(Array.from(screen.getByLabelText('Resumo dos cartões').querySelectorAll('dt')).map(d => d.textContent)).toEqual(['Faturas da competência', 'Falta pagar, com itens sem vínculo', 'Pagamentos registrados', 'Limite disponível dos cartões ativos'])
+    expect((await screen.findByLabelText('Resumo dos cartões')).textContent).toContain('Faturas do mês')
+    expect(Array.from(screen.getByLabelText('Resumo dos cartões').querySelectorAll('dt')).map(d => d.textContent)).toEqual(['Faturas do mês', 'Falta pagar', 'Pago', 'Limite disponível'])
+  })
+
+  it('um só controle de mês, uma só ação principal e nada consultado para o que está recolhido', async () => {
+    const urls: string[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      urls.push(url)
+      if (url.includes('/summary?')) return json({ cardCount: 1, totalLimit: '10000.00', invoiceTotal: '0.00', availableLimit: '10000.00', periodUnlinkedTotal: '35.00', cards: [] })
+      if (url.includes('/credit-cards?')) return json([card])
+      if (url.endsWith('/limit')) return json({ creditLimit: '10000.00', usedLimit: '0.00', availableLimit: '10000.00', overLimitAmount: '0.00' })
+      return json([])
+    }))
+    render(<FinancialCreditCardsPage workspaceId="family-1" />)
+    await screen.findAllByText('Platinum')
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Cartões', 'Resumo', 'Planejamento'])
+    expect(document.querySelectorAll('.button--primary')).toHaveLength(1)
+    expect(screen.queryByRole('heading', { name: 'Cartões' })).toBeNull() // o título já está na barra superior
+    expect((await screen.findByText(/“Falta pagar” inclui/)).textContent?.replace(/\u00a0/g, ' ')).toContain('inclui R$ 35,00')
+    expect(urls.filter(url => url.includes('/summary?'))).toHaveLength(1)
+    const month = () => (screen.getByLabelText('Mês das faturas') as HTMLInputElement).value
+    const current = month()
+    expect(screen.queryByRole('button', { name: 'Mês atual' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Próximo mês' }))
+    expect(month() > current).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Mês atual' }))
+    expect(month()).toBe(current)
   })
 
   it('notifica a família após arquivar para invalidar Agenda, Contas e Orçamentos', async () => {
@@ -147,8 +172,8 @@ describe('FinancialCreditCardsPage — limite e situação calculados no servido
 
   it('limite sem base aparece indisponível, nunca zero', async () => {
     open([], { creditLimit: '10000.00', usedLimit: null, availableLimit: null, overLimitAmount: '0.00', source: 'Unavailable' })
-    await waitFor(() => expect(plain(screen.getByLabelText('Resumo dos cartões'))).toContain('Limite disponível dos cartões ativosIndisponível'))
-    expect(plain(document.querySelector('.credit-card-list__usage'))).toContain('Utilizado Indisponível · Disponível Indisponível')
+    await waitFor(() => expect(plain(screen.getByLabelText('Resumo dos cartões'))).toContain('Limite disponívelIndisponível'))
+    expect(plain(document.querySelector('.credit-card-list__usage'))).toContain('Limite disponível Indisponível')
     expect(screen.queryByRole('progressbar')).toBeNull()
   })
 
