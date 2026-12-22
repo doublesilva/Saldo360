@@ -7,9 +7,9 @@ import { money } from './overviewText'
 import { missingRateText, overdraftCostDetail, verdictText } from './decisionText'
 import { FinancialPosition } from '../FinancialPosition'
 
-export function OverviewFinancialHealth({ data, onNavigate }: { data: DashboardOverview; onNavigate: Go }) {
+/** `shownAbove`: o veredito, o menor saldo, o disponível e o custo do cheque especial já estão no topo da página; aqui ficam só a base e os detalhes. */
+export function OverviewFinancialHealth({ data, shownAbove, onNavigate }: { data: DashboardOverview; shownAbove: boolean; onNavigate: Go }) {
   const decision = data.decision
-  const budget = data.pfBudgetControl
   const coverage = decision?.coverage
   const recovery = decision?.recovery
   const cost = decision?.overdraftCost ?? null
@@ -26,29 +26,25 @@ export function OverviewFinancialHealth({ data, onNavigate }: { data: DashboardO
   return <section className="ov-card ov-financial-health" aria-labelledby="ov-financial-health-title">
     <header className="ov-card__head"><div><h4 id="ov-financial-health-title">Saúde financeira</h4><p className="ov-meta">{scope} · {data.competence} · Referência {formatDate(data.asOf)}</p></div></header>
     <div className="ov-financial-health__dimensions">
-      <article><h5>Liquidez</h5><p className="ov-meta">Disponibilidade segura à vista</p>
-        <FinancialAmount className="ov-mono" value={decision?.safeMargin.ownFundsAmount ?? null} />
-        <p className="ov-meta">Fundos próprios após compromissos. Exige saldo conciliado na data de referência.</p>
+      <article><h5>Liquidez</h5>{!shownAbove && <><p className="ov-meta">Disponibilidade segura à vista</p>
+        <FinancialAmount className="ov-mono" value={decision?.safeMargin.ownFundsAmount ?? null} /></>}
+        <p className="ov-meta">Disponível à vista: fundos próprios após compromissos. Exige saldo conciliado na data de referência.</p>
         <details><summary>Base da disponibilidade</summary><p className="ov-meta">Saldo observado na referência</p><FinancialAmount className="ov-mono" value={owned} />
           <p className="ov-meta">A projeção diária exclui entradas inferidas e respeita a meta de recuperação quando aplicável.</p>
           <SourceLine source={decision?.context.source} updatedAt={decision?.context.lastSyncedAt} queriedAt={null} /></details>
       </article>
-      <article><h5>Equilíbrio de caixa</h5><p>{said?.label ?? 'Dados insuficientes'}</p>
+      <article><h5>Equilíbrio de caixa</h5>{!shownAbove && <><p>{said?.label ?? 'Dados insuficientes'}</p>
         {said?.withoutInferred && <p className="ov-meta">{said.withoutInferred}</p>}
         <p className="ov-meta">Menor saldo projetado {data.scopeKind === 'all' ? 'entre as contas' : 'da conta'}</p>
         <FinancialAmount className="ov-mono" value={coverage?.minimumBalance ?? null} />
-        {verdict?.quality === 'Preliminary' && <p className="ov-meta">Projeção preliminar</p>}
+        {verdict?.quality === 'Preliminary' && <p className="ov-meta">Projeção preliminar</p>}</>}
         {coverage?.firstNegativeDate && <p className="ov-meta">Primeiro dia com saldo negativo: {formatDate(coverage.firstNegativeDate)}</p>}
         {coverage?.firstBeyondLimitDate && <p className="ov-meta">Primeiro dia acima do limite: {formatDate(coverage.firstBeyondLimitDate)}</p>}
         <p className="ov-meta">Compromissos considerados na Agenda</p><FinancialAmount className="ov-mono" value={coverage?.obligationsConsidered ?? null} />
         <button className="ov-link" type="button" onClick={() => onNavigate('calendar', { month: data.competence, calendarAccount: accountId ?? 'todas' })}>Ver Agenda ›</button>
       </article>
-      <article><h5>Controle orçamentário</h5><p className="ov-meta">Consumo projetado · Todas as contas PF</p><FinancialAmount className="ov-mono" value={budget?.total?.projected ?? null} />
-        {budget?.state === 'Partial' && <p className="ov-meta">Dado parcial: o motivo está em Orçamento mensal</p>}
-        <button className="ov-link" type="button" onClick={() => onNavigate('budgets', { competence: data.competence })}>Ver orçamento ›</button>
-      </article>
       <article><h5>Endividamento</h5><p className="ov-meta">Cheque especial utilizado no fechamento projetado</p><FinancialAmount className="ov-mono" value={recovery?.expectedClosingUsed ?? null} />
-        {cost && <><p className="ov-meta">Juros e IOF do cheque especial no mês</p><FinancialAmount className="ov-mono" value={cost.total} /><p className="ov-meta">{overdraftCostDetail(cost) ?? missingRateText(cost)}</p></>}
+        {!shownAbove && cost && <><p className="ov-meta">Juros e IOF do cheque especial no mês</p><FinancialAmount className="ov-mono" value={cost.total} /><p className="ov-meta">{overdraftCostDetail(cost) ?? missingRateText(cost)}</p></>}
         {debtPayments && <><p className="ov-meta">Parcelas de dívidas consideradas na Agenda</p><FinancialAmount className="ov-mono" value={debtPayments.total} /></>}
         {recovery?.projectedExitDate && <p>Saída projetada em {formatDate(recovery.projectedExitDate)}</p>}
         <details><summary>Premissas da recuperação</summary><p className="ov-meta">A data considera as entradas registradas e a permanência fora do limite até o fechamento da competência. O indicador cobre o cheque especial da conta selecionada.</p>

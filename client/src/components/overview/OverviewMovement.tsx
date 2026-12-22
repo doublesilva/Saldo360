@@ -40,7 +40,7 @@ export function OverviewMovement({ data, loading, competence, kind }: { data: Da
       </div>}
       <article className="ov-movement__result" aria-label="Receitas menos consumo">
         <p className="ov-movement__row"><span>Receitas menos consumo</span><FinancialAmount as="strong" value={result} signed tone={isPositiveAmount(result) ? 'income' : undefined} /></p>
-        <p className="ov-meta">Três resultados, três perguntas: o de caixa é o que entrou menos o que saiu da conta; este conta as compras no cartão pela data da compra; o Orçamento PF compara o consumo com a meta.</p>
+        <p className="ov-meta">O de caixa usa a data em que o dinheiro sai da conta; este, a data da compra no cartão.</p>
       </article>
       {notIncome && <article className="ov-movement__other" aria-label="Entradas que não são receita"><Row label="Outras entradas (resgates, crédito para Pix)" value={notIncome} /></article>}
     </>}

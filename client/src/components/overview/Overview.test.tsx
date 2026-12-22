@@ -6,6 +6,7 @@ import type { BankSource, CompositionItems, BudgetCardItem, BudgetCards, BudgetC
 import type { PlanActualDashboard, PlanSync } from '../../api/planActual'
 import type { SyncHealthState } from '../../api/syncHealth'
 import type { OverdraftOutlook, SixMonthPlan } from '../../api/monthlyPlan'
+import { todayInSaoPaulo } from '../../dates'
 import { setValuesHidden } from '../../privacy'
 import { planActual } from '../planActualFixtures'
 import { sixMonths } from '../monthlyPlanFixtures'
@@ -87,7 +88,9 @@ const card = (name: string) => screen.getByRole('region', { name })
 const openBell = async (from: HTMLElement) => { fireEvent.click(await within(from).findByRole('button', { name: /Ver todas as \d+ ações no sino/ })); return screen.getByRole('dialog', { name: 'Todos os avisos' }) }
 const findCard = (name: string) => screen.findByRole('region', { name })
 const openQuality = async () => { fireEvent.click(await screen.findByRole('button', { name: /^Banco sincronizado|^Sem integração|^Sincronização (bancária|mais antiga)|^Sem sincronização|^\d+ de \d+ contas sincronizadas/ })); return screen.getByRole('dialog', { name: 'Qualidade dos dados' }) }
+/** Resumo do orçamento: só no celular; no computador o orçamento aparece uma vez, em "Orçamento mensal". */
 const budgetTop = () => card('Orçamento PF')
+const phone = () => vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
 const movement = () => card('Resultado orçamentário')
 const plan = (changes: Partial<PlanActualDashboard>): PlanActualDashboard => ({ ...planActual, ...changes })
 const control = (changes: Partial<BudgetControl>) => withSummary({ pfBudgetControl: budgetControl({ scopeKind: 'pf', ...changes }) })
@@ -139,16 +142,16 @@ it('distingue risco projetado de uso observado e preserva ausência de observaç
 })
 
 describe('Visão Geral — composição do dashboard Folio', () => {
-  it('prioriza indicadores, evolução do saldo, movimentação, orçamento PF e ações; depois orçamento e evolução; as conferências ficam no nível Investigar, no fim', async () => {
+  it('abre pela situação do mês; depois indicadores, evolução do saldo, movimentação e ações; o orçamento aparece uma vez; depois orçamento e evolução; as conferências ficam no nível Investigar, no fim', async () => {
     mockApi(); renderPage()
     await loaded()
     expect(screen.getByRole('heading', { level: 2 }).textContent).toContain('Outubro de 2026')
     // O guia e a recuperação têm consultas próprias: um entra e a outra sai depois do resumo. Vale a composição final.
     await waitFor(() => expect(screen.getAllByRole('heading', { level: 3 }).map(title)).toEqual([
-      'Resumo do mês', 'Evolução do saldo', 'Resultado orçamentário', 'Orçamento PF', 'Próximas ações', 'Configure seu orçamento', 'Orçamento mensal', 'Evolução financeira', 'Últimos lançamentos', 'Contas', 'Próximos compromissos', 'Objetivos',
+      'Situação do mês', 'Resumo do mês', 'Evolução do saldo', 'Resultado orçamentário', 'Próximas ações', 'Configure seu orçamento', 'Orçamento mensal', 'Evolução financeira', 'Últimos lançamentos', 'Contas', 'Próximos compromissos', 'Objetivos',
       'Investigar', 'Fluxo de caixa PF e PJ', 'Resultado do mês', 'Composição do fluxo de caixa',
     ]))
-    const order = ['Resumo do mês', 'Próximas ações', 'Orçamento mensal', 'Evolução financeira', 'Investigar', 'Fluxo de caixa PF e PJ', 'Resultado do mês', 'Composição do fluxo de caixa', 'Saldo e cheque especial'].map(name => document.body.innerHTML.indexOf(name))
+    const order = ['Situação do mês', 'Resumo do mês', 'Próximas ações', 'Orçamento mensal', 'Evolução financeira', 'Investigar', 'Fluxo de caixa PF e PJ', 'Resultado do mês', 'Composição do fluxo de caixa', 'Saldo e cheque especial'].map(name => document.body.innerHTML.indexOf(name))
     expect(order.every((index, position) => index > 0 && (position === 0 || index > order[position - 1]))).toBe(true)
     expect(within(screen.getByRole('complementary', { name: 'Contas, compromissos e objetivos' })).getAllByRole('heading').map(title)).toEqual(['Contas', 'Próximos compromissos', 'Objetivos'])
   })
@@ -164,16 +167,47 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     expect(details.every(detail => !detail.open)).toBe(true) // o resumo é o topo; o resto começa recolhido
   })
 
-  it('FINUX-34: a saúde financeira usa o veredito do servidor, inclusive a dependência da receita estimada e a qualidade', async () => {
+  it('FINUX-34/54: a situação do mês, no topo do computador, usa o veredito do servidor, inclusive a dependência da receita estimada e a qualidade', async () => {
     mockApi({ overview: withDecision({ verdict: verdict({ state: 'CoveredWithCredit', cause: 'DependsOnInferredIncome', quality: 'Preliminary', withoutInferredState: 'Insufficient',
       withoutInferredCriticalDate: '2026-11-25', withoutInferredDeficit: '300.00' }) }) }); renderPage()
     await loaded()
-    const balance = await waitFor(() => { const found = [...document.querySelectorAll('.ov-financial-health article')].find(a => a.querySelector('h5')?.textContent === 'Equilíbrio de caixa'); expect(found).toBeTruthy(); return found! })
-    expect(text(balance)).toContain('Depende de crédito e de receita estimada')
-    expect(text(balance)).toContain('Sem a receita estimada, o limite do cheque especial não cobre a partir de 25/11/2026 (faltariam R$ 300,00).')
-    expect(text(balance)).toContain('Projeção preliminar'); expect(text(balance)).not.toContain('Menor saldo previsto') // o menor saldo tem campo próprio logo abaixo
-    // Mesmo veredito, mesma resposta nas próximas ações.
-    expect(text(card('Próximas ações'))).toContain('Os pagamentos dependem do cheque especial e da receita estimada.')
+    const verdictCard = card('Situação do mês')
+    expect(text(verdictCard)).toContain('Depende de crédito e de receita estimada')
+    expect(text(verdictCard)).toContain('Sem a receita estimada, o limite do cheque especial não cobre a partir de 25/11/2026 (faltariam R$ 300,00).')
+    expect(text(verdictCard)).toContain('Preliminar')
+    expect(verdictCard.querySelector('details')).toBeNull() // a resposta não depende de abrir nada
+    fireEvent.click(within(verdictCard).getByRole('button', { name: 'Ver na Agenda ›' }))
+    expect(navigations.at(-1)).toMatchObject({ section: 'calendar', context: { month: '2026-10' } })
+  })
+
+  it('FINUX-54: o que está na situação do mês não se repete no gráfico, na saúde financeira nem nas próximas ações, e continua no sino', async () => {
+    mockApi({ overview: withDecision({ verdict: verdict({ state: 'CoveredWithCredit', cause: 'DependsOnInferredIncome' }), overdraftCost: overdraftCost() }) }); renderPage()
+    await loaded()
+    const verdictCard = card('Situação do mês')
+    for (const label of ['Menor saldo previsto', 'Juros e IOF no mês', 'Disponível para gastar à vista']) expect(within(verdictCard).getByText(label)).toBeTruthy()
+    expect(screen.queryByRole('article', { name: 'Menor saldo do mês' })).toBeNull()
+    const health = document.querySelector('.ov-financial-health')!
+    for (const repeated of ['Menor saldo projetado', 'Juros e IOF', 'Disponibilidade segura', 'Controle orçamentário', 'Depende de crédito']) expect(text(health)).not.toContain(repeated)
+    const alerts = card('Próximas ações')
+    await waitFor(() => expect(alerts.getAttribute('aria-busy')).toBeNull())
+    expect(text(alerts)).not.toContain('Os pagamentos dependem')
+    expect(text(await openBell(alerts))).toContain('Os pagamentos dependem do cheque especial e da receita estimada.')
+  })
+
+  it('FINUX-54: o excesso do orçamento aparece uma vez na página e continua no sino', async () => {
+    const base = budgetControl()
+    mockApi({ overview: control({ total: { ...base.total, projected: '15260.40', status: 'Exceeded', excess: '2760.40', margin: '0.00', projectedPercent: '122.1' } }) }); renderPage()
+    await loaded()
+    expect(text(document.body).split('R$ 2.760,40')).toHaveLength(2)
+    expect(screen.queryByRole('region', { name: 'Orçamento PF' })).toBeNull()
+    expect(text(await openBell(card('Próximas ações')))).toContain('Excesso de R$ 2.760,40 sobre a meta.')
+  })
+
+  it('FINUX-54: mês encerrado não mostra a situação do mês; a saúde financeira guarda os números', async () => {
+    mockApi({ overview: withSummary({ monthlyResult: { ...monthlyResult, periodKind: 'Past' } }) }); renderPage('2026-09')
+    await loaded()
+    expect(screen.queryByRole('region', { name: 'Situação do mês' })).toBeNull()
+    expect(text(document.querySelector('.ov-financial-health'))).toContain('Disponibilidade segura à vista')
   })
 
   it('cada indicador do resultado tem uma única representação e o saldo observado aparece nas duas seções pedidas', async () => {
@@ -372,12 +406,12 @@ describe('Visão Geral — composição do dashboard Folio', () => {
       expect(text(today())).not.toMatch(/R\$/)
     })
 
-    it('no desktop o bloco "Hoje" não existe e o resumo continua no topo', async () => {
+    it('no desktop o bloco "Hoje" não existe e o resumo vem logo após a situação do mês', async () => {
       mockApi(); renderPage()
       await loaded()
       expect(screen.queryByRole('region', { name: 'Hoje' })).toBeNull()
       expect(document.querySelector('.ov-today')).toBeNull()
-      expect(screen.getAllByRole('heading', { level: 3 }).map(title)[0]).toBe('Resumo do mês')
+      expect(screen.getAllByRole('heading', { level: 3 }).map(title).slice(0, 2)).toEqual(['Situação do mês', 'Resumo do mês'])
     })
   })
 
@@ -1057,8 +1091,8 @@ describe('Visão Geral — faixa de indicadores', () => {
   it('mês corrente numa conta: menor saldo com o dia, resultado com o saldo inicial e a recuperação do cheque especial sem juros', async () => {
     mockApi({ plan: plan({ situation: { ...planActual.situation, projectedOpening: '-1300.00' } }),
       outlook: outlook() }); renderPage()
-    const minimum = await screen.findByRole('article', { name: 'Menor saldo do mês' })
-    expect(text(minimum)).toContain('R$ 400,00'); expect(text(minimum)).toContain('em 20/11/2026')
+    const situation = await findCard('Situação do mês')
+    await waitFor(() => expect(text(situation)).toContain('Menor saldo previstoR$ 400,00em 20/11/2026'))
     const result = screen.getByRole('article', { name: 'Resultado de caixa projetado' })
     // Um resultado positivo convive com saldo negativo: a legenda diz o período e de onde o mês partiu.
     await waitFor(() => expect(text(result)).toContain('01 a 31/10/2026 · saldo inicial de -R$ 1.300,00'))
@@ -1118,7 +1152,7 @@ describe('Visão Geral — faixa de indicadores', () => {
 
   it('conta que não fica negativa no horizonte (ou projeção indisponível) não ganha o indicador', async () => {
     mockApi({ outlook: outlook({ known: null }) }); renderPage()
-    await screen.findByRole('article', { name: 'Menor saldo do mês' })
+    await loaded()
     await waitFor(() => expect(calls.some(url => url.includes('overdraft-outlook'))).toBe(true))
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Recuperação financeira' })).toBeNull())
   })
@@ -1128,6 +1162,17 @@ describe('Visão Geral — evolução diária do saldo', () => {
   const day = (date: string, closingBalance: string | null, chartPosition: number | null) => ({ date, kind: 'Realized' as const, income: '0.00', expense: '0.00', transferIn: '0.00', transferOut: '0.00', closingBalance,
     hasOverduePending: false, isNegative: closingBalance?.startsWith('-') ?? false, chartPosition, unavailableReason: null })
   const risk = { minimumProjectedBalance: null, firstNegativeProjectedDate: null, endingProjectedBalance: null }
+
+  it('FINUX-54: quando o ponto de hoje difere do saldo do banco, uma linha diz por quê; com o mesmo valor, nada é dito', async () => {
+    const today = todayInSaoPaulo()
+    const series = (closing: string) => ({ from: today, through: today, accountId: 'pf', openingBalance: '0.00', unavailableReason: null, risk, days: [day(today, closing, 500)] })
+    mockApi({ balances: series('-1450.00') }); renderPage(today.slice(0, 7))
+    await waitFor(() => expect(text(card('Evolução do saldo'))).toContain('já considera o que está vencido e o que vence hoje'))
+    cleanup()
+    mockApi({ balances: series('-1000.00') }); renderPage(today.slice(0, 7))
+    await within(await findCard('Evolução do saldo')).findByRole('img')
+    expect(text(card('Evolução do saldo'))).not.toContain('já considera')
+  })
 
   it('usa a série diária da Agenda para a conta e o mês do recorte, com resumo em texto e tabela com todos os dias', async () => {
     mockApi({ balances: { from: '2026-10-01', through: '2026-10-31', accountId: 'pf', openingBalance: '0.00', unavailableReason: null, risk, days: [day('2026-10-01', '-500.00', 1000), day('2026-10-02', '-200.00', 400), day('2026-10-03', '0.10', 0)] } }); renderPage()
@@ -1433,7 +1478,7 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
     }
   })
 
-  it('mostra saldo atual, projetado e resultado no topo; movimentação e orçamento PF com a barra e "Restam" em seguida', async () => {
+  it('mostra saldo atual, projetado e resultado no topo e a movimentação em seguida; no celular, o orçamento PF com a barra e "Restam"', async () => {
     mockApi(); renderPage()
     await loaded()
     const top = summary()
@@ -1443,9 +1488,10 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
     // Mês corrente: o resultado de caixa do topo é o projetado até o fim do mês; o orçamentário, ao lado, é o realizado até hoje, e cada um diz o seu período.
     expect(text(within(top).getByRole('article', { name: 'Resultado de caixa projetado' }))).toContain('01 a 31/10/2026 · ')
     expect(text(movement())).toContain('01 a 16/10/2026 · realizado até hoje')
-    expect(text(within(movement()).getByRole('article', { name: 'Receitas menos consumo' }))).toBe('Receitas menos consumo-R$ 750,00Três resultados, três perguntas: o de caixa é o que entrou menos o que saiu da conta; este conta as compras no cartão pela data da compra; o Orçamento PF compara o consumo com a meta.')
+    expect(text(within(movement()).getByRole('article', { name: 'Receitas menos consumo' }))).toBe('Receitas menos consumo-R$ 750,00O de caixa usa a data em que o dinheiro sai da conta; este, a data da compra no cartão.')
     expect(text(within(movement()).getByRole('article', { name: 'Receitas recebidas' }))).toContain('R$ 450,00')
     expect(text(within(movement()).getByRole('article', { name: 'Consumo até hoje' }))).toContain('R$ 1.200,00')
+    cleanup(); phone(); mockApi(); renderPage(); await loaded()
     const budget = budgetTop()
     expect(text(budget)).toContain('60,0% da meta'); expect(text(budget)).toContain('R$ 7.500,00Consumo projetado · Meta de R$ 12.500,00'); expect(text(budget)).toContain('Restam R$ 5.000,00')
     expect(text(budget)).toContain('Realizado R$ 5.000,00'); expect(text(budget)).toContain('Ainda previsto R$ 2.500,00')
@@ -1454,6 +1500,7 @@ describe('Visão Geral — resumo do mês no topo (T14.3)', () => {
   })
 
   it('meta ultrapassada: o excesso ocupa a sua parte da barra e é dito em texto; sem meta não inventa percentual; o consumo não é chamado de saída de caixa', async () => {
+    phone()
     const base = budgetControl()
     mockApi({ overview: withSummary({ pfBudgetControl: budgetControl({ scopeKind: 'pf', total: { ...base.total, realized: '12730.47', projected: '15260.40', status: 'Exceeded', excess: '2760.40', margin: '0.00', projectedPercent: '122.1' } }) }) }); renderPage()
     await loaded()
@@ -1534,6 +1581,7 @@ describe('Visão Geral — origem e atualização dos valores', () => {
   })
 
   it('cobertura parcial, meta ausente, meta zero e falha ficam distintas', async () => {
+    phone()
     const base = budgetControl()
     mockApi({ overview: withSummary({ pfBudgetControl: budgetControl({ scopeKind: 'pf', total: { ...base.total, target: '0.00', targetDefined: true, projectedPercent: null, status: 'Exceeded', excess: '100.00', margin: '0.00' } }) }) }); renderPage()
     await waitFor(() => expect(text(budgetTop())).toContain('Meta definida em R$ 0,00'))

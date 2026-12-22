@@ -78,12 +78,14 @@ describe('Composição Folio', () => {
     // FINUX-35: no celular o "Hoje" é uma linha recolhida, a análise do mês abre por padrão e as ações vêm logo após o resumo.
     inOrder(view, ['<OverviewQualityBadge', '<OverviewToday', 'ov-dashboard-lead', '<OverviewSummary', '{compact && actions}', '<OverviewBalanceTrend']);
     expect(src('components/overview/OverviewToday.tsx')).not.toMatch(/<details[^>]* open/)
-    inOrder(view, ['<OverviewQualityBadge', '<OverviewSummary', '<OverviewBalanceTrend', '<OverviewOverdraftOutlook', '<OverviewMovement', '<OverviewBudgetSummary', '{!compact && actions}', 'ov-grid--compact', 'ov-investigate', '<OverviewMonthlyCash', '<OverviewResult', '<OverviewComposition', '<OverviewBalanceCard'])
+    // FINUX-54: no computador a situação do mês abre a página e o resumo do orçamento é só do celular (no computador, o orçamento aparece uma vez).
+    expect(view).toContain('{!compact && verdictOnTop && <OverviewVerdict'); expect(view).toContain('{compact && <OverviewBudgetSummary')
+    inOrder(view, ['<OverviewQualityBadge', '<OverviewVerdict', '<OverviewSummary', '<OverviewBalanceTrend', '<OverviewOverdraftOutlook', '<OverviewMovement', '<OverviewBudgetSummary', '{!compact && actions}', 'ov-grid--compact', 'ov-investigate', '<OverviewMonthlyCash', '<OverviewResult', '<OverviewComposition', '<OverviewBalanceCard'])
     // Celular: compromissos e lançamentos antes do orçamento recolhido; desktop: coluna principal e lateral.
     inOrder(view.slice(view.indexOf('ov-grid--compact')), ['{upcoming}', '{recent}', '{budget}', '{evolution}', '{accounts}', '{goals}'])
     inOrder(view.slice(view.indexOf('ov-grid__main')), ['{budget}', '{evolution}', '{recent}', '{accounts}', '{upcoming}', '{goals}', 'ov-investigate'])
     // Os blocos da grade são montados uma vez e só mudam de lugar entre desktop e celular (V4).
-    for (const block of ['<OverviewBudgetProgress', '<OverviewEvolutionSection', '<OverviewRecent', '<OverviewAccounts', '<OverviewUpcoming', '<OverviewGoals', '<OverviewAlerts', '<OverviewSummary', '<OverviewMovement', '<OverviewBudgetSummary', '<OverviewSetupGuide', '<OverviewToday']) expect(page.split(block)).toHaveLength(2)
+    for (const block of ['<OverviewBudgetProgress', '<OverviewEvolutionSection', '<OverviewRecent', '<OverviewAccounts', '<OverviewUpcoming', '<OverviewGoals', '<OverviewAlerts', '<OverviewSummary', '<OverviewMovement', '<OverviewBudgetSummary', '<OverviewSetupGuide', '<OverviewToday', '<OverviewVerdict']) expect(page.split(block)).toHaveLength(2)
     expect(page).not.toContain('OverviewDataQuality')
     for (const legacy of ['Disclosure', 'OverviewDecision', 'OverviewBudgetControl', 'OverviewCashFlow', 'OverviewRecovery', 'OverviewProjectedRecovery', 'OverviewActions', 'OverviewIndicators', 'OverviewAside']) {
       expect(page).not.toContain(legacy)
@@ -96,6 +98,12 @@ describe('Composição Folio', () => {
     expect(css).toMatch(/\.ov-filters select \{ width: 16rem; \}/)
     expect(css).toMatch(/\.ov-bell > button \{ min-width: 3\.75rem; \}/)
     expect(css).toMatch(/@container ov \(min-width: 72rem\) \{\s*\.ov-header \{ flex-wrap: nowrap; \}/)
+  })
+
+  it('FINUX-54: nas contas o saldo fica abaixo do nome, que não quebra no meio da palavra, e os valores usam a fonte do texto', () => {
+    expect(css).toMatch(/\.ov-accounts \.ov-rows > li > :is\(\.ov-rows__value, \.ov-meta\) \{ grid-column: 2 \/ -1;/)
+    expect(css).toMatch(/\.ov-accounts \.ov-rows__main strong \{ overflow-wrap: break-word; \}/)
+    expect(css).toContain('--ov-mono: var(--font-ui)'); expect(css).not.toContain('--font-number')
   })
 
   it('a recuperação do cheque especial é compacta, dentro do bloco do saldo, com medidor acessível', () => {

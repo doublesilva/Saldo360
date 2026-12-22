@@ -9,7 +9,7 @@
   --ov-card: var(--surface); --ov-fg: var(--text); --ov-muted: var(--muted); --ov-muted-bg: var(--surface-muted); --ov-border: var(--border);
   --ov-primary: var(--accent); --ov-primary-fg: var(--on-accent); --ov-secondary: var(--surface-muted); --ov-positive: var(--ok); --ov-warning: var(--warning); --ov-danger: var(--fail);
   --ov-radius: var(--radius-panel); --ov-sans: var(--font-ui);
-  --ov-mono: var(--font-number);
+  --ov-mono: var(--font-ui); /* valores usam a fonte do texto, com algarismos tabulares: uma família em toda a página */
   --ov-cat-1: var(--series-1); --ov-cat-2: var(--series-2); --ov-cat-3: var(--series-3); --ov-cat-4: var(--series-4); --ov-cat-5: var(--series-5); --ov-cat-6: var(--series-6); --ov-cat-7: var(--series-7); --ov-cat-other: var(--series-other); --ov-cat-none: var(--series-none);
   container: ov / inline-size;
   display: grid; gap: 1rem; min-width: 0; font-family: var(--ov-sans); color: var(--ov-fg);
@@ -132,8 +132,7 @@
 .ov-budget-area { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }
 .ov-budget-area > .ov-card { width: 100%; height: auto; align-self: start; gap: 1.1rem; }
 .ov-budget-area .ov-card__head h3 { font-size: 1.0625rem; }
-/* Nestes dois cards os números seguem o mockup aprovado: fonte do texto com algarismos tabulares. */
-.ov-budget-area .ov-mono, .ov-budget-area .ov-goal-row__pct, .ov-budget-area .ov-distribution__pct { font-family: var(--ov-sans); font-variant-numeric: tabular-nums; }
+.ov-goal-row__pct, .ov-distribution__pct { font-variant-numeric: tabular-nums; }
 
 /* Evolução financeira */
 .ov-legend { display: flex; flex-wrap: wrap; gap: .3rem .9rem; color: var(--ov-muted); font-size: .75rem; }
@@ -237,6 +236,11 @@
 .ov-rows .ov-mono { font-size: .8125rem; text-align: right; }
 .ov-rows__value { display: grid; justify-items: end; gap: .1rem; text-align: right; }
 .ov-rows__value small { color: var(--ov-muted); font-size: .75rem; }
+/* Contas: o saldo fica abaixo do nome. Ao lado, ele tomava a largura e quebrava o nome no meio da palavra. */
+.ov-accounts .ov-rows > li { align-items: start; row-gap: .25rem; }
+.ov-accounts .ov-rows > li > :is(.ov-rows__value, .ov-meta) { grid-column: 2 / -1; justify-items: start; max-inline-size: none; text-align: left; }
+.ov-accounts .ov-rows__main strong { overflow-wrap: break-word; }
+.ov-accounts .ov-rows__value .ov-mono { font-size: .9375rem; font-weight: 600; }
 .ov-avatar { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--ov-radius); background: var(--ov-secondary); color: var(--ov-primary); font-weight: 650; font-size: .8125rem; }
 .ov-date { display: grid; justify-items: center; width: 2.25rem; padding: .15rem 0; border: 1px solid var(--ov-border); border-radius: var(--ov-radius); line-height: 1.1; }
 .ov-date small { color: var(--ov-muted); font-size: .75rem; }
@@ -533,6 +537,19 @@
 .ov-legend .ov-legend__projected { border-top-style: dashed; }
 .ov-legend .ov-legend__below { width: .8rem; height: .8rem; border: 0; border-radius: 2px; background: color-mix(in srgb, var(--ov-danger) 25%, transparent); }
 .ov-outlook { align-content: start; }
+/* FINUX-54: situação do mês no topo do computador: a resposta e, ao lado, os três números que a sustentam. */
+.ov-verdict { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.ov-verdict__answer { display: grid; justify-items: start; align-content: start; gap: .25rem; min-width: 0; }
+.ov-verdict__answer p { margin: 0; }
+.ov-verdict__head { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; }
+.ov-verdict__label .icon { margin-inline-end: .4rem; vertical-align: -.15em; }
+.ov .ov-verdict .ov-link { padding-inline: 0; }
+.ov-verdict__label { font-size: 1.25rem; font-weight: 650; line-height: 1.25; }
+.ov-verdict__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .75rem 1.25rem; margin: 0; }
+.ov-verdict__facts > div { display: grid; align-content: start; gap: .2rem; min-width: 0; }
+.ov-verdict__facts dt { color: var(--ov-muted); font-size: .8125rem; }
+.ov-verdict__facts dd { margin: 0; }
+.ov-verdict__value { font-size: 1.125rem; font-weight: 650; }
 /* FINUX-35: "Hoje" do celular — recolhido, uma linha com o veredito; aberto, partes separadas por divisórias, do risco à decisão. */
 .ov .ov-today { padding: 0; }
 .ov-today summary { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; padding: .5rem 1rem; cursor: pointer; list-style: none; }
@@ -631,7 +648,7 @@
   .ov-kpi-card .ov-kpi-card__value, .ov-kpi-card:first-of-type .ov-kpi-card__value { font-size: clamp(1.2rem, 2.7cqi, 2rem); }
   .ov-kpi-card__value[data-unavailable] { font-size: 1.125rem; }
   .ov-dashboard-lead { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ov-dashboard-lead > :is(.ov-kpis, .ov-trend, .ov-outlook, .ov-alerts) { grid-column: 1 / -1; }
+  .ov-dashboard-lead > :is(.ov-kpis, .ov-trend, .ov-outlook, .ov-movement, .ov-alerts) { grid-column: 1 / -1; }
 }
 .ov-financial-health h4, .ov-financial-health h5 { margin: 0; }
 .ov-financial-health__dimensions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
@@ -642,7 +659,9 @@
   .ov-dashboard-lead { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .ov-dashboard-lead > * { grid-column: span 2; }
   .ov-dashboard-lead > .ov-trend { grid-column: span 4; }
-  .ov-dashboard-lead > :is(.ov-outlook, .ov-alerts) { grid-column: span 2; }
+  .ov-dashboard-lead > .ov-outlook { grid-column: span 2; }
+  .ov-dashboard-lead > :is(.ov-movement, .ov-alerts) { grid-column: span 3; }
+  .ov-verdict { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); align-items: start; }
   .ov-dashboard-lead > :is(.ov-kpis, .ov-trend--wide) { grid-column: 1 / -1; }
 }
 

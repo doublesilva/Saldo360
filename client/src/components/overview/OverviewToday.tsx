@@ -4,38 +4,16 @@ import type { DashboardOverview, FinancialDecision } from '../../api/overview'
 import type { OverdraftScenario } from '../../api/monthlyPlan'
 import { Icon } from '../Icon'
 import type { Go } from './Overview'
-import { caveat, missingRateText, overdraftCostDetail, verdictText } from './decisionText'
+import { missingRateText, overdraftCostDetail, verdictText } from './decisionText'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
-import { isPositiveAmount, money, monthTitle, recoveryPendingText } from './overviewText'
+import { isPositiveAmount, money, monthTitle } from './overviewText'
 import { OutlookPremises } from './OutlookPremises'
+import { availabilityReason, sentence, verdictTone } from './verdictFacts'
 import type { OutlookLoad } from './useOverdraftOutlook'
-
-/** Motivo curto de a disponibilidade segura não ter valor: o código do servidor, na linguagem da tela. */
-const marginReasons: Record<string, string> = {
-  ConsolidatedScope: 'Calculada por conta: escolha uma conta para ver.',
-  CompetenceNotCurrent: 'Calculada só para o mês atual.',
-  OpeningBalanceMissing: 'Falta o saldo inicial da conta.',
-  BalanceUnavailable: 'O saldo projetado não pôde ser calculado.',
-}
-function availabilityReason(decision: FinancialDecision): string {
-  const code = decision.safeMargin.reasons[0]
-  // Sem meta de recuperação: pendente (o servidor ainda não pôde calculá-la, e diz por quê) não é o mesmo que nunca registrada.
-  if (code === 'RecoveryTargetUnavailable') {
-    const recovery = decision.recovery
-    if (recovery.state === 'Pending' && recovery.reason === 'CardCoverageIncomplete') return 'Algumas faturas ainda são estimadas ou aguardam fechamento.'
-    if (recovery.state === 'Pending') return `A meta de recuperação do cheque especial ainda não pôde ser calculada: ${(recovery.reason && recoveryPendingText[recovery.reason]) || 'faltam dados'}.`
-    return recovery.state === 'NotRegistered' ? 'Falta registrar a meta de recuperação do cheque especial.' : 'A meta de recuperação do cheque especial não está disponível.'
-  }
-  if (code) return marginReasons[code] ?? caveat(code)
-  return 'Exige o saldo de hoje conferido com o banco.'
-}
-
-const tone: Record<string, string> = { Covered: 'ov-positive', CoveredWithCredit: 'ov-warning', Insufficient: 'ov-negative', Unavailable: '' }
 
 const months = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 /** "24 dez 2026": curta o bastante para ficar ao lado do valor no celular. */
 const shortDate = (isoDate: string) => { const [year, month, day] = isoDate.split('-'); return `${day} ${months[Number(month) - 1]} ${year}` }
-const sentence = (text: string | null) => text ? text.charAt(0).toUpperCase() + text.slice(1) : null
 
 /** Linhas de cada parte do bloco pronto (menor saldo, uso do cheque especial, saída, disponibilidade): quem abre o "Hoje" antes da resposta não vê a tela saltar. */
 const loadingLines = [2, 3, 3, 3]
@@ -69,7 +47,7 @@ export function OverviewToday({ data, loading, outlook, competence, onNavigate }
   const consolidated = (data?.scopeKind ?? decision?.context.scopeKind) === 'all'
   const said = verdict ? verdictText(verdict, consolidated) : null
   const label = said?.label ?? (loading && !decision ? 'Carregando…' : 'Dados insuficientes')
-  const color = verdict ? tone[verdict.state] ?? '' : ''
+  const color = verdict ? verdictTone[verdict.state] ?? '' : ''
 
   return <section className="ov-card ov-today" aria-labelledby="ov-today-title" aria-busy={(loading && !decision) || undefined}>
     <details>

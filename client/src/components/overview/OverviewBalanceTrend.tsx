@@ -16,8 +16,8 @@ import { useLoad } from './useLoad'
  * Evolução do saldo no mês, dia a dia: a mesma série diária da Agenda (servidor), realizada em linha cheia e projetada em linha tracejada, com a faixa abaixo de zero sombreada.
  * O ponto de hoje é o fechamento do dia (inclui o que ainda vence hoje), por isso pode diferir do saldo informado pelo banco. Todos os dias ficam também em tabela.
  */
-export function OverviewBalanceTrend({ workspaceId, competence, accountId, refreshKey, decision, block, wide }: {
-  workspaceId: string; competence: string; accountId: string | null; refreshKey: number; decision: FinancialDecision | null; block: ResultBlock; wide: boolean
+export function OverviewBalanceTrend({ workspaceId, competence, accountId, refreshKey, decision, block, wide, minimumAbove }: {
+  workspaceId: string; competence: string; accountId: string | null; refreshKey: number; decision: FinancialDecision | null; block: ResultBlock; wide: boolean; /** O menor saldo da conta já está na Situação do mês. */ minimumAbove: boolean
 }) {
   const ready = !block.loading && !block.error // a conta efetiva do recorte vem da Visão Geral
   const { load, retry } = useLoad(`${workspaceId}|${competence}|${accountId ?? 'all'}|${refreshKey}`,
@@ -34,15 +34,22 @@ export function OverviewBalanceTrend({ workspaceId, competence, accountId, refre
         {trend.belowFrom !== null && <li><i className="ov-legend__below" />Abaixo de zero</li>}
       </ul>}
     </header>
-    {loading ? <><LoadingNote>Carregando a evolução do saldo</LoadingNote><TrendReserve minimum={competence >= todayInSaoPaulo().slice(0, 7)} /></>
+    {loading ? <><LoadingNote>Carregando a evolução do saldo</LoadingNote><TrendReserve minimum={!minimumAbove && competence >= todayInSaoPaulo().slice(0, 7)} /></>
       : block.error ? <p className="ov-empty">Indisponível enquanto o resumo do mês não carrega.</p>
         : load.state === 'error' ? <OperationalError error={load.error} onRetry={retry} retryLabel="Recarregar a evolução do saldo" />
-          : trend && balance ? <><TrendChart trend={trend} competence={competence} /><DayTable days={balance.days} /></>
+          : trend && balance ? <><TrendChart trend={trend} competence={competence} />{closesDifferently(trend, decision) && <p className="ov-meta">O ponto de hoje já considera o que está vencido e o que vence hoje; por isso difere do saldo no banco.</p>}<DayTable days={balance.days} /></>
             : <p className="ov-empty">{unavailableBalanceReasons[balance?.unavailableReason ?? ''] ?? 'Não foi possível calcular o saldo diário deste mês.'}</p>}
-    {!loading && decision && decision.context.period !== 'Closed' && decision.coverage.minimumBalance !== null && <article className="ov-trend__minimum" aria-label="Menor saldo do mês">
+    {!loading && !minimumAbove && decision && decision.context.period !== 'Closed' && decision.coverage.minimumBalance !== null && <article className="ov-trend__minimum" aria-label="Menor saldo do mês">
       <span className="ov-muted">Menor saldo previsto</span> <FinancialAmount as="strong" value={decision.coverage.minimumBalance} /> <span className="ov-muted">{minimumWhen(decision)}</span>
     </article>}
   </section>
+}
+
+/** O ponto de hoje e o saldo do banco respondem perguntas diferentes: a explicação só aparece quando os dois valores diferem. */
+function closesDifferently(trend: BalanceTrend, decision: FinancialDecision | null): boolean {
+  const bank = decision?.context.period === 'Current' ? decision.context.bankBalance : null
+  const today = trend.points.find(point => point.day.date === todayInSaoPaulo())
+  return bank !== null && today !== undefined && today.day.closingBalance !== bank
 }
 
 /** Mesma estrutura do gráfico carregado (área, eixo, tabela recolhida e menor saldo), para o que vem embaixo não descer quando os dados chegam. `minimum`: mês encerrado não mostra o menor saldo. */

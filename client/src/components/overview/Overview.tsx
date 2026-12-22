@@ -14,6 +14,7 @@ import { CoverageLine, SourceLine } from './OverviewProvenance'
 import { OverviewBell } from './OverviewBell'
 import { OverviewOverdraftOutlook } from './OverviewOverdraftOutlook'
 import { OverviewToday } from './OverviewToday'
+import { OverviewVerdict } from './OverviewVerdict'
 import { OverviewQualityBadge } from './OverviewQualityBadge'
 import { OverviewFinancialHealth } from './OverviewFinancialHealth'
 import { OverviewMonthlyCash } from './OverviewMonthlyCash'
@@ -104,6 +105,10 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
   const overdraftAlert = items.find(item => item.key === 'overdraft-used')
   const coveredKey = outlook.state === 'ready' && overdraftAlert?.accountId && overdraftAlert.accountId === data?.scopeAccountId ? overdraftAlert.key : null
   const compact = useMediaQuery(compactMedia)
+  // FINUX-54: o veredito fica no topo (no celular, dentro do "Hoje"). Mês encerrado não tem cobertura a avaliar; os números dele continuam na Saúde financeira.
+  const verdictOnTop = compact || kind !== 'Past'
+  // Avisos já respondidos por outro bloco da página: o excesso total está no orçamento; a cobertura, na Situação do mês; o cheque especial em uso, na recuperação.
+  const covered = ['total-over', ...(compact ? [] : ['coverage']), ...(coveredKey ? [coveredKey] : [])]
   const [contextOpen, setContextOpen] = useState(false)
   const [bellOpen, setBellOpen] = useState(false)
   const [qualityOpen, setQualityOpen] = useState(false)
@@ -143,7 +148,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
     </select>
   </>
   const bell = <OverviewBell items={items} state={alertsState} open={bellOpen} onOpenChange={setBellOpen} onNavigate={onNavigate} onReload={reloadAll} />
-  const actions = <OverviewAlerts items={items} covered={coveredKey ? [coveredKey] : []} state={alertsState} onNavigate={onNavigate} onReload={reloadAll} onOpenAll={() => setBellOpen(true)} />
+  const actions = <OverviewAlerts items={items} covered={covered} state={alertsState} onNavigate={onNavigate} onReload={reloadAll} onOpenAll={() => setBellOpen(true)} />
   const setupGuide = <OverviewSetupGuide workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey} plan={sixMonths} pfBudget={{ loading: overviewBlock.loading, control: data?.pfBudgetControl ?? null }} onNavigate={onNavigate} />
   const newEntry = () => onNavigate('transactions', { newTransaction: true })
 
@@ -182,13 +187,15 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
 
     {/* FINUX-35: no celular a análise do mês abre por padrão; o "Hoje" fica recolhido em uma linha com o veredito, e as ações vêm logo após o resumo. */}
     {compact && <OverviewToday data={data} loading={overviewBlock.loading} outlook={outlook} competence={competence} onNavigate={onNavigate} />}
+    {!compact && verdictOnTop && <OverviewVerdict data={data} loading={overviewBlock.loading} competence={competence} onNavigate={onNavigate} />}
     <div className="ov-dashboard-lead">
       <OverviewSummary competence={competence} kind={kind} result={data?.monthlyResult ?? null} decision={data?.decision ?? null} plan={planData} planLoading={planBlock.loading} block={overviewBlock} />
       {compact && actions}
-      <OverviewBalanceTrend workspaceId={workspaceId} competence={competence} accountId={data?.scopeAccountId ?? null} refreshKey={projectionKey} decision={data?.decision ?? null} block={overviewBlock} wide={outlook.state === 'none'} />
+      <OverviewBalanceTrend workspaceId={workspaceId} competence={competence} accountId={data?.scopeAccountId ?? null} refreshKey={projectionKey} decision={data?.decision ?? null} block={overviewBlock} wide={outlook.state === 'none'}
+        minimumAbove={!compact && verdictOnTop && Boolean(data?.scopeAccountId)} />
       <OverviewOverdraftOutlook load={outlook} onOpen={() => data?.scopeAccountId && onNavigate('planning', { planningTab: 'six', competence, recoveryScope: { kind: 'account', accountId: data.scopeAccountId } })} />
       <OverviewMovement data={data} loading={overviewBlock.loading} competence={competence} kind={kind} />
-      <OverviewBudgetSummary control={data?.pfBudgetControl ?? null} loading={overviewBlock.loading} onOpen={() => onNavigate('budgets', { competence })} />
+      {compact && <OverviewBudgetSummary control={data?.pfBudgetControl ?? null} loading={overviewBlock.loading} onOpen={() => onNavigate('budgets', { competence })} />}
       {!compact && actions}
     </div>
     {setupGuide}
@@ -213,7 +220,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
     {/* Nível "Investigar" (diretriz, princípio 4): conferências detalhadas ficam no fim, recolhidas; o selo do cabeçalho resume a qualidade dos dados. */}
     <section className="ov-investigate" aria-labelledby="ov-investigate-title">
       <h3 id="ov-investigate-title">Investigar</h3>
-      {data && <details className="ov-details ov-more"><summary>Saúde financeira e disponibilidade</summary><OverviewFinancialHealth data={data} onNavigate={onNavigate} /></details>}
+      {data && <details className="ov-details ov-more"><summary>Saúde financeira e disponibilidade</summary><OverviewFinancialHealth data={data} shownAbove={verdictOnTop} onNavigate={onNavigate} /></details>}
       <details className="ov-details ov-more"><summary>Consultar fluxo de caixa PF e PJ</summary><OverviewMonthlyCash {...monthlyCashProps} /></details>
 
       <details className="ov-details ov-more">
