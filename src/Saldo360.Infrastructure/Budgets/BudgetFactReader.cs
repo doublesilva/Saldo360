@@ -74,6 +74,7 @@ internal static class BudgetFactReader
         var debtRemaining = await (from installment in db.FinancialDebtInstallments.AsNoTracking()
                                    join debt in db.FinancialDebts.AsNoTracking() on new { installment.WorkspaceId, DebtId = installment.DebtId } equals new { debt.WorkspaceId, DebtId = debt.Id }
                                    where installment.WorkspaceId == workspaceId && installment.DueDate >= first && installment.DueDate < through && installment.CancelledAt == null
+                                       && debt.Status != Saldo360.Domain.Debts.DebtStatus.Archived // como na Agenda e nos saldos: contrato arquivado não é mais compromisso
                                    let paid = db.FinancialDebtPayments.Where(payment => payment.WorkspaceId == workspaceId && payment.InstallmentId == installment.Id && payment.CancelledAt == null).Sum(payment => (decimal?)payment.Amount) ?? 0m
                                    where installment.ScheduledAmount > paid
                                    select new { installment.Id, installment.DueDate, Amount = installment.ScheduledAmount - paid, installment.CategoryId, installment.Nature, DebtName = debt.Name, installment.InstallmentNumber }).ToListAsync(ct);

@@ -2470,6 +2470,10 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("outstanding_principal");
 
+                    b.Property<DateOnly?>("PaidCountDate")
+                        .HasColumnType("date")
+                        .HasColumnName("paid_count_date");
+
                     b.Property<int?>("PaidInstallmentCount")
                         .HasColumnType("integer")
                         .HasColumnName("paid_installment_count");
@@ -2481,6 +2485,10 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer")
                         .HasColumnName("status");
+
+                    b.Property<Guid?>("TrackedRecurrenceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tracked_recurrence_id");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -2502,6 +2510,11 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                     b.HasIndex("WorkspaceId", "Status")
                         .HasDatabaseName("ix_financial_debts_workspace_id_status");
 
+                    b.HasIndex("WorkspaceId", "TrackedRecurrenceId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_financial_debts_tracked_recurrence")
+                        .HasFilter("tracked_recurrence_id IS NOT NULL");
+
                     b.ToTable("financial_debts", null, t =>
                         {
                             t.HasCheckConstraint("ck_debts_archived", "(status = 3) = (archived_at IS NOT NULL)");
@@ -2513,6 +2526,8 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_debts_original_principal", "original_principal > 0");
 
                             t.HasCheckConstraint("ck_debts_reference", "(balance_reference_date IS NULL OR outstanding_balance IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_debts_tracking", "(tracked_recurrence_id IS NULL AND paid_count_date IS NULL) OR (tracked_recurrence_id IS NOT NULL AND paid_count_date IS NOT NULL AND installment_count IS NOT NULL AND paid_installment_count IS NOT NULL AND archived_at IS NULL)");
                         });
                 });
 
@@ -7095,6 +7110,13 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("WorkspaceId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_financial_debts_financial_accounts_workspace_id_responsible");
+
+                    b.HasOne("Saldo360.Domain.Recurrences.FinancialRecurrence", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "TrackedRecurrenceId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_financial_debts_financial_recurrences_workspace_id_tracked_");
                 });
 
             modelBuilder.Entity("Saldo360.Domain.Debts.FinancialDebtInstallment", b =>
