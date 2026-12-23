@@ -58,8 +58,10 @@ public sealed partial class MonthlyPlanService
         OverdraftSpendingPath Result(string basis, IReadOnlyList<BalancePathDay> path, IReadOnlyList<SpendingUpToTarget>? spending = null, IReadOnlyList<string>? withoutTargets = null) =>
             new(basis, path, daily.OverdraftTerms, daily.KnownOverdraftCharges, projection.Months.Select((m, i) =>
             {
-                var free = spending is null ? 0m : spending[i].OutsideCards + spending[i].Cards;
-                return new ExitPlanSpending(m.Month, free, m.TotalExpense - m.ProjectedOverdraftCharges + free);
+                if (spending is null) return new ExitPlanSpending(m.Month, 0m, m.TotalExpense - m.ProjectedOverdraftCharges);
+                // Reduzir no cartão num mês alivia a fatura paga no seguinte: o gasto livre dos cartões é o que essa fatura ainda pode crescer.
+                var free = spending[i].OutsideCards + (i + 1 < spending.Count ? spending[i + 1].Cards : 0m);
+                return new ExitPlanSpending(m.Month, free, m.TotalExpense - m.ProjectedOverdraftCharges + spending[i].OutsideCards + spending[i].Cards);
             }).ToList(), withoutTargets ?? []);
 
         var budgets = PlanPfAccount(await accounts.ListAsync(workspaceId, true, ct))?.Id == accountId ? await effectiveBudgets.ResolvePeriodAsync(workspaceId, first, horizon, ct) : [];

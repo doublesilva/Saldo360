@@ -24,7 +24,7 @@ export function FoodProvisionSettings({ workspaceId, competence, onSaved }: { wo
     return () => controller.abort()
   }, [workspaceId, reload])
 
-  return <details className="proj-food" open>
+  return <details className="proj-food">
     <summary>Provisão de alimentação no cartão</summary>
     {load.state === 'loading' && <OperationalLoading>Carregando a provisão de alimentação…</OperationalLoading>}
     {load.state === 'error' && <OperationalError error={load.error} onRetry={() => setReload(value => value + 1)} />}
@@ -64,10 +64,10 @@ function FoodForm({ workspaceId, competence, provision, categories, onSaved }: {
     {provision.categoriesInferred && <p className="meta" role="note">Categorias sugeridas pelo nome; elas só passam a valer por identificador quando você salvar.</p>}
     {provision.categoryIds.length === 0 && !provision.categoriesInferred && <p className="meta" role="note">Nenhuma categoria alimentar configurada: a provisão não é aplicada.</p>}
     <label>Valor mensal padrão (R$)<input className="private-value" inputMode="decimal" aria-label="Valor mensal padrão da provisão" value={amount} onChange={event => setAmount(event.target.value)} /></label>
-    <fieldset><legend>Categorias alimentares</legend>
+    <details className="proj-food__choice"><summary>Categorias alimentares ({selected.size} {selected.size === 1 ? 'escolhida' : 'escolhidas'})</summary><fieldset><legend className="sr-only">Categorias alimentares</legend>
       {categories.length === 0 ? <p className="meta">Nenhuma categoria de despesa cadastrada.</p>
         : <div className="proj-food__categories">{categories.map(category => <label key={category.id}><input type="checkbox" checked={selected.has(category.id)} onChange={() => toggle(category.id)} />{category.path ?? category.name}</label>)}</div>}
-    </fieldset>
+    </fieldset></details>
     <div className="monthly-plan__actions"><button type="button" className="button--primary" disabled={busy || selected.size === 0} onClick={saveDefault}>Salvar provisão</button></div>
     {selected.size === 0 && <p className="meta">Selecione ao menos uma categoria para salvar.</p>}
     <hr />

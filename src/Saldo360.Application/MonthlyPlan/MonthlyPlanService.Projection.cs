@@ -19,34 +19,39 @@ public sealed partial class MonthlyPlanService
         var count = months ?? 6;
         if (count is < 1 or > MaxProjectionMonths) return MonthlyPlanResult<FinancialProjectionDto>.Invalid("months", $"A quantidade de meses deve estar entre 1 e {MaxProjectionMonths}.");
 
+        var currentMonth = new DateOnly(today.Year, today.Month, 1);
+        // Começando num mês futuro, o cálculo parte do mês corrente e só mostra a janela pedida: o mesmo mês tem os mesmos valores em qualquer início ou horizonte.
+        var start = first > currentMonth ? currentMonth : first;
+        var skip = (first.Year - start.Year) * 12 + first.Month - start.Month;
+        if (skip >= MaxProjectionMonths) return MonthlyPlanResult<FinancialProjectionDto>.Invalid("from", $"A projeção alcança {MaxProjectionMonths} meses a partir do mês corrente.");
+        count = Math.Min(count, MaxProjectionMonths - skip);
+
         var all = await accounts.ListAsync(workspaceId, true, ct);
         var allCards = await cardProjection.ComputeWithBillsAsync(workspaceId, today, ct);
         var facts = new List<ScenarioMonthFacts>();
-        var integrated = await IntegratedAsync(workspaceId, userId, first, first.AddMonths(count - 1), today, all, allCards, ct, facts);
+        var integrated = await IntegratedAsync(workspaceId, userId, start, first.AddMonths(count - 1), today, all, allCards, ct, facts);
         if (integrated is not { PfAccountId: { } pfId, PjAccountId: { } pjId }) return MonthlyPlanResult<FinancialProjectionDto>.NotFound;
         var pf = all.First(a => a.Id == pfId);
-        var food = await repository.FoodProvisionAsync(workspaceId, first, first.AddMonths(count - 1), ct);
-        var currentMonth = new DateOnly(today.Year, today.Month, 1);
+        var food = await repository.FoodProvisionAsync(workspaceId, start, first.AddMonths(count - 1), ct);
         // A reserva alimentar é submeta da meta dos cartões: só entra a parte que cabe no espaço da meta (nunca além do teto) e nunca em competência encerrada.
         // Com a provisão de consumo já nas faturas dos cartões (mesma configuração), a reserva alimentar não é somada de novo.
         var cardsCarryProvision = allCards.Any(c => c.Projection.HasConsumptionProvision);
         facts = WithFoodReserve(facts, cardsCarryProvision ? null : food, currentMonth);
-        var ceilings = ProjectionScenarios.Ceilings(facts);
-        var referenceOpening = facts.Count > 0 ? facts[0].Opening : null;
+        var ceilings = ProjectionScenarios.Ceilings(facts, currentMonth);
 
         var current = new List<ProjectionMonthDto>(); var ceiling = new List<ProjectionMonthDto>();
-        for (var i = 0; i < integrated.Months.Count; i++)
+        for (var i = skip; i < integrated.Months.Count; i++)
         {
             var m = integrated.Months[i]; var f = facts[i]; var c = ceilings[i];
-            current.Add(Build(m, f, c, pf, referenceOpening, c.CurrentOpening, c.CurrentClosing, ceilingScenario: false));
-            ceiling.Add(Build(m, f, c, pf, referenceOpening, c.Opening ?? f.Opening, c.Closing, ceilingScenario: true));
+            current.Add(Build(m, f, c, pf, ceilings[skip].CurrentOpening, c.CurrentOpening, c.CurrentClosing, ceilingScenario: false));
+            ceiling.Add(Build(m, f, c, pf, ceilings[skip].Opening, c.Opening ?? f.Opening, c.Closing, ceilingScenario: true));
         }
         var notes = new List<string>();
         if (cardsCarryProvision) notes.Add("ConsumptionProvisionInCards");
         else if (!food.Applicable) notes.Add("FoodProvisionCategoriesNotConfigured");
         else { if (food.CategoriesInferred) notes.Add("FoodCategoriesInferred"); if (!food.AmountConfigured) notes.Add("FoodProvisionDefaultAmount"); notes.Add("FoodKnownFromCategorizedPurchasesOnly"); }
-        if (!cardsCarryProvision && food.Applicable && facts.Any(f => f.Month >= currentMonth && f.CardTarget is null)) notes.Add("FoodProvisionNeedsCardTarget");
-        if (ceilings.Any(x => x.CurrentClosing is { } v && v < 0m)) notes.Add(pf.OverdraftMonthlyRate is null ? "OverdraftChargesNotEstimated" : "OverdraftChargesEstimated");
+        if (!cardsCarryProvision && food.Applicable && facts.Skip(skip).Any(f => f.Month >= currentMonth && f.CardTarget is null)) notes.Add("FoodProvisionNeedsCardTarget");
+        if (ceilings.Skip(skip).Any(x => x.CurrentClosing is { } v && v < 0m)) notes.Add(pf.OverdraftMonthlyRate is null ? "OverdraftChargesNotEstimated" : "OverdraftChargesEstimated");
         return MonthlyPlanResult<FinancialProjectionDto>.Ok(new(Key(first), count, today, pjId, pfId, [new("Current", current), new("Ceilings", ceiling)], notes));
     }
 

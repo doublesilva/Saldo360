@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FinancialProjection, FoodProvision } from '../api/projection'
 import { PlanningHub } from './PlanningHub'
-import { foodProvision, projection } from './projectionFixtures'
+import { foodProvision, projection, projectionMonth } from './projectionFixtures'
 
 beforeEach(() => { vi.setSystemTime(new Date('2026-11-30T15:00:00Z')) })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
@@ -45,21 +45,30 @@ const projectionQueries = (fetchMock: ReturnType<typeof stub>) => calls(fetchMoc
 const open = async (stubs: Stubs = {}) => {
   const fetchMock = stub(stubs)
   render(<PlanningHub workspaceId="w" initialTab="projection" />)
-  await screen.findByLabelText('Indicadores do cenário Atual')
+  await screen.findByRole('img', { name: /Saldo PF no fim de cada mês/ })
   return fetchMock
 }
-const indicators = (name: 'Atual' | 'Tetos') => screen.getByLabelText(`Indicadores do cenário ${name}`)
+const show = (name: 'Já conhecido' | 'Até as metas') => fireEvent.click(screen.getByRole('radio', { name }))
+const row = (month: string) => text(screen.getByRole('button', { name: month }).closest('tr'))
+const detail = (month: string) => {
+  const button = screen.getByRole('button', { name: month })
+  if (button.getAttribute('aria-expanded') === 'false') fireEvent.click(button)
+  return screen.getByRole('region', { name: `Detalhe de ${month}` })
+}
+/** Valor de uma linha do detalhe, pelo rótulo exato. */
+const value = (region: HTMLElement, label: string) => text(within(region).getAllByText(label, { selector: 'dt' })[0].nextElementSibling)
 
 describe('Projeção financeira no Planejamento', () => {
-  it('abre na competência corrente, com 6 meses e os dois cenários comparados, consultando a rota de projeção', async () => {
+  it('abre na competência corrente, com 6 meses, um gráfico, uma tabela e um cenário por vez', async () => {
     const fetchMock = await open()
     const query = projectionQueries(fetchMock)[0]
-    expect(query.get('from')).toMatch(/^\d{4}-\d{2}$/)
+    expect(query.get('from')).toBe('2026-11')
     expect(query.get('months')).toBe('6')
     expect((screen.getByLabelText('Horizonte') as HTMLSelectElement).value).toBe('6')
-    expect((screen.getByLabelText('Cenário') as HTMLSelectElement).value).toBe('both')
-    expect(text(indicators('Atual'))).toContain('Atual')
-    expect(text(indicators('Tetos'))).toContain('Tetos')
+    expect((screen.getByRole('radio', { name: 'Já conhecido' }) as HTMLInputElement).checked).toBe(true)
+    expect(screen.getAllByRole('img')).toHaveLength(1)
+    expect(document.querySelectorAll('.proj-series')).toHaveLength(1)
+    expect(screen.getAllByRole('button', { expanded: false }).filter(button => button.closest('.proj-months'))).toHaveLength(6)
   })
 
   it('a aba Projeção financeira substitui "Seis meses" como principal e a visão antiga e os cenários configuráveis continuam acessíveis', async () => {
@@ -73,100 +82,104 @@ describe('Projeção financeira no Planejamento', () => {
     const fetchMock = await open()
     fireEvent.change(screen.getByLabelText('Horizonte'), { target: { value: String(months) } })
     await waitFor(() => expect(projectionQueries(fetchMock).at(-1)?.get('months')).toBe(String(months)))
-    await waitFor(() => expect(screen.getByLabelText('Mês em detalhe').querySelectorAll('option')).toHaveLength(months))
+    await waitFor(() => expect(document.querySelectorAll('.proj-months__row')).toHaveLength(months))
   })
 
   it('altera a competência inicial e consulta de novo a partir dela', async () => {
     const fetchMock = await open()
-    fireEvent.change(screen.getByLabelText('Competência'), { target: { value: '2027-02' } })
+    fireEvent.change(screen.getByLabelText('Competência inicial'), { target: { value: '2027-02' } })
     await waitFor(() => expect(projectionQueries(fetchMock).at(-1)?.get('from')).toBe('2027-02'))
-    expect(await screen.findByRole('heading', { name: /Detalhamento · Fevereiro de 2027/ })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Fevereiro de 2027' })).toBeTruthy()
   })
 
-  it('compara saldo e utilização do limite dos dois cenários, sem recalcular nada', async () => {
-    await open()
-    expect(text(indicators('Atual'))).toMatch(/Saldo final PF do mês\s*R\$ 500,00/)
-    expect(text(indicators('Tetos'))).toMatch(/Saldo final PF do mês\s*-R\$ 1\.500,00/)
-    expect(text(indicators('Atual'))).toMatch(/Resultado financeiro do mês\s*R\$ 1\.500,00/)
-    expect(text(indicators('Tetos'))).toMatch(/Resultado financeiro do mês\s*-R\$ 500,00/)
-    expect(text(indicators('Atual'))).toMatch(/Limite do cheque especial utilizado\s*R\$ 0,00/)
-    expect(text(indicators('Tetos'))).toMatch(/Limite do cheque especial utilizado\s*R\$ 1\.500,00/)
+  it('troca de cenário mudando os valores do mês, sem nova consulta nem recálculo', async () => {
+    const fetchMock = await open()
+    expect(row('Novembro de 2026')).toMatch(/R\$ 1\.500,00\s*R\$ 500,00\s*R\$ 0,00/)
+    show('Até as metas')
+    expect(row('Novembro de 2026')).toMatch(/-R\$ 500,00\s*-R\$ 1\.500,00\s*R\$ 1\.500,00/)
+    expect(screen.getByRole('img', { name: /Até as metas/ })).toBeTruthy()
+    expect(screen.getByText(/Não soma os juros do uso a mais do limite/)).toBeTruthy()
+    expect(projectionQueries(fetchMock)).toHaveLength(1)
   })
 
   it('mostra recuperação negativa como piora, com valor negativo e aviso', async () => {
     await open()
-    expect(text(indicators('Tetos'))).toMatch(/Recuperação mensal do limite\s*-R\$ 500,00/)
-    expect(text(indicators('Tetos'))).toMatch(/Recuperação acumulada\s*-R\$ 500,00/)
-    expect(text(indicators('Tetos'))).toContain('A utilização do limite aumentou neste mês.')
-    expect(text(indicators('Atual'))).not.toContain('aumentou')
+    expect(text(detail('Novembro de 2026'))).not.toContain('aumentou')
+    show('Até as metas')
+    const month = detail('Novembro de 2026') // o mês aberto continua aberto ao trocar de cenário
+    expect(value(month, 'Recuperação mensal do limite')).toBe('-R$ 500,00')
+    expect(value(month, 'Recuperação acumulada')).toBe('-R$ 500,00')
+    expect(text(month)).toContain('A utilização do limite aumentou neste mês.')
   })
 
   it('mostra saldo positivo e ausência de utilização do limite', async () => {
     await open({ projection: url => projection(url.searchParams.get('from')!, 6, () => ({
       overdraft: { limit: '3000.00', usedStart: '0.00', usedEnd: '0.00', available: '3000.00', monthlyRecovery: '0.00', cumulativeRecovery: '0.00', positiveBalance: '1500.00' },
     })) })
-    expect(text(indicators('Atual'))).toMatch(/Saldo positivo\s*R\$ 1\.500,00/)
-    expect(text(indicators('Atual'))).toMatch(/Limite do cheque especial utilizado\s*R\$ 0,00/)
-    expect(text(indicators('Atual'))).not.toContain('aumentou')
+    const month = detail('Novembro de 2026')
+    expect(value(month, 'Saldo positivo')).toBe('R$ 1.500,00')
+    expect(value(month, 'Limite do cheque especial utilizado')).toBe('R$ 0,00')
+    expect(text(month)).not.toContain('aumentou')
   })
 
   it('apresenta valores nulos como indisponíveis, nunca como R$ 0,00, e sem ponto no gráfico', async () => {
-    await open({ projection: url => projection(url.searchParams.get('from')!, 6, (_competence, _scenario, index) => index === 0
-      ? { overdraft: null, complete: false, quality: ['OverdraftChargesNotEstimated'], pf: { opening: null, entries: '0.00', outsideCardsExpenses: '0.00', outsideCardsComplement: '0.00', cardConsumption: '0.00', cardConsumptionComplement: '0.00', cardPaymentsInCash: '0.00', transfersIn: '0.00', result: null, closing: null } }
+    await open({ projection: url => projection(url.searchParams.get('from')!, 6, (competence, scenario, index) => index === 0
+      ? { overdraft: null, complete: false, quality: ['OverdraftChargesNotEstimated'], pf: { ...projectionMonth(competence, scenario).pf, result: null, closing: null } }
       : {}) })
-    const atual = text(indicators('Atual'))
-    expect(atual).toMatch(/Saldo final PF do mês\s*Indisponível/)
-    expect(atual).toMatch(/Resultado financeiro do mês\s*Indisponível/)
-    expect(atual).toMatch(/Limite do cheque especial utilizado\s*Indisponível/)
-    expect(atual).toContain('Projeção parcial')
-    const balance = screen.getByRole('img', { name: /Evolução do saldo PF/ })
-    expect(balance.querySelectorAll('.proj-series--Current circle')).toHaveLength(5)
+    expect(row('Novembro de 2026').match(/Indisponível/g)).toHaveLength(3)
+    const month = detail('Novembro de 2026')
+    expect(value(month, 'Saldo final PF do mês')).toBe('Indisponível')
+    expect(value(month, 'Limite do cheque especial utilizado')).toBe('Indisponível')
+    expect(text(month)).toContain('Projeção parcial')
+    expect(document.querySelectorAll('.proj-series circle')).toHaveLength(5)
   })
 
   it('agrupa avisos repetidos por código e permite consultar as competências em que ocorrem', async () => {
     await open({ projection: url => ({ ...projection(url.searchParams.get('from')!, 6, (_c, scenario, index) => index >= 3 && scenario === 'Ceilings'
       ? { complete: false, quality: ['CardsCeilingExceeded', 'IncomeReceiptAmbiguous'] } : {}), notes: ['FoodKnownFromCategorizedPurchasesOnly', 'FoodCategoriesInferred', 'OverdraftChargesNotEstimated'] }) })
-    const section = screen.getByRole('region', { name: 'Qualidade dos dados' })
-    expect(text(section).match(/O consumo de cartões já excede o teto/g)).toHaveLength(1)
+    show('Até as metas')
+    const section = screen.getByText('Avisos sobre os dados (5)').closest('details')!
+    expect(text(section).match(/O consumo de cartões já excede a meta/g)).toHaveLength(1)
     expect(text(section)).toContain('Mais de uma competência disputa o mesmo recebimento')
     expect(text(section)).toContain('Projeção parcial · A alimentação já reconhecida considera só compras de cartão com categoria alimentar')
     expect(text(section)).toContain('Informação · As categorias de alimentação foram inferidas pelo nome')
     expect(text(section)).toContain('juros e IOF futuros não são estimados')
     const ceiling = within(section).getAllByText(/Competências \(3\)/)[0]
-    expect(text(ceiling.closest('details'))).toMatch(/Fevereiro de 2027, Março de 2027, Abril de 2027 · somente no cenário Tetos/)
+    expect(text(ceiling.closest('details'))).toMatch(/Fevereiro de 2027, Março de 2027, Abril de 2027/)
+    show('Já conhecido') // os avisos são os do cenário na tela
+    expect(text(document.querySelector('.proj-quality'))).not.toContain('excede a meta')
   })
 
-  it('mostra o detalhamento do mês escolhido, diferenciando consumo de cartão de desembolso bancário', async () => {
+  it('mostra o detalhe na linha do mês, diferenciando consumo de cartão de desembolso bancário', async () => {
     await open()
-    fireEvent.change(screen.getByLabelText('Mês em detalhe'), { target: { value: '2026-12' } })
-    const detail = screen.getByRole('heading', { name: /Detalhamento · Dezembro de 2026/ }).closest('section')!
-    for (const heading of ['Receita PJ', 'Orçamento PF', 'Fluxo de caixa PF', 'Cheque especial']) expect(within(detail).getByRole('heading', { name: heading })).toBeTruthy()
-    const row = (label: string) => text(within(detail).getByRole('rowheader', { name: label }).closest('tr'))
-    expect(row('Repasse PJ → PF projetado')).toContain('R$ 6.000,00')
-    expect(row('Pagamentos de faturas')).toContain('R$ 2.500,00')
-    expect(row('Consumo dos cartões')).toContain('R$ 3.000,00')
-    expect(row('Margem dos cartões')).toContain('R$ 1.500,00')
-    expect(text(detail)).toContain('o consumo do cartão não é desembolso bancário')
+    const month = detail('Dezembro de 2026')
+    expect(month.closest('tr')!.previousElementSibling!.textContent).toContain('dez/26')
+    for (const title of ['Receita PJ', 'Orçamento PF', 'Fluxo de caixa PF', 'Cheque especial']) expect(within(month).getByText(title, { selector: 'summary' })).toBeTruthy()
+    expect(value(month, 'Repasse PJ → PF projetado')).toContain('R$ 6.000,00')
+    expect(value(month, 'Pagamentos de faturas')).toBe('R$ 2.500,00')
+    expect(value(month, 'Consumo dos cartões')).toBe('R$ 3.000,00')
+    expect(value(month, 'Margem dos cartões')).toBe('R$ 1.500,00')
+    expect(text(month)).toContain('o consumo do cartão não é desembolso bancário')
+    fireEvent.click(screen.getByRole('button', { name: 'Dezembro de 2026' }))
+    expect(screen.queryByRole('region', { name: /Detalhe de/ })).toBeNull()
   })
 
-  it('selecionar um mês no gráfico atualiza indicadores e detalhamento', async () => {
+  it('tocar no gráfico abre o mês na tabela; o teclado usa só a tabela', async () => {
     await open()
-    fireEvent.click(screen.getAllByRole('button', { name: 'Selecionar Novembro de 2026' })[0])
-    expect(await screen.findByRole('heading', { name: /Detalhamento · Novembro de 2026/ })).toBeTruthy()
-    expect((screen.getByLabelText('Mês em detalhe') as HTMLSelectElement).value).toBe('2026-11')
+    const areas = document.querySelectorAll('.proj-chart__hit')
+    expect([...areas].every(area => !area.hasAttribute('tabindex'))).toBe(true)
+    fireEvent.click(areas[1])
+    expect(screen.getByRole('region', { name: 'Detalhe de Dezembro de 2026' })).toBeTruthy()
   })
 
-  it('exibe um único cenário quando escolhido', async () => {
-    await open()
-    fireEvent.change(screen.getByLabelText('Cenário'), { target: { value: 'Ceilings' } })
-    expect(screen.queryByLabelText('Indicadores do cenário Atual')).toBeNull()
-    expect(screen.getByLabelText('Indicadores do cenário Tetos')).toBeTruthy()
+  it('avisa quando o período pedido passa do alcance da projeção', async () => {
+    await open({ projection: url => projection(url.searchParams.get('from')!, 4) })
+    expect(screen.getByText(/alcança 36 meses a partir do mês corrente: aqui são 4/)).toBeTruthy()
   })
 
-  it('tem gráficos escaláveis e tabelas contidas, sem larguras fixas que forcem rolagem da página', async () => {
+  it('tem gráfico escalável, sem largura fixa que force rolagem da página', async () => {
     await open()
     for (const svg of document.querySelectorAll('.proj-chart svg')) { expect(svg.getAttribute('viewBox')).toBeTruthy(); expect(svg.getAttribute('width')).toBeNull() }
-    for (const table of document.querySelectorAll('.proj-summary, .proj-detail__table')) expect(table.closest('.monthly-plan__table-wrap')).toBeTruthy()
   })
 
   it('só faz leituras ao abrir e ao mudar filtros: nenhuma alteração financeira', async () => {
@@ -181,7 +194,7 @@ describe('Projeção financeira no Planejamento', () => {
     await Promise.resolve(stub({ projection: url => (attempt++ === 0 ? new Response('{}', { status: 500 }) : projection(url.searchParams.get('from')!, 6)) }))
     render(<PlanningHub workspaceId="w" initialTab="projection" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Tentar novamente' }))
-    expect(await screen.findByLabelText('Indicadores do cenário Atual')).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Novembro de 2026' })).toBeTruthy()
   })
 })
 
@@ -213,7 +226,8 @@ describe('Provisão de alimentação', () => {
       ? { ...foodProvision, amountConfigured: true, monthAmounts: {} }
       : { ...foodProvision, amountConfigured: true, monthAmounts: { [decodeURIComponent(url.pathname.split('/').pop()!)]: '3000.00' } } })
     await screen.findByLabelText('Valor mensal padrão da provisão')
-    const month = (screen.getByLabelText('Mês em detalhe') as HTMLSelectElement).value
+    detail('Dezembro de 2026') // o ajuste vale para o mês aberto
+    const month = '2026-12'
     const input = screen.getByLabelText(/Valor da provisão em/)
     fireEvent.change(input, { target: { value: '3000,00' } })
     fireEvent.click(screen.getByRole('button', { name: 'Ajustar competência' }))

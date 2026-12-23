@@ -609,6 +609,35 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
     }
 
     [Fact]
+    public async Task TheSameMonth_HasTheSameValuesInBothScenarios_WhateverTheStartingMonth()
+    {
+        var s = await ArrangeAsync("proj03-inicio");
+        await JsonAsync(await SaveForecastAsync(s, day: 10));
+        foreach (var (target, amount) in new[] { ("AllCards", 3000m), ("TotalExpenses", 5000m) })
+            await JsonAsync(await SendWithCsrfAsync(HttpMethod.Post, $"{s.Root}/budgets/effective/changes", s.Session, new { competence = Month(ThisMonth), target, mode = "ThisAndNext", action = "Set", amount }));
+
+        var fromNow = await ProjectionAsync(s, 5); var fromPast = await ProjectionAsync(s, 6, ThisMonth.AddMonths(-1)); var fromFuture = await ProjectionAsync(s, 3, ThisMonth.AddMonths(2));
+
+        Assert.True(Num(Scenario(fromNow, "Ceilings")[3], "pf", "closing") < Num(Scenario(fromNow, "Current")[3], "pf", "closing")); // há complemento até as metas
+        Assert.Equal((5, 6, 3), (Scenario(fromNow, "Ceilings").GetArrayLength(), Scenario(fromPast, "Ceilings").GetArrayLength(), Scenario(fromFuture, "Ceilings").GetArrayLength()));
+        foreach (var scenario in new[] { "Current", "Ceilings" })
+            for (var i = 0; i < 5; i++)
+            {
+                var expected = Scenario(fromNow, scenario)[i];
+                var others = i < 2 ? new[] { Scenario(fromPast, scenario)[i + 1] } : [Scenario(fromPast, scenario)[i + 1], Scenario(fromFuture, scenario)[i - 2]];
+                foreach (var other in others)
+                {
+                    Assert.Equal(Text(expected, "competence"), Text(other, "competence"));
+                    foreach (var field in new[] { "opening", "closing", "result" }) Assert.Equal(Text(expected, "pf", field), Text(other, "pf", field));
+                    Assert.Equal(Text(expected, "overdraft", "usedEnd"), Text(other, "overdraft", "usedEnd"));
+                }
+            }
+        // 36 meses é o alcance desde o mês corrente: começando dois meses depois, a janela encolhe em vez de falhar.
+        Assert.Equal(34, (await ProjectionAsync(s, 36, ThisMonth.AddMonths(2))).GetProperty("monthCount").GetInt32());
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(HttpMethod.Get, $"{s.Plan}/projection?months=1&from={Month(ThisMonth.AddMonths(36))}", s.Session)).StatusCode);
+    }
+
+    [Fact]
     public async Task TheProjectionRejectsAHorizonOutsideOneToThirtySixMonths()
     {
         var s = await ArrangeAsync("proj04");

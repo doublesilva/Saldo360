@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react'
-import type { ProjectionMonth, ProjectionScenario } from '../api/projection'
+import { Fragment, type ReactNode } from 'react'
+import type { ProjectionMonth } from '../api/projection'
 import { formatMonthYear } from '../dates'
 import { formatDate, isNegativeDecimal } from '../money'
 import { incomeSourceLabels, money, periodLabels } from './monthlyPlanText'
-import { monthOf, scenarioLabels } from './projectionText'
+import { shortMonth } from './overview/overviewText'
+import { Tag } from './ui/Tag'
 
 /** Valor da API com tom: negativo, positivo ou indisponível (nulo nunca é R$ 0,00). */
 export function Amount({ value, signed = false }: { value: string | null; signed?: boolean }) {
@@ -13,48 +14,27 @@ export function Amount({ value, signed = false }: { value: string | null; signed
 
 const overdraftValue = (month: ProjectionMonth, pick: (value: NonNullable<ProjectionMonth['overdraft']>) => string | null) => month.overdraft ? pick(month.overdraft) : null
 
-/** Indicadores do mês selecionado, um cartão por cenário. Resultado do mês e saldo final acumulado ficam em rótulos distintos. */
-export function ProjectionIndicators({ scenarios, competence }: { scenarios: ProjectionScenario[]; competence: string }) {
-  return <div className="proj-indicators">
-    {scenarios.map(scenario => {
-      const month = monthOf(scenario, competence)
-      if (!month) return null
-      const unavailable = month.overdraft === null
-      return <section key={scenario.name} className={`proj-indicator proj-indicator--${scenario.name}`} aria-label={`Indicadores do cenário ${scenarioLabels[scenario.name]}`}>
-        <h3>{scenarioLabels[scenario.name]}<span className={`proj-badge ${month.complete ? '' : 'proj-badge--partial'}`}>{month.complete ? 'Cobertura completa' : 'Projeção parcial'}</span></h3>
-        <dl>
-          <div><dt>Saldo final PF do mês</dt><dd><Amount value={month.pf.closing} /></dd></div>
-          <div><dt>Resultado financeiro do mês</dt><dd><Amount value={month.pf.result} signed /></dd></div>
-          <div><dt>Limite do cheque especial utilizado</dt><dd><Amount value={overdraftValue(month, value => value.usedEnd)} /></dd></div>
-          <div><dt>Recuperação mensal do limite</dt><dd><Amount value={overdraftValue(month, value => value.monthlyRecovery)} signed /></dd></div>
-          <div><dt>Recuperação acumulada</dt><dd><Amount value={overdraftValue(month, value => value.cumulativeRecovery)} signed /></dd></div>
-          <div><dt>Saldo positivo</dt><dd><Amount value={overdraftValue(month, value => value.positiveBalance)} signed /></dd></div>
-        </dl>
-        {unavailable && <p className="meta">Sem saldo ou limite de cheque especial conhecido para este mês: os indicadores do limite estão indisponíveis.</p>}
-        {month.overdraft && isNegativeDecimal(month.overdraft.monthlyRecovery) && <p className="proj-worse" role="note">A utilização do limite aumentou neste mês.</p>}
-      </section>
-    })}
-  </div>
+/**
+ * Tabela única da projeção (FINUX-58): um mês por linha, no cenário escolhido. O mês abre o detalhe logo abaixo da própria linha; são os mesmos valores do gráfico, em texto.
+ */
+export function ProjectionMonths({ months, selected, onSelect }: { months: ProjectionMonth[]; selected: string | null; onSelect: (competence: string | null) => void }) {
+  return <table className="proj-months">
+    <caption className="sr-only">Resultado, saldo final e cheque especial usado em cada mês. Abra um mês para ver o detalhe.</caption>
+    <thead><tr><th scope="col">Mês</th><th scope="col">Resultado</th><th scope="col">Saldo final</th><th scope="col" className="proj-months__wide">Cheque especial usado</th></tr></thead>
+    <tbody>{months.map(month => { const open = month.competence === selected; const name = formatMonthYear(`${month.competence}-01`)
+      return <Fragment key={month.competence}>
+        <tr className={open ? 'proj-months__row proj-months__row--open' : 'proj-months__row'}>
+          <th scope="row"><button type="button" aria-expanded={open} aria-label={name} onClick={() => onSelect(open ? null : month.competence)}>{shortMonth(month.competence)}</button></th>
+          <td><Amount value={month.pf.result} signed /></td>
+          <td><Amount value={month.pf.closing} /></td>
+          <td className="proj-months__wide"><Amount value={overdraftValue(month, value => value.usedEnd)} /></td>
+        </tr>
+        {open && <tr className="proj-months__detail"><td colSpan={4}><ProjectionDetail month={month} /></td></tr>}
+      </Fragment> })}</tbody>
+  </table>
 }
 
-/** Tabela compacta de todos os meses: os mesmos valores dos gráficos, em texto, com seleção do mês para detalhamento. */
-export function ProjectionSummaryTable({ scenarios, selected, onSelect }: { scenarios: ProjectionScenario[]; selected: string; onSelect: (competence: string) => void }) {
-  const months = scenarios[0]?.months ?? []
-  return <div className="monthly-plan__table-wrap">
-    <table className="monthly-plan__table monthly-plan__table--months proj-summary">
-      <caption className="sr-only">Saldo PF e cheque especial no fechamento de cada mês, por cenário</caption>
-      <thead><tr><th scope="col">Indicador</th>{months.map(month => <th scope="col" key={month.competence} aria-current={month.competence === selected || undefined}>
-        <button type="button" className="proj-month-button" aria-pressed={month.competence === selected} onClick={() => onSelect(month.competence)}>{formatMonthYear(`${month.competence}-01`)}</button>
-        <small>{periodLabels[month.periodKind]}</small></th>)}</tr></thead>
-      <tbody>{scenarios.flatMap(scenario => [
-        <tr key={`${scenario.name}-closing`}><th scope="row">{scenarioLabels[scenario.name]} · Saldo final PF</th>{scenario.months.map(month => <td key={month.competence}><Amount value={month.pf.closing} /></td>)}</tr>,
-        <tr key={`${scenario.name}-used`}><th scope="row">{scenarioLabels[scenario.name]} · Cheque especial usado</th>{scenario.months.map(month => <td key={month.competence}><Amount value={overdraftValue(month, value => value.usedEnd)} /></td>)}</tr>,
-      ])}</tbody>
-    </table>
-  </div>
-}
-
-type Row = { label: string; cell: (month: ProjectionMonth) => ReactNode; note?: string }
+type Row = { label: string; cell: (month: ProjectionMonth) => ReactNode }
 type Section = { title: string; rows: Row[]; footnote?: string }
 
 const cash = (pick: (month: ProjectionMonth) => string | null, signed = false) => (month: ProjectionMonth) => <Amount value={pick(month)} signed={signed} />
@@ -74,16 +54,16 @@ const sections: Section[] = [
     { label: 'Repasse PJ → PF previsto', cell: cash(m => m.transfers.plannedPjToPf) },
     { label: 'Repasse PJ → PF realizado', cell: cash(m => m.transfers.realizedPjToPf) },
   ] },
-  { title: 'Orçamento PF', footnote: 'Consumo no cartão é orçamento da competência da fatura; ele só sai da conta no vencimento. A provisão de alimentação (diferença ainda não reconhecida na fatura) está dentro do complemento de consumo dos cartões, que nos Tetos também contém o complemento até o teto.', rows: [
+  { title: 'Orçamento PF', footnote: 'Consumo no cartão é orçamento da competência da fatura; ele só sai da conta no vencimento. A provisão de alimentação (diferença ainda não reconhecida na fatura) está na linha da provisão, que no cenário até as metas também traz o gasto ainda livre.', rows: [
     { label: 'Despesas fora dos cartões', cell: cash(m => m.pf.outsideCardsExpenses) },
-    { label: 'Complemento fora dos cartões (Tetos)', cell: cash(m => m.pf.outsideCardsComplement) },
+    { label: 'Ainda livre até a meta, fora dos cartões', cell: cash(m => m.pf.outsideCardsComplement) },
     { label: 'Consumo dos cartões', cell: cash(m => m.pf.cardConsumption) },
-    { label: 'Complemento do consumo dos cartões (provisão de alimentação e Tetos)', cell: cash(m => m.pf.cardConsumptionComplement) },
-    { label: 'Teto dos cartões', cell: cash(m => m.budget.cardTarget) },
+    { label: 'Provisão de alimentação e gasto ainda livre até a meta dos cartões', cell: cash(m => m.pf.cardConsumptionComplement) },
+    { label: 'Meta dos cartões', cell: cash(m => m.budget.cardTarget) },
     { label: 'Cartões projetados', cell: cash(m => m.budget.cardProjected) },
     { label: 'Margem dos cartões', cell: cash(m => m.budget.cardMargin) },
     { label: 'Excesso nos cartões', cell: cash(m => m.budget.cardExcess) },
-    { label: 'Teto fora dos cartões', cell: cash(m => m.budget.outsideTarget) },
+    { label: 'Meta fora dos cartões', cell: cash(m => m.budget.outsideTarget) },
     { label: 'Fora dos cartões projetado', cell: cash(m => m.budget.outsideProjected) },
     { label: 'Margem fora dos cartões', cell: cash(m => m.budget.outsideMargin) },
     { label: 'Excesso fora dos cartões', cell: cash(m => m.budget.outsideExcess) },
@@ -108,24 +88,28 @@ const sections: Section[] = [
   ] },
 ]
 
-/** Detalhamento do mês selecionado: um bloco por assunto e uma coluna por cenário visível. Os valores são os da API. */
-export function ProjectionDetail({ scenarios, competence }: { scenarios: ProjectionScenario[]; competence: string }) {
-  const title = formatMonthYear(`${competence}-01`)
-  return <section className="proj-detail" aria-labelledby="proj-detail-title">
-    <h3 id="proj-detail-title">Detalhamento · {title}</h3>
-    {sections.map(section => <div key={section.title} className="monthly-plan__section">
-      <h4>{section.title}</h4>
-      <div className="monthly-plan__table-wrap" role="region" aria-label={`${section.title} de ${title}`} tabIndex={0}>
-        <table className="monthly-plan__table proj-detail__table">
-          <caption className="sr-only">{section.title} de {title}</caption>
-          <thead><tr><th scope="col">Item</th>{scenarios.map(scenario => <th scope="col" key={scenario.name}>{scenarioLabels[scenario.name]}</th>)}</tr></thead>
-          <tbody>{section.rows.map(row => <tr key={row.label}><th scope="row">{row.label}</th>{scenarios.map(scenario => {
-            const month = monthOf(scenario, competence)
-            return <td key={scenario.name} data-label={scenarioLabels[scenario.name]}>{month ? row.cell(month) : '—'}</td>
-          })}</tr>)}</tbody>
-        </table>
-      </div>
+/** Indicadores do limite no mês: o resto do detalhe fica recolhido por assunto. */
+const summary: Row[] = [
+  { label: 'Saldo final PF do mês', cell: cash(m => m.pf.closing) },
+  { label: 'Limite do cheque especial utilizado', cell: m => <Amount value={overdraftValue(m, value => value.usedEnd)} /> },
+  { label: 'Recuperação mensal do limite', cell: m => <Amount value={overdraftValue(m, value => value.monthlyRecovery)} signed /> },
+  { label: 'Recuperação acumulada', cell: m => <Amount value={overdraftValue(m, value => value.cumulativeRecovery)} signed /> },
+]
+
+const Rows = ({ rows, month }: { rows: Row[]; month: ProjectionMonth }) =>
+  <dl className="proj-rows">{rows.map(row => <div key={row.label}><dt>{row.label}</dt><dd>{row.cell(month)}</dd></div>)}</dl>
+
+/** Detalhe de um mês, no cenário escolhido. Os valores são os da API. */
+function ProjectionDetail({ month }: { month: ProjectionMonth }) {
+  const title = formatMonthYear(`${month.competence}-01`)
+  return <section className="proj-detail" aria-label={`Detalhe de ${title}`}>
+    <p className="proj-detail__title"><strong>{title}</strong> <span className="meta">{periodLabels[month.periodKind]}</span> {!month.complete && <Tag tone="warning">Projeção parcial</Tag>}</p>
+    <Rows rows={summary} month={month} />
+    {month.overdraft === null && <p className="meta">Sem saldo ou limite de cheque especial conhecido para este mês: os indicadores do limite estão indisponíveis.</p>}
+    {month.overdraft && isNegativeDecimal(month.overdraft.monthlyRecovery) && <p className="proj-worse" role="note">A utilização do limite aumentou neste mês.</p>}
+    {sections.map(section => <details key={section.title}><summary>{section.title}</summary>
+      <Rows rows={section.rows} month={month} />
       {section.footnote && <p className="meta">{section.footnote}</p>}
-    </div>)}
+    </details>)}
   </section>
 }

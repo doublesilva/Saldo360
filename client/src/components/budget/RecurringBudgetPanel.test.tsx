@@ -64,12 +64,12 @@ describe('Orçamento padrão (T12.1)', () => {
     expect(calls.every(call => call.method === 'GET')).toBe(true)
   })
 
-  it('sem nenhuma configuração, diz que não há orçamento padrão e que o total é necessário para os Tetos', async () => {
+  it('sem nenhuma configuração, diz que não há orçamento padrão e que o total é necessário para a projeção até as metas', async () => {
     stub({ budget: budget({ standardConfigured: false, outsideCardsTarget: null, warnings: ['BudgetNotConfigured', 'TotalExpensesRequiredForCeilings'],
       targets: [target({ target: 'TotalExpenses' }), target({ target: 'AllCards' }), target({ target: 'FixedExpenses' })] }) })
     draw()
     expect(await screen.findByText(/Nenhum orçamento padrão configurado/)).not.toBeNull()
-    expect(screen.getByText(/Defina o total de despesas para o cenário Tetos operar plenamente/)).not.toBeNull()
+    expect(screen.getByText(/Defina o total de despesas para a projeção até as metas funcionar por inteiro/)).not.toBeNull()
     expect(text(await row('Todos os cartões'))).toContain('Sem meta configurada')
   })
 
@@ -156,7 +156,7 @@ describe('Orçamento padrão (T12.1)', () => {
     await within(group).findByText(/Todos os cartões · R\$ 4\.200,00/)
     expect(text(group)).toContain('A meta de despesas fixas não equivale à meta fora dos cartões.')
     expect(text(group)).toContain('Metas de categorias podem estar contidas na meta dos cartões')
-    expect(text(group)).toContain('O total de despesas precisa estar definido para o cenário Tetos operar plenamente.')
+    expect(text(group)).toContain('O total de despesas precisa estar definido para a projeção até as metas funcionar por inteiro.')
     expect(calls.find(call => call.url.pathname.endsWith('/effective/reference'))!.url.searchParams.get('source')).toBe('2026-11')
     fireEvent.click(within(group).getByLabelText(/Despesas fixas · R\$ 3\.000,00/)) // desmarca
     fireEvent.click(within(group).getByRole('button', { name: /Aplicar como padrão a partir de 12\/2026/ }))

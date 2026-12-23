@@ -1,14 +1,12 @@
-import type { ProjectionMonth, ProjectionScenario, ProjectionScenarioName } from '../api/projection'
+import type { ProjectionScenario, ProjectionScenarioName } from '../api/projection'
 import { dataReasonText, explainReasons } from './dataQualityText'
 
 /** Textos da projeção financeira (Entrega 3). Só apresentação: nenhum número é calculado aqui. */
-export const scenarioLabels: Record<ProjectionScenarioName, string> = { Current: 'Atual', Ceilings: 'Tetos' }
+export const scenarioLabels: Record<ProjectionScenarioName, string> = { Current: 'Já conhecido', Ceilings: 'Até as metas' }
 export const scenarioHints: Record<ProjectionScenarioName, string> = {
-  Current: 'O que o sistema já conhece: previsto, recorrências, parcelas, faturas, receita PJ e repasse.',
-  Ceilings: 'Parte do Atual e completa cada competência até os tetos de cartões e de fora dos cartões; o que já excede o teto é preservado.',
+  Current: 'Só o que o sistema já conhece: previsões, recorrências, parcelas, faturas, receita PJ e repasse.',
+  Ceilings: 'Gastando em cada mês até as metas de cartões e de fora dos cartões. Não soma os juros do uso a mais do limite, que a Visão Geral inclui.',
 }
-export type ScenarioMode = 'both' | ProjectionScenarioName
-export const modeLabels: Record<ScenarioMode, string> = { both: 'Comparar Atual e Tetos', Current: 'Somente Atual', Ceilings: 'Somente Tetos' }
 
 /** Gravidade do aviso: `limit` não invalida a projeção (é um limite conhecido); `partial` a torna parcial e nunca garantida. */
 export interface QualityMessage { text: string; severity: 'partial' | 'info' }
@@ -20,11 +18,11 @@ export const projectionQualityText: Record<string, QualityMessage> = {
   ConsumptionProvisionInCards: { severity: 'info', text: 'A provisão de consumo dos cartões já está nas faturas previstas (valor configurado menos as compras novas já lançadas ou pendentes) e não é somada de novo.' },
   FoodProvisionEstimated: { severity: 'info', text: 'Inclui provisão de alimentação estimada no cartão (apenas a diferença ainda não reconhecida na fatura).' },
   OverdraftChargesNotEstimated: { severity: 'partial', text: 'Há uso projetado do cheque especial: juros e IOF futuros não são estimados e não estão no saldo. Não são zero, estão desconhecidos. Para estimá-los, informe a taxa do cheque especial em Contas.' },
-  OverdraftChargesEstimated: { severity: 'info', text: 'Os juros e o IOF do cheque especial são estimados pela taxa cadastrada na conta e já estão no saldo. No cenário Tetos, o custo do uso adicional do limite não é somado.' },
-  CeilingTargetsNotDefined: { severity: 'partial', text: 'Os tetos (metas de cartões e total do orçamento) não estão definidos: o cenário Tetos não complementa nada neste mês.' },
-  CardsCeilingExceeded: { severity: 'info', text: 'O consumo de cartões já excede o teto: o excesso é preservado, não reduzido.' },
+  OverdraftChargesEstimated: { severity: 'info', text: 'Os juros e o IOF do cheque especial são estimados pela taxa cadastrada na conta e já estão no saldo. No cenário até as metas, o custo do uso a mais do limite não é somado.' },
+  CeilingTargetsNotDefined: { severity: 'partial', text: 'As metas de cartões e do total do orçamento não estão definidas: o cenário até as metas fica igual ao já conhecido neste mês.' },
+  CardsCeilingExceeded: { severity: 'info', text: 'O consumo de cartões já excede a meta: o excesso é preservado, não reduzido.' },
   IncomeReceiptExceedsForecast: { severity: 'info', text: dataReasonText.IncomeReceiptExceedsForecast },
-  OutsideCardsCeilingExceeded: { severity: 'info', text: 'As despesas fora dos cartões já excedem o teto: o excesso é preservado, não reduzido.' },
+  OutsideCardsCeilingExceeded: { severity: 'info', text: 'As despesas fora dos cartões já excedem a meta: o excesso é preservado, não reduzido.' },
 }
 
 export function qualityMessage(code: string): QualityMessage {
@@ -49,5 +47,3 @@ export function generalNotes(notes: readonly string[], groups: readonly QualityG
   const covered = new Set(groups.map(group => group.code))
   return notes.filter(code => !covered.has(code)).map(code => ({ code, message: qualityMessage(code), competences: [], scenarios: [] }))
 }
-
-export const monthOf = (scenario: ProjectionScenario | undefined, competence: string): ProjectionMonth | undefined => scenario?.months.find(month => month.competence === competence)

@@ -1,22 +1,24 @@
 import { useEffect, useMemo, useState } from 'react'
-import { getFinancialProjection, PROJECTION_HORIZONS, type FinancialProjection, type ProjectionHorizon } from '../api/projection'
+import { getFinancialProjection, PROJECTION_HORIZONS, type FinancialProjection, type ProjectionHorizon, type ProjectionScenarioName } from '../api/projection'
 import { formatMonthYear } from '../dates'
+import { CompetenceInput } from './CompetenceInput'
 import { FoodProvisionSettings } from './FoodProvisionSettings'
 import { IncomeForecastEditor } from './IncomeForecastEditor'
 import { OperationalError, OperationalLoading } from './OperationalFeedback'
-import { BalanceChart, OverdraftChart } from './ProjectionCharts'
-import { ProjectionDetail, ProjectionIndicators, ProjectionSummaryTable } from './ProjectionPanels'
-import { generalNotes, groupQuality, modeLabels, scenarioHints, scenarioLabels, type ScenarioMode } from './projectionText'
+import { BalanceChart } from './ProjectionCharts'
+import { ProjectionMonths } from './ProjectionPanels'
+import { Segmented } from './ui/Segmented'
+import { generalNotes, groupQuality, scenarioHints, scenarioLabels } from './projectionText'
 
 type Load = { key: string; state: 'loading' } | { key: string; state: 'error'; error: unknown } | { key: string; state: 'loaded'; data: FinancialProjection }
 
 /**
- * Projeção financeira (Entrega 3): saldo PF e uso do cheque especial ao fim de cada mês, nos cenários automáticos Atual e Tetos (não confundir com os
- * "Cenários" configuráveis). Consome `monthly-plan/projection`; o navegador só apresenta os valores e nunca grava nada ao consultar.
+ * Projeção financeira: um gráfico e uma tabela do saldo PF ao fim de cada mês, um cenário por vez (FINUX-58). Os cenários são automáticos (só o já conhecido ou gastando
+ * até as metas), não os "Cenários" configuráveis. Consome `monthly-plan/projection`; o navegador só apresenta os valores e nunca grava nada ao consultar.
  */
-export function FinancialProjectionView({ workspaceId, from, refreshKey }: { workspaceId: string; from: string; refreshKey: number }) {
+export function FinancialProjectionView({ workspaceId, from, onFrom, refreshKey }: { workspaceId: string; from: string; onFrom: (competence: string) => void; refreshKey: number }) {
   const [horizon, setHorizon] = useState<ProjectionHorizon>(6)
-  const [mode, setMode] = useState<ScenarioMode>('both')
+  const [name, setName] = useState<ProjectionScenarioName>('Current')
   const [picked, setPicked] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
   const key = `${workspaceId}|${from}|${horizon}|${refreshKey}|${reload}`
@@ -35,59 +37,44 @@ export function FinancialProjectionView({ workspaceId, from, refreshKey }: { wor
   const [last, setLast] = useState<FinancialProjection | null>(null)
   useEffect(() => { if (data) setLast(data) }, [data])
   const shown = data ?? last
-  const scenarios = useMemo(() => (shown?.scenarios ?? []).filter(scenario => mode === 'both' || scenario.name === mode), [shown, mode])
-  const months = shown?.scenarios[0]?.months ?? []
-  const selected = picked && months.some(month => month.competence === picked) ? picked : months[0]?.competence ?? from
-  const groups = useMemo(() => groupQuality(scenarios), [scenarios])
+  const scenario = shown?.scenarios.find(item => item.name === name)
+  const selected = picked && scenario?.months.some(month => month.competence === picked) ? picked : null
+  const groups = useMemo(() => groupQuality(scenario ? [scenario] : []), [scenario])
   const notes = useMemo(() => generalNotes(shown?.notes ?? [], groups), [shown, groups])
   const partial = [...groups, ...notes].some(group => group.message.severity === 'partial')
 
   return <div className="monthly-plan proj">
-    <div className="planning-hub__filters" role="group" aria-label="Filtros da projeção">
+    <div className="proj-filters" role="group" aria-label="Filtros da projeção">
+      <label>A partir de<CompetenceInput value={from} onChange={onFrom} label="Competência inicial" /></label>
       <label>Horizonte
         <select aria-label="Horizonte" value={horizon} onChange={event => setHorizon(Number(event.target.value) as ProjectionHorizon)}>
           {PROJECTION_HORIZONS.map(value => <option key={value} value={value}>{value} meses</option>)}
         </select></label>
-      <label>Cenário
-        <select aria-label="Cenário" value={mode} onChange={event => setMode(event.target.value as ScenarioMode)}>
-          {(Object.keys(modeLabels) as ScenarioMode[]).map(value => <option key={value} value={value}>{modeLabels[value]}</option>)}
-        </select></label>
-      <label>Mês em detalhe
-        <select aria-label="Mês em detalhe" value={selected} onChange={event => setPicked(event.target.value)} disabled={months.length === 0}>
-          {months.map(month => <option key={month.competence} value={month.competence}>{formatMonthYear(`${month.competence}-01`)}</option>)}
-        </select></label>
+      <Segmented label="Cenário" options={[['Current', scenarioLabels.Current], ['Ceilings', scenarioLabels.Ceilings]]} value={name} onChange={setName} />
     </div>
 
     {!shown && visible.state === 'loading' && <OperationalLoading>Carregando a projeção financeira…</OperationalLoading>}
     {visible.state === 'error' && <OperationalError error={visible.error} onRetry={() => setReload(value => value + 1)} />}
 
-    {shown && <div className={visible.state === 'loading' ? 'ov-stale' : undefined} aria-busy={visible.state === 'loading' || undefined}>
-      <p className="meta">{formatMonthYear(`${shown.from}-01`)} · {shown.monthCount} meses · posição em {shown.referenceDate.split('-').reverse().join('/')}. Cenários automáticos, só leitura: nada é gravado nem executado.</p>
-      <ul className="proj-scenario-hints">{scenarios.map(scenario => <li key={scenario.name}><strong>{scenarioLabels[scenario.name]}:</strong> {scenarioHints[scenario.name]}</li>)}</ul>
-      {partial && <p className="notice notice--warning" role="note">Projeção parcial: há avisos abaixo. Os valores mostram só o que o sistema conhece e não são garantidos.</p>}
+    {shown && scenario && <div className={visible.state === 'loading' ? 'ov-stale proj-body' : 'proj-body'} aria-busy={visible.state === 'loading' || undefined}>
+      <p className="meta">{scenarioHints[name]}</p>
+      {partial && <p className="notice notice--warning" role="note">Projeção parcial: os valores mostram só o que o sistema conhece. Veja os avisos no fim da página.</p>}
+      <BalanceChart scenario={scenario} selected={selected} onSelect={setPicked} />
+      <ProjectionMonths months={scenario.months} selected={selected} onSelect={setPicked} />
+      <p className="meta">Posição em {shown.referenceDate.split('-').reverse().join('/')}. Só leitura: nada é gravado nem executado.{shown.monthCount < horizon ? ` A projeção alcança 36 meses a partir do mês corrente: aqui são ${shown.monthCount}.` : ''}</p>
 
-      <ProjectionIndicators scenarios={scenarios} competence={selected} />
-      <div className="proj-charts">
-        <BalanceChart scenarios={scenarios} selected={selected} onSelect={setPicked} />
-        <OverdraftChart scenarios={scenarios} selected={selected} onSelect={setPicked} />
-      </div>
-      <ProjectionSummaryTable scenarios={scenarios} selected={selected} onSelect={setPicked} />
-      <ProjectionDetail scenarios={scenarios} competence={selected} />
-
-      <section aria-labelledby="proj-quality-title" className="proj-quality">
-        <h3 id="proj-quality-title">Qualidade dos dados</h3>
-        {groups.length + notes.length === 0 ? <p className="meta">Nenhum aviso: a cobertura é completa para o horizonte consultado.</p>
-          : <ul className="plan-card__notes">
+      {groups.length + notes.length === 0 ? <p className="meta">Nenhum aviso: a cobertura é completa para o período consultado.</p>
+        : <details className="proj-block proj-quality"><summary>Avisos sobre os dados ({groups.length + notes.length})</summary>
+          <ul className="plan-card__notes">
             {[...groups, ...notes].map(group => <li key={group.code} data-severity={group.message.severity}>
               <strong>{group.message.severity === 'partial' ? 'Projeção parcial · ' : 'Informação · '}</strong>{group.message.text}
               {group.competences.length > 0 && <details><summary>Competências ({group.competences.length})</summary>
-                <p className="meta">{group.competences.map(competence => formatMonthYear(`${competence}-01`)).join(', ')}{group.scenarios.length === 1 ? ` · somente no cenário ${scenarioLabels[group.scenarios[0]]}` : ''}</p></details>}
+                <p className="meta">{group.competences.map(competence => formatMonthYear(`${competence}-01`)).join(', ')}</p></details>}
             </li>)}
-          </ul>}
-      </section>
+          </ul></details>}
     </div>}
 
-    <FoodProvisionSettings workspaceId={workspaceId} competence={selected} onSaved={() => setReload(value => value + 1)} />
+    <FoodProvisionSettings workspaceId={workspaceId} competence={selected ?? from} onSaved={() => setReload(value => value + 1)} />
     <IncomeForecastEditor workspaceId={workspaceId} from={from} onChanged={() => setReload(value => value + 1)} />
   </div>
 }

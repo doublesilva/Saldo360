@@ -42,7 +42,6 @@ export function PlanningHub({ workspaceId, refreshKey = 0, onChanged, initialTab
   const value = scope.kind === 'account' ? `account:${scope.accountId}` : scope.kind
   const primaryName = choices?.primaryAccountName
   const filters = tab === 'monthly' || tab === 'six' || tab === 'scenarios'
-  const startOnly = tab === 'projection' || tab === 'calendar'
   const recovery = tab === 'six' && recoveryScope?.kind === 'account' && scope.kind === 'account' && scope.accountId === recoveryScope.accountId
   const report = useRef(onStateChange)
   useEffect(() => { report.current = onStateChange })
@@ -70,13 +69,13 @@ export function PlanningHub({ workspaceId, refreshKey = 0, onChanged, initialTab
       </label>
     </div>}
     {notice && <p role="status" className="meta planning-hub__notice">{notice}</p>}
-    {startOnly && <div className="planning-hub__filters"><label>{tab === 'projection' ? 'Competência inicial' : 'Competência'}<CompetenceInput value={competence} onChange={setCompetence} /></label></div>}
+    {tab === 'calendar' && <div className="planning-hub__filters"><label>Competência<CompetenceInput value={competence} onChange={setCompetence} /></label></div>}
     <TabPanel idPrefix="planning" value={tab}>
       {tab === 'monthly' && <MonthlyPlanView workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey + version} onScope={setChoices} onChanged={changed} onNavigateToBudgets={onNavigateToBudgets} />}
       {tab === 'six' && <SixMonthPlanView workspaceId={workspaceId} from={competence} scope={scope} refreshKey={refreshKey + version} onScope={setChoices} showRecovery={recovery} />}
-      {tab === 'projection' && <FinancialProjectionView workspaceId={workspaceId} from={competence} refreshKey={refreshKey + version} />}
+      {tab === 'projection' && <FinancialProjectionView workspaceId={workspaceId} from={competence} onFrom={setCompetence} refreshKey={refreshKey + version} />}
       {tab === 'calendar' && <WorkingCalendarView workspaceId={workspaceId} competence={competence} />}
-      {tab === 'scenarios' && <><OverdraftExitPlanCard key={`${workspaceId}:${value}:${refreshKey}`} workspaceId={workspaceId} scope={scope} /><FinancialSimulator key={`${workspaceId}:${competence}:${value}:${refreshKey}`} workspaceId={workspaceId} competence={competence} scope={scope} /><p className="meta" role="note">Cenários configuráveis: simulações que você monta manualmente. Não são os cenários automáticos Atual e Tetos da Projeção financeira.</p><FinancialPlanning workspaceId={workspaceId} refreshKey={refreshKey} /></>}
+      {tab === 'scenarios' && <><OverdraftExitPlanCard key={`${workspaceId}:${value}:${refreshKey}`} workspaceId={workspaceId} scope={scope} /><FinancialSimulator key={`${workspaceId}:${competence}:${value}:${refreshKey}`} workspaceId={workspaceId} competence={competence} scope={scope} /><p className="meta" role="note">Cenários configuráveis: simulações que você monta manualmente. Não são os cenários automáticos da Projeção financeira.</p><FinancialPlanning workspaceId={workspaceId} refreshKey={refreshKey} /></>}
     </TabPanel>
   </section>
 }

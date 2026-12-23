@@ -114,6 +114,17 @@ public sealed class ProjectionScenariosTests
         Assert.True(Last(0m) < april);               // sem espaço em maio, somam
     }
 
+    [Fact]
+    public void AClosedMonthIsNotCompletedUpToTheTargets_SoTheCurrentMonthDoesNotDependOnTheStart()
+    {
+        var closed = Facts(11, 10000m, 9000m, 3200m, 6000m, payMonth: 12); var current = Facts(12, 9000m, 8000m, 5000m, 6500m);
+        var months = ProjectionScenarios.Ceilings([closed, current], new DateOnly(current.Month.Year, 12, 1));
+
+        Assert.Equal((0m, 0m, 9000m), (months[0].OutsideComplement, months[0].CardComplement, months[0].Closing));
+        Assert.Equal(ProjectionScenarios.Ceilings([current], current.Month)[0].Closing, months[1].Closing);
+        Assert.True(months[1].Closing < 8000m); // o corrente continua sendo completado
+    }
+
     // ---- FINUX-61: plano de saída do cheque especial --------------------------------------------------------------------------------------------------
 
     private static List<BalancePathDay> Balances(DateOnly from, DateOnly through, Func<DateOnly, decimal> balance) =>

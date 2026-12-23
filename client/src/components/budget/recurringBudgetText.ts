@@ -25,7 +25,7 @@ export const targetHint: Record<string, string> = {
 
 export const warningText: Record<string, string> = {
   BudgetNotConfigured: 'Nenhum orçamento padrão configurado. Defina as metas uma vez e os próximos meses as herdam.',
-  TotalExpensesRequiredForCeilings: 'Defina o total de despesas para o cenário Tetos operar plenamente.',
+  TotalExpensesRequiredForCeilings: 'Defina o total de despesas para a projeção até as metas funcionar por inteiro.',
   TotalBelowCards: 'O total de despesas está menor que a meta dos cartões.',
   OverlappingCategories: 'Há meta de uma categoria e de uma subcategoria dela no mesmo mês: o gasto seria contado duas vezes.',
 }
@@ -33,7 +33,7 @@ export const warningText: Record<string, string> = {
 export const referenceWarning: Record<string, string> = {
   FixedExpensesNotOutsideCards: 'A meta de despesas fixas não equivale à meta fora dos cartões.',
   CategoriesMayBeInsideCards: 'Metas de categorias podem estar contidas na meta dos cartões e não se somam ao total.',
-  TotalExpensesRequiredForCeilings: 'O total de despesas precisa estar definido para o cenário Tetos operar plenamente.',
+  TotalExpensesRequiredForCeilings: 'O total de despesas precisa estar definido para a projeção até as metas funcionar por inteiro.',
 }
 
 export const actionText: Record<string, string> = { Set: 'Definida', Remove: 'Retirada', Restore: 'Restaurada ao padrão' }

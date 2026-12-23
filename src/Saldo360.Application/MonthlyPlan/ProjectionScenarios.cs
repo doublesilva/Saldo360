@@ -42,7 +42,8 @@ public static class ProjectionScenarios
     /// pagamento da fatura (compra no cartão reduz o orçamento na competência da fatura, mas o saldo só cai no pagamento). Meta fora dos cartões = total − cartões. Sem metas definidas,
     /// nada é complementado e o mês é sinalizado (<c>TargetsDefined</c> falso), nunca tratado como meta zero.
     /// </summary>
-    public static IReadOnlyList<CeilingMonth> Ceilings(IReadOnlyList<ScenarioMonthFacts> months)
+    /// <param name="currentMonth">Mês corrente: os anteriores já encerraram e não são completados até a meta. Nulo = nenhum mês encerrado.</param>
+    public static IReadOnlyList<CeilingMonth> Ceilings(IReadOnlyList<ScenarioMonthFacts> months, DateOnly? currentMonth = null)
     {
         var cash = months.ToDictionary(m => m.Month, _ => 0m); var foodCash = months.ToDictionary(m => m.Month, _ => 0m);
         var computed = new List<(ScenarioMonthFacts Facts, decimal? OutsideTarget, decimal OutsideComplement, decimal OutsideExcess, decimal CardComplement, decimal CardExcess, bool Defined)>();
@@ -52,6 +53,7 @@ public static class ProjectionScenarios
             decimal? outsideTarget = defined ? Math.Max(0m, m.TotalTarget!.Value - m.CardTarget!.Value) : null;
             var (outsideComplement, outsideExcess) = outsideTarget is { } ot ? Complement(ot, m.OutsideKnown) : (0m, 0m);
             var (cardComplement, cardExcess) = m.CardTarget is { } ct ? Complement(ct, m.CardProjected + m.FoodComplement) : (0m, 0m); // a provisão de alimentação já está dentro do teto dos cartões
+            if (m.Month < currentMonth) { outsideComplement = 0m; cardComplement = 0m; }
             computed.Add((m, outsideTarget, outsideComplement, outsideExcess, cardComplement, cardExcess, defined));
             if (cash.ContainsKey(m.Month)) cash[m.Month] += outsideComplement;
             var payment = m.CardPaymentMonth ?? m.Month.AddMonths(1);
