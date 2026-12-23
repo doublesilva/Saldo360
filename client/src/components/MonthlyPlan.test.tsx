@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MonthlyPlan, PlanHistoryEntry, SixMonthPlan, WorkingDays } from '../api/monthlyPlan'
 import { PlanningHub } from './PlanningHub'
+import { WorkingCalendarView } from './WorkingCalendarView'
 import { FinancialSimulator } from './FinancialSimulator'
 import { emptyMonthlyPlan, monthlyPlan, sixMonths, workingDays } from './monthlyPlanFixtures'
 
@@ -421,7 +422,7 @@ describe('PlanningHub — projeção de uma conta', () => {
     const labels = ['Outubro de 2026', 'Novembro de 2026', 'Dezembro de 2026', 'Janeiro de 2027'].map(name => value(detail(name), 'Cobertura das obrigações cadastradas'))
     expect(labels).toEqual(['Compromissos cobertos', 'Depende de crédito', 'Insuficiência projetada', 'Dados insuficientes'])
     expect(text(detail('Dezembro de 2026'))).toContain('O saldo passa do limite do cheque especial. Conta: Conta B.')
-    expect(text(detail('Janeiro de 2027'))).toContain('cadastre o limite em Contas')
+    expect(text(detail('Janeiro de 2027'))).toContain('cadastre o limite em Configurações')
     expect(text(detail('Outubro de 2026'))).toContain('Nada sinaliza risco neste mês.')
   })
 
@@ -434,9 +435,7 @@ describe('PlanningHub — projeção de uma conta', () => {
 describe('PlanningHub — calendário de dias úteis e cenários', () => {
   it('mostra a contagem de dias úteis do backend e os dias cadastrados', async () => {
     stub()
-    render(<PlanningHub workspaceId="w" />)
-    await screen.findByRole('article', { name: 'Receitas: planejado, projetado e realizado' })
-    fireEvent.click(screen.getByRole('tab', { name: 'Dias úteis' }))
+    render(<WorkingCalendarView workspaceId="w" competence="2026-10" />)
 
     const counts = await screen.findByLabelText('Contagem de dias do mês')
     expect(text(counts)).toMatch(/Dias úteis\s*20/)
@@ -453,9 +452,7 @@ describe('PlanningHub — calendário de dias úteis e cenários', () => {
     vi.useFakeTimers({ toFake: ['Date'] }) // o campo Data é limitado ao mês corrente; fixa o mês em 2026-10 como nos dados simulados
     vi.setSystemTime(new Date('2026-10-20T12:00:00'))
     const fetchMock = stub()
-    render(<PlanningHub workspaceId="w" />)
-    await screen.findByRole('article', { name: 'Receitas: planejado, projetado e realizado' })
-    fireEvent.click(screen.getByRole('tab', { name: 'Dias úteis' }))
+    render(<WorkingCalendarView workspaceId="w" competence="2026-10" />)
     await screen.findByLabelText('Contagem de dias do mês')
 
     fireEvent.click(screen.getByRole('button', { name: 'Cadastrar dia' }))

@@ -1,3 +1,4 @@
+import { SettingsLink } from './SettingsLink'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Tag } from './ui/Tag'
 import {
@@ -463,7 +464,7 @@ function RealizedBalance({ workspaceId, accountId, refreshKey, onLoaded }: { wor
         <strong className={negative ? 'amount amount--negative' : 'amount'}>{formatBrlDecimal(balance.balance)}</strong>
         {negative && <span className="meta"> — saldo negativo: valor devido, não é crédito disponível.</span>}
       </p>
-      {negative && balance.overdraftLimit == null && <p className="meta">Saldo negativo de {formatBrlDecimal(balance.balance)}. O limite de cheque especial não foi informado; o Saldo360 não afirma que exista limite contratado. Use “Editar” (Informar limite) para cadastrá-lo.</p>}
+      {negative && balance.overdraftLimit == null && <p className="meta">Saldo negativo de {formatBrlDecimal(balance.balance)}. O limite de cheque especial não foi informado; o Saldo360 não afirma que exista limite contratado. <SettingsLink>Informar o limite</SettingsLink></p>}
       {balance.overdraftLimit != null && <p className="meta">
         Cheque especial · Limite contratado {formatBrlDecimal(balance.overdraftLimit)}{balance.overdraftLimitSource === 'Bank' ? ' (informado pelo banco)' : ''} · usado pelo saldo calculado {balance.overdraftUsed == null ? 'indisponível' : formatBrlDecimal(balance.overdraftUsed)} · limite disponível estimado {balance.overdraftAvailable == null ? 'indisponível' : formatBrlDecimal(balance.overdraftAvailable)}
         {balance.overdraftExcess != null && balance.overdraftExcess !== '0.00' ? ` · acima do limite ${formatBrlDecimal(balance.overdraftExcess)}` : ''}
@@ -516,11 +517,6 @@ function AccountForm({
   const [balanceText, setBalanceText] = useState(
     account?.openingBalance != null ? decimalToInput(account.openingBalance) : '',
   )
-  const [overdraftText, setOverdraftText] = useState(
-    account?.overdraftLimit != null ? decimalToInput(account.overdraftLimit) : '',
-  )
-  const [rateText, setRateText] = useState(account?.overdraftMonthlyRate != null ? decimalToInput(account.overdraftMonthlyRate) : '')
-  const [interestDayText, setInterestDayText] = useState(account?.overdraftInterestDay != null ? String(account.overdraftInterestDay) : '')
   const [errors, setErrors] = useState<Record<string, string[]>>({})
   const [busy, setBusy] = useState(false)
   // Conta principal (T09.3.3): só conta bancária ativa; a escolha só é enviada quando muda.
@@ -542,20 +538,6 @@ function AccountForm({
       clientErrors.openingBalance = ['Informe o valor do saldo inicial ou remova a data de referência.']
     else if (amount.kind === 'ok' && !date) clientErrors.openingBalanceDate = ['Informe a data de referência do saldo inicial.']
 
-    const overdraft = parseAmount(overdraftText, 'O limite de cheque especial')
-    if (overdraft.kind === 'invalid') clientErrors.overdraftLimit = [overdraft.message]
-    else if (overdraft.kind === 'ok' && overdraft.text.startsWith('-')) clientErrors.overdraftLimit = ['O limite de cheque especial não pode ser negativo.']
-
-    // Taxa e dia do débito juntos ou ambos em branco; faixa e casas decimais são validadas na API.
-    const rate = parseAmount(rateText, 'A taxa do cheque especial')
-    const interestDay = interestDayText.trim()
-    if (input.type !== 'Cash') {
-      if (rate.kind === 'invalid') clientErrors.overdraftMonthlyRate = [rate.message]
-      else if (rate.kind === 'empty' && interestDay) clientErrors.overdraftMonthlyRate = ['Informe a taxa do cheque especial ou remova o dia do débito.']
-      if (interestDay && !/^([1-9]|1\d|2[0-8])$/.test(interestDay)) clientErrors.overdraftInterestDay = ['O dia do débito dos juros deve estar entre 1 e 28.']
-      else if (!interestDay && rate.kind === 'ok') clientErrors.overdraftInterestDay = ['Informe o dia do débito dos juros.']
-    }
-
     if (Object.keys(clientErrors).length > 0) {
       setErrors(clientErrors)
       return
@@ -569,9 +551,10 @@ function AccountForm({
         institution: input.institution?.trim() || null,
         openingBalance: amount.kind === 'ok' ? amount.text : null,
         openingBalanceDate: date,
-        overdraftLimit: input.type !== 'Cash' && overdraft.kind === 'ok' ? overdraft.text : null,
-        overdraftMonthlyRate: input.type !== 'Cash' && rate.kind === 'ok' ? rate.text : null,
-        overdraftInterestDay: input.type !== 'Cash' && interestDay ? Number(interestDay) : null,
+        // Definidos em Configurações: aqui só são preservados (dinheiro não tem cheque especial).
+        overdraftLimit: input.type !== 'Cash' ? input.overdraftLimit ?? null : null,
+        overdraftMonthlyRate: input.type !== 'Cash' ? input.overdraftMonthlyRate ?? null : null,
+        overdraftInterestDay: input.type !== 'Cash' ? input.overdraftInterestDay ?? null : null,
       }
       const primaryNow = input.type !== 'Cash' && wantsPrimary
       if (primaryNow !== (account?.isPrimary === true)) payload.isPrimary = primaryNow
@@ -698,23 +681,7 @@ function AccountForm({
         {fieldError('openingBalanceDate')}
       </fieldset>
 
-      {input.type !== 'Cash' && <fieldset>
-        <legend>Cheque especial</legend>
-        <p className="meta">Informe o limite contratado. Deixe em branco se desconhecido; use zero se a conta explicitamente não possui limite.</p>
-        <label htmlFor="account-overdraft-limit">Limite contratado (R$)</label>
-        <input id="account-overdraft-limit" value={overdraftText} onChange={event => setOverdraftText(event.target.value)} inputMode="decimal"
-          placeholder="Ex.: 20.000,00" aria-invalid={Boolean(errors.overdraftLimit)} aria-describedby={errors.overdraftLimit ? 'account-overdraftLimit-error' : undefined} />
-        {fieldError('overdraftLimit')}
-        <p className="meta">Com a taxa e o dia do débito, os juros e o IOF do uso do limite entram estimados no saldo projetado. Os dois estão no aplicativo do banco; deixe em branco para não estimar.</p>
-        <label htmlFor="account-overdraft-rate">Taxa de juros (% ao mês)</label>
-        <input id="account-overdraft-rate" value={rateText} onChange={event => setRateText(event.target.value)} inputMode="decimal" autoComplete="off"
-          placeholder="Ex.: 8,00" aria-invalid={Boolean(errors.overdraftMonthlyRate)} aria-describedby={errors.overdraftMonthlyRate ? 'account-overdraftMonthlyRate-error' : undefined} />
-        {fieldError('overdraftMonthlyRate')}
-        <label htmlFor="account-overdraft-day">Dia do débito dos juros</label>
-        <input id="account-overdraft-day" value={interestDayText} onChange={event => setInterestDayText(event.target.value)} inputMode="numeric" autoComplete="off"
-          placeholder="Ex.: 15" aria-invalid={Boolean(errors.overdraftInterestDay)} aria-describedby={errors.overdraftInterestDay ? 'account-overdraftInterestDay-error' : undefined} />
-        {fieldError('overdraftInterestDay')}
-      </fieldset>}
+      {input.type !== 'Cash' && <p className="meta">O limite do cheque especial, a taxa e o dia dos juros ficam em Configurações.{account && <> <SettingsLink>Abrir</SettingsLink></>}</p>}
 
       <p className="meta">Não informe agência, número de conta nem senhas: o Saldo360 não guarda esses dados.</p>
       {fieldError('form')}

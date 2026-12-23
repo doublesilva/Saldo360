@@ -37,7 +37,7 @@ export function outlookPremises(outlook: ReadyOutlook): string[] {
     ...(targets && monthsWithoutTargets.length > 0 ? [`Metas incompletas em ${monthsWithoutTargets.map(shortMonth).join(', ')}: parte dos novos gastos desses meses não é estimada.`] : []),
     'A saída é o primeiro mês sem usar o limite em nenhum dia, sem voltar a usá-lo depois.',
     ...(targets ? ['Os gastos até as metas são distribuídos pelos dias do mês; os dos cartões pesam no vencimento da fatura.'] : []),
-    ...(!chargesIncluded ? ['Juros e IOF não estão incluídos: falta a taxa do cheque especial em Contas.']
+    ...(!chargesIncluded ? ['Juros e IOF não estão incluídos: falta a taxa do cheque especial em Configurações.']
       : targets ? ['Os juros e o IOF desses gastos estão incluídos e contam dentro da meta, como no orçamento.'] : []),
   ]
 }

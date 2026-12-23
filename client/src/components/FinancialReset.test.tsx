@@ -47,6 +47,8 @@ it('remounts financial state after success, keeps workspace and reconsults the e
   await screen.findByText('Personal', { selector: '.app-sidebar__workspace strong' })
   fireEvent.click(screen.getByRole('button', { name: 'Área Ajustes' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Configurações' })) // o destino Ajustes abre a lista; com a suíte em paralelo o redesenho pode atrasar
+  fireEvent.click(await screen.findByRole('tab', { name: 'Apagar dados' }))
+  await screen.findByRole('button', { name: 'Resetar orçamento' })
   fireEvent.change(await open(), { target: { value: 'APAGAR ORÇAMENTO' } })
   const before = calls.filter(c => c.url.includes('/financial-dashboard/overview?')).length
   fireEvent.click(screen.getByRole('button', { name: 'Apagar dados financeiros' }))
@@ -96,7 +98,7 @@ it('keeps reset disabled when preview fails and permits an explicit read-only re
 it('states that the reset is irreversible, erases imported bank evidence and recreates the default categories', async () => {
   api(); render(<FinancialReset workspaceId="w" onReset={vi.fn()} />)
   await open()
-  expect(screen.getByText(/Ela não pode ser desfeita/)).toBeTruthy()
+  expect(screen.getByText(/Não há como desfazer/)).toBeTruthy()
   expect(screen.getByText(/será preciso reconectar o banco/)).toBeTruthy()
   expect(screen.getByText(/voltam ao catálogo padrão \(10 de despesa e 4 de receita/)).toBeTruthy()
   expect(screen.queryByText(/não são reinstaladas/)).toBeNull()

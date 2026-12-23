@@ -1,3 +1,4 @@
+import { SettingsLink } from '../SettingsLink'
 import { Icon } from '../Icon'
 import { OutlookPremises } from './OutlookPremises'
 import { exitHeadline, type ReadyOutlook } from './outlookText'
@@ -29,7 +30,7 @@ function Outlook({ outlook, onOpen, onPlan }: { outlook: ReadyOutlook; onOpen: (
       {targets && targets.deepestUsed !== known.deepestUsed && <p className="ov-meta">Até {money(targets.deepestUsed)} gastando até as metas</p>}
       {charges !== null && <><p className="ov-meta ov-outlook__charges">Juros e IOF estimados {known.exitMonth ? `até ${shortMonth(known.exitMonth)}` : `em ${horizonMonths} meses`}</p>
         <p className="ov-outlook__peak-value">{money(charges)}</p></>}
-      {!chargesIncluded && <p className="ov-meta">Sem juros e IOF do cheque especial</p>}
+      {!chargesIncluded && <p className="ov-meta">Sem juros e IOF do cheque especial. <SettingsLink>Informar a taxa</SettingsLink></p>}
     </div>
     <OutlookPremises outlook={outlook} />
     <button type="button" className="ov-link ov-link--action" onClick={onOpen}>Ver recuperação ›</button>

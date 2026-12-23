@@ -25,7 +25,7 @@ export const pendencyText: Record<string, string> = {
 export const riskReasonText: Record<string, string> = {
   UsesOverdraft: 'O saldo fica negativo, mas cabe no limite do cheque especial.',
   BeyondOverdraftLimit: 'O saldo passa do limite do cheque especial.',
-  OverdraftLimitNotInformed: 'O saldo fica negativo e a conta não tem limite cadastrado: cadastre o limite em Contas para saber se ele cobre.',
+  OverdraftLimitNotInformed: 'O saldo fica negativo e a conta não tem limite cadastrado: cadastre o limite em Configurações para saber se ele cobre.',
   CategoryLimitExceeded: 'Meta de categoria excedida.',
   ProjectedExpenseAbovePlan: 'Despesa projetada acima da planejada.',
   ResultBelowPlan: 'Resultado projetado abaixo do planejado.',

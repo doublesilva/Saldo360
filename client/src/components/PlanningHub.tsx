@@ -9,16 +9,16 @@ import { OverdraftExitPlanCard } from './OverdraftExitPlanCard'
 import { CompetenceInput } from './CompetenceInput'
 import { FinancialProjectionView } from './FinancialProjectionView'
 import { MonthlyPlanView } from './MonthlyPlanView'
-import { WorkingCalendarView } from './WorkingCalendarView'
+import { SettingsLink } from './SettingsLink'
 import '../MonthlyPlan.css'
 
-export type PlanningTab = 'monthly' | 'projection' | 'calendar' | 'scenarios'
+export type PlanningTab = 'monthly' | 'projection' | 'scenarios'
 type Tab = PlanningTab
-const tabs: readonly (readonly [Tab, string])[] = [['monthly', 'Plano mensal'], ['projection', 'Projeção financeira'], ['calendar', 'Dias úteis'], ['scenarios', 'Cenários configuráveis']]
+const tabs: readonly (readonly [Tab, string])[] = [['monthly', 'Plano mensal'], ['projection', 'Projeção financeira'], ['scenarios', 'Cenários configuráveis']]
 
 /**
- * Módulo Planejamento (T10.2): o plano mensal (receitas, despesas e transferências planejadas, com as metas do Orçamento para consulta), a projeção e o calendário de
- * dias úteis, além dos cenários de recuperação já existentes. Competência e conta escolhidas são compartilhadas entre as visões do plano.
+ * Módulo Planejamento (T10.2): o plano mensal (receitas, despesas e transferências planejadas, com as metas do Orçamento para consulta), a projeção e
+ * os cenários de recuperação já existentes. Competência e conta escolhidas são compartilhadas entre as visões do plano.
  */
 export interface PlanningState { tab: PlanningTab; competence: string; scope: PlanScopeChoice; recovery: boolean }
 
@@ -72,11 +72,10 @@ export function PlanningHub({ workspaceId, refreshKey = 0, onChanged, initialTab
       {accountFilter}
     </div>}
     {notice && <p role="status" className="meta planning-hub__notice">{notice}</p>}
-    {tab === 'calendar' && <div className="planning-hub__filters"><label>Competência<CompetenceInput value={competence} onChange={setCompetence} /></label></div>}
     <TabPanel idPrefix="planning" value={tab}>
       {tab === 'monthly' && <MonthlyPlanView workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey + version} onScope={setChoices} onChanged={changed} onNavigateToBudgets={onNavigateToBudgets} />}
+      {tab === 'monthly' && <p className="meta">Receitas por hora usam os <SettingsLink tab="days" competence={competence}>dias úteis</SettingsLink> definidos em Configurações.</p>}
       {tab === 'projection' && <FinancialProjectionView workspaceId={workspaceId} from={competence} onFrom={setCompetence} scope={scope} accountFilter={accountFilter} onScope={setChoices} showRecovery={recovery} refreshKey={refreshKey + version} onNavigateToAgenda={onNavigateToAgenda} />}
-      {tab === 'calendar' && <WorkingCalendarView workspaceId={workspaceId} competence={competence} />}
       {tab === 'scenarios' && <><OverdraftExitPlanCard key={`${workspaceId}:${value}:${refreshKey}`} workspaceId={workspaceId} scope={scope} /><FinancialSimulator key={`${workspaceId}:${competence}:${value}:${refreshKey}`} workspaceId={workspaceId} competence={competence} scope={scope} /><p className="meta" role="note">Cenários configuráveis: simulações que você monta manualmente. Não são os cenários automáticos da Projeção financeira.</p><FinancialPlanning workspaceId={workspaceId} refreshKey={refreshKey} /></>}
     </TabPanel>
   </section>

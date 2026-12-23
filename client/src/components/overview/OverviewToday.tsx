@@ -6,7 +6,8 @@ import { Icon } from '../Icon'
 import { IndicatorItems } from './IndicatorItems'
 import { indicatorIntro } from './indicatorIntro'
 import type { Go } from './Overview'
-import { missingRateText, overdraftCostDetail, verdictText } from './decisionText'
+import { MissingRateNote } from './MissingRateNote'
+import { overdraftCostDetail, verdictText } from './decisionText'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
 import { isPositiveAmount, money, monthTitle } from './overviewText'
 import { OutlookPremises } from './OutlookPremises'
@@ -32,7 +33,7 @@ const Path = ({ from, fromLabel, to }: { from?: string | null; fromLabel: string
   <dl><dt>No fechamento</dt><dd>{money(to)}</dd></dl>
 </div>
 
-const Row = ({ label, note, children }: { label: string; note?: string | null; children: ReactNode }) => <div className="ov-today__row">
+const Row = ({ label, note, children }: { label: string; note?: ReactNode; children: ReactNode }) => <div className="ov-today__row">
   <dt>{label}{note && <small>{note}</small>}</dt><dd>{children}</dd>
 </div>
 
@@ -106,7 +107,7 @@ function TodayFacts({ decision, outlook, nowLabel }: { decision: FinancialDecisi
       {inOverdraft ? <Path from={usedToday} fromLabel={nowLabel} to={usedAtClosing} /> : <Path from={decision.context.bankBalance} fromLabel={nowLabel} to={decision.coverage.projectedClosing} />}
     </div>
     {cost && <div className="ov-today__part"><dl>
-      <Row label="Juros e IOF no mês" note={cost.total !== null ? sentence(overdraftCostDetail(cost)) : missingRateText(cost)}>{cost.total !== null ? money(cost.total) : 'Não estimado'}</Row>
+      <Row label="Juros e IOF no mês" note={cost.total !== null ? sentence(overdraftCostDetail(cost)) : <MissingRateNote cost={cost} />}>{cost.total !== null ? money(cost.total) : 'Não estimado'}</Row>
     </dl>{cost.total !== null && <IndicatorItems code="OverdraftCost" label="Juros e IOF no mês" />}</div>}
     {inOverdraft && <OverdraftExit outlook={outlook} knownExitDate={decision.recovery.projectedExitDate} />}
     <div className="ov-today__available">

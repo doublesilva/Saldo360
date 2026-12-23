@@ -101,8 +101,9 @@ describe('rotas — a tela e os filtros ficam na URL', () => {
     expect(path()).toBe(`/planejamento?aba=cenarios&competencia=2026-11&conta=${ACCOUNT}`)
     expect(screen.getByRole('heading', { level: 1, name: 'Cenários' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Área Ajustes' }))
-    fireEvent.click(await screen.findByRole('button', { name: /Dias úteis/ }))
-    await waitFor(() => expect(screen.getByRole('tab', { name: /Dias úteis/ }).getAttribute('aria-selected')).toBe('true'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Configurações' }))
+    fireEvent.click(await screen.findByRole('tab', { name: 'Dias úteis' }))
+    await waitFor(() => expect(path()).toMatch(/^\/configuracoes\?aba=dias-uteis&competencia=\d{4}-\d{2}$/))
     expect(screen.getByRole('button', { name: 'Área Ajustes' }).getAttribute('aria-current')).toBe('location')
   })
 
@@ -135,7 +136,7 @@ describe('rotas — a tela e os filtros ficam na URL', () => {
 
   // FINUX-32: o leitor de tela navega pelos títulos, pela região principal e pelo nome da aba.
   it.each(['/', '/agenda', '/lancamentos', '/transferencias', '/contas', '/cartoes', '/orcamento', '/planejamento?aba=plano-mensal', '/planejamento?aba=projecao', '/planejamento?aba=seis-meses',
-    '/planejamento?aba=cenarios', '/planejamento?aba=dias-uteis', '/compromissos?aba=previsoes', '/compromissos?aba=recorrencias', '/compromissos?aba=dividas', '/objetivos', '/categorias', '/configuracoes',
+    '/planejamento?aba=cenarios', '/planejamento?aba=dias-uteis', '/compromissos?aba=previsoes', '/compromissos?aba=recorrencias', '/compromissos?aba=dividas', '/objetivos', '/categorias', '/configuracoes', '/configuracoes?aba=dias-uteis', '/configuracoes?aba=familia', '/configuracoes?aba=apagar-dados',
   ])('%s tem um h1, não pula níveis de título, uma região principal e nome próprio na aba', async url => {
     mockApi(); open(url); render(<PersonalFinance />)
     const main = await screen.findByRole('main')

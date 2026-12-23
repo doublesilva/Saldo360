@@ -6,12 +6,11 @@ import { getFinancialProjection, PROJECTION_HORIZONS, type FinancialProjection, 
 import { formatMonthYear } from '../dates'
 import { isNegativeDecimal } from '../money'
 import { CompetenceInput } from './CompetenceInput'
-import { FoodProvisionSettings } from './FoodProvisionSettings'
-import { IncomeForecastEditor } from './IncomeForecastEditor'
 import { OperationalError, OperationalLoading } from './OperationalFeedback'
 import { BalanceChart } from './ProjectionCharts'
 import { MonthEntriesBlock, PeriodEntriesBlock, useAgendaMonths } from './ProjectionAgenda'
 import { PlanDetail, ProjectionDetail, ProjectionMonths } from './ProjectionPanels'
+import { SettingsLink } from './SettingsLink'
 import { Segmented } from './ui/Segmented'
 import { money } from './monthlyPlanText'
 import { generalNotes, groupQuality, planRowOf, rowOf, scenarioHints, scenarioLabels } from './projectionText'
@@ -121,8 +120,7 @@ export function FinancialProjectionView({ workspaceId, from, onFrom, scope, acco
           </ul></details>)}
     </div>}
 
-    <FoodProvisionSettings workspaceId={workspaceId} competence={selected ?? from} onSaved={() => setReload(value => value + 1)} />
-    <IncomeForecastEditor workspaceId={workspaceId} from={from} onChanged={() => setReload(value => value + 1)} />
+    <p className="meta proj-settings">Cheque especial, provisão de alimentação, receita PJ e dias úteis entram nesta conta. <SettingsLink competence={selected ?? from}>Ajustar os parâmetros</SettingsLink></p>
   </div>
 }
 

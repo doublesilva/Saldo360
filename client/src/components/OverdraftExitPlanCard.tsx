@@ -1,3 +1,4 @@
+import { SettingsLink } from './SettingsLink'
 import { useCallback, useState } from 'react'
 import { endOverdraftExitPlan, getOverdraftExitPlan, saveOverdraftExitPlan, type ExitPlanMonth, type ExitPlanOption, type OverdraftExitPlan, type PlanScopeChoice, type SavedExitPlan } from '../api/monthlyPlan'
 import { formatMonthYear } from '../dates'
@@ -87,7 +88,7 @@ function Planner({ plan, busy, onSave }: { plan: OverdraftExitPlan; busy: boolea
       <li>A redução começa em {month(plan.startMonth)} e vale todo mês. Ela é sobre o ritmo de gasto acima, não sobre o que você gastou antes.</li>
       <li>O alívio de um mês só conta no seguinte: no cartão, ele chega no pagamento da fatura.</li>
       <li>Sair é passar o mês inteiro sem usar o limite e não voltar a usá-lo até o fim dos {plan.horizonMonths} meses.</li>
-      <li>{plan.chargesIncluded ? 'Os juros e o IOF que deixam de ser cobrados já ajudam na saída.' : 'Juros e IOF não estão incluídos: falta a taxa do cheque especial em Contas.'}</li>
+      <li>{plan.chargesIncluded ? <>Os juros e o IOF que deixam de ser cobrados já ajudam na saída, pela <SettingsLink>taxa cadastrada</SettingsLink>.</> : <>Juros e IOF não estão incluídos: falta <SettingsLink>informar a taxa do cheque especial</SettingsLink>.</>}</li>
       {plan.basis === 'Targets' && plan.monthsWithoutTargets.length > 0 && <li>Metas incompletas em {plan.monthsWithoutTargets.map(month).join(', ')}: parte dos novos gastos desses meses não é estimada.</li>}
       {plan.basis === 'Known' && <li>Sem metas para esta conta, novos gastos não são estimados e aumentam a redução necessária.</li>}
     </ul></details>

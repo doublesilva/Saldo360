@@ -58,7 +58,6 @@ export function overdraftCostDetail(cost: DecisionOverdraftCost): string | null 
   return `${origin}${next}${cost.accountsWithoutRate.length > 0 ? ` · ${withoutRate(cost)}` : ''}`
 }
 const withoutRate = (cost: DecisionOverdraftCost) => `sem ${cost.accountsWithoutRate.join(', ')}: falta a taxa`
-export const missingRateText = (cost: DecisionOverdraftCost) => `Para estimar, cadastre em Contas a taxa e o dia do débito dos juros (${cost.accountsWithoutRate.join(', ')}).`
 
 /** A frase do custo para a explicação do veredito; vazia quando não há valor. */
 export const overdraftCostSentence = (cost: DecisionOverdraftCost | null | undefined) =>

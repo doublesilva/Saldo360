@@ -193,20 +193,15 @@ describe('Accounts', () => {
     })
   })
 
-  it('taxa e dia do débito dos juros do cheque especial vão juntos; só um deles é recusado antes de enviar', async () => {
-    const calls = mockApi()
+  it('editar a conta preserva o cheque especial, que se define em Configurações', async () => {
+    const calls = mockApi([{ ...itauPf, overdraftLimit: '5000.00', overdraftMonthlyRate: '8.00', overdraftInterestDay: 15 }])
     render(<Accounts workspaceId="f1" members={members} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Nova conta' }))
-    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Conta' } })
-    fireEvent.change(screen.getByLabelText('Taxa de juros (% ao mês)'), { target: { value: '8,00' } })
+    fireEvent.click(await screen.findByRole('button', { name: /^Editar/ }))
+    expect(screen.queryByLabelText('Taxa de juros (% ao mês)')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Nome'), { target: { value: 'Outro nome' } })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-    expect(await screen.findByText('Informe o dia do débito dos juros.')).toBeTruthy()
-    expect(calls.some((c) => c.init?.method === 'POST')).toBe(false)
-
-    fireEvent.change(screen.getByLabelText('Dia do débito dos juros'), { target: { value: '15' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-    await waitFor(() => expect(calls.some((c) => c.init?.method === 'POST')).toBe(true))
-    expect(JSON.parse(String(calls.find((c) => c.init?.method === 'POST')!.init!.body))).toMatchObject({ overdraftMonthlyRate: '8.00', overdraftInterestDay: 15 })
+    await waitFor(() => expect(calls.some((c) => c.init?.method === 'PUT')).toBe(true))
+    expect(JSON.parse(String(calls.find((c) => c.init?.method === 'PUT')!.init!.body))).toMatchObject({ name: 'Outro nome', overdraftLimit: '5000.00', overdraftMonthlyRate: '8.00', overdraftInterestDay: 15 })
   })
 
   it('opção Conjunta envia responsável nulo', async () => {

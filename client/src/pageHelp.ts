@@ -14,7 +14,7 @@ export const pageHelp: Record<RouteSection, string> = {
   recurrences: 'Cadastre compromissos repetitivos e consulte suas ocorrências. Use a materialização para transformar as ocorrências em previsões.',
   debts: 'Acompanhe o principal, as parcelas e os pagamentos de dívidas e financiamentos.',
   categories: 'Organize receitas e despesas em categorias e subcategorias usadas nos lançamentos e no orçamento.',
-  settings: 'O orçamento pessoal é privado. Participar de uma família não compartilha seus dados financeiros nem muda o orçamento ativo.',
+  settings: 'Defina aqui os valores que entram nas projeções: cheque especial, provisão, receita PJ e dias úteis. O orçamento pessoal é privado. Participar de uma família não compartilha seus dados financeiros nem muda o orçamento ativo.',
   automation: 'Acompanhe conexões bancárias, sincronizações e revisão de categorias. Abrir a central não inicia uma execução.',
 }
 
@@ -23,5 +23,4 @@ export const planningHelp: Record<PlanningTabKey, string> = {
   monthly: pageHelp.planning,
   projection: 'Veja o saldo de cada mês, o risco e o uso do cheque especial, só com o que já é conhecido ou, na conta pessoal, gastando até as metas. A projeção não cria lançamentos.',
   scenarios: 'Veja quanto reduzir por mês para sair do cheque especial, salve o plano e acompanhe. Monte também simulações manuais e compare com o plano. Simular não cria lançamentos nem altera valores reais.',
-  calendar: 'Dias úteis de cada mês: de segunda a sexta, fora os feriados conhecidos e os dias que você cadastrar. A previsão de receita PJ usa esta contagem.',
 }

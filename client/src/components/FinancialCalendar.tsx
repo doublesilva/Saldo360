@@ -1,3 +1,4 @@
+import { SettingsLink } from './SettingsLink'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { MonthNavigator } from './ui/MonthNavigator'
 import { PageHeader } from './ui/PageHeader'
@@ -699,7 +700,7 @@ export function FinancialCalendarEvents({
                 <span>{item.source === 'Transfer' ? (item.type === 'Income' ? 'Transferência recebida' : 'Transferência enviada') : typeLabels[item.type]}</span>
                 <span>{item.account?.name ?? 'Sem conta atribuída'}{item.account && !item.account.isActive ? ' (inativa)' : ''}</span>
                 {item.source === 'PendingBankDebit' && <span>Débito bancário incluído na projeção do saldo</span>}
-                {item.source === 'OverdraftCharge' && <span>Estimado pela taxa da conta; sai quando o banco debitar</span>}
+                {item.source === 'OverdraftCharge' && <span>Estimado pela <SettingsLink>taxa da conta</SettingsLink>; sai quando o banco debitar</span>}
                 {item.category && <span>{item.category.name}{item.category.isActive ? '' : ' (inativa)'}</span>}
               </div>
               <Tag tone={item.status === 'Overdue' ? 'danger' : 'neutral'}>{bankScheduleLabel(item, todayInSaoPaulo()) ?? statusLabels[item.status]}</Tag>

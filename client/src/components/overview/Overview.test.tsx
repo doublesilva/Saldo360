@@ -435,7 +435,7 @@ describe('Visão Geral — composição do dashboard Folio', () => {
       await waitFor(() => expect(text(today())).toContain('Juros e IOF no mêsR$ 809,84 já debitados + R$ 43,31 estimados · próximo débito em 27/11/2026R$ 853,15'))
       cleanup(); mobile()
       mockApi({ overview: withDecision({ overdraftCost: overdraftCost({ state: 'RateNotInformed', total: null, interest: null, iof: null, debited: null, registered: null, estimated: null, nextDebitDate: null, accountsWithoutRate: ['Conta B'] }) }) }); renderPage()
-      await waitFor(() => expect(text(today())).toContain('Para estimar, cadastre em Contas a taxa e o dia do débito dos juros (Conta B).Não estimado'))
+      await waitFor(() => expect(text(today())).toContain('Para estimar, cadastre em Configurações a taxa e o dia do débito dos juros (Conta B).Não estimado'))
       cleanup(); mobile(); mockApi({ overview: withDecision({}) }); renderPage()
       await waitFor(() => expect(text(today())).toContain('Disponível para gastar à vista'))
       expect(text(today())).not.toContain('Juros e IOF')

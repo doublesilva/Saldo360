@@ -6,7 +6,8 @@ import type { Go } from './Overview'
 import { FinancialAmount } from '../FinancialAmount'
 import { SourceLine } from './OverviewProvenance'
 import { money, shortMonth } from './overviewText'
-import { missingRateText, overdraftCostDetail, verdictText } from './decisionText'
+import { MissingRateNote } from './MissingRateNote'
+import { overdraftCostDetail, verdictText } from './decisionText'
 import { FinancialPosition } from '../FinancialPosition'
 import { balanceReason, essentialReason, liquidityReason, overdraftReason, commitmentCaveatsOf, commitmentReason } from './healthReasons'
 
@@ -55,7 +56,7 @@ export function OverviewFinancialHealth({ data, shownAbove, onNavigate }: { data
       </article>
       <article><h5>Endividamento</h5><p className="ov-meta">Cheque especial utilizado no fechamento projetado</p><FinancialAmount className="ov-mono" value={recovery?.expectedClosingUsed ?? null} />
         {recovery?.expectedClosingUsed == null && <p className="ov-meta">{overdraftReason(decision)}</p>}
-        {!shownAbove && cost && <><p className="ov-meta">Juros e IOF do cheque especial no mês</p><FinancialAmount className="ov-mono" value={cost.total} /><p className="ov-meta">{overdraftCostDetail(cost) ?? missingRateText(cost)}</p>
+        {!shownAbove && cost && <><p className="ov-meta">Juros e IOF do cheque especial no mês</p><FinancialAmount className="ov-mono" value={cost.total} /><p className="ov-meta">{overdraftCostDetail(cost) ?? <MissingRateNote cost={cost} />}</p>
           {cost.total !== null && <IndicatorItems code="OverdraftCost" label="Juros e IOF no mês" />}</>}
         {debtPayments && <><p className="ov-meta">Parcelas de dívidas consideradas na Agenda</p><FinancialAmount className="ov-mono" value={debtPayments.total} /></>}
         {recovery?.projectedExitDate && <p>Saída projetada em {formatDate(recovery.projectedExitDate)}</p>}

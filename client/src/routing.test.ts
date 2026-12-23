@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accountFromParams, accountToParam, loginReturnUrl, parseRoute, planningTabFromParams, routeUrl } from './routing'
+import { accountFromParams, accountToParam, loginReturnUrl, parseRoute, planningTabFromParams, settingsTabFromParams, routeUrl } from './routing'
 
 const ACCOUNT = '3f2b8c1e-5a47-4d0e-9b61-0c7d2a9e4f10'
 const at = (pathname: string, search = '') => parseRoute({ pathname, search })
@@ -57,6 +57,15 @@ describe('rotas do shell autenticado', () => {
     expect([old.legacy, old.problems]).toEqual([true, []])
     expect(routeUrl(old.section, old.params)).toBe(`/planejamento?aba=projecao&competencia=2026-11&conta=${ACCOUNT}&recuperacao=1`)
     expect(planningTabFromParams(at('/planejamento').params)).toBeUndefined()
+  })
+
+  it('Configurações tem abas; "dias úteis" saiu do Planejamento e o link salvo leva à aba nova, no mesmo mês (FINUX-60)', () => {
+    const old = at('/planejamento', '?aba=dias-uteis&competencia=2026-11')
+    expect([old.section, old.legacy, old.problems]).toEqual(['settings', true, []])
+    expect(routeUrl(old.section, old.params)).toBe('/configuracoes?aba=dias-uteis&competencia=2026-11')
+    expect(settingsTabFromParams(old.params)).toBe('days')
+    expect(settingsTabFromParams(at('/configuracoes').params)).toBe('calculation')
+    expect(at('/configuracoes', '?aba=projecao').problems).toEqual(['aba'])
   })
 
   it('a URL nunca carrega nome, saldo ou valor: só os parâmetros conhecidos', () => {

@@ -19,7 +19,7 @@ const navigationGroups = [
   { id: 'commitments', label: 'Compromissos', items: [['planned', 'Previsões'], ['recurrences', 'Recorrências'], ['debts', 'Dívidas']] },
   { id: 'future', label: 'Futuro', items: [['planning:projection', 'Projeção'], ['planning:scenarios', 'Cenários']] },
   { id: 'goals', label: 'Objetivos', items: [['goals', 'Objetivos']] },
-  { id: 'adjustments', label: 'Ajustes', items: [['categories', 'Categorias'], ['planning:calendar', 'Dias úteis'], ['settings', 'Configurações']] },
+  { id: 'adjustments', label: 'Ajustes', items: [['categories', 'Categorias'], ['settings', 'Configurações']] },
 ] as const
 
 type NavigationGroup = { id: string; label: string; items: readonly (readonly [string, string])[] }

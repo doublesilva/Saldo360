@@ -104,7 +104,7 @@
 .proj-quality li summary { min-height: 1.5rem; }
 .proj-quality li[data-severity="partial"] { border-left: 3px solid var(--proj-warn); padding-left: .5rem; }
 .proj-food { border: 1px solid var(--border); border-radius: .6rem; padding: 0 .9rem; margin-top: 1rem; }
-.proj .monthly-plan__forecast > summary, .proj-food > summary { cursor: pointer; font-weight: 600; min-height: var(--control-height); padding-block: var(--space-3); box-sizing: border-box; }
+.settings .monthly-plan__forecast > summary, .proj-food > summary { cursor: pointer; font-weight: 600; min-height: var(--control-height); padding-block: var(--space-3); box-sizing: border-box; }
 .proj-food__body { display: grid; gap: .6rem; max-width: 40rem; margin-top: .5rem; }
 .proj-food__body label { display: grid; gap: .25rem; font-size: .9rem; }
 .proj-food__body input:not([type="checkbox"]) { min-height: 2.5rem; width: 100%; box-sizing: border-box; }
@@ -143,3 +143,28 @@
 .exit-plan__months small { display: block; color: var(--muted); }
 .exit-plan__confirm { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 @media (max-width: 40rem) { .exit-plan__months .tag { display: table; margin: .25rem 0 0; } }
+
+/* Configurações (FINUX-60) */
+.settings { display: grid; gap: var(--space-4); min-width: 0; }
+.settings > * { min-width: 0; }
+.settings-panel { display: grid; gap: var(--space-4); }
+.settings .card + .card { margin-top: 0; }
+.settings-month { display: grid; gap: var(--space-1); max-width: 14rem; margin-bottom: var(--space-3); font-size: .85rem; color: var(--muted); }
+.settings-terms__list, .settings-links { display: grid; margin: 0; padding: 0; list-style: none; }
+.settings-terms__list > li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-3); border-top: 1px solid var(--border); }
+.settings-terms__list p { display: grid; gap: var(--space-1); min-width: 0; margin: 0; }
+.settings-terms__list button { flex: none; min-height: var(--control-height); }
+.settings-terms__form { flex: 1; max-width: 28rem; }
+.settings-terms__form label { display: grid; gap: var(--space-1); }
+.settings-links > li { display: grid; padding-block: var(--space-1); }
+.settings .monthly-plan__check { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-height); }
+.settings .monthly-plan__check input { flex: none; width: 1.5rem; height: 1.5rem; min-height: 0; margin: 0; }
+.settings-links .button--link { justify-self: start; min-height: var(--control-height); }
+.settings .card :is(button:not(.button--link), select, input:not([type="checkbox"])) { min-height: var(--control-height); box-sizing: border-box; }
+.settings .proj-food, .settings .monthly-plan__forecast { margin: 0; padding: 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none; }
+.settings :is(.proj-food, .monthly-plan__forecast) > summary { display: flow-root list-item; min-height: var(--control-height); padding-block: var(--space-3); box-sizing: border-box; }
+.settings-reset summary { min-height: var(--control-height); padding-block: var(--space-3); box-sizing: border-box; cursor: pointer; }
+.settings-reset dl { display: grid; gap: var(--space-1); max-width: 28rem; margin: 0; }
+.settings-reset dl > div { display: flex; justify-content: space-between; gap: var(--space-3); }
+.settings-reset dd { margin: 0; font-variant-numeric: tabular-nums; }
+.settings-reset .button--danger { border-color: var(--fail); color: var(--fail); }

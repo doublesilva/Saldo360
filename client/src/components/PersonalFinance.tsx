@@ -4,7 +4,7 @@ import '../screenStyles' // antes das telas: define a ordem do CSS
 import { todayInSaoPaulo } from '../dates'
 import { useValuesHidden } from '../privacy'
 import { listAccounts } from '../api/accounts'
-import { accountFromParams, accountToParam, isCommitmentSection, isCompetence, parseRoute, planningTabFromParams, planningTabParams, problemNotice, routeUrl, sectionPaths, unavailableAccountNotice, type AppRoute, type PlanningTabKey, type RouteSection } from '../routing'
+import { accountFromParams, accountToParam, isCommitmentSection, isCompetence, parseRoute, planningTabFromParams, planningTabParams, problemNotice, routeUrl, sectionPaths, settingsTabFromParams, settingsTabParams, type SettingsTabKey, unavailableAccountNotice, type AppRoute, type PlanningTabKey, type RouteSection } from '../routing'
 import type { CategoryType } from '../api/categories'
 import type { EntriesFilters } from '../api/financialEntries'
 import type { PlanActualScopeChoice } from '../api/planActual'
@@ -17,6 +17,7 @@ import type { AutomationEntry } from './AutomationCenter'
 import { Accounts, AutomationCenter, Categories, FinancialBudgetsPage, FinancialCalendarPage, FinancialCreditCardsPage, FinancialDebts, FinancialGoals, FinancialRecurrences, Planned, PlanningHub, preloadScreens, Transactions, Transfers, WorkspaceSettings } from './screens'
 import { ScreenBoundary } from './ScreenBoundary'
 import { Commitments } from './Commitments'
+import { SettingsNavigation } from './SettingsLink'
 import { isPluggyLabAvailable } from '../api/pluggyPoc'
 import type { ResetResult } from '../api/financialReset'
 
@@ -148,6 +149,7 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
     if (!isSection(target) || target === section) return
     go(target, target === 'overview' ? overviewParams(overviewSelection) : undefined)
   }
+  const openSettings = (tab: SettingsTabKey, month?: string) => go('settings', new URLSearchParams({ aba: settingsTabParams[tab], ...(month ? { competencia: month } : {}) }))
   const agenda = (value: string) => go('calendar', new URLSearchParams({ competencia: value }))
   const budgets = (value: string) => { setCompetence(value); setBudgetGroup(undefined); go('budgets') }
   // Orçamento → central de automação: abre a lista de revisão com as despesas do período sem tipo definido, inclusive as compras de cartão importadas.
@@ -227,9 +229,10 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
   const waiting = <section className="card" role="status">Conferindo a conta do link…</section>
   // As abas de Compromissos ficam fora da tela que remonta a cada seção: trocar de aba pelo teclado não perde o foco.
   const commitmentTabs = (screen: ReactNode) => isCommitmentSection(section) ? <Commitments section={section} onSelect={target => go(target)}>{screen}</Commitments> : screen
-  return <AppShell section={section} planningTab={planningTab} onNavigate={navigate} automation={pluggyLab} workspaceName={workspace.name} userArea={userArea}>{commitmentTabs(<ScreenBoundary key={section}>
+  return <SettingsNavigation.Provider value={openSettings}><AppShell section={section} planningTab={planningTab} onNavigate={navigate} automation={pluggyLab} workspaceName={workspace.name} userArea={userArea}>{commitmentTabs(<ScreenBoundary key={section}>
     {section === 'automation' && pluggyLab && <AutomationCenter key={automationEntry?.key} workspaceId={workspaceId} refreshKey={String(version)} onChanged={changed} entry={automationEntry} />}
-    {section === 'settings' && <WorkspaceSettings workspaceId={workspaceId} onReset={onReset} />}
+    {section === 'settings' && <WorkspaceSettings workspaceId={workspaceId} tab={settingsTabFromParams(route.params)} competence={route.params.get('competencia') ?? todayInSaoPaulo().slice(0, 7)} onSelect={openSettings}
+      onNavigate={target => go(target)} automation={pluggyLab} onChanged={changed} onReset={onReset} />}
     {section === 'overview' && (awaitingAccount ? waiting : <Overview workspaceId={workspaceId} refreshKey={version} selection={overviewSelection} onSelectionChange={selectOverview} onNavigate={openFromOverview} notice={notice} onReady={preloadScreens} />)}
     {section === 'calendar' && (awaitingAccount ? waiting : <FinancialCalendarPage key={routeKey} workspaceId={workspaceId} initialMonth={route.params.get('competencia') ? `${route.params.get('competencia')}-01` : undefined} initialAccount={calendarAccount} initialType={calendarType ?? undefined}
       filterNotice={notice} onFiltersChange={reportCalendar} onChanged={changed} onNavigateToBudgets={budgets} onNavigateToCards={() => go('cards')} onNavigateToProjection={account => go('planning', new URLSearchParams({ aba: planningTabParams.projection, conta: account }))} />)}
@@ -245,5 +248,5 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
     {section === 'transactions' && (awaitingAccount ? waiting : <Transactions key={`${routeKey}:${transactionContext?.key ?? ''}`} workspaceId={workspaceId} onChanged={changed} refreshKey={version} initialFilters={transactionInitial} startWithForm={transactionContext?.newTransaction} onNavigate={navigate} onFiltersChange={reportTransactions} />)}
     {section === 'transfers' && <Transfers workspaceId={workspaceId} onChanged={changed} />}
     {section === 'planned' && <Planned workspaceId={workspaceId} onChanged={changed} refreshKey={version} />}
-  </ScreenBoundary>)}</AppShell>
+  </ScreenBoundary>)}</AppShell></SettingsNavigation.Provider>
 }

@@ -93,7 +93,7 @@ describe('Projeção financeira no Planejamento', () => {
     stub()
     render(<PlanningHub workspaceId="w" />)
     const tabs = screen.getAllByRole('tab').map(tab => tab.textContent)
-    expect(tabs).toEqual(['Plano mensal', 'Projeção financeira', 'Dias úteis', 'Cenários configuráveis'])
+    expect(tabs).toEqual(['Plano mensal', 'Projeção financeira', 'Cenários configuráveis'])
   })
 
   it('no cenário já conhecido mostra risco, planejado e realizado; até as metas eles saem, porque não são desse cenário', async () => {
@@ -311,58 +311,5 @@ describe('Projeção financeira no Planejamento', () => {
     render(<PlanningHub workspaceId="w" initialTab="projection" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Tentar novamente' }))
     expect(await screen.findByRole('button', { name: 'Novembro de 2026' })).toBeTruthy()
-  })
-})
-
-describe('Provisão de alimentação', () => {
-  it('carrega o valor de referência sem gravar nada e sinaliza que ainda não foi configurado', async () => {
-    const fetchMock = await open()
-    await screen.findByLabelText('Valor mensal padrão da provisão')
-    expect((screen.getByLabelText('Valor mensal padrão da provisão') as HTMLInputElement).value).toBe('2000,00')
-    expect(screen.getByText(/ainda não gravado/)).toBeTruthy()
-    expect((screen.getByRole('checkbox', { name: 'Alimentação' }) as HTMLInputElement).checked).toBe(true)
-    expect(screen.queryByRole('checkbox', { name: 'Salário' })).toBeNull()
-    expect(fetchMock.mock.calls.filter(([, init]) => (init?.method ?? 'GET') !== 'GET')).toEqual([])
-  })
-
-  it('salva valor e categorias por identificador e atualiza a projeção', async () => {
-    const fetchMock = await open({ write: () => ({ monthlyAmount: '2500.00', amountConfigured: true, categoryIds: ['cat-f', 'cat-m'], categoriesInferred: false, monthAmounts: {} }) })
-    await screen.findByLabelText('Valor mensal padrão da provisão')
-    fireEvent.change(screen.getByLabelText('Valor mensal padrão da provisão'), { target: { value: '2.500,00' } })
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Mercado' }))
-    const before = projectionQueries(fetchMock).length
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar provisão' }))
-    await waitFor(() => expect(calls(fetchMock, 'PUT', '/food-provision')).toHaveLength(1))
-    expect(JSON.parse(String(calls(fetchMock, 'PUT', '/food-provision')[0][1]!.body))).toEqual({ monthlyAmount: '2500.00', categoryIds: ['cat-f', 'cat-m'] })
-    await waitFor(() => expect(projectionQueries(fetchMock).length).toBeGreaterThan(before))
-  })
-
-  it('ajusta uma competência e restaura o padrão', async () => {
-    const fetchMock = await open({ write: (url, init) => init.method === 'DELETE'
-      ? { ...foodProvision, amountConfigured: true, monthAmounts: {} }
-      : { ...foodProvision, amountConfigured: true, monthAmounts: { [decodeURIComponent(url.pathname.split('/').pop()!)]: '3000.00' } } })
-    await screen.findByLabelText('Valor mensal padrão da provisão')
-    detail('Dezembro de 2026') // o ajuste vale para o mês aberto
-    const month = '2026-12'
-    const input = screen.getByLabelText(/Valor da provisão em/)
-    fireEvent.change(input, { target: { value: '3000,00' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Ajustar competência' }))
-    await waitFor(() => expect(calls(fetchMock, 'PUT', `/food-provision/months/${month}`)).toHaveLength(1))
-    expect(JSON.parse(String(calls(fetchMock, 'PUT', `/food-provision/months/${month}`)[0][1]!.body))).toEqual({ monthlyAmount: '3000.00' })
-    const restore = await screen.findByRole('button', { name: 'Voltar ao valor padrão' })
-    await waitFor(() => expect((restore as HTMLButtonElement).disabled).toBe(false))
-    fireEvent.click(restore)
-    await waitFor(() => expect(calls(fetchMock, 'DELETE', `/food-provision/months/${month}`)).toHaveLength(1))
-  })
-
-  it('recusa valor inválido sem chamar a API e exige ao menos uma categoria', async () => {
-    const fetchMock = await open()
-    await screen.findByLabelText('Valor mensal padrão da provisão')
-    fireEvent.change(screen.getByLabelText('Valor mensal padrão da provisão'), { target: { value: 'abc' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar provisão' }))
-    expect((await screen.findByRole('alert')).textContent).toContain('Valor inválido')
-    expect(calls(fetchMock, 'PUT', '/food-provision')).toHaveLength(0)
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Alimentação' }))
-    expect((screen.getByRole('button', { name: 'Salvar provisão' }) as HTMLButtonElement).disabled).toBe(true)
   })
 })

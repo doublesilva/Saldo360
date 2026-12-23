@@ -19,10 +19,14 @@ const sectionByPath = new Map<string, RouteSection>((Object.entries(sectionPaths
 /** Endereços antigos, mantidos para links salvos: abrem a tela de hoje e a URL passa ao endereço atual. */
 const legacyPaths = new Map<string, RouteSection>([['/metas', 'goals'], ['/previsoes', 'planned'], ['/recorrencias', 'recurrences'], ['/dividas', 'debts']])
 
-export const planningTabParams = { monthly: 'plano-mensal', projection: 'projecao', calendar: 'dias-uteis', scenarios: 'cenarios' } as const
+export const planningTabParams = { monthly: 'plano-mensal', projection: 'projecao', scenarios: 'cenarios' } as const
 /** Aba antiga que virou horizonte da Projeção (FINUX-58): o link salvo continua valendo. */
 const LEGACY_SIX_MONTHS = 'seis-meses'
 export type PlanningTabKey = keyof typeof planningTabParams
+
+/** Abas de Configurações (FINUX-60). "Dias úteis" era aba do Planejamento: o link salvo continua valendo. */
+export const settingsTabParams = { calculation: 'calculo', days: 'dias-uteis', family: 'familia', reset: 'apagar-dados' } as const
+export type SettingsTabKey = keyof typeof settingsTabParams
 
 const COMPETENCE = /^\d{4}-(0[1-9]|1[0-2])$/
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -54,7 +58,8 @@ export function parseRoute(location: { pathname: string; search: string }): AppR
   const commitmentTab = path === COMMITMENTS_PATH ? raw.get('aba') : null
   const commitment = (Object.entries(commitmentTabParams) as [CommitmentSection, string][]).find(([, param]) => param === commitmentTab)?.[0]
   const legacy = legacyPaths.get(path)
-  const section = path === COMMITMENTS_PATH ? commitment ?? 'planned' : sectionByPath.get(path) ?? legacy
+  const movedToSettings = path === sectionPaths.planning && raw.get('aba') === settingsTabParams.days
+  const section = path === COMMITMENTS_PATH ? commitment ?? 'planned' : movedToSettings ? 'settings' : sectionByPath.get(path) ?? legacy
   const problems: string[] = section ? [] : ['endereço']
   if (commitmentTab !== null && !commitment) problems.push('aba') // sem "aba", Compromissos abre em Previsões
   const params = new URLSearchParams()
@@ -68,11 +73,12 @@ export function parseRoute(location: { pathname: string; search: string }): AppR
     const value = raw.get(name)
     if (value !== null && !valid(value)) problems.push(name)
   }
-  if (section !== 'planning' && path !== COMMITMENTS_PATH) reportInvalidWhenPresent('aba', value => Object.values(planningTabParams).includes(value as never))
+  if (section === 'settings') take('aba', value => Object.values(settingsTabParams).includes(value as never))
+  else if (section !== 'planning' && path !== COMMITMENTS_PATH) reportInvalidWhenPresent('aba', value => Object.values(planningTabParams).includes(value as never))
   // Cada destino aceita somente o seu contrato de URL. Assim, trocar de tela não
   // transporta filtros que tenham outro significado no novo módulo.
   if (section === 'planning') take('aba', value => Object.values(planningTabParams).includes(value as never))
-  if (section === 'overview' || section === 'transactions' || section === 'calendar' || section === 'planning') take('competencia', isCompetence)
+  if (section === 'overview' || section === 'transactions' || section === 'calendar' || section === 'planning' || section === 'settings') take('competencia', isCompetence)
   if (section === 'overview' || section === 'transactions' || section === 'calendar' || section === 'planning') {
     take('conta', value => value === 'todas' || isAccountId(value))
   }
@@ -84,7 +90,7 @@ export function parseRoute(location: { pathname: string; search: string }): AppR
   }
   // Endereço desconhecido: os parâmetros não têm a quem se aplicar, então a Visão Geral abre com o padrão.
   if (!section) for (const name of [...params.keys()]) params.delete(name)
-  return { section: section ?? 'overview', params, problems, ...(legacy || (legacyTab && section === 'planning') ? { legacy: true } as const : {}) }
+  return { section: section ?? 'overview', params, problems, ...(legacy || movedToSettings || (legacyTab && section === 'planning') ? { legacy: true } as const : {}) }
 }
 
 export function routeUrl(section: RouteSection, params?: URLSearchParams): string {
@@ -100,6 +106,11 @@ export function accountFromParams(params: URLSearchParams): AccountParam {
 export function planningTabFromParams(params: URLSearchParams): PlanningTabKey | undefined {
   const value = params.get('aba')
   return (Object.entries(planningTabParams).find(([, param]) => param === value)?.[0]) as PlanningTabKey | undefined
+}
+
+export function settingsTabFromParams(params: URLSearchParams): SettingsTabKey {
+  const value = params.get('aba')
+  return (Object.entries(settingsTabParams).find(([, param]) => param === value)?.[0] as SettingsTabKey | undefined) ?? 'calculation'
 }
 
 export const problemNotice = 'Parte do link não era válida e foi ajustada para o padrão. Os dados abaixo correspondem aos filtros exibidos.'

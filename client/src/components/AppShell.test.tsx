@@ -71,7 +71,7 @@ it('nenhuma tela fica sem acesso: toda seção e toda aba do Planejamento têm u
     fireEvent.click(toggle)
     reachable.push(...destinations(nav).map(label => label ?? ''))
   }
-  expect(reachable.sort()).toEqual(['Agenda', 'Automação', 'Cartões', 'Categorias', 'Cenários', 'Configurações', 'Contas', 'Dias úteis', 'Dívidas', 'Início', 'Lançamentos', 'Objetivos', 'Orçamento',
+  expect(reachable.sort()).toEqual(['Agenda', 'Automação', 'Cartões', 'Categorias', 'Cenários', 'Configurações', 'Contas', 'Dívidas', 'Início', 'Lançamentos', 'Objetivos', 'Orçamento',
     'Plano mensal', 'Previsões', 'Projeção', 'Recorrências', 'Transferências'])
 })
 
@@ -85,16 +85,16 @@ it('mostra a aba do Planejamento no destino a que pertence', () => {
   view.rerender(<AppShell section="planning" onNavigate={vi.fn()} workspaceName="Personal">Body</AppShell>)
   expect(within(nav()).getByRole('button', { name: 'Área Orçamento' }).getAttribute('aria-current')).toBe('location')
   expect(within(nav()).getByRole('button', { name: /Plano mensal/ }).getAttribute('aria-current')).toBe('page')
-  view.rerender(<AppShell section="planning" planningTab="calendar" onNavigate={vi.fn()} workspaceName="Personal">Body</AppShell>)
+  view.rerender(<AppShell section="settings" onNavigate={vi.fn()} workspaceName="Personal">Body</AppShell>)
   expect(within(nav()).getByRole('button', { name: 'Área Ajustes' }).getAttribute('aria-current')).toBe('location')
-  expect(screen.getByRole('heading', { level: 1, name: 'Dias úteis' })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 1, name: 'Configurações' })).toBeTruthy()
 })
 
 it('shows Automação under Ajustes only when the integration is enabled', () => {
   const navigate = vi.fn()
   const view = render(<AppShell section="automation" onNavigate={navigate} workspaceName="Meu orçamento" automation><p>Conteúdo</p></AppShell>)
   const nav = screen.getByRole('navigation', { name: 'Navegação do orçamento pessoal' })
-  expect(destinations(nav)).toEqual(['Categorias', 'Dias úteis', 'Configurações', 'Automação'])
+  expect(destinations(nav)).toEqual(['Categorias', 'Configurações', 'Automação'])
   expect(within(nav).getByRole('button', { name: 'Área Ajustes' }).getAttribute('aria-current')).toBe('location')
   expect(within(nav).getByRole('button', { name: /Automação/ }).getAttribute('aria-current')).toBe('page')
   expect(within(nav).queryByText(/Laborat/)).toBeNull()

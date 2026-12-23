@@ -8,7 +8,8 @@ import { IndicatorItems } from './IndicatorItems'
 import { indicatorIntro } from './indicatorIntro'
 import type { Go } from './Overview'
 import { LoadingNote, TextReserve } from './OverviewSkeleton'
-import { missingRateText, overdraftCostDetail, verdictText } from './decisionText'
+import { MissingRateNote } from './MissingRateNote'
+import { overdraftCostDetail, verdictText } from './decisionText'
 import { availabilityReason, sentence, verdictTone } from './verdictFacts'
 
 /**
@@ -41,7 +42,7 @@ export function OverviewVerdict({ data, loading, competence, onNavigate }: { dat
     </div>
     <dl className="ov-verdict__facts">
       <Fact label="Menor saldo previsto" loading={pending} value={minimum} note={[verdict?.minimumDate && `em ${formatDate(verdict.minimumDate)}`, consolidated && verdict?.accountName].filter(Boolean).join(' · ')} items="MinimumBalance" />
-      {(cost || pending) && <Fact label="Juros e IOF no mês" loading={pending} value={cost?.total ?? null} empty="Não estimado" note={cost && (cost.total !== null ? sentence(overdraftCostDetail(cost)) : missingRateText(cost))} items="OverdraftCost" />}
+      {(cost || pending) && <Fact label="Juros e IOF no mês" loading={pending} value={cost?.total ?? null} empty="Não estimado" note={cost && (cost.total !== null ? sentence(overdraftCostDetail(cost)) : <MissingRateNote cost={cost} />)} items="OverdraftCost" />}
       <Fact label="Disponível para gastar à vista" loading={pending} value={own} note={own === null && decision ? availabilityReason(decision) : null} items="OwnFunds" />
     </dl>
   </section>
