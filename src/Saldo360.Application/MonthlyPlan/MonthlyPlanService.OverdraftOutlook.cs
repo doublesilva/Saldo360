@@ -1,3 +1,4 @@
+using Saldo360.Application.Budgets;
 using Saldo360.Application.Calendar;
 using Saldo360.Application.Dashboard.PlanActual;
 using Saldo360.Domain.Common;
@@ -35,6 +36,46 @@ public sealed partial class MonthlyPlanService
         if (budgets.All(b => b.CardTarget is null)) return MonthlyPlanResult<OverdraftOutlookDto>.Ok(Result(OverdraftOutlook.NotDefined));
         if (known is null) return MonthlyPlanResult<OverdraftOutlookDto>.Ok(Result(OverdraftOutlook.Applied));
 
+        var (path, _, untargeted) = await PathUpToTargetsAsync(workspaceId, projection, budgets, today, ct);
+        var targets = OverdraftOutlook.Scenario(OverdraftOutlook.Minimums(path, today));
+        var withoutTargets = untargeted.Where(m => targets?.ExitMonth is not { } exit || string.CompareOrdinal(m, exit) <= 0).ToList();
+        return MonthlyPlanResult<OverdraftOutlookDto>.Ok(Result(OverdraftOutlook.Applied, targets, withoutTargets));
+    }
+
+    /// <summary>
+    /// FINUX-61: o dia a dia da conta no ritmo de gasto de referência do plano de saída. Com metas na conta PF principal, gastando até elas; senão, só o já conhecido. Nada é gravado.
+    /// </summary>
+    public Task<MonthlyPlanResult<OverdraftSpendingPath>> OverdraftSpendingPathAsync(Guid workspaceId, Guid userId, Guid accountId, CancellationToken ct) =>
+        consistentReads.RunAsync(() => LoadSpendingPathAsync(workspaceId, userId, accountId, ct), ct);
+
+    private async Task<MonthlyPlanResult<OverdraftSpendingPath>> LoadSpendingPathAsync(Guid workspaceId, Guid userId, Guid accountId, CancellationToken ct)
+    {
+        if (!await IsParticipantAsync(workspaceId, userId, ct)) return MonthlyPlanResult<OverdraftSpendingPath>.NotFound;
+        const int horizon = OverdraftOutlook.HorizonMonths;
+        var today = Today; var first = new DateOnly(today.Year, today.Month, 1);
+        if ((await monthlyProjection.GetAsync(workspaceId, userId, new(first, horizon, accountId), ct, today)).Projection is not { } projection) return MonthlyPlanResult<OverdraftSpendingPath>.NotFound;
+        var daily = projection.Daily;
+        OverdraftSpendingPath Result(string basis, IReadOnlyList<BalancePathDay> path, IReadOnlyList<SpendingUpToTarget>? spending = null, IReadOnlyList<string>? withoutTargets = null) =>
+            new(basis, path, daily.OverdraftTerms, daily.KnownOverdraftCharges, projection.Months.Select((m, i) =>
+            {
+                var free = spending is null ? 0m : spending[i].OutsideCards + spending[i].Cards;
+                return new ExitPlanSpending(m.Month, free, m.TotalExpense - m.ProjectedOverdraftCharges + free);
+            }).ToList(), withoutTargets ?? []);
+
+        var budgets = PlanPfAccount(await accounts.ListAsync(workspaceId, true, ct))?.Id == accountId ? await effectiveBudgets.ResolvePeriodAsync(workspaceId, first, horizon, ct) : [];
+        if (budgets.All(b => b.CardTarget is null))
+            return MonthlyPlanResult<OverdraftSpendingPath>.Ok(Result("Known", daily.Days.Select(d => new BalancePathDay(d.Date, d.ClosingBalance)).ToList()));
+        var (path, upToTargets, untargeted) = await PathUpToTargetsAsync(workspaceId, projection, budgets, today, ct);
+        return MonthlyPlanResult<OverdraftSpendingPath>.Ok(Result("Targets", path, upToTargets, untargeted));
+    }
+
+    internal async Task<Guid?> DefaultPfAccountIdAsync(Guid workspaceId, CancellationToken ct) => PlanPfAccount(await accounts.ListAsync(workspaceId, true, ct))?.Id;
+
+    /// <summary>O saldo de cada dia gastando até as metas, o que falta gastar em cada mês e os meses sem as metas total e de cartões.</summary>
+    private async Task<(IReadOnlyList<BalancePathDay> Path, IReadOnlyList<SpendingUpToTarget> Spending, IReadOnlyList<string> MonthsWithoutTargets)> PathUpToTargetsAsync(
+        Guid workspaceId, FinancialCalendarMonthlyProjection projection, IReadOnlyList<EffectiveBudgetMonth> budgets, DateOnly today, CancellationToken ct)
+    {
+        var months = projection.Months; var first = months[0].Month; var horizon = months.Count;
         var allCards = await cardProjection.ComputeWithBillsAsync(workspaceId, today, ct);
         var food = allCards.Any(c => c.Projection.HasConsumptionProvision) ? null : await repository.FoodProvisionAsync(workspaceId, first, first.AddMonths(horizon - 1), ct);
         var facts = WithFoodReserve(months.Select((m, i) => ScenarioFactsFor(m, allCards, allCards.Select(c => PlanActualCalculator.Slice(c.Projection, c.Bills, Key(m.Month))).ToList(),
@@ -47,9 +88,7 @@ public sealed partial class MonthlyPlanService
             Later(today, dues.Where(due => due.Year == c.Month.Year && due.Month == c.Month.Month).DefaultIfEmpty(c.Month).Min()))).ToList();
         var daily = projection.Daily;
         var charges = daily.OverdraftTerms is { } terms ? new OverdraftChargeProjection.ExtraUse(terms, daily.KnownOverdraftCharges, today, daily.Days[^1].Date) : null;
-        var targets = OverdraftOutlook.Scenario(OverdraftOutlook.UpToTargets(daily.Days, spending, charges, today));
-        var withoutTargets = ceilings.Where(c => !c.TargetsDefined).Select(c => Key(c.Month)).Where(m => targets?.ExitMonth is not { } exit || string.CompareOrdinal(m, exit) <= 0).ToList();
-        return MonthlyPlanResult<OverdraftOutlookDto>.Ok(Result(OverdraftOutlook.Applied, targets, withoutTargets));
+        return (OverdraftOutlook.PathUpToTargets(daily.Days, spending, charges, today), spending, ceilings.Where(c => !c.TargetsDefined).Select(c => Key(c.Month)).ToList());
     }
 
     private static DateOnly Later(DateOnly a, DateOnly b) => a > b ? a : b;

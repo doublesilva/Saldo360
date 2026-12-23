@@ -118,3 +118,26 @@
 .planning-simulator fieldset { display: grid; gap: .75rem; min-width: 0; margin: .75rem 0 0; border: 0; padding: 0; }
 .planning-simulator fieldset > button { justify-self: start; }
 .planning-simulator__result { display: grid; gap: .5rem; margin-top: .75rem; min-width: 0; }
+.exit-plan { display: grid; gap: .75rem; min-width: 0; margin-bottom: 1rem; padding: 1rem; border: 1px solid var(--border); border-radius: .75rem; }
+.exit-plan :is(h3, p) { margin: 0; }
+.exit-plan summary { cursor: pointer; min-height: 1.5rem; }
+.exit-plan__planner, .exit-plan__saved { display: grid; gap: .75rem; min-width: 0; justify-items: start; }
+.exit-plan__choice { display: grid; gap: .25rem; max-width: 100%; }
+.exit-plan__choice select { min-height: 2.75rem; max-width: 100%; }
+.exit-plan__result { display: flex; flex-wrap: wrap; gap: .75rem 2rem; margin: 0 0 .5rem; }
+.exit-plan__result dt { color: var(--muted); font-size: .875rem; }
+.exit-plan__result dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+.exit-plan__result .exit-plan__main { font-size: 1.5rem; }
+.exit-plan__fit + p { margin-top: .5rem; }
+.exit-plan__premises { margin: .5rem 0 0 1.1rem; padding: 0; display: grid; gap: .25rem; }
+.exit-plan__months { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.exit-plan__months caption { text-align: left; font-weight: 650; padding-bottom: .25rem; }
+.exit-plan__months :is(th, td) { padding: .5rem .25rem; border-bottom: 1px solid var(--border); text-align: right; vertical-align: top; }
+.exit-plan__months th:first-child { text-align: left; }
+.exit-plan__months tbody th { font-weight: 500; overflow-wrap: normal; }
+.exit-plan__months abbr { text-decoration: none; }
+.exit-plan__months td { width: 1%; white-space: nowrap; overflow-wrap: normal; }
+.exit-plan__months .tag { margin-left: .5rem; }
+.exit-plan__months small { display: block; color: var(--muted); }
+.exit-plan__confirm { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+@media (max-width: 40rem) { .exit-plan__months .tag { display: table; margin: .25rem 0 0; } }

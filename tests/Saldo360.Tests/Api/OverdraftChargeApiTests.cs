@@ -154,6 +154,85 @@ public sealed class OverdraftChargeApiTests(PostgresFixture postgres) : Postgres
         Assert.Equal(last.GetProperty("accumulatedOverdraftCharges").GetString(), outlook.GetProperty("charges").GetString()); // sem saída: o horizonte todo
     }
 
+    // ---- FINUX-61: plano de saída ---------------------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task TheExitPlan_IsSavedAsCalculated_FollowedMonthByMonth_AndReplacedOrEndedWithoutTouchingTheMoney()
+    {
+        var s = await ArrangeAsync("od-plano");
+        var income = (await JsonAsync(await SendWithCsrfAsync(HttpMethod.Post, $"{s.Root}/categories", s.Session, new { name = "Receitas", type = "Income" }), HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        for (var month = 1; month <= 11; month++)
+            await JsonAsync(await SendWithCsrfAsync(HttpMethod.Post, $"{s.Root}/planned-transactions", s.Session,
+                new { accountId = s.Pf, categoryId = income, type = "Income", amount = "4000.00", dueDate = $"2027-{month:00}-10", description = "Receita prevista" }), HttpStatusCode.Created);
+        foreach (var (target, amount) in new[] { ("AllCards", 500m), ("TotalExpenses", 1500m) })
+            await JsonAsync(await SendWithCsrfAsync(HttpMethod.Post, $"{s.Root}/budgets/effective/changes", s.Session, new { competence = "2026-12", target, mode = "ThisAndNext", action = "Set", amount }));
+        var url = $"{s.Root}/monthly-plan/overdraft-exit-plan"; var query = $"?accountId={s.Pf}";
+        Task<HttpResponseMessage> Save(string exit, string? reduction, string? session = null) =>
+            SendWithCsrfAsync(HttpMethod.Post, url, session ?? s.Session, new { accountId = s.Pf, exitMonth = exit, monthlyReduction = reduction });
+
+        var plan = await JsonAsync(await SendAsync(HttpMethod.Get, url, s.Session)); // sem conta: a PF principal
+        Assert.Equal(s.Pf, plan.GetProperty("accountId").GetGuid());
+        var outlook = await GetAsync(s, $"monthly-plan/overdraft-outlook{query}");
+        Assert.Equal(("Ready", "Targets", "2027-01", true), (plan.GetProperty("state").GetString(), plan.GetProperty("basis").GetString(), plan.GetProperty("startMonth").GetString(), plan.GetProperty("chargesIncluded").GetBoolean()));
+        Assert.Equal(Scenario(outlook, "targets")!.Value.Item1, plan.GetProperty("naturalExit").GetString()); // mesma saída da Visão Geral
+        Assert.Equal(JsonValueKind.Null, plan.GetProperty("saved").ValueKind);
+        var options = plan.GetProperty("options").EnumerateArray().ToList();
+        Assert.Equal("2027-02", options[0].GetProperty("exitMonth").GetString());
+        Assert.Equal("Unfeasible", options[0].GetProperty("fit").GetString());
+        var reductions = options.Select(o => Num(o, "monthlyReduction")).ToList();
+        Assert.Equal(reductions.OrderDescending(), reductions);          // quanto mais prazo, menor a redução
+        var chosen = options[^1];
+        Assert.NotEqual("Unfeasible", chosen.GetProperty("fit").GetString());
+        Assert.True(Num(chosen, "interestSaved") > 0m);
+        var (exit, reduction) = (chosen.GetProperty("exitMonth").GetString()!, chosen.GetProperty("monthlyReduction").GetString()!);
+
+        // Inviável, fora das opções ou com valor diferente do calculado: nada é gravado. Outra pessoa não encontra a conta.
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save("2027-02", options[0].GetProperty("monthlyReduction").GetString())).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save("2030-01", "1.00")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Save(exit, "1.00")).StatusCode);
+        var stranger = await SignInAsync("od-plano-outro");
+        Assert.Equal(HttpStatusCode.NotFound, (await Save(exit, reduction, stranger)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, url + query, stranger)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendWithCsrfAsync(HttpMethod.Delete, url + query, stranger)).StatusCode);
+        await using var db = Db();
+        Assert.Equal(0, await db.OverdraftExitPlans.CountAsync());
+        var before = (await db.FinancialTransactions.CountAsync(), await db.FinancialPlannedTransactions.CountAsync(), await db.FinancialBudgetRuleChanges.CountAsync());
+
+        var saved = (await JsonAsync(await Save(exit, reduction))).GetProperty("saved");
+        Assert.Equal((exit, reduction, "2026-12-15"), (saved.GetProperty("exitMonth").GetString(), saved.GetProperty("monthlyReduction").GetString(), saved.GetProperty("savedOn").GetString()));
+        var months = saved.GetProperty("months").EnumerateArray().ToList();
+        Assert.Equal("2027-01", months[0].GetProperty("competence").GetString());
+        Assert.Equal((exit, "0.00"), (months[^1].GetProperty("competence").GetString(), months[^1].GetProperty("plannedUsed").GetString()));
+        Assert.All(months, m => Assert.Equal(("Upcoming", (string?)null), (m.GetProperty("state").GetString(), m.GetProperty("actualUsed").GetString())));
+
+        // Salvar de novo encerra o anterior; encerrar não apaga nada. Nenhum lançamento, previsão ou meta muda.
+        await JsonAsync(await Save(exit, reduction));
+        Assert.Equal((2, 1), (await db.OverdraftExitPlans.CountAsync(), await db.OverdraftExitPlans.CountAsync(p => p.EndedAt == null)));
+        var ended = await JsonAsync(await SendWithCsrfAsync(HttpMethod.Delete, url + query, s.Session));
+        Assert.Equal(JsonValueKind.Null, ended.GetProperty("saved").ValueKind);
+        Assert.Equal((2, 0), (await db.OverdraftExitPlans.CountAsync(), await db.OverdraftExitPlans.CountAsync(p => p.EndedAt == null)));
+        Assert.Equal(before, (await db.FinancialTransactions.CountAsync(), await db.FinancialPlannedTransactions.CountAsync(), await db.FinancialBudgetRuleChanges.CountAsync()));
+    }
+
+    [Fact]
+    public async Task TheSavedPlan_ComparesEachClosedMonthWithTheRealBalance_AndOnlyFollowsTheCurrentOne()
+    {
+        var s = await ArrangeAsync("od-plano-real", null, null);
+        // Combinado em setembro: 8.500 em outubro, 9.000 em novembro, 7.000 em dezembro e a saída em janeiro. A conta está em −9.000 desde outubro.
+        await using (var db = Db())
+        {
+            db.OverdraftExitPlans.Add(Saldo360.Domain.Accounts.OverdraftExitPlan.Create(Guid.Parse(s.Root.Split('/')[^1]), s.Pf, new(2026, 10, 1), new(2027, 1, 1), 2000m, null, "Known",
+                [-8500m, -9000m, -7000m, 0m], new DateTimeOffset(2026, 9, 20, 12, 0, 0, TimeSpan.Zero)));
+            await db.SaveChangesAsync();
+        }
+        var plan = await GetAsync(s, $"monthly-plan/overdraft-exit-plan?accountId={s.Pf}");
+        Assert.Equal([("8500.00", "9000.00", "500.00", "Behind"), ("9000.00", "9000.00", "0.00", "Done"), ("7000.00", "9000.00", null, "InProgress"), ("0.00", null, null, "Upcoming")],
+            plan.GetProperty("saved").GetProperty("months").EnumerateArray().Select(m => (m.GetProperty("plannedUsed").GetString(), m.GetProperty("actualUsed").GetString(), m.GetProperty("difference").GetString(), m.GetProperty("state").GetString())));
+        // Sem metas e sem receita: reduz do já conhecido, que é nada. Todo prazo é inviável, e a tela diz isso.
+        Assert.Equal(("Known", (string?)null), (plan.GetProperty("basis").GetString(), plan.GetProperty("naturalExit").GetString()));
+        Assert.All(plan.GetProperty("options").EnumerateArray(), o => Assert.Equal("Unfeasible", o.GetProperty("fit").GetString()));
+    }
+
     private static JsonElement Cost(JsonElement overview) => overview.GetProperty("decision").GetProperty("overdraftCost");
 
     private static (string?, string?, string?, string?, string?) Parts(JsonElement cost) => (cost.GetProperty("state").GetString(), cost.GetProperty("total").GetString(),

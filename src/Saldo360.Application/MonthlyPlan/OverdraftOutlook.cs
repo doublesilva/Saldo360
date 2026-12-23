@@ -24,6 +24,12 @@ public sealed record OverdraftOutlookMonth(DateOnly Month, decimal? Minimum);
 /// <summary>O que falta gastar num mês para chegar às metas. <c>Cards</c>: o que os cartões acrescentam às faturas pagas no mês, no dia <c>CardsDue</c>.</summary>
 public sealed record SpendingUpToTarget(DateOnly Month, decimal OutsideCards, decimal Cards, DateOnly CardsDue);
 
+/// <summary>
+/// Saldo de cada dia no ritmo de gasto de referência do plano de saída (FINUX-61). <c>Basis</c>: Targets (até as metas) ou Known (só o já conhecido). <c>Terms</c> nulo: conta sem a taxa.
+/// </summary>
+public sealed record OverdraftSpendingPath(string Basis, IReadOnlyList<BalancePathDay> Days, OverdraftChargeTerms? Terms, IReadOnlyList<KnownOverdraftCharge> KnownCharges,
+    IReadOnlyList<ExitPlanSpending> Spending, IReadOnlyList<string> MonthsWithoutTargets);
+
 public static class OverdraftOutlook
 {
     public const int HorizonMonths = 12;
@@ -45,17 +51,24 @@ public static class OverdraftOutlook
     /// aumenta o gasto do mês. <paramref name="charges"/> nulo: conta sem a taxa cadastrada.
     /// </summary>
     public static IReadOnlyList<OverdraftOutlookMonth> UpToTargets(IReadOnlyList<FinancialCalendarBalanceDay> days, IReadOnlyList<SpendingUpToTarget> spending,
+        OverdraftChargeProjection.ExtraUse? charges, DateOnly today) => Minimums(PathUpToTargets(days, spending, charges, today), today);
+
+    /// <summary>Menor saldo de cada mês, de hoje em diante. Um dia sem saldo deixa o mês desconhecido.</summary>
+    public static IReadOnlyList<OverdraftOutlookMonth> Minimums(IReadOnlyList<BalancePathDay> path, DateOnly today) => path.GroupBy(d => new DateOnly(d.Date.Year, d.Date.Month, 1))
+        .Select(month => new OverdraftOutlookMonth(month.Key, month.Any(d => d.Balance is null) ? null : month.Where(d => d.Date >= today).Min(d => d.Balance))).ToList();
+
+    /// <summary>O dia a dia de <see cref="UpToTargets"/>.</summary>
+    public static IReadOnlyList<BalancePathDay> PathUpToTargets(IReadOnlyList<FinancialCalendarBalanceDay> days, IReadOnlyList<SpendingUpToTarget> spending,
         OverdraftChargeProjection.ExtraUse? charges, DateOnly today)
     {
         var byMonth = spending.ToDictionary(s => s.Month);
         var extra = 0m;
-        var result = new List<OverdraftOutlookMonth>();
+        var result = new List<BalancePathDay>(days.Count);
         foreach (var month in days.GroupBy(d => new DateOnly(d.Date.Year, d.Date.Month, 1)))
         {
-            if (month.Any(d => d.ClosingBalance is null)) { result.Add(new(month.Key, null)); continue; }
+            if (month.Any(d => d.ClosingBalance is null)) { result.AddRange(month.Select(d => new BalancePathDay(d.Date, null))); continue; }
             var toSpend = byMonth[month.Key];
             var remaining = toSpend.OutsideCards; var last = month.Key.AddMonths(1).AddDays(-1);
-            decimal? minimum = null;
             foreach (var day in month)
             {
                 if (day.Date >= today)
@@ -65,11 +78,11 @@ public static class OverdraftOutlook
                     var share = decimal.Round(remaining / (last.DayNumber - day.Date.DayNumber + 1), Money.MaxScale, MidpointRounding.AwayFromZero);
                     remaining -= share;
                     extra += charge + share + (day.Date == toSpend.CardsDue ? toSpend.Cards : 0m);
-                    minimum = Math.Min(minimum ?? decimal.MaxValue, day.ClosingBalance!.Value - extra);
                 }
-                charges?.Accrue(day.Date, day.ClosingBalance!.Value, day.ClosingBalance.Value - extra);
+                var projected = day.ClosingBalance!.Value;
+                charges?.Accrue(day.Date, projected, projected - extra);
+                result.Add(new(day.Date, projected - extra));
             }
-            result.Add(new(month.Key, minimum));
         }
         return result;
     }

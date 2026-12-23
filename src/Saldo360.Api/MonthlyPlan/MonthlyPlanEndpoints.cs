@@ -32,6 +32,12 @@ public static class MonthlyPlanEndpoints
         group.MapPost("/simulation", Simulate).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapGet("/projection", Projection);
         group.MapGet("/overdraft-outlook", OverdraftOutlook);
+        group.MapGet("/overdraft-exit-plan", (Guid workspaceId, Guid? accountId, CurrentUser user, OverdraftExitPlanService service, CancellationToken ct) =>
+            Run(user, ct, id => service.GetAsync(workspaceId, id, accountId, ct)));
+        group.MapPost("/overdraft-exit-plan", (Guid workspaceId, OverdraftExitPlanInput input, CurrentUser user, OverdraftExitPlanService service, CancellationToken ct) =>
+            Run(user, ct, id => service.SaveAsync(workspaceId, id, input, ct))).AddEndpointFilter<ValidateCsrfTokenFilter>();
+        group.MapDelete("/overdraft-exit-plan", (Guid workspaceId, Guid accountId, CurrentUser user, OverdraftExitPlanService service, CancellationToken ct) =>
+            Run(user, ct, id => service.EndAsync(workspaceId, id, accountId, ct))).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapGet("/food-provision", FoodProvision);
         group.MapPut("/food-provision", SaveFoodProvision).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapPut("/food-provision/months/{competence}", SaveFoodProvisionMonth).AddEndpointFilter<ValidateCsrfTokenFilter>();

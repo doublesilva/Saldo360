@@ -115,6 +115,7 @@ public static class DependencyInjection
         services.AddScoped<Saldo360.Application.Accounts.Reconciliation.IAccountBalanceReconciliationRepository, Saldo360.Infrastructure.Accounts.AccountBalanceReconciliationRepository>();
         services.AddScoped<Saldo360.Application.Dashboard.PlanActual.IPlanActualRepository, Saldo360.Infrastructure.Dashboard.PlanActualRepository>();
         services.AddScoped<Saldo360.Application.Dashboard.IOverdraftRecoveryRepository, Saldo360.Infrastructure.Dashboard.OverdraftRecoveryRepository>();
+        services.AddScoped<Saldo360.Application.MonthlyPlan.IOverdraftExitPlanRepository, Saldo360.Infrastructure.Dashboard.OverdraftExitPlanRepository>();
         services.AddScoped<Saldo360.Infrastructure.MonthlyPlan.MonthlyPlanRepository>();
         services.AddScoped<Saldo360.Infrastructure.MonthlyPlan.IncomeForecastSharing>();
         services.AddScoped<Saldo360.Application.MonthlyPlan.IIncomeForecastSharing>(sp => sp.GetRequiredService<Saldo360.Infrastructure.MonthlyPlan.IncomeForecastSharing>());

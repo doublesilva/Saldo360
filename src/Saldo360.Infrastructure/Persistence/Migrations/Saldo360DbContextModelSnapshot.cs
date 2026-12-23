@@ -264,6 +264,76 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Saldo360.Domain.Accounts.OverdraftExitPlan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("Basis")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("basis");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<DateOnly>("ExitMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("exit_month");
+
+                    b.Property<decimal?>("InterestSaved")
+                        .HasColumnType("numeric")
+                        .HasColumnName("interest_saved");
+
+                    b.Property<decimal>("MonthlyReduction")
+                        .HasColumnType("numeric")
+                        .HasColumnName("monthly_reduction");
+
+                    b.PrimitiveCollection<decimal[]>("PlannedClosings")
+                        .IsRequired()
+                        .HasColumnType("numeric[]")
+                        .HasColumnName("planned_closings");
+
+                    b.Property<DateOnly>("StartMonth")
+                        .HasColumnType("date")
+                        .HasColumnName("start_month");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_overdraft_exit_plans");
+
+                    b.HasIndex("AccountId")
+                        .HasDatabaseName("ix_overdraft_exit_plans_account_id");
+
+                    b.HasIndex("WorkspaceId", "AccountId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_overdraft_exit_plans_workspace_id_account_id")
+                        .HasFilter("ended_at IS NULL");
+
+                    b.ToTable("overdraft_exit_plans", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_overdraft_exit_plans_basis", "basis IN ('Targets','Known')");
+
+                            t.HasCheckConstraint("ck_overdraft_exit_plans_money", "monthly_reduction > 0 AND monthly_reduction < 10000000000000 AND (interest_saved IS NULL OR abs(interest_saved) < 10000000000000)");
+
+                            t.HasCheckConstraint("ck_overdraft_exit_plans_months", "extract(day from start_month) = 1 AND extract(day from exit_month) = 1 AND exit_month > start_month");
+                        });
+                });
+
             modelBuilder.Entity("Saldo360.Domain.Accounts.OverdraftRecoverySnapshot", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6306,6 +6376,16 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_financial_account_balance_anchors_financial_workspaces_work");
+                });
+
+            modelBuilder.Entity("Saldo360.Domain.Accounts.OverdraftExitPlan", b =>
+                {
+                    b.HasOne("Saldo360.Domain.Accounts.FinancialAccount", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_overdraft_exit_plans_financial_accounts_account_id");
                 });
 
             modelBuilder.Entity("Saldo360.Domain.Accounts.OverdraftRecoverySnapshot", b =>

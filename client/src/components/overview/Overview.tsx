@@ -196,7 +196,8 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
       {compact && actions}
       <OverviewBalanceTrend workspaceId={workspaceId} competence={competence} accountId={data?.scopeAccountId ?? null} refreshKey={projectionKey} decision={data?.decision ?? null} block={overviewBlock} wide={outlook.state === 'none'}
         minimumAbove={!compact && verdictOnTop && Boolean(data?.scopeAccountId)} />
-      <OverviewOverdraftOutlook load={outlook} onOpen={() => data?.scopeAccountId && onNavigate('planning', { planningTab: 'six', competence, recoveryScope: { kind: 'account', accountId: data.scopeAccountId } })} />
+      <OverviewOverdraftOutlook load={outlook} onOpen={() => data?.scopeAccountId && onNavigate('planning', { planningTab: 'six', competence, recoveryScope: { kind: 'account', accountId: data.scopeAccountId } })}
+        onPlan={() => data?.scopeAccountId && onNavigate('planning', { planningTab: 'scenarios', competence, planningScope: { kind: 'account', accountId: data.scopeAccountId } })} />
       <OverviewMovement data={data} loading={overviewBlock.loading} competence={competence} kind={kind} />
       {compact && <OverviewBudgetSummary control={data?.pfBudgetControl ?? null} loading={overviewBlock.loading} onOpen={() => onNavigate('budgets', { competence })} />}
       {!compact && actions}

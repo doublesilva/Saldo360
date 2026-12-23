@@ -148,6 +148,28 @@ export interface OverdraftOutlook {
 export const getOverdraftOutlook = (workspaceId: string, accountId: string, signal?: AbortSignal): Promise<OverdraftOutlook> =>
   requestJson<OverdraftOutlook>(`${base(workspaceId)}/overdraft-outlook?${new URLSearchParams({ accountId })}`, { ...read, signal }, { fallback: 'Falha ao carregar a saída do cheque especial.' })
 
+/** FINUX-61. `Unfeasible`: a redução passa de todo o gasto previsto de um mês. `keepAfterExit`: parar de reduzir na saída faz a conta voltar ao limite. */
+export interface ExitPlanOption { exitMonth: string; cutMonths: number; monthlyReduction: string; interestSaved: string | null; fit: 'FreeSpending' | 'Commitments' | 'Unfeasible'; keepAfterExit: boolean }
+export interface ExitPlanMonth { competence: string; plannedUsed: string; actualUsed: string | null; difference: string | null; state: 'Done' | 'Behind' | 'InProgress' | 'Upcoming' | 'Unavailable' }
+export interface SavedExitPlan { savedOn: string; startMonth: string; exitMonth: string; monthlyReduction: string; interestSaved: string | null; basis: 'Targets' | 'Known'; months: ExitPlanMonth[] }
+export interface OverdraftExitPlan {
+  accountId: string; accountName: string; state: 'Ready' | 'NoUse' | 'LeavingSoon' | 'Unavailable'; basis: 'Targets' | 'Known'; startMonth: string; naturalExit: string | null
+  horizonMonths: number; chargesIncluded: boolean; monthsWithoutTargets: string[]; options: ExitPlanOption[]; saved: SavedExitPlan | null
+}
+
+const exitPlanUrl = (workspaceId: string, accountId?: string) => `${base(workspaceId)}/overdraft-exit-plan${accountId ? `?${new URLSearchParams({ accountId })}` : ''}`
+/** Sem conta: a PF principal. */
+export const getOverdraftExitPlan = (workspaceId: string, accountId: string | undefined, signal?: AbortSignal): Promise<OverdraftExitPlan> =>
+  requestJson<OverdraftExitPlan>(exitPlanUrl(workspaceId, accountId), { ...read, signal }, { fallback: 'Falha ao carregar o plano de saída do cheque especial.' }).then(data => {
+    if (!Array.isArray(data?.options)) throw new Error('Resposta inesperada do plano de saída do cheque especial.')
+    return data
+  })
+/** O servidor recalcula e recusa se o valor mostrado já não for o da projeção. */
+export const saveOverdraftExitPlan = (workspaceId: string, accountId: string, { exitMonth, monthlyReduction }: ExitPlanOption) =>
+  write<OverdraftExitPlan>('POST', exitPlanUrl(workspaceId), { accountId, exitMonth, monthlyReduction }, 'Falha ao salvar o plano de saída.')
+export const endOverdraftExitPlan = (workspaceId: string, accountId: string) =>
+  write<OverdraftExitPlan>('DELETE', exitPlanUrl(workspaceId, accountId), undefined, 'Falha ao encerrar o plano de saída.')
+
 export function getSixMonthPlan(workspaceId: string, from: string, scope: PlanScopeChoice, signal?: AbortSignal): Promise<SixMonthPlan> {
   const query = new URLSearchParams({ from, scope: scope.kind })
   if (scope.kind === 'account' && scope.accountId) query.set('accountId', scope.accountId)

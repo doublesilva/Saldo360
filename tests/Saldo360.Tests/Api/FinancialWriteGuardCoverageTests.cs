@@ -39,7 +39,7 @@ public sealed class FinancialWriteGuardCoverageTests(PostgresFixture postgres) :
     private static readonly string[] CreatedAfterTheGuard = [.. LaterFinancial, .. PluggyAndRecovery];
 
     /// <summary>Nascem com o gatilho na própria migration: voltar atrás remove as tabelas, não só o gatilho.</summary>
-    private static readonly string[] CreatedWithTheGuard = ["telegram_summary_deliveries", "telegram_summary_subscriptions"];
+    private static readonly string[] CreatedWithTheGuard = ["overdraft_exit_plans", "telegram_summary_deliveries", "telegram_summary_subscriptions"];
 
     private static async Task<IEnumerable<string>> UnguardedAsync(Saldo360DbContext db)
     {

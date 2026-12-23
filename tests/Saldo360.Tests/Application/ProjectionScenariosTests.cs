@@ -114,6 +114,52 @@ public sealed class ProjectionScenariosTests
         Assert.True(Last(0m) < april);               // sem espaço em maio, somam
     }
 
+    // ---- FINUX-61: plano de saída do cheque especial --------------------------------------------------------------------------------------------------
+
+    private static List<BalancePathDay> Balances(DateOnly from, DateOnly through, Func<DateOnly, decimal> balance) =>
+        Enumerable.Range(0, through.DayNumber - from.DayNumber + 1).Select(from.AddDays).Select(date => new BalancePathDay(date, balance(date))).ToList();
+
+    private static List<ExitPlanSpending> Spending(decimal free, decimal whole) => Enumerable.Range(1, 6).Select(m => new ExitPlanSpending(M(m), free, whole)).ToList();
+
+    [Fact]
+    public void TheReductionIsTheSmallestThatLeavesTheOverdraft_AndEachMonthOnlyCountsInTheNext()
+    {
+        // Hoje é 20/01, a redução começa em fevereiro e o saldo fica em −3.000 o tempo todo: para sair em março há só um mês de redução; em maio, três.
+        var planner = new OverdraftExitPlanner(Balances(M(1), new(2026, 6, 30), _ => -3000m), null, [], new(2026, 1, 20), M(2));
+        var options = planner.Options(null, Spending(1000m, 2000m));
+
+        Assert.Equal([(M(3), 1, 3000m), (M(4), 2, 1500m), (M(5), 3, 1000m), (M(6), 4, 750m)], options.Select(o => (o.ExitMonth, o.CutMonths, o.MonthlyReduction)));
+        Assert.Equal([ExitPlanFit.Unfeasible, ExitPlanFit.Commitments, ExitPlanFit.FreeSpending, ExitPlanFit.FreeSpending], options.Select(o => o.Fit));
+        Assert.All(options, o => Assert.Null(o.InterestSaved));      // sem a taxa, a economia não é inventada
+        Assert.All(options, o => Assert.False(o.KeepAfterExit));     // o saldo não piora depois: pode parar de reduzir
+        Assert.Equal([-3000m, -2000m, -1000m, 0m], planner.Closings(M(5), 1000m));
+        Assert.Equal([M(3)], planner.Options(M(4), Spending(1000m, 2000m)).Select(o => o.ExitMonth)); // só antes da saída natural
+    }
+
+    [Fact]
+    public void WhenTheMonthKeepsLosingMoney_TheReductionHasToContinueAfterTheExit()
+    {
+        // Perde 100 por mês: −1.000 em janeiro, −1.500 em junho.
+        var planner = new OverdraftExitPlanner(Balances(M(1), new(2026, 6, 30), d => -900m - 100m * d.Month), null, [], new(2026, 1, 20), M(2));
+        Assert.True(planner.Options(null, Spending(5000m, 5000m)).Single(o => o.ExitMonth == M(4)).KeepAfterExit);
+    }
+
+    [Fact]
+    public void TheInterestSaved_IsTheDifferenceBetweenProjectingTheTwoBalances()
+    {
+        DateOnly today = new(2026, 1, 1), last = new(2026, 6, 30); var terms = new OverdraftChargeTerms(8m, 15);
+        decimal Total(Func<DateOnly, decimal> raw) => OverdraftChargeProjection.Project(Guid.Empty, terms, Path(new(2025, 12, 31), last, d => raw(d), today), [], today).Sum(c => c.Amount);
+        var baseline = OverdraftChargeProjection.Project(Guid.Empty, terms, Path(new(2025, 12, 31), last, _ => -3000m, today), [], today);
+        var path = Balances(M(1), last, d => -3000m - baseline.Where(c => c.Date <= d).Sum(c => c.Amount));
+
+        var option = new OverdraftExitPlanner(path, terms, [], today, M(2)).Options(null, Spending(9000m, 9000m)).Single(o => o.ExitMonth == M(5));
+        var expected = Total(_ => -3000m) - Total(d => -3000m + option.MonthlyReduction * (d < today ? 0 : Math.Max(0, d.Month - 2)));
+
+        Assert.True(option.MonthlyReduction > 1000m);     // sem juros bastariam 1.000 por mês
+        Assert.True(expected > 100m);
+        Assert.InRange(option.InterestSaved!.Value - expected, -0.05m, 0.05m);
+    }
+
     [Theory]
     [InlineData(2500, 500, 1500, 4000)]   // cabe: 2.000 − 500 = 1.500 de reserva ainda não coberta, e o espaço é 2.500
     [InlineData(4500, 500, 500, 5000)]    // o espaço (500) limita a reserva

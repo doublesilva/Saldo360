@@ -95,8 +95,13 @@ public static partial class OverdraftChargeProjection
         private readonly decimal dailyRate = terms.MonthlyRate / 100m / 30m;
         private (decimal Projected, decimal Extra)? previous;
 
-        public decimal DueOn(DateOnly date) =>
-            open.Where(item => item.Cycle.PaymentDate == date).Sum(item => Math.Max(0m, decimal.Round(item.Amount, Money.MaxScale, MidpointRounding.AwayFromZero)));
+        public decimal DueOn(DateOnly date) => Due(date).Sum(amount => Math.Max(0m, amount));
+
+        /// <summary>Igual a <see cref="DueOn"/>, mas negativo quando o uso é MENOR que o projetado: os encargos que deixam de ser cobrados (FINUX-61).</summary>
+        public decimal NetDueOn(DateOnly date) => Due(date).Sum();
+
+        private IEnumerable<decimal> Due(DateOnly date) =>
+            open.Where(item => item.Cycle.PaymentDate == date).Select(item => decimal.Round(item.Amount, Money.MaxScale, MidpointRounding.AwayFromZero));
 
         public void Accrue(DateOnly date, decimal projectedBalance, decimal balanceWithExtra)
         {

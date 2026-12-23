@@ -5,6 +5,7 @@ import type { PlanActualScope } from '../api/planActual'
 import { todayInSaoPaulo } from '../dates'
 import { FinancialPlanning } from './FinancialPlanning'
 import { FinancialSimulator } from './FinancialSimulator'
+import { OverdraftExitPlanCard } from './OverdraftExitPlanCard'
 import { CompetenceInput } from './CompetenceInput'
 import { FinancialProjectionView } from './FinancialProjectionView'
 import { MonthlyPlanView } from './MonthlyPlanView'
@@ -75,7 +76,7 @@ export function PlanningHub({ workspaceId, refreshKey = 0, onChanged, initialTab
       {tab === 'six' && <SixMonthPlanView workspaceId={workspaceId} from={competence} scope={scope} refreshKey={refreshKey + version} onScope={setChoices} showRecovery={recovery} />}
       {tab === 'projection' && <FinancialProjectionView workspaceId={workspaceId} from={competence} refreshKey={refreshKey + version} />}
       {tab === 'calendar' && <WorkingCalendarView workspaceId={workspaceId} competence={competence} />}
-      {tab === 'scenarios' && <><FinancialSimulator key={`${workspaceId}:${competence}:${value}:${refreshKey}`} workspaceId={workspaceId} competence={competence} scope={scope} /><p className="meta" role="note">Cenários configuráveis: simulações que você monta manualmente. Não são os cenários automáticos Atual e Tetos da Projeção financeira.</p><FinancialPlanning workspaceId={workspaceId} refreshKey={refreshKey} /></>}
+      {tab === 'scenarios' && <><OverdraftExitPlanCard key={`${workspaceId}:${value}:${refreshKey}`} workspaceId={workspaceId} scope={scope} /><FinancialSimulator key={`${workspaceId}:${competence}:${value}:${refreshKey}`} workspaceId={workspaceId} competence={competence} scope={scope} /><p className="meta" role="note">Cenários configuráveis: simulações que você monta manualmente. Não são os cenários automáticos Atual e Tetos da Projeção financeira.</p><FinancialPlanning workspaceId={workspaceId} refreshKey={refreshKey} /></>}
     </TabPanel>
   </section>
 }

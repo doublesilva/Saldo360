@@ -56,6 +56,7 @@ public static class DependencyInjection
         services.AddScoped<Saldo360.Application.Entries.FinancialEntriesQueryService>();
         services.AddScoped<Saldo360.Application.Dashboard.OverdraftRecoveryService>();
         services.AddScoped<Saldo360.Application.MonthlyPlan.MonthlyPlanService>();
+        services.AddScoped<Saldo360.Application.MonthlyPlan.OverdraftExitPlanService>();
         services.AddScoped<FinancialCreditCardPurchaseService>();
         services.AddScoped<FinancialCreditCardInvoicePaymentService>();
         services.AddScoped<FinancialCreditCardInvoiceAdjustmentService>();

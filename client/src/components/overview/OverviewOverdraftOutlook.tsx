@@ -6,16 +6,16 @@ import { money, shortMonth } from './overviewText'
 import type { OutlookLoad } from './useOverdraftOutlook'
 
 /** Recuperação financeira: quando a conta sai do cheque especial, em faixa (só com o já conhecido e gastando até as metas), e o maior uso até lá. Sem uso previsto, o bloco não existe. */
-export function OverviewOverdraftOutlook({ load, onOpen }: { load: OutlookLoad; onOpen: () => void }) {
+export function OverviewOverdraftOutlook({ load, onOpen, onPlan }: { load: OutlookLoad; onOpen: () => void; onPlan: () => void }) {
   if (load.state === 'none') return null
   return <section className="ov-card ov-outlook" aria-labelledby="ov-outlook-title" aria-busy={load.state === 'loading' || undefined}>
     <header className="ov-card__head"><h3 id="ov-outlook-title" className="ov-card__title"><Icon name="calendar" />Recuperação financeira</h3></header>
     {load.state === 'loading' ? <><LoadingNote>Carregando a recuperação</LoadingNote><Skeleton width="min(12rem, 80%)" height="2rem" /><Skeleton width="60%" height=".8rem" /></>
-      : <Outlook outlook={load.outlook} onOpen={onOpen} />}
+      : <Outlook outlook={load.outlook} onOpen={onOpen} onPlan={onPlan} />}
   </section>
 }
 
-function Outlook({ outlook, onOpen }: { outlook: ReadyOutlook; onOpen: () => void }) {
+function Outlook({ outlook, onOpen, onPlan }: { outlook: ReadyOutlook; onOpen: () => void; onPlan: () => void }) {
   const { title, detail, hasExit } = exitHeadline(outlook)
   const { known, targets, charges, chargesIncluded, horizonMonths } = outlook
   return <>
@@ -33,5 +33,6 @@ function Outlook({ outlook, onOpen }: { outlook: ReadyOutlook; onOpen: () => voi
     </div>
     <OutlookPremises outlook={outlook} />
     <button type="button" className="ov-link ov-link--action" onClick={onOpen}>Ver recuperação ›</button>
+    <button type="button" className="ov-link ov-link--action" onClick={onPlan}>Planejar a saída ›</button>
   </>
 }
