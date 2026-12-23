@@ -17,6 +17,7 @@ import { OverviewToday } from './OverviewToday'
 import { OverviewVerdict } from './OverviewVerdict'
 import { OverviewQualityBadge } from './OverviewQualityBadge'
 import { OverviewFinancialHealth } from './OverviewFinancialHealth'
+import { OverviewMonthChanges } from './OverviewMonthChanges'
 import { OverviewMonthlyCash } from './OverviewMonthlyCash'
 import { OverviewReconciliation } from './OverviewReconciliation'
 import { OverviewAlerts } from './OverviewAlerts'
@@ -42,7 +43,7 @@ const compactMedia = '(max-width: 42rem)'
 
 export type OverviewSection = 'accounts' | 'cards' | 'goals' | 'budgets' | 'calendar' | 'transactions' | 'transfers' | 'automation' | 'planning' | 'categories'
 /** Contexto levado ao detalhe: o mês da Agenda, a competência do orçamento ou o recorte da lista de lançamentos. */
-export interface OverviewNavigation { planningTab?: 'projection' | 'scenarios'; planningScope?: PlanActualScopeChoice; recoveryScope?: PlanActualScopeChoice; month?: string; calendarAccount?: string; competence?: string; budgetGroup?: BudgetGroup; transactions?: { from: string; to: string; accountId: string | null; expenseNature?: ExpenseNature; type?: 'Transfer' }; newTransaction?: boolean; goalId?: string; automationTab?: 'connections' | 'automations' | 'decisions' | 'history'; connectionIds?: string[]; review?: { kind: 'nature' | 'category'; from?: string; to?: string } }
+export interface OverviewNavigation { planningTab?: 'projection' | 'scenarios'; planningScope?: PlanActualScopeChoice; recoveryScope?: PlanActualScopeChoice; month?: string; calendarAccount?: string; competence?: string; budgetGroup?: BudgetGroup; transactions?: { from: string; to: string; accountId: string | null; expenseNature?: ExpenseNature; type?: 'Transfer' | 'Income' | 'Expense'; categoryId?: string }; newTransaction?: boolean; goalId?: string; automationTab?: 'connections' | 'automations' | 'decisions' | 'history'; connectionIds?: string[]; review?: { kind: 'nature' | 'category'; from?: string; to?: string } }
 
 export interface OverviewSelection { competence: string; scope: PlanActualScopeChoice }
 
@@ -151,6 +152,8 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
   const bell = <OverviewBell items={items} state={alertsState} open={bellOpen} onOpenChange={setBellOpen} onNavigate={onNavigate} onReload={reloadAll} />
   const actions = <OverviewAlerts items={items} covered={covered} state={alertsState} onNavigate={onNavigate} onReload={reloadAll} onOpenAll={() => setBellOpen(true)} />
   const setupGuide = <OverviewSetupGuide workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey} plan={sixMonths} pfBudget={{ loading: overviewBlock.loading, control: data?.pfBudgetControl ?? null }} onNavigate={onNavigate} />
+  const changes = kind === 'Future' ? null : <OverviewMonthChanges workspaceId={workspaceId} competence={competence} scope={scope} accountId={data?.scopeAccountId ?? null} refreshKey={projectionKey}
+    ready={overview.load.state !== 'loading'} compact={compact} onNavigate={onNavigate} />
   const newEntry = () => onNavigate('transactions', { newTransaction: true })
 
   return <IndicatorItemsScope workspaceId={workspaceId} competence={competence} scope={scope} consolidated={data?.scopeKind === 'all'}><div className="ov">
@@ -202,6 +205,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
       {compact && <OverviewBudgetSummary control={data?.pfBudgetControl ?? null} loading={overviewBlock.loading} onOpen={() => onNavigate('budgets', { competence })} />}
       {!compact && actions}
     </div>
+    {changes}
     {setupGuide}
     {compact ? <div className="ov-grid ov-grid--compact">
       {upcoming}

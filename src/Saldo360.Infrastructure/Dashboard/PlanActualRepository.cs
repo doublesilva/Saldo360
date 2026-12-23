@@ -14,6 +14,9 @@ namespace Saldo360.Infrastructure.Dashboard;
 /// </summary>
 internal sealed class PlanActualRepository(Saldo360DbContext db) : IPlanActualRepository
 {
+    public async Task<IReadOnlyList<Saldo360.Application.Recurrences.FixedObligation>> LoadFixedObligationsAsync(Guid workspaceId, DateOnly from, DateOnly through, DateOnly today, CancellationToken ct) =>
+        await Saldo360.Infrastructure.Recurrences.FixedObligationReader.LoadAsync(db, workspaceId, from, through, today, ct);
+
     /// <summary>
     /// A base de planejado/projetado de uma competência: previsões do período, movimentações PENDING da Pluggy e metas agregadas. É a mesma para o painel e para a
     /// visão de seis meses (T10.2), de modo que ambos usem as mesmas regras.

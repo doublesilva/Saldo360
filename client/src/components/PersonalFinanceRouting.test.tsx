@@ -177,6 +177,21 @@ describe('rotas — a tela e os filtros ficam na URL', () => {
     await waitFor(() => expect(path()).toBe(`/lancamentos?competencia=2026-09&conta=${ACCOUNT}&tipo=Payment`))
   })
 
+  it('O que mudou leva a Lançamentos com o mês, o tipo e a categoria da variação (FINUX-65)', async () => {
+    const calls = mockApi(); open('/')
+    const inner = globalThis.fetch
+    const cause = { code: 'Spread', description: null, previous: null, current: null, previousCount: null, currentCount: null }
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => String(input).includes('/month-changes?')
+      ? Response.json({ state: 'Complete', competence: '2026-12', previousCompetence: '2026-11', from: '2026-12-01', through: '2026-12-23', previousFrom: '2026-11-01', previousThrough: '2026-11-23', wholeMonths: false,
+        changes: [{ kind: 'Expense', categoryId: 'food', name: 'Alimentação', previous: '100.00', current: '300.00', difference: '200.00', cause }], dateShifts: [], reasons: [] })
+      : inner(input, init)))
+    render(<PersonalFinance />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver lançamentos de Alimentação em novembro' }))
+    expect(await screen.findByRole('heading', { name: 'Lançamentos', level: 1 })).toBeTruthy()
+    expect(path()).toBe('/lancamentos?competencia=2026-11&tipo=Expense')
+    await waitFor(() => expect(calls.some(url => url.includes('/financial-entries?') && url.includes('competence=2026-11') && url.includes('categoryId=food') && url.includes('type=Expense'))).toBe(true))
+  })
+
   it('Voltar e Avançar restauram Lançamentos, Contas e os filtros do lançamento', async () => {
     mockApi(); open('/lancamentos?competencia=2026-08&tipo=Expense')
     render(<PersonalFinance />)

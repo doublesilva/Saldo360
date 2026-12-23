@@ -92,7 +92,7 @@ internal static class BudgetFactReader
                               select new
                               {
                                   installment.Id, PurchaseId = purchase.Id, invoice.DueDate, installment.Amount, CategoryId = installment.OfficialCategoryId ?? purchase.CategoryId,
-                                  purchase.Nature, purchase.Description, installment.InstallmentNumber, purchase.InstallmentCount, purchase.OperationKind,
+                                  purchase.Nature, purchase.Description, installment.InstallmentNumber, purchase.InstallmentCount, purchase.OperationKind, purchase.PurchaseDate,
                                   CardId = card.Id, CardName = card.Name, invoice.Competence, Closed = invoice.InstitutionClosedAt != null || invoice.OfficialVersion > 0,
                               }).ToListAsync(ct);
         // Compra importada do banco só tem competência confiável se veio com a fatura (bill) do banco ou se a fatura foi fechada pela instituição;
@@ -110,7 +110,7 @@ internal static class BudgetFactReader
         decimal AlreadySpent(Guid purchaseId, decimal amount) => pix?.OfPurchase(purchaseId, amount) ?? 0m;
         facts.AddRange(cardRows.Select(c => new BudgetFact(BudgetFactOrigin.CardInstallment, c.Id, c.DueDate, c.Amount - AlreadySpent(c.PurchaseId, c.Amount), BudgetFactState.CardLaunched, c.CategoryId, c.Nature,
             c.InstallmentCount > 1 ? $"{c.Description} ({c.InstallmentNumber}/{c.InstallmentCount})" : c.Description, c.CardId, c.CardName, InvoiceCompetence: c.Competence,
-            CompetenceReliable: c.Closed || !hasBill.TryGetValue(c.PurchaseId, out var bill) || bill, PurchaseId: c.PurchaseId, Imported: hasBill.ContainsKey(c.PurchaseId), InvoiceFinancing: c.OperationKind == CreditCardOperationKind.InvoiceFinancing, AlreadySpent: AlreadySpent(c.PurchaseId, c.Amount), InstallmentTotal: Math.Max(c.InstallmentCount, bankInstallments.GetValueOrDefault(c.PurchaseId) ?? 1))));
+            CompetenceReliable: c.Closed || !hasBill.TryGetValue(c.PurchaseId, out var bill) || bill, PurchaseId: c.PurchaseId, Imported: hasBill.ContainsKey(c.PurchaseId), InvoiceFinancing: c.OperationKind == CreditCardOperationKind.InvoiceFinancing, AlreadySpent: AlreadySpent(c.PurchaseId, c.Amount), InstallmentTotal: Math.Max(c.InstallmentCount, bankInstallments.GetValueOrDefault(c.PurchaseId) ?? 1), OccurredOn: c.PurchaseDate)));
 
         var knownRows = await (from item in db.FinancialCreditCardImportedInstallments.AsNoTracking()
                                join card in db.FinancialCreditCards.AsNoTracking() on item.CreditCardId equals card.Id
@@ -132,12 +132,12 @@ internal static class BudgetFactReader
                                      && invoice.DueDate >= first && invoice.DueDate < through
                                  select new
                                  {
-                                     adjustment.Id, invoice.DueDate, adjustment.Amount, adjustment.Nature, adjustment.CategoryId, adjustment.Description, adjustment.Type,
+                                     adjustment.Id, invoice.DueDate, adjustment.Amount, adjustment.Nature, adjustment.CategoryId, adjustment.Description, adjustment.Type, adjustment.TransactionDate,
                                      CardId = card.Id, CardName = card.Name, invoice.Competence,
                                  }).ToListAsync(ct);
         facts.AddRange(adjustments.Select(a => new BudgetFact(BudgetFactOrigin.CardAdjustment, a.Id, a.DueDate,
             a.Nature == FinancialCreditCardInvoiceAdjustmentNature.Debit ? a.Amount : -a.Amount, BudgetFactState.CardLaunched, a.CategoryId, ExpenseNature.Undefined,
-            a.Description, a.CardId, a.CardName, InvoiceCompetence: a.Competence)));
+            a.Description, a.CardId, a.CardName, InvoiceCompetence: a.Competence, OccurredOn: a.TransactionDate)));
 
         return facts;
     }

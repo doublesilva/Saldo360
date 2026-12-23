@@ -149,7 +149,7 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     expect(screen.getByRole('heading', { level: 2 }).textContent).toContain('Outubro de 2026')
     // O guia e a recuperação têm consultas próprias: um entra e a outra sai depois do resumo. Vale a composição final.
     await waitFor(() => expect(screen.getAllByRole('heading', { level: 3 }).map(title)).toEqual([
-      'Situação do mês', 'Resumo do mês', 'Evolução do saldo', 'Resultado orçamentário', 'Próximas ações', 'Configure seu orçamento', 'Orçamento mensal', 'Evolução financeira', 'Últimos lançamentos', 'Contas', 'Próximos compromissos', 'Objetivos',
+      'Situação do mês', 'Resumo do mês', 'Evolução do saldo', 'Resultado orçamentário', 'Próximas ações', 'O que mudou', 'Configure seu orçamento', 'Orçamento mensal', 'Evolução financeira', 'Últimos lançamentos', 'Contas', 'Próximos compromissos', 'Objetivos',
       'Investigar', 'Fluxo de caixa PF e PJ', 'Resultado do mês', 'Composição do fluxo de caixa',
     ]))
     const order = ['Situação do mês', 'Resumo do mês', 'Próximas ações', 'Orçamento mensal', 'Evolução financeira', 'Investigar', 'Fluxo de caixa PF e PJ', 'Resultado do mês', 'Composição do fluxo de caixa', 'Saldo e cheque especial'].map(name => document.body.innerHTML.indexOf(name))
@@ -1358,13 +1358,13 @@ describe('Visão Geral — filtros', () => {
     mockApi(); renderPage()
     await loaded()
     fireEvent.click(screen.getByRole('button', { name: 'Mês anterior' }))
-    await waitFor(() => expect(calls.filter(url => url.includes('competence=2026-09')).length).toBe(2))
+    await waitFor(() => expect(calls.filter(url => url.includes('competence=2026-09')).length).toBe(3)) // overview, evolução e o que mudou
     expect((screen.getByLabelText('Competência') as HTMLInputElement).value).toBe('2026-09')
     fireEvent.click(screen.getByRole('button', { name: 'Próximo mês' }))
     fireEvent.click(screen.getByRole('button', { name: 'Próximo mês' }))
     await waitFor(() => expect(calls.some(url => url.includes('competence=2026-11'))).toBe(true))
     fireEvent.change(screen.getByLabelText('Conta ou consolidado'), { target: { value: 'account:pj' } })
-    await waitFor(() => expect(calls.filter(url => url.includes('scope=account') && url.includes('accountId=pj')).length).toBe(3)) // plan-actual, overview e UM planejamento de seis meses, compartilhado pela evolução e pelo guia de configuração
+    await waitFor(() => expect(calls.filter(url => url.includes('scope=account') && url.includes('accountId=pj')).length).toBe(4)) // plan-actual, overview, o que mudou e UM planejamento de seis meses, compartilhado pela evolução e pelo guia de configuração
   })
 
   it('lista a conta principal, o consolidado e cada conta; novo lançamento reutiliza Lançamentos', async () => {

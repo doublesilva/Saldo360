@@ -681,3 +681,20 @@
 .ov-classify .category-select { width: 11rem; max-width: 100%; }
 .ov-classify .category-select > input { min-height: 2rem; padding: 0 .4rem; border: 1px solid var(--border-control); border-radius: var(--ov-radius); background: var(--ov-card); color: var(--ov-fg); font-size: .8rem; }
 @media (max-width: 42rem) { .ov-classify .category-select { width: 14rem; } .ov-classify .category-select > input { min-height: 2.75rem; } }
+
+/* FINUX-65: o que mudou desde o mês passado. */
+.ov-changes p { margin: 0; }
+.ov-changes__top { font-weight: 400; color: var(--ov-muted); }
+.ov-changes__list, .ov-changes__shifts ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.ov-changes__list { gap: .75rem; }
+.ov-changes__list > li { display: grid; gap: .2rem; min-width: 0; overflow-wrap: anywhere; }
+.ov-changes__list > li + li { padding-top: .75rem; border-top: 1px solid var(--ov-border); }
+.ov-changes__links { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+.ov .ov-changes__links .ov-link--action { min-height: 2.75rem; padding-inline: 0; color: var(--ov-primary); font-size: .875rem; }
+.ov-changes__shifts { display: grid; gap: .2rem; }
+@container ov (min-width: 48rem) {
+  section.ov-changes { min-height: 15rem; align-content: start; }
+  section.ov-changes .ov-changes__list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; }
+  section.ov-changes .ov-changes__list > li { align-content: start; }
+  section.ov-changes .ov-changes__list > li + li { padding-top: 0; border-top: 0; }
+}

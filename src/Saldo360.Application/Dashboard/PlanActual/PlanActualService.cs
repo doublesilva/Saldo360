@@ -43,6 +43,8 @@ public interface IPlanActualRepository
     /// <summary>Somente a base de planejado/projetado de uma competência (sem revisões nem conexões): usada pela visão de seis meses. Mesmas regras do <see cref="LoadAsync"/>.</summary>
     Task<PlanBasisFacts> LoadBasisAsync(Guid workspaceId, DateOnly month, IReadOnlyList<Guid>? scopeAccountIds, CancellationToken cancellationToken);
     Task<DataFingerprint> FingerprintAsync(Guid workspaceId, CancellationToken cancellationToken);
+    /// <summary>Contas fixas com vencimento no período e a baixa de cada uma, pela mesma leitura da Agenda. Somente leitura.</summary>
+    Task<IReadOnlyList<Saldo360.Application.Recurrences.FixedObligation>> LoadFixedObligationsAsync(Guid workspaceId, DateOnly from, DateOnly through, DateOnly today, CancellationToken cancellationToken);
     /// <summary>
     /// Lançamentos efetivos do período, um por linha, com a mesma regra dos indicadores (receita, despesa líquida de devoluções, pagamento de fatura). Detalha as partes
     /// realizadas da composição do fluxo de caixa. <paramref name="scopeAccountIds"/> nulo = todas as contas do orçamento. Somente leitura.

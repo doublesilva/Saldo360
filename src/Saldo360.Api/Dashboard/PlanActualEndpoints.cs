@@ -31,6 +31,7 @@ public static class PlanActualEndpoints
         group.MapGet("/plan-actual", Get);
         group.MapGet("/overview", Overview);
         group.MapGet("/expense-distribution", ExpenseDistribution);
+        group.MapGet("/month-changes", MonthChanges);
         group.MapGet("/budget-summary", BudgetSummary);
         group.MapGet("/budget-cards", BudgetCards);
         group.MapGet("/budget-outside", BudgetOutside);
@@ -56,6 +57,9 @@ public static class PlanActualEndpoints
 
     private static async Task<IResult> ExpenseDistribution(Guid workspaceId, string? competence, string? scope, Guid? accountId, CurrentUser user, DashboardOverviewService service, CancellationToken ct) =>
         await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized() : Respond(await service.GetExpenseDistributionAsync(workspaceId, userId, competence, scope, accountId, ct));
+
+    private static async Task<IResult> MonthChanges(Guid workspaceId, string? competence, string? scope, Guid? accountId, CurrentUser user, DashboardOverviewService service, CancellationToken ct) =>
+        await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized() : Respond(await service.GetMonthChangesAsync(workspaceId, userId, competence, scope, accountId, ct));
 
     private static async Task<IResult> CompositionItems(Guid workspaceId, string? competence, string? scope, Guid? accountId, string? code, CurrentUser user, DashboardOverviewService service,
         CancellationToken ct) =>

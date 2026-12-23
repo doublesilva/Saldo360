@@ -64,6 +64,14 @@ public static class ExpenseDistributionCalculator
         facts.Where(f => f.State is BudgetFactState.Realized or BudgetFactState.CardLaunched && f.Origin != BudgetFactOrigin.CardKnownInstallment)
             .Where(f => accountId is null || (f.CardId is { } card ? cardPayers.TryGetValue(card, out var payer) && payer == accountId : f.AccountId == accountId)).ToList();
 
+    /// <summary>A categoria principal de um registro: a mesma regra para a distribuição e para "O que mudou".</summary>
+    public static (Guid? Id, string Name) MainOf(Guid? categoryId, IReadOnlyDictionary<Guid, FinancialCategoryDto> categories)
+    {
+        if (categoryId is not { } id) return (null, Uncategorized);
+        if (!categories.TryGetValue(id, out var category)) return (id, RemovedCategory);
+        return category.ParentCategoryId is { } parent && categories.TryGetValue(parent, out var main) ? (main.Id, main.Name) : (category.Id, category.Name);
+    }
+
     private static bool IsCardBucket(BudgetFact f) => f.Origin is BudgetFactOrigin.CardInstallment or BudgetFactOrigin.CardAdjustment;
 
     /// <summary>
@@ -76,14 +84,7 @@ public static class ExpenseDistributionCalculator
     {
         var realized = Realized(facts, cardPayers, accountId);
 
-        (Guid? Id, string Name) MainOf(Guid? categoryId)
-        {
-            if (categoryId is not { } id) return (null, Uncategorized);
-            if (!categories.TryGetValue(id, out var category)) return (id, RemovedCategory);
-            return category.ParentCategoryId is { } parent && categories.TryGetValue(parent, out var main) ? (main.Id, main.Name) : (category.Id, category.Name);
-        }
-
-        var groups = realized.GroupBy(f => MainOf(f.CategoryId))
+        var groups = realized.GroupBy(f => MainOf(f.CategoryId, categories))
             .Select(g => (g.Key.Id, g.Key.Name, Gross: g.Where(f => f.Amount > 0m).Sum(f => f.Amount), Net: g.Sum(f => f.Amount)))
             .Where(g => g.Gross > 0m) // sem gasto não há linha: a devolução dele continua no total e em "Devoluções e estornos"
             .ToList();

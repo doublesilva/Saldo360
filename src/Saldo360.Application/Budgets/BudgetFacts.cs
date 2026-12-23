@@ -58,7 +58,9 @@ public sealed record BudgetFact(
     /// <summary>Pix pago com o cartão: parte da cobrança que já é despesa na conta. Fica FORA de <see cref="Amount"/>; a cobrança na fatura é <c>Amount + AlreadySpent</c>.</summary>
     decimal AlreadySpent = 0m,
     /// <summary>Total de parcelas da compra de cartão, inclusive quando o banco devolve cada parcela como um movimento; nulo ou 1 = não é compra parcelada.</summary>
-    int? InstallmentTotal = null)
+    int? InstallmentTotal = null,
+    /// <summary>Data da compra, encargo ou estorno do cartão (<see cref="Date"/> é o vencimento da fatura); nulo nos demais, em que <see cref="Date"/> já é a data do registro.</summary>
+    DateOnly? OccurredOn = null)
 {
     /// <summary>A cobrança inteira já é despesa na conta: não consome orçamento (só aparece em Lançamentos, pelo valor cobrado na fatura).</summary>
     public bool IsFullyAlreadySpent => AlreadySpent > 0m && Amount == 0m;

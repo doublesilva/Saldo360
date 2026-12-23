@@ -173,7 +173,7 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
       params = new URLSearchParams()
       if (context.transactions.from) params.set('competencia', context.transactions.from.slice(0, 7))
       if (context.transactions.accountId) params.set('conta', context.transactions.accountId)
-      if (context.transactions.type === 'Transfer') params.set('tipo', context.transactions.type)
+      if (context.transactions.type) params.set('tipo', context.transactions.type)
       else if (context.transactions.expenseNature) params.set('tipo', 'Expense')
     }
     if (target === 'planning') {
@@ -221,6 +221,7 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
     ...(transactionContext?.filters ? {
       to: transactionContext.filters.to,
       ...(transactionContext.filters.expenseNature ? { expenseNature: transactionContext.filters.expenseNature } : {}),
+      ...(transactionContext.filters.categoryId ? { categoryId: transactionContext.filters.categoryId } : {}),
     } : {}),
     from: `${route.params.get('competencia') ?? todayInSaoPaulo().slice(0, 7)}-01`,
     accountId: urlAccount.kind === 'account' ? urlAccount.accountId : '',
