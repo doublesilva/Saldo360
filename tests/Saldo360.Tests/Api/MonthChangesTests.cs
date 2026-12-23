@@ -103,8 +103,8 @@ public sealed class MonthChangesTests(PostgresFixture postgres) : PostgresApiTes
     public async Task Income_CountsTheTransferFromPj_AndUncategorizedMakesItPartial()
     {
         await ArrangeAsync();
-        await PostAsync("transfers", new { sourceAccountId = _pj, destinationAccountId = _pf, amount = 2000m, transferDate = "2026-11-10", description = "Repasse" });
-        await PostAsync("transfers", new { sourceAccountId = _pj, destinationAccountId = _pf, amount = 2600m, transferDate = "2026-12-10", description = "Repasse" });
+        await PostAsync("transfers", new { sourceAccountId = _pj, destinationAccountId = _pf, amount = 2000m, transferDate = "2026-11-10", description = "Pix enviado A" });
+        await PostAsync("transfers", new { sourceAccountId = _pj, destinationAccountId = _pf, amount = 2600m, transferDate = "2026-12-10", description = "Transferência B" });
         await using (var db = Db())
         {
             db.FinancialTransactions.Add(FinancialTransaction.CreateFromPluggy(_workspace.Id, _pf, null, CategoryType.Expense, "Débito sem categoria", 80m, new(2026, 12, 9), _workspace.OwnerUserId, Now));
@@ -115,6 +115,8 @@ public sealed class MonthChangesTests(PostgresFixture postgres) : PostgresApiTes
 
         Assert.Equal(("Partial", "Uncategorized"), (result.State, Assert.Single(result.Reasons)));
         Assert.Equal([("Income", "Receitas", "600.00"), ("Uncategorized", "Sem categoria", "80.00")], result.Changes.Select(c => (c.Kind, c.Name, c.Difference)));
+        // Os textos do banco são diferentes, mas é o mesmo repasse, com outro valor.
+        Assert.Equal(new CauseDto("EntryAmount", "Repasse da PJ"), result.Changes[0].Cause);
         // No consolidado o repasse é interno: não é receita nem variação.
         Assert.DoesNotContain((await ChangesAsync("&scope=all")).Changes, c => c.Kind == "Income");
     }

@@ -43,6 +43,8 @@ public static partial class MonthChangesCalculator
     /// <summary>Um registro só é apresentado como causa se explicar pelo menos metade da diferença.</summary>
     private const decimal DominantShare = 0.5m;
     public const string IncomeName = "Receitas";
+    /// <summary>O texto do banco ("Pix enviado…") não diz que é o repasse e muda de um mês para o outro.</summary>
+    public const string RepasseName = "Repasse da PJ";
 
     public static class Reasons
     {
@@ -184,7 +186,7 @@ public sealed partial class DashboardOverviewService
                 return new MonthEntry(false, id, name, f.Description, f.Amount, f.Origin == BudgetFactOrigin.Transaction ? f.RecordId : null);
             }).ToList();
             foreach (var item in await RealizedItemsAsync(workspaceId, "IncomeRealized", from, through, selected, inScope, repasseSources, ct))
-                entries.Add(new(true, null, MonthChangesCalculator.IncomeName, item.Description, Num(item.Amount),
+                entries.Add(new(true, null, MonthChangesCalculator.IncomeName, item.Kind == "PjRepasse" ? MonthChangesCalculator.RepasseName : item.Description, Num(item.Amount),
                     item.Key.StartsWith("Transaction:", StringComparison.Ordinal) ? Guid.Parse(item.Key["Transaction:".Length..]) : null));
             return entries;
         }

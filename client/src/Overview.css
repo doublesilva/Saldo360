@@ -690,7 +690,7 @@
 .ov-changes__list > li { display: grid; gap: .2rem; min-width: 0; overflow-wrap: anywhere; }
 .ov-changes__list > li + li { padding-top: .75rem; border-top: 1px solid var(--ov-border); }
 .ov-changes__links { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
-.ov .ov-changes__links .ov-link--action { min-height: 2.75rem; padding-inline: 0; color: var(--ov-primary); font-size: .875rem; }
+.ov .ov-changes__links .ov-link { min-height: 2.75rem; padding-inline: 0; color: var(--ov-primary); font-size: .875rem; }
 .ov-changes__shifts { display: grid; gap: .2rem; }
 @container ov (min-width: 48rem) {
   section.ov-changes { min-height: 15rem; align-content: start; }

@@ -1,10 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MonthChange, MonthChanges } from '../../api/monthChanges'
+import { IndicatorItemsScope } from './IndicatorItems'
 import { OverviewMonthChanges } from './OverviewMonthChanges'
 
 const api = vi.hoisted(() => ({ getMonthChanges: vi.fn() }))
 vi.mock('../../api/monthChanges', () => api)
+const items = vi.hoisted(() => ({ getCompositionItems: vi.fn() }))
+vi.mock('../../api/overview', async importOriginal => ({ ...await importOriginal<object>(), ...items }))
 
 const change = (over: Partial<MonthChange> = {}): MonthChange => ({
   kind: 'Expense', categoryId: 'food', name: 'Alimentação', previous: '1180.00', current: '1500.00', difference: '320.00',
@@ -34,6 +37,21 @@ describe('O que mudou', () => {
       ['transactions', { transactions: { from: '2026-12-01', to: '2026-12-31', accountId: 'acc', type: 'Expense', categoryId: 'food' } }],
       ['transactions', { transactions: { from: '2026-11-01', to: '2026-11-30', accountId: 'acc', type: 'Expense', categoryId: 'food' } }],
     ])
+  })
+
+  it('em Receitas abre os itens dos dois meses, com o repasse, sem sair da tela', async () => {
+    items.getCompositionItems.mockResolvedValue({ state: 'Complete', competence: '2026-11', code: 'IncomeRealized', total: '2000.00', official: '2000.00', reasons: [],
+      items: [{ key: 'Transfer:1', date: '2026-11-10', description: 'Pix enviado', category: null, account: 'Conta PJ', amount: '2000.00', kind: 'PjRepasse', estimated: false }] })
+    api.getMonthChanges.mockResolvedValue(result({ changes: [change({ kind: 'Income', categoryId: null, name: 'Receitas' })] }))
+    render(<IndicatorItemsScope workspaceId="w" competence="2026-12" scope={{ kind: 'primary' }} consolidated={false}><OverviewMonthChanges workspaceId="w" competence="2026-12" scope={{ kind: 'primary' }}
+      accountId="acc" refreshKey={0} ready compact={false} onNavigate={navigate} /></IndicatorItemsScope>)
+    expect((await screen.findByRole('button', { name: 'Ver itens de receitas de dezembro' })).textContent).toBe('Ver receitas ›')
+    fireEvent.click(screen.getByRole('button', { name: 'Ver itens de receitas de novembro' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Receitas de novembro' })
+    await waitFor(() => expect(dialog.textContent).toContain('Repasse da PJ'))
+    expect(dialog.textContent).toContain('Lista do mês inteiro; a comparação considera até 23/11.')
+    expect(items.getCompositionItems.mock.calls[0].slice(0, 4)).toEqual(['w', '2026-11', { kind: 'primary' }, 'IncomeRealized'])
+    expect(navigate).not.toHaveBeenCalled()
   })
 
   it.each([

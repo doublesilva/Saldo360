@@ -4,6 +4,7 @@ import type { PlanActualScopeChoice } from '../../api/planActual'
 import { endOfMonth } from '../../dates'
 import { isNegativeDecimal } from '../../money'
 import { Icon } from '../Icon'
+import { IndicatorItems } from './IndicatorItems'
 import type { Go } from './Overview'
 import { LoadingNote, Skeleton } from './OverviewSkeleton'
 import { dayMonth, money, monthName } from './overviewText'
@@ -76,7 +77,8 @@ function Comparison({ data, accountId, onNavigate }: { data: MonthChanges; accou
   if (data.state === 'Unavailable') return <p className="ov-empty">Não há lançamentos em {previousMonth} para comparar.</p>
   const open = (change: MonthChange, competence: string) => change.kind === 'Uncategorized'
     ? onNavigate('automation', { automationTab: 'automations', review: { kind: 'category', ...monthRange(competence) } })
-    : onNavigate('transactions', { transactions: { ...monthRange(competence), accountId, type: change.kind === 'Income' ? 'Income' : 'Expense', categoryId: change.categoryId ?? undefined } })
+    : onNavigate('transactions', { transactions: { ...monthRange(competence), accountId, type: 'Expense', categoryId: change.categoryId ?? undefined } })
+  const itemsIntro = (through: string) => data.wholeMonths ? undefined : `Lista do mês inteiro; a comparação considera até ${dayMonth(through)}.`
   const notes = data.reasons.map(reason => reasonText[reason]).filter(Boolean)
   return <>
     <p className="ov-meta">{data.wholeMonths ? `${monthName(data.competence)} inteiro comparado com ${previousMonth} inteiro`
@@ -86,7 +88,11 @@ function Comparison({ data, accountId, onNavigate }: { data: MonthChanges; accou
         <p><strong>{label(change)}</strong></p>
         <p className="ov-meta">De {money(change.previous)} para {money(change.current)}. {causeText(change, previousMonth)}</p>
         <p className="ov-changes__links">
-          {change.kind === 'Uncategorized' ? <button type="button" className="ov-link ov-link--action" onClick={() => open(change, data.competence)}>Classificar gastos ›</button> : <>
+          {/* A receita inclui o repasse da PJ, que em Lançamentos é transferência: a janela de itens lista os dois e confere a soma. */}
+          {change.kind === 'Income' ? <>
+            <IndicatorItems code="IncomeRealized" label={`Receitas de ${monthName(data.competence)}`} text="Ver receitas" competence={data.competence} intro={itemsIntro(data.through)} />
+            <IndicatorItems code="IncomeRealized" label={`Receitas de ${previousMonth}`} text={`Ver ${previousMonth}`} competence={data.previousCompetence} intro={itemsIntro(data.previousThrough)} />
+          </> : change.kind === 'Uncategorized' ? <button type="button" className="ov-link ov-link--action" onClick={() => open(change, data.competence)}>Classificar gastos ›</button> : <>
             <button type="button" className="ov-link ov-link--action" aria-label={`Ver lançamentos de ${change.name} em ${monthName(data.competence)}`} onClick={() => open(change, data.competence)}>Ver lançamentos ›</button>
             <button type="button" className="ov-link ov-link--action" aria-label={`Ver lançamentos de ${change.name} em ${previousMonth}`} onClick={() => open(change, data.previousCompetence)}>Ver {previousMonth} ›</button>
           </>}

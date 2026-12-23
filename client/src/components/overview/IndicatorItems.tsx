@@ -11,17 +11,18 @@ export const IndicatorItemsScope = ({ children, ...scope }: IndicatorScope & { c
 
 /**
  * FINUX-17: "Ver itens" ao lado de um indicador de decisão. Abre, numa janela, o que forma o número (valor, data e origem), com a soma conferida pelo servidor; só busca ao abrir.
- * `label` nomeia o indicador; `intro` diz como ler a lista quando a soma não é o próprio número mostrado ou parte de um saldo.
+ * `label` nomeia o indicador; `intro` diz como ler a lista quando a soma não é o próprio número mostrado ou parte de um saldo. `competence` abre outro mês (o padrão é o da tela) e `text` troca o
+ * texto do botão.
  */
-export function IndicatorItems({ code, label, intro }: { code: string; label: string; intro?: string }) {
+export function IndicatorItems({ code, label, intro, competence, text = 'Ver itens' }: { code: string; label: string; intro?: string; competence?: string; text?: string }) {
   const scope = useContext(ScopeContext)
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   if (!scope) return null
   const close = () => { setOpen(false); trigger.current?.focus() }
   return <>
-    <button ref={trigger} type="button" className="ov-link ov-items-link" aria-haspopup="dialog" aria-label={`Ver itens de ${label.toLowerCase()}`} onClick={() => setOpen(true)}>Ver itens ›</button>
-    {open && <ItemsDialog scope={scope} code={code} label={label} intro={intro} onClose={close} />}
+    <button ref={trigger} type="button" className="ov-link ov-items-link" aria-haspopup="dialog" aria-label={`Ver itens de ${label.toLowerCase()}`} onClick={() => setOpen(true)}>{text} ›</button>
+    {open && <ItemsDialog scope={competence ? { ...scope, competence } : scope} code={code} label={label} intro={intro} onClose={close} />}
   </>
 }
 
