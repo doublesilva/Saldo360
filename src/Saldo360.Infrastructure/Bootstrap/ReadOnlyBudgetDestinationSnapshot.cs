@@ -65,6 +65,8 @@ public sealed record ReadOnlyBudgetDestinationSnapshot(int SchemaVersion, Guid W
         if (AppliedMigrations.Contains("20261031125016_AddBankRefunds", StringComparer.Ordinal)) expected.Add("financial_bank_refunds");
         if (AppliedMigrations.Contains("20261031165952_AddOverdraftRecovery", StringComparer.Ordinal)) expected.Add("overdraft_recovery_snapshots");
         if (AppliedMigrations.Contains("20261223015045_AddOverdraftExitPlans", StringComparer.Ordinal)) expected.Add("overdraft_exit_plans");
+        if (AppliedMigrations.Contains("20261223171445_AddCategoryMerges", StringComparer.Ordinal))
+            foreach (var table in new[] { "financial_category_merges", "financial_category_merge_items" }) expected.Add(table);
         if (AppliedMigrations.Contains("20261031213935_AddPlannedTransfers", StringComparer.Ordinal)) expected.Add("financial_planned_transfers");
         if (AppliedMigrations.Contains("20261101200304_AddFixedObligationConsolidation", StringComparer.Ordinal)) expected.Add("financial_obligation_settlements");
         if (AppliedMigrations.Contains("20261102171709_AddIncomeForecast", StringComparer.Ordinal))
