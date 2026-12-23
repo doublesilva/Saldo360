@@ -179,11 +179,12 @@ export interface FinancialCalendarMonthlyProjectionResponse {
   summary?: { totalIncome: string; totalExpense: string; lowestClosingBalance: string | null; lowestBalanceMonth: string | null; monthsOverBudget: number; monthsWithNegativeBalance: number }
 }
 
-export async function getSixMonthPlanning(workspaceId: string, from: string, accountId?: string, signal?: AbortSignal): Promise<FinancialCalendarMonthlyProjectionResponse> {
-  const query = new URLSearchParams({ from })
+/** Entradas, saídas e pendências da Agenda mês a mês (1 a 36 meses). Sem conta, todas somadas. */
+export async function getAgendaMonths(workspaceId: string, from: string, months: number, accountId?: string, signal?: AbortSignal): Promise<FinancialCalendarMonthlyProjectionResponse> {
+  const query = new URLSearchParams({ from, months: String(months) })
   if (accountId) query.set('accountId', accountId)
-  const response = await fetch(`/api/financial-workspaces/${encodeURIComponent(workspaceId)}/financial-planning/six-months?${query}`, { signal, headers: { Accept: 'application/json' } })
-  if (!response.ok) throw new Error(`Falha ao carregar o planejamento financeiro (HTTP ${response.status}).`)
+  const response = await fetch(`/api/financial-workspaces/${encodeURIComponent(workspaceId)}/financial-calendar/monthly-projection?${query}`, { signal, headers: { Accept: 'application/json' } })
+  if (!response.ok) throw new Error(`Falha ao carregar as entradas e saídas dos meses (HTTP ${response.status}).`)
   return response.json()
 }
 

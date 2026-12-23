@@ -48,6 +48,13 @@ describe('rotas — a tela e os filtros ficam na URL', () => {
     expect(path()).toBe(`/agenda?competencia=2026-09&conta=${ACCOUNT}&tipo=Expense`)
   })
 
+  it('Próximos meses, na Agenda, abre a Projeção em Futuro na mesma conta', async () => {
+    mockApi(); open(`/agenda?competencia=2026-09&conta=${ACCOUNT}`)
+    render(<PersonalFinance />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Próximos meses' }))
+    await waitFor(() => expect(path()).toMatch(new RegExp(`^/planejamento\\?aba=projecao&competencia=\\d{4}-\\d{2}&conta=${ACCOUNT}$`)))
+  })
+
   it('consolidado ("todas") é restaurado e não vira a conta principal', async () => {
     mockApi(); open('/agenda?competencia=2026-09&conta=todas')
     render(<PersonalFinance />)

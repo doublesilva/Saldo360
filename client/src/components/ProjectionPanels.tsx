@@ -150,14 +150,20 @@ const IntegratedBlock = ({ month, all }: { month: IntegratedMonth; all: boolean 
 const DetailTitle = ({ competence, periodKind, partial }: { competence: string; periodKind: ProjectionMonth['periodKind']; partial: boolean }) =>
   <p className="proj-detail__title"><strong>{formatMonthYear(`${competence}-01`)}</strong> <span className="meta">{periodLabels[periodKind]}</span> {partial && <Tag tone="warning">Projeção parcial</Tag>}</p>
 
+/** Leva ao calendário do mês, na conta mostrada. */
+const AgendaLink = ({ competence, onOpen }: { competence: string; onOpen: (competence: string) => void }) =>
+  <button type="button" className="button--link proj-detail__link" onClick={() => onOpen(competence)}>Abrir a Agenda deste mês</button>
+
 /** Detalhe de um mês da conta PF, no cenário escolhido. Os valores são os da API. `plan` e `integrated` só existem no cenário já conhecido. */
-export function ProjectionDetail({ month, plan, integrated }: { month: ProjectionMonth; plan?: PlanMonth; integrated?: IntegratedMonth }) {
+export function ProjectionDetail({ month, plan, integrated, entries, onOpenAgenda }: { month: ProjectionMonth; plan?: PlanMonth; integrated?: IntegratedMonth; entries?: ReactNode; onOpenAgenda?: (competence: string) => void }) {
   return <section className="proj-detail" aria-label={`Detalhe de ${formatMonthYear(`${month.competence}-01`)}`}>
     <DetailTitle competence={month.competence} periodKind={month.periodKind} partial={!month.complete} />
     {plan && <MonthRisk plan={plan} />}
     <Rows rows={summary} month={month} />
     {month.overdraft === null && <p className="meta">Sem saldo ou limite de cheque especial conhecido para este mês: os indicadores do limite estão indisponíveis.</p>}
     {month.overdraft && isNegativeDecimal(month.overdraft.monthlyRecovery) && <p className="proj-worse" role="note">A utilização do limite aumentou neste mês.</p>}
+    {onOpenAgenda && <AgendaLink competence={month.competence} onOpen={onOpenAgenda} />}
+    {entries}
     {plan && <PlanBlock plan={plan} />}
     {sections.map(section => <details key={section.title}><summary>{section.title}</summary>
       <Rows rows={section.rows} month={month} />
@@ -168,11 +174,13 @@ export function ProjectionDetail({ month, plan, integrated }: { month: Projectio
 }
 
 /** Detalhe de um mês de outra conta ou de todas somadas. */
-export function PlanDetail({ plan, integrated }: { plan: PlanMonth; integrated?: IntegratedMonth }) {
+export function PlanDetail({ plan, integrated, entries, onOpenAgenda }: { plan: PlanMonth; integrated?: IntegratedMonth; entries?: ReactNode; onOpenAgenda?: (competence: string) => void }) {
   return <section className="proj-detail" aria-label={`Detalhe de ${formatMonthYear(`${plan.competence}-01`)}`}>
     <DetailTitle competence={plan.competence} periodKind={plan.periodKind} partial={!plan.coverage.dataComplete} />
     <MonthRisk plan={plan} />
     <Rows rows={planSummary} month={plan} />
+    {onOpenAgenda && <AgendaLink competence={plan.competence} onOpen={onOpenAgenda} />}
+    {entries}
     <PlanBlock plan={plan} />
     {integrated && <IntegratedBlock month={integrated} all />}
   </section>

@@ -92,6 +92,7 @@
 .proj-months > tbody > .proj-months__detail > td { padding: var(--space-3) 0; text-align: left; }
 .proj-detail { display: grid; gap: var(--space-2); padding-left: var(--space-3); border-left: 3px solid var(--accent); }
 .proj-detail p { margin: 0; }
+.proj-detail__link { justify-self: start; min-height: var(--control-height); }
 .proj-risk { display: flex; align-items: baseline; gap: var(--space-2); }
 .proj-risk > .monthly-plan__risk { flex: none; }
 .proj-detail summary, .proj-block > summary, .proj-food__choice > summary { min-height: var(--control-height); padding-block: var(--space-3); box-sizing: border-box; cursor: pointer; font-weight: 600; }

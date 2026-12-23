@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { MonthNavigator } from './ui/MonthNavigator'
 import { PageHeader } from './ui/PageHeader'
-import { Segmented } from './ui/Segmented'
-import type { Choice } from './ui/Tabs'
 import { Tag } from './ui/Tag'
 import { listAccounts, primaryAccountOf, type FinancialAccount } from '../api/accounts'
 import type { CategoryType } from '../api/categories'
@@ -11,11 +9,9 @@ import {
   getFinancialCalendar,
   getFinancialCalendarBalances,
   bankScheduleLabel,
-  getSixMonthPlanning,
   type FinancialCalendarBalanceDay,
   type FinancialCalendarBalanceResponse,
   type FinancialCalendarItem,
-  type FinancialCalendarMonthlyProjectionResponse,
   type FinancialCalendarResponse,
   type FinancialCalendarStatus,
 } from '../api/financialCalendar'
@@ -27,16 +23,13 @@ import { FinancialCalendarDetails } from './FinancialCalendarDetails'
 import { FinancialCalendarCardInvoices } from './FinancialCalendarCardInvoices'
 import { FinancialCalendarBudgetSummary } from './FinancialCalendarBudgetSummary'
 import { FinancialCalendarUpcoming } from './FinancialCalendarUpcoming'
-import { OperationalError, OperationalLoading, OperationalPartial, OperationalUnavailable } from './OperationalFeedback'
+import { OperationalError, OperationalLoading, OperationalUnavailable } from './OperationalFeedback'
 
 type Load<T> = { kind: 'loading' } | { kind: 'loaded'; data: T } | { kind: 'error'; message: string }
 type RequestLoad<T> =
   | { kind: 'loading'; requestKey: string }
   | { kind: 'loaded'; requestKey: string; data: T }
   | { kind: 'error'; requestKey: string; message: string }
-
-type CalendarView = 'month' | 'planning'
-const viewOptions: readonly Choice<CalendarView>[] = [['month', 'Mês'], ['planning', 'Próximos meses']]
 
 const weekDays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 const typeLabels: Record<CategoryType, string> = { Income: 'Receita', Expense: 'Despesa' }
@@ -61,6 +54,8 @@ function agendaAccountLabel(accountId: string, accounts: Load<FinancialAccount[]
 export interface CalendarFilters { month: string; /** undefined = padrão (conta principal); 'todas' = consolidado; ou o id da conta. */ account: string | undefined; type: CategoryType | '' }
 type FinancialCalendarPageProps = {
   workspaceId: string; onChanged?: () => void; initialMonth?: string; onNavigateToBudgets?: (competence: string) => void; onNavigateToCards?: () => void
+  /** Leva à Projeção, em Futuro, na mesma conta ('todas' = consolidado). */
+  onNavigateToProjection?: (account: string) => void
   /** Filtros vindos da URL (conta: undefined = padrão; 'todas' = consolidado). */
   initialAccount?: string; initialType?: CategoryType | ''; filterNotice?: string | null
   /** Informa os filtros confirmados; a primeira chamada (estado inicial) deve substituir a entrada do histórico. */
@@ -71,7 +66,7 @@ export function FinancialCalendarPage(props: FinancialCalendarPageProps) {
   return <FinancialCalendarPageContent key={props.workspaceId} {...props} />
 }
 
-function FinancialCalendarPageContent({ workspaceId, onChanged, initialMonth, onNavigateToBudgets, onNavigateToCards, initialAccount, initialType, filterNotice, onFiltersChange }: FinancialCalendarPageProps) {
+function FinancialCalendarPageContent({ workspaceId, onChanged, initialMonth, onNavigateToBudgets, onNavigateToCards, onNavigateToProjection, initialAccount, initialType, filterNotice, onFiltersChange }: FinancialCalendarPageProps) {
   const today = todayInSaoPaulo()
   const [month, setMonth] = useState(() => initialMonth ? startOfMonth(initialMonth) : startOfMonth(today))
   const [selectedDate, setSelectedDate] = useState(today)
@@ -79,7 +74,6 @@ function FinancialCalendarPageContent({ workspaceId, onChanged, initialMonth, on
   // A conta principal é só a seleção inicial; o consolidado continua a uma escolha de distância e a escolha do usuário nunca é sobrescrita.
   const accountChosen = useRef(initialAccount !== undefined)
   const [type, setType] = useState<CategoryType | ''>(initialType ?? '')
-  const [view, setView] = useState<CalendarView>('month')
   const mobile = useMediaQuery('(max-width: 40rem)')
   const [refreshKey, setRefreshKey] = useState(0)
   const [opened, setOpened] = useState<{ item: FinancialCalendarItem; trigger: HTMLElement } | null>(null)
@@ -153,7 +147,7 @@ function FinancialCalendarPageContent({ workspaceId, onChanged, initialMonth, on
     setSelectedDate(preferredDate ?? nextMonth)
   }
 
-  const balance = useCalendarBalance(workspaceId, from, through, accountId, refreshKey, view === 'month' && accounts.kind !== 'loading')
+  const balance = useCalendarBalance(workspaceId, from, through, accountId, refreshKey, accounts.kind !== 'loading')
   const bankDebits: FinancialCalendarItem[] = balance.kind === 'loaded' && type !== 'Income'
     ? (balance.data.pendingBankDebits ?? []).map((debit) => {
         const account = accounts.kind === 'loaded' ? accounts.data.find((item) => item.id === debit.accountId) : undefined
@@ -197,13 +191,13 @@ function FinancialCalendarPageContent({ workspaceId, onChanged, initialMonth, on
   return (
     <section className="financial-calendar" aria-label="Agenda">
       <PageHeader
-        label="Mês e visualização da agenda"
-        context={view === 'month' && <MonthNavigator
+        label="Mês da agenda"
+        context={<MonthNavigator
           value={month.slice(0, 7)}
           current={today.slice(0, 7)}
           onChange={(value) => selectMonth(`${value}-01`, value === today.slice(0, 7) ? today : undefined)}
         />}
-        secondary={<Segmented label="Visualização da agenda" options={viewOptions} value={view} onChange={setView} />}
+        secondary={onNavigateToProjection && <button type="button" className="button--link" onClick={() => onNavigateToProjection(accountId || 'todas')}>Próximos meses</button>}
       />
       <CalendarFiltersForm
         accountId={accountId}
@@ -211,15 +205,14 @@ function FinancialCalendarPageContent({ workspaceId, onChanged, initialMonth, on
         accounts={accounts}
         onAccountChange={(value) => { accountChosen.current = true; setAccountId(value) }}
         onTypeChange={setType}
-        showTypeFilter={view === 'month'}
         notice={filterNotice}
       />
 
-      {view === 'month' && calendar.kind === 'loading' && <OperationalLoading>Carregando agenda…</OperationalLoading>}
-      {view === 'month' && calendar.kind === 'error' && (
+      {calendar.kind === 'loading' && <OperationalLoading>Carregando agenda…</OperationalLoading>}
+      {calendar.kind === 'error' && (
         <OperationalError error={calendar.message} onRetry={() => setRefreshKey((current) => current + 1)} />
       )}
-      {view === 'month' && calendar.kind === 'loaded' && (
+      {calendar.kind === 'loaded' && (
         <>
           <div className="calendar-layout">
             <FinancialCalendarUpcoming
@@ -266,7 +259,7 @@ function FinancialCalendarPageContent({ workspaceId, onChanged, initialMonth, on
           </CalendarSection>
         </>
       )}
-      {accounts.kind === 'loading' ? null : view === 'month' ? (
+      {accounts.kind !== 'loading' && (
         <CalendarSection title="Evolução do saldo" collapsed={mobile}>
           <FinancialCalendarBalanceEvolution
             balance={balance}
@@ -277,19 +270,8 @@ function FinancialCalendarPageContent({ workspaceId, onChanged, initialMonth, on
             onSelectDate={setSelectedDate}
           />
         </CalendarSection>
-      ) : (
-        <FinancialCalendarMonthlyPlanning
-          workspaceId={workspaceId}
-          from={startOfMonth(today).slice(0, 7)}
-          accountId={accountId}
-          refreshKey={refreshKey}
-          onSelectMonth={(selectedMonth) => {
-            selectMonth(`${selectedMonth}-01`)
-            setView('month')
-          }}
-        />
       )}
-      {view === 'month' && opened && (
+      {opened && (
         <FinancialCalendarDetails
           key={`${workspaceId}:${opened.item.source}:${opened.item.id}`}
           workspaceId={workspaceId}
@@ -311,131 +293,6 @@ function CalendarSection({ title, collapsed, children }: { title: string; collap
     <summary>{title}</summary>
     {open && children}
   </details>
-}
-
-export function FinancialCalendarMonthlyPlanning({
-  workspaceId,
-  from,
-  accountId,
-  refreshKey = 0,
-  onSelectMonth,
-}: {
-  workspaceId: string
-  from: string
-  accountId: string
-  refreshKey?: number
-  onSelectMonth: (month: string) => void
-}) {
-  const requestVersion = useRef(0)
-  const requestKey = `${workspaceId}|${from}|${accountId}|${refreshKey}`
-  const [projectionState, setProjectionState] = useState<RequestLoad<FinancialCalendarMonthlyProjectionResponse>>({
-    kind: 'loading',
-    requestKey,
-  })
-  const projection = projectionState.requestKey === requestKey
-    ? projectionState
-    : { kind: 'loading' as const, requestKey }
-
-  useEffect(() => {
-    const controller = new AbortController()
-    const version = ++requestVersion.current
-    getSixMonthPlanning(workspaceId, from, accountId || undefined, controller.signal)
-      .then((data) => {
-        if (version === requestVersion.current) setProjectionState({ kind: 'loaded', requestKey, data })
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted && version === requestVersion.current) {
-          setProjectionState({ kind: 'error', requestKey, message: errorMessage(error) })
-        }
-      })
-    return () => controller.abort()
-  }, [workspaceId, from, accountId, refreshKey, requestKey])
-
-  return (
-    <section className="monthly-planning" aria-labelledby="monthly-planning-title">
-      <div className="monthly-planning__heading">
-        <div>
-          <h2 id="monthly-planning-title">Planejamento dos próximos seis meses</h2>
-          <p className="meta">{accountId ? 'Conta selecionada' : 'Consolidado do orçamento'}</p>
-        </div>
-      </div>
-      {projection.kind === 'loading' && <p className="status status--pending">Calculando planejamento financeiro…</p>}
-      {projection.kind === 'error' && <p className="status status--down" role="alert">{projection.message}</p>}
-      {projection.kind === 'loaded' && projection.data.summary && (
-        <section aria-label="Resumo dos seis meses">
-          <dl className="monthly-planning-card__values">
-            <MonthlyValue label="Receitas no horizonte" value={projection.data.summary.totalIncome} />
-            <MonthlyValue label="Despesas no horizonte (incluem cartões)" value={projection.data.summary.totalExpense} />
-            <MonthlyValue label="Pior saldo final" value={projection.data.summary.lowestClosingBalance} />
-          </dl>
-          <p>Competência com menor fechamento: {projection.data.summary.lowestBalanceMonth ?? 'Não disponível'} · Meses acima da meta: {projection.data.summary.monthsOverBudget} · Meses com saldo negativo: {projection.data.summary.monthsWithNegativeBalance}</p>
-        </section>
-      )}
-      {projection.kind === 'loaded' && (
-        <div className="monthly-planning__grid">
-          {projection.data.months.map((item) => {
-            const negative = item.closingBalance?.startsWith('-') ?? false
-            const atRisk = item.firstNegativeProjectedDate !== null
-            return (
-              <article key={item.month} className={`monthly-planning-card${negative || atRisk ? ' monthly-planning-card--risk' : ''}`}>
-                <button type="button" className="monthly-planning-card__month" onClick={() => onSelectMonth(item.month)}>
-                  {formatMonthYear(`${item.month}-01`)}
-                  <span>Abrir calendário</span>
-                </button>
-                <dl className="monthly-planning-card__values">
-                  <MonthlyValue label="Entrou na conta em receitas" value={item.realizedIncome} />
-                  <MonthlyValue label="Saiu da conta em despesas" value={item.realizedExpense} />
-                  <MonthlyValue label="Receitas pendentes" value={item.pendingIncome} />
-                  <MonthlyValue label="Despesas pendentes" value={item.pendingExpense} />
-                  <MonthlyValue label="Cartões pagos (incluídos nas despesas)" value={item.cardPayments ?? null} />
-                  <MonthlyValue label="Cartões ainda devidos (incluídos nas pendências)" value={item.creditCardOutstanding ?? null} />
-                  <MonthlyValue label="Despesas fixas — classificação não disponível" value={item.fixedExpenses ?? null} />
-                  <MonthlyValue label="Meta por categorias" value={item.budgetTarget ?? null} />
-                  <MonthlyValue label="Consumo nas categorias com meta" value={item.budgetConsumption ?? null} />
-                  <MonthlyValue label="Saldo de fechamento" value={item.closingBalance} negative={negative} />
-                  <MonthlyValue label="Menor saldo projetado" value={item.minimumProjectedBalance} negative={item.minimumProjectedBalance?.startsWith('-')} />
-                </dl>
-                {item.periodKind && <p>{item.periodKind === 'Current' ? 'Mês atual · realizado + pendências restantes' : item.periodKind === 'Future' ? 'Mês futuro · compromissos conhecidos' : 'Mês histórico · realizado'}</p>}
-                <p>{item.budgetStatus === 'Exceeded' ? 'Meta ultrapassada' : item.budgetStatus === 'LimitReached' ? 'Meta atingida' : item.budgetStatus === 'ApproachingLimit' ? 'Próximo da meta' : item.budgetStatus === 'WithinBudget' ? 'Dentro da meta' : 'Sem meta definida'}</p>
-                {(item.creditCardProjectionComplete === false || item.debtProjectionComplete === false) && <OperationalPartial reasons={[...(item.creditCardProjectionComplete === false ? ['CardObligationUnallocated'] : []), ...(item.debtProjectionComplete === false ? ['DebtCoverageIncomplete'] : [])]} />}
-                {item.unavailableReason ? (
-                  <p className="monthly-planning-card__status monthly-planning-card__status--unavailable">
-                    Saldo indisponível: {balanceUnavailableMessage(item.unavailableReason).toLowerCase()}
-                  </p>
-                ) : item.minimumProjectedBalance === null ? (
-                  <p className="monthly-planning-card__status">Competência histórica · saldo realizado</p>
-                ) : atRisk ? (
-                  <p className="monthly-planning-card__status monthly-planning-card__status--risk">
-                    {item.alreadyNegative
-                      ? item.periodKind === 'Future' ? 'Risco: o mês já começa negativo' : 'Risco: o saldo já está negativo'
-                      : <>Risco: primeiro saldo negativo em {formatDate(item.firstNegativeProjectedDate!)}</>}
-                  </p>
-                ) : (
-                  <p className="monthly-planning-card__status">Sem saldo negativo projetado</p>
-                )}
-                {(item.overdueIncome !== '0.00' || item.overdueExpense !== '0.00') && (
-                  <p className="monthly-planning-card__overdue">
-                    Pendências vencidas: receitas {formatBrlDecimal(item.overdueIncome)} · despesas {formatBrlDecimal(item.overdueExpense)}
-                  </p>
-                )}
-              </article>
-            )
-          })}
-        </div>
-      )}
-    </section>
-  )
-}
-
-function MonthlyValue({ label, value, negative = false }: { label: string; value: string | null; negative?: boolean }) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd className={negative ? 'amount amount--negative' : 'amount'}>
-        {value === null ? 'Não disponível' : formatBrlDecimal(value)}
-      </dd>
-    </div>
-  )
 }
 
 function useCalendarBalance(workspaceId: string, from: string, through: string, accountId: string, refreshKey: number, enabled: boolean) {
@@ -619,19 +476,12 @@ function BalanceDayRow({ day, selected }: { day: FinancialCalendarBalanceDay; se
   )
 }
 
-function balanceUnavailableMessage(reason: FinancialCalendarBalanceResponse['unavailableReason']): string {
-  return reason === 'BeforeOpeningBalanceDate'
-    ? 'Evolução indisponível: o período começa antes da referência do saldo inicial.'
-    : 'Evolução indisponível: existe conta sem saldo inicial configurado.'
-}
-
-function CalendarFiltersForm({ accountId, type, accounts, onAccountChange, onTypeChange, showTypeFilter, notice }: {
+function CalendarFiltersForm({ accountId, type, accounts, onAccountChange, onTypeChange, notice }: {
   accountId: string
   type: CategoryType | ''
   accounts: Load<FinancialAccount[]>
   onAccountChange: (value: string) => void
   onTypeChange: (value: CategoryType | '') => void
-  showTypeFilter: boolean
   notice?: string | null
 }) {
   return (
@@ -649,16 +499,14 @@ function CalendarFiltersForm({ accountId, type, accounts, onAccountChange, onTyp
               ))}
           </select>
         </label>
-        {showTypeFilter && (
-          <label>
-            Tipo
-            <select value={type} onChange={(event) => onTypeChange(event.target.value as CategoryType | '')}>
-              <option value="">Todas</option>
-              <option value="Income">Receitas</option>
-              <option value="Expense">Despesas</option>
-            </select>
-          </label>
-        )}
+        <label>
+          Tipo
+          <select value={type} onChange={(event) => onTypeChange(event.target.value as CategoryType | '')}>
+            <option value="">Todas</option>
+            <option value="Income">Receitas</option>
+            <option value="Expense">Despesas</option>
+          </select>
+        </label>
       </div>
       {notice && <p role="status" className="meta calendar-filters__notice">{notice}</p>}
       {accounts.kind === 'error' && <p className="field-error">{accounts.message}</p>}

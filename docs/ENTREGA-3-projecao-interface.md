@@ -20,4 +20,3 @@ Consome `GET monthly-plan/projection` (Entrega 2) sem novas regras no backend e 
 
 - Separar provisão de alimentação e complemento de teto no contrato da API.
 - Seletor de conta/escopo na projeção (hoje é a conta PF do orçamento).
-- Navegação do detalhe de um mês para a Agenda.

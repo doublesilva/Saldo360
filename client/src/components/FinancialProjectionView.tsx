@@ -10,6 +10,7 @@ import { FoodProvisionSettings } from './FoodProvisionSettings'
 import { IncomeForecastEditor } from './IncomeForecastEditor'
 import { OperationalError, OperationalLoading } from './OperationalFeedback'
 import { BalanceChart } from './ProjectionCharts'
+import { MonthEntriesBlock, PeriodEntriesBlock, useAgendaMonths } from './ProjectionAgenda'
 import { PlanDetail, ProjectionDetail, ProjectionMonths } from './ProjectionPanels'
 import { Segmented } from './ui/Segmented'
 import { money } from './monthlyPlanText'
@@ -35,12 +36,14 @@ const loadProjection = async (workspaceId: string, from: string, months: number,
  * até as metas), não os "Cenários" configuráveis. O cenário até as metas é da conta PF das metas; as
  * outras contas mostram o já conhecido. Consome `monthly-plan/projection` e `monthly-plan/six-months`; o navegador só apresenta os valores e nunca grava nada ao consultar.
  */
-export function FinancialProjectionView({ workspaceId, from, onFrom, scope, accountFilter, onScope, showRecovery = false, refreshKey }: {
+export function FinancialProjectionView({ workspaceId, from, onFrom, scope, accountFilter, onScope, showRecovery = false, refreshKey, onNavigateToAgenda }: {
   workspaceId: string; from: string; onFrom: (competence: string) => void; scope: PlanScopeChoice; accountFilter: ReactNode; onScope: (choices: PlanActualScope) => void
   /** Aberta por "Ver recuperação": o resumo da saída do cheque especial vem em destaque e recebe o foco. */
   showRecovery?: boolean; refreshKey: number
+  /** Abre a Agenda do mês na conta mostrada ('todas' = consolidado). */
+  onNavigateToAgenda?: (competence: string, account: string) => void
 }) {
-  const [horizon, setHorizon] = useState<ProjectionHorizon>(6)
+  const [horizon, setHorizon] = useState<ProjectionHorizon>(showRecovery ? 13 : 6) // a saída costuma passar de seis meses
   const [chosen, setName] = useState<ProjectionScenarioName>('Current')
   const [picked, setPicked] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
@@ -68,10 +71,14 @@ export function FinancialProjectionView({ workspaceId, from, onFrom, scope, acco
   const planOf = (competence: string) => plan?.months.find(month => month.competence === competence)
   const integratedOf = (competence: string) => plan?.integrated?.months.find(month => month.competence === competence)
   const rows = scenario ? scenario.months.map(month => rowOf(month, known ? planOf(month.competence)?.risk ?? null : null)) : plan?.months.map(planRowOf) ?? []
+  // Os meses e a conta vêm da projeção mostrada, para os dois blocos falarem do mesmo período mesmo durante uma recarga.
+  const agenda = useAgendaMonths(workspaceId, plan?.months[0]?.competence ?? from, plan?.months.length ?? 0, plan?.scope.accountId ?? null, `${refreshKey}|${reload}`)
+  const openAgenda = onNavigateToAgenda && plan ? (competence: string) => onNavigateToAgenda(competence, plan.scope.accountId ?? 'todas') : undefined
   const detail = (competence: string) => {
+    const entries = known ? <MonthEntriesBlock competence={competence} load={agenda} /> : undefined
     const month = scenario?.months.find(item => item.competence === competence); const own = planOf(competence)
-    if (month) return <ProjectionDetail month={month} plan={known ? own : undefined} integrated={known ? integratedOf(competence) : undefined} />
-    return own && <PlanDetail plan={own} integrated={integratedOf(competence)} />
+    if (month) return <ProjectionDetail month={month} plan={known ? own : undefined} integrated={known ? integratedOf(competence) : undefined} entries={entries} onOpenAgenda={openAgenda} />
+    return own && <PlanDetail plan={own} integrated={integratedOf(competence)} entries={entries} onOpenAgenda={openAgenda} />
   }
   const selected = picked && rows.some(row => row.competence === picked) ? picked : null
   const groups = useMemo(() => groupQuality(scenario ? [scenario] : []), [scenario])
@@ -101,6 +108,7 @@ export function FinancialProjectionView({ workspaceId, from, onFrom, scope, acco
       <ProjectionMonths months={rows} detail={detail} selected={selected} onSelect={setPicked} />
       <p className="meta">Posição em {plan.asOf.split('-').reverse().join('/')}. Só leitura: nada é gravado nem executado.{visible.state === 'loaded' && rows.length < horizon ? ` A projeção alcança 36 meses a partir do mês corrente: aqui são ${rows.length}.` : ''}</p>
 
+      {known && <PeriodEntriesBlock load={agenda} />}
       {known && <PeriodPlan plan={plan} />}
       {scenario && (groups.length + notes.length === 0 ? <p className="meta">Nenhum aviso: a cobertura é completa para o período consultado.</p>
         : <details className="proj-block proj-quality"><summary>Avisos sobre os dados ({groups.length + notes.length})</summary>
@@ -137,14 +145,23 @@ function PeriodPlan({ plan }: { plan: SixMonthPlan }) {
   </details>
 }
 
+/** Mesma regra da Visão Geral (FINUX-43): sai no primeiro mês positivo do início ao fim, sem volta ao negativo no período. Dado parcial não esconde a data, mas é dito. */
+function recoveryText(plan: SixMonthPlan): string {
+  const months = plan.months.filter(month => month.periodKind !== 'Past')
+  if (months.length === 0 || months.some(month => month.minimumProjectedBalance === null)) return 'Falta saldo projetado em parte do período: ainda não dá para dizer quando a conta sai do cheque especial.'
+  const lastNegative = months.findLastIndex(month => isNegativeDecimal(month.minimumProjectedBalance!))
+  const partial = months.slice(0, lastNegative + 2).some(month => !month.coverage.dataComplete) ? ' Parte dos dados desse período está incompleta: a data pode mudar.' : ''
+  const name = (index: number) => formatMonthYear(`${months[index].competence}-01`)
+  if (lastNegative < 0) return `Só com o já conhecido, a conta não usa o cheque especial até ${name(months.length - 1)}.${partial}`
+  if (lastNegative === months.length - 1) return `Só com o já conhecido, a conta ainda usa o cheque especial em ${name(lastNegative)}, o último mês do período.${partial}`
+  return `Só com o já conhecido, a conta sai do cheque especial em ${name(lastNegative + 1)}.${partial}`
+}
+
 function RecoverySummary({ plan }: { plan: SixMonthPlan }) {
-  const firstCovered = plan.months.find(month => month.periodKind !== 'Past' && month.coverage.dataComplete && month.closingBalance !== null && !isNegativeDecimal(month.closingBalance))
   const title = useRef<HTMLHeadingElement>(null)
   useEffect(() => { title.current?.focus(); title.current?.scrollIntoView?.({ block: 'start' }) }, [])
   return <section className="monthly-plan__summary monthly-plan__summary--highlight" aria-labelledby="recovery-summary-title">
     <h3 id="recovery-summary-title" ref={title} tabIndex={-1}>Recuperação do cheque especial · {plan.scope.accountName ?? 'Conta'}</h3>
-    <p>{firstCovered
-      ? `Primeiro fechamento projetado com saldo não negativo e cobertura completa: ${formatMonthYear(`${firstCovered.competence}-01`)}.`
-      : 'Os dados disponíveis ainda não indicam um fechamento sem saldo negativo no horizonte consultado.'}</p>
+    <p>{recoveryText(plan)}</p>
   </section>
 }

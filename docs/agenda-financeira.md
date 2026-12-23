@@ -160,9 +160,9 @@ agregados por data no PostgreSQL; não há uma chamada de projeção por dia nem
 
 ## Planejamento dos próximos seis meses
 
-A opção **Próximos meses** mantém a Agenda mensal disponível e apresenta, inicialmente, seis competências consecutivas
-a partir do mês atual em `America/Sao_Paulo`. O filtro de conta é compartilhado. Selecionar uma competência retorna à
-visão mensal e abre seu calendário.
+Desde a FINUX-58, estes valores ficam em **Futuro → Projeção**: no detalhe de cada mês (**Entradas e saídas da conta**) e no
+bloco **Entradas e saídas do período**. O link **Próximos meses** da Agenda abre a Projeção na mesma conta, e **Abrir a Agenda
+deste mês** faz o caminho de volta. A consulta só acontece quando um desses blocos é aberto.
 
 ```text
 GET /api/families/{familyId}/financial-calendar/monthly-projection
@@ -171,7 +171,7 @@ GET /api/families/{familyId}/financial-calendar/monthly-projection
     [&accountId=...]
 ```
 
-`from` é obrigatório e estritamente `yyyy-MM`. `months` assume `6` quando omitido e aceita de 1 a 12. Sem `accountId`,
+`from` é obrigatório e estritamente `yyyy-MM`. `months` assume `6` quando omitido e aceita de 1 a 36. Sem `accountId`,
 o resultado consolida todas as contas da família. Cada item de `months` contém `month`, receitas e despesas realizadas,
 pendentes e vencidas, `openingBalance`, `closingBalance`, `minimumProjectedBalance`,
 `firstNegativeProjectedDate` e `unavailableReason`. Dinheiro continua sendo texto decimal exato ou `null` quando o

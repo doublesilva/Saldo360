@@ -4,11 +4,9 @@ import type { FinancialAccount } from '../api/accounts'
 import type {
   FinancialCalendarBalanceResponse,
   FinancialCalendarItem,
-  FinancialCalendarMonthlyProjectionResponse,
   FinancialCalendarResponse,
 } from '../api/financialCalendar'
 import { bankScheduleLabel } from '../api/financialCalendar'
-import { addCalendarMonths } from '../dates'
 import { PersonalFinance } from './PersonalFinance'
 import { preloadScreens } from './screens'
 import { FinancialCalendarPage } from './FinancialCalendar'
@@ -154,7 +152,6 @@ function balanceResponse(overrides: Partial<FinancialCalendarBalanceResponse> = 
 function mockApi(
   calendar: (url: string) => Response | Promise<Response> = () => Response.json(response()),
   balances: (url: string) => Response | Promise<Response> = () => Response.json(balanceResponse()),
-  monthly: (url: string) => Response | Promise<Response> = () => Response.json(monthlyResponse()),
   accounts: FinancialAccount[] = [itau, nubank],
 ) {
   const calls: Call[] = []
@@ -165,7 +162,6 @@ function mockApi(
       calls.push({ url, init })
       if (/\/accounts(?:\?|$)/.test(url)) return Response.json(accounts)
       if (url.includes('/credit-cards/invoice-overview')) return Response.json({ competence: '2026-12', today: '2026-12-10', cards: [], obligation: '0.00', paid: '0.00', remaining: '0.00', coverage: { complete: true, reasons: [] } })
-      if (url.includes('/financial-planning/six-months?')) return monthly(url)
       if (url.includes('/financial-calendar/balances?')) return balances(url)
       if (url.includes('/financial-calendar?')) return calendar(url)
       throw new Error(`URL inesperada: ${url}`)
@@ -174,31 +170,12 @@ function mockApi(
   return calls
 }
 
-function monthlyResponse(): FinancialCalendarMonthlyProjectionResponse {
-  return {
-    from: '2026-12',
-    months: Array.from({ length: 6 }, (_, index) => {
-      const month = addCalendarMonths('2026-12-01', index).slice(0, 7)
-      return {
-        month,
-        realizedIncome: '0.00', realizedExpense: '0.00', pendingIncome: '0.00', pendingExpense: '0.00',
-        overdueIncome: '0.00', overdueExpense: '0.00', openingBalance: '100.00', closingBalance: '100.00',
-        minimumProjectedBalance: '100.00', firstNegativeProjectedDate: null, unavailableReason: null,
-      }
-    }),
-  }
-}
-
 function calendarCalls(calls: Call[]): Call[] {
   return calls.filter((call) => call.url.includes('/financial-calendar?'))
 }
 
 function balanceCalls(calls: Call[]): Call[] {
   return calls.filter((call) => call.url.includes('/financial-calendar/balances?'))
-}
-
-function monthlyCalls(calls: Call[]): Call[] {
-  return calls.filter((call) => call.url.includes('/financial-planning/six-months?'))
 }
 
 beforeEach(() => {
@@ -461,19 +438,16 @@ describe('FinancialCalendarPage — navegação e filtros', () => {
     expect(screen.queryByText('Entrou na conta em receitas')).toBeNull()
   })
 
-  it('abre próximos meses, respeita a conta e retorna ao calendário da competência escolhida', async () => {
-    const calls = mockApi()
-    render(<FinancialCalendarPage workspaceId="family-1" />)
+  it('Próximos meses leva à Projeção na conta escolhida (e no consolidado)', async () => {
+    mockApi()
+    const open = vi.fn()
+    render(<FinancialCalendarPage workspaceId="family-1" onNavigateToProjection={open} />)
     await screen.findByText('Salário recebido')
-
+    fireEvent.click(screen.getByRole('button', { name: 'Próximos meses' }))
+    expect(open).toHaveBeenLastCalledWith('todas')
     fireEvent.change(screen.getByLabelText('Conta'), { target: { value: itau.id } })
-    fireEvent.click(screen.getByRole('radio', { name: 'Próximos meses' }))
-    expect(await screen.findAllByRole('article')).toHaveLength(6)
-    await waitFor(() => expect(monthlyCalls(calls).at(-1)!.url).toContain(`from=2026-12&accountId=${itau.id}`))
-
-    fireEvent.click(screen.getByRole('button', { name: /Janeiro de 2027/ }))
-    expect(await screen.findByText('Janeiro de 2027')).toBeTruthy()
-    await waitFor(() => expect(calendarCalls(calls).at(-1)!.url).toContain('from=2027-01-01&through=2027-01-31'))
+    fireEvent.click(screen.getByRole('button', { name: 'Próximos meses' }))
+    expect(open).toHaveBeenLastCalledWith(itau.id)
   })
 })
 
@@ -729,7 +703,7 @@ describe('FinancialCalendarPage — evolução diária do saldo', () => {
 
 describe('FinancialCalendarPage — conta principal como seleção inicial (T09.3.3)', () => {
   it('abre na conta principal, sem consulta consolidada à toa, e o consolidado segue disponível', async () => {
-    const calls = mockApi(undefined, undefined, undefined, [{ ...itau, isPrimary: true }, nubank])
+    const calls = mockApi(undefined, undefined, [{ ...itau, isPrimary: true }, nubank])
     render(<FinancialCalendarPage workspaceId="family-1" />)
 
     const select = await screen.findByLabelText('Conta') as HTMLSelectElement
@@ -754,7 +728,7 @@ describe('FinancialCalendarPage — conta principal como seleção inicial (T09.
   })
 
   it('conta principal inativa nunca vira seleção inicial', async () => {
-    const calls = mockApi(undefined, undefined, undefined, [{ ...itau, isPrimary: true, isActive: false }, nubank])
+    const calls = mockApi(undefined, undefined, [{ ...itau, isPrimary: true, isActive: false }, nubank])
     render(<FinancialCalendarPage workspaceId="family-1" />)
 
     await waitFor(() => expect(calendarCalls(calls).length).toBeGreaterThan(0))

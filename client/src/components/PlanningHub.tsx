@@ -22,12 +22,14 @@ const tabs: readonly (readonly [Tab, string])[] = [['monthly', 'Plano mensal'], 
  */
 export interface PlanningState { tab: PlanningTab; competence: string; scope: PlanScopeChoice; recovery: boolean }
 
-export function PlanningHub({ workspaceId, refreshKey = 0, onChanged, initialTab = 'monthly', initialCompetence, recoveryScope, initialScope, notice, onStateChange, onNavigateToBudgets }: {
+export function PlanningHub({ workspaceId, refreshKey = 0, onChanged, initialTab = 'monthly', initialCompetence, recoveryScope, initialScope, notice, onStateChange, onNavigateToBudgets, onNavigateToAgenda }: {
   workspaceId: string; refreshKey?: number; onChanged?: () => void; initialTab?: PlanningTab; initialCompetence?: string; recoveryScope?: PlanScopeChoice
   /** Conta vinda da URL; sem ela vale a do atalho de recuperação ou a conta principal. */
   initialScope?: PlanScopeChoice; notice?: string | null
   /** Leva à página Orçamento do mês mostrado: é o único lugar onde as metas são definidas. */
   onNavigateToBudgets?: (competence: string) => void
+  /** Abre a Agenda do mês escolhido na projeção, na mesma conta. */
+  onNavigateToAgenda?: (competence: string, account: string) => void
   /** Seleção confirmada (aba, competência, conta e abertura do resumo de recuperação); a primeira chamada só normaliza a entrada atual do histórico. */
   onStateChange?: (state: PlanningState, mode: 'push' | 'replace') => void
 }) {
@@ -73,7 +75,7 @@ export function PlanningHub({ workspaceId, refreshKey = 0, onChanged, initialTab
     {tab === 'calendar' && <div className="planning-hub__filters"><label>Competência<CompetenceInput value={competence} onChange={setCompetence} /></label></div>}
     <TabPanel idPrefix="planning" value={tab}>
       {tab === 'monthly' && <MonthlyPlanView workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey + version} onScope={setChoices} onChanged={changed} onNavigateToBudgets={onNavigateToBudgets} />}
-      {tab === 'projection' && <FinancialProjectionView workspaceId={workspaceId} from={competence} onFrom={setCompetence} scope={scope} accountFilter={accountFilter} onScope={setChoices} showRecovery={recovery} refreshKey={refreshKey + version} />}
+      {tab === 'projection' && <FinancialProjectionView workspaceId={workspaceId} from={competence} onFrom={setCompetence} scope={scope} accountFilter={accountFilter} onScope={setChoices} showRecovery={recovery} refreshKey={refreshKey + version} onNavigateToAgenda={onNavigateToAgenda} />}
       {tab === 'calendar' && <WorkingCalendarView workspaceId={workspaceId} competence={competence} />}
       {tab === 'scenarios' && <><OverdraftExitPlanCard key={`${workspaceId}:${value}:${refreshKey}`} workspaceId={workspaceId} scope={scope} /><FinancialSimulator key={`${workspaceId}:${competence}:${value}:${refreshKey}`} workspaceId={workspaceId} competence={competence} scope={scope} /><p className="meta" role="note">Cenários configuráveis: simulações que você monta manualmente. Não são os cenários automáticos da Projeção financeira.</p><FinancialPlanning workspaceId={workspaceId} refreshKey={refreshKey} /></>}
     </TabPanel>

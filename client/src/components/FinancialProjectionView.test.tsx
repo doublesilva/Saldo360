@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FinancialCalendarMonthlyProjectionResponse } from '../api/financialCalendar'
 import type { SixMonthPlan } from '../api/monthlyPlan'
 import type { FinancialProjection, FoodProvision } from '../api/projection'
 import { PlanningHub } from './PlanningHub'
@@ -25,7 +26,13 @@ const planOf = (url: URL): SixMonthPlan => {
     months: months.map(month => ({ ...sixMonths.months[1], competence: month.competence, closingBalance: '500.00', risk: 'Medium', riskReasons: ['UsesOverdraft'] })) }
 }
 
-interface Stubs { plan?: (url: URL) => SixMonthPlan; projection?: (url: URL) => FinancialProjection | Response; food?: FoodProvision; write?: (url: URL, init: RequestInit) => FoodProvision }
+const agendaMonth = { month: '2026-11', realizedIncome: '9999999999999.99', realizedExpense: '200.05', pendingIncome: '500.00', pendingExpense: '800.00', overdueIncome: '10.00', overdueExpense: '20.00', openingBalance: '1000.00', closingBalance: '-0.01',
+  minimumProjectedBalance: '-500.25', firstNegativeProjectedDate: '2026-11-24', unavailableReason: null, cardPayments: '30.01', creditCardOutstanding: '40.02', budgetTarget: '100.00', budgetConsumption: '120.01', budgetStatus: 'Exceeded', creditCardProjectionComplete: false, periodKind: 'Current' as const }
+const agendaMonths: FinancialCalendarMonthlyProjectionResponse = { from: '2026-11',
+  months: [agendaMonth, { ...agendaMonth, month: '2026-12', firstNegativeProjectedDate: '2026-12-01', alreadyNegative: true, periodKind: 'Future' }],
+  summary: { totalIncome: '123.45', totalExpense: '987.65', lowestClosingBalance: '-12.34', lowestBalanceMonth: '2026-12', monthsOverBudget: 1, monthsWithNegativeBalance: 2 } }
+
+interface Stubs { agenda?: () => FinancialCalendarMonthlyProjectionResponse | Response; plan?: (url: URL) => SixMonthPlan; projection?: (url: URL) => FinancialProjection | Response; food?: FoodProvision; write?: (url: URL, init: RequestInit) => FoodProvision }
 const stub = (stubs: Stubs = {}) => {
   let food = stubs.food ?? foodProvision
   const fetchMock = vi.fn((input: string, init: RequestInit = {}) => {
@@ -37,6 +44,7 @@ const stub = (stubs: Stubs = {}) => {
       const value = stubs.projection ? stubs.projection(url) : projection(url.searchParams.get('from')!, Number(url.searchParams.get('months')))
       return value instanceof Response ? Promise.resolve(value) : json(value)
     }
+    if (url.pathname.endsWith('/financial-calendar/monthly-projection') && stubs.agenda) { const value = stubs.agenda(); return value instanceof Response ? Promise.resolve(value) : json(value) }
     if (url.pathname.endsWith('/monthly-plan/six-months')) return json(stubs.plan?.(url) ?? planOf(url))
     if (url.pathname.endsWith('/monthly-plan/income-forecast')) return json(forecastSettings)
     if (url.pathname.includes('/monthly-plan/food-provision')) {
@@ -121,7 +129,69 @@ describe('Projeção financeira no Planejamento', () => {
     render(<PlanningHub workspaceId="w" initialTab="projection" recoveryScope={{ kind: 'account', accountId: 'pf' }} />)
     const title = await screen.findByRole('heading', { name: /Recuperação do cheque especial · Conta PF/ })
     expect(document.activeElement).toBe(title)
-    expect(text(title.parentElement)).toContain('Primeiro fechamento projetado com saldo não negativo e cobertura completa: Novembro de 2026.')
+    expect(text(title.parentElement)).toContain('a conta não usa o cheque especial até')
+    expect((screen.getByLabelText('Horizonte') as HTMLSelectElement).value).toBe('13')
+  })
+
+  // Mesma regra da Visão Geral: vale o menor saldo do mês, não o do fim, e uma volta ao negativo adia a saída.
+  it.each<[string, (string | null)[], boolean, string]>([
+    ['saída com dado parcial', ['-10.00', '-0.01', '5.00', '9.00'], false, 'a conta sai do cheque especial em Janeiro de 2027. Parte dos dados desse período está incompleta'],
+    ['volta ao negativo', ['-10.00', '5.00', '-1.00', '9.00'], true, 'a conta sai do cheque especial em Fevereiro de 2027.'],
+    ['sem saída', ['-10.00', '-5.00', '-1.00', '-9.00'], true, 'ainda usa o cheque especial em Fevereiro de 2027, o último mês do período.'],
+    ['saldo desconhecido', ['-10.00', null, '1.00', '9.00'], true, 'Falta saldo projetado em parte do período'],
+  ])('recuperação: %s', async (_, minimums, complete, expected) => {
+    stub({ plan: url => { const plan = planOf(url); return { ...plan, months: plan.months.slice(0, 4).map((month, index) => ({ ...month, minimumProjectedBalance: minimums[index], coverage: { ...month.coverage, dataComplete: complete } })) } } })
+    render(<PlanningHub workspaceId="w" initialTab="projection" recoveryScope={{ kind: 'account', accountId: 'pf' }} />)
+    const title = await screen.findByRole('heading', { name: /Recuperação do cheque especial/ })
+    expect(text(title.parentElement)).toContain(expected)
+    if (complete) expect(text(title.parentElement)).not.toContain('incompleta')
+  })
+
+  it('entradas e saídas: uma consulta só, ao abrir, com os meses e a conta da projeção', async () => {
+    const fetchMock = await open({ agenda: () => agendaMonths })
+    const month = detail('Novembro de 2026')
+    const agendaCalls = () => calls(fetchMock, 'GET', '/financial-calendar/monthly-projection')
+    expect(agendaCalls()).toHaveLength(0)
+    fireEvent.click(within(month).getByText('Entradas e saídas da conta'))
+    await waitFor(() => expect(value(month, 'Despesas pendentes')).toBe('R$ 800,00'))
+    expect(Object.fromEntries(new URL(String(agendaCalls()[0][0]), 'http://x').searchParams)).toEqual({ from: '2026-11', months: '6', accountId: 'pf' })
+    expect(value(month, 'Entrou na conta em receitas')).toBe('R$ 9.999.999.999.999,99')
+    expect(value(month, 'Faturas ainda devidas (já nas pendentes)')).toBe('R$ 40,02')
+    expect(value(month, 'Situação da meta')).toBe('Meta ultrapassada')
+    expect(text(month)).toContain('Primeiro saldo negativo em 24/11/2026.')
+    expect(text(month)).toContain('Pendências vencidas: receitas R$ 10,00 · despesas R$ 20,00')
+    expect(within(month).getByText('Dado parcial.')).toBeTruthy()
+    // O mês que já começa negativo não ganha um "primeiro dia negativo".
+    const december = detail('Dezembro de 2026')
+    fireEvent.click(within(december).getByText('Entradas e saídas da conta'))
+    await waitFor(() => expect(text(december)).toContain('O mês já começa com saldo negativo.'))
+    fireEvent.click(screen.getByText('Entradas e saídas do período'))
+    await waitFor(() => expect(value(document.body, 'Receitas no período')).toBe('R$ 123,45'))
+    expect(value(document.body, 'Menor saldo no fim de um mês')).toBe('-R$ 12,34 em Dezembro de 2026')
+    expect(agendaCalls()).toHaveLength(1)
+  })
+
+  it('entradas e saídas: só no já conhecido; falha não inventa valores e permite tentar de novo', async () => {
+    let fail = true
+    await open({ agenda: () => fail ? new Response(null, { status: 503 }) : agendaMonths })
+    const month = detail('Novembro de 2026')
+    fireEvent.click(within(month).getByText('Entradas e saídas da conta'))
+    const alert = await within(month).findByRole('alert')
+    expect(within(month).queryByText('Despesas pendentes')).toBeNull()
+    fail = false
+    fireEvent.click(within(alert.parentElement!).getByRole('button', { name: /Tentar/ }))
+    await waitFor(() => expect(value(month, 'Despesas pendentes')).toBe('R$ 800,00'))
+    show('Até as metas')
+    expect(within(detail('Novembro de 2026')).queryByText('Entradas e saídas da conta')).toBeNull()
+    expect(screen.queryByText('Entradas e saídas do período')).toBeNull()
+  })
+
+  it('abre a Agenda do mês na conta mostrada', async () => {
+    stub(); const agenda = vi.fn()
+    render(<PlanningHub workspaceId="w" initialTab="projection" onNavigateToAgenda={agenda} />)
+    await screen.findByRole('img', { name: /Saldo PF no fim de cada mês/ })
+    fireEvent.click(within(detail('Dezembro de 2026')).getByRole('button', { name: 'Abrir a Agenda deste mês' }))
+    expect(agenda).toHaveBeenCalledWith('2026-12', 'pf')
   })
 
   it.each([13, 24, 36])('troca o horizonte para %i meses e refaz a consulta', async months => {
