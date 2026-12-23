@@ -124,6 +124,27 @@ public sealed partial class PluggyFinancialIntegrationTests
         static JsonElement budgetCards(JsonElement budget) => budget.GetProperty("cards");
     }
 
+    /// <summary>FINUX-40: a parcela importada é gravada como compra de parcela única; ela conta no comprometimento da renda, uma vez, no mês da sua fatura.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnImportedInstallmentCountsOnceInTheIncomeCommitmentOfItsInvoiceMonth(bool confirmedSeries)
+    {
+        var (c, _) = await ArrangeFinancingAsync($"t38-parcela-importada-{confirmedSeries}", confirmedSeries);
+
+        async Task AssertCommittedAsync(string month, string expected, int count)
+        {
+            var root = $"/api/financial-workspaces/{c.Workspace}/financial-dashboard";
+            Assert.Equal(expected, (await JsonGetAsync(c, $"{root}/overview?competence={month}&scope=all")).GetProperty("incomeCommitment").GetProperty("cardInstallments").GetString());
+            var part = await JsonGetAsync(c, $"{root}/composition-items?competence={month}&scope=all&code=IncomeCommitment");
+            Assert.Equal(("Complete", expected), (part.GetProperty("state").GetString(), part.GetProperty("total").GetString()));
+            Assert.Equal(count, part.GetProperty("items").GetArrayLength());   // LOJA e TV, à vista, ficam fora
+        }
+
+        await AssertCommittedAsync(Competence(LatestClosing), "600.00", 1);
+        if (confirmedSeries) await AssertCommittedAsync(Competence(NextClosing), "600.00", 1);
+    }
+
     [Fact]
     public async Task APartialPaymentOfTheFinancedInvoiceReducesOnlyTheCashDueAndNeverCreatesASecondBudgetExpense()
     {

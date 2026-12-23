@@ -10,7 +10,7 @@ Implementa a FINUX-40. Aparece em Visão Geral › Saúde financeira › Comprom
 | --- | --- | --- |
 | Dívidas | Pagamentos e saldo das parcelas de dívidas cadastradas | Data do pagamento ou vencimento |
 | Financiamentos | Despesas pagas ou previstas em categorias cujo nome (ou o da principal) tenha "financiamento", "empréstimo", "consórcio", "crediário" ou "dívida" | Data da despesa |
-| Parcelas de cartão | Compras com mais de uma parcela, inclusive financiamento de fatura | Vencimento da fatura |
+| Parcelas de cartão | Compras com mais de uma parcela, inclusive financiamento de fatura e as que o banco devolve uma a uma (vale o total de parcelas que ele informa) | Vencimento da fatura |
 
 Compras à vista, contas da casa, juros do cheque especial e provisões de gasto ficam fora.
 

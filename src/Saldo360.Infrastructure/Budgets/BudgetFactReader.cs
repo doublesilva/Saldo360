@@ -100,14 +100,16 @@ internal static class BudgetFactReader
         var imported = purchaseIds.Count == 0 ? [] : await (from p in db.PluggyPostings.AsNoTracking()
                                                             join i in db.PluggyImportedTransactions.AsNoTracking() on p.ImportedTransactionId equals i.Id
                                                             where p.WorkspaceId == workspaceId && p.CreditCardPurchaseId != null && purchaseIds.Contains(p.CreditCardPurchaseId.Value)
-                                                            select new { PurchaseId = p.CreditCardPurchaseId!.Value, HasBill = i.BillId != null }).ToListAsync(ct);
+                                                            select new { PurchaseId = p.CreditCardPurchaseId!.Value, HasBill = i.BillId != null, i.TotalInstallments }).ToListAsync(ct);
         var hasBill = imported.GroupBy(i => i.PurchaseId).ToDictionary(g => g.Key, g => g.Any(i => i.HasBill));
+        // O banco devolve cada parcela como um movimento, gravado como compra de parcela única: o total da série é o que a instituição informou.
+        var bankInstallments = imported.GroupBy(i => i.PurchaseId).ToDictionary(g => g.Key, g => g.Max(i => i.TotalInstallments));
         // Pix pago com o cartão: o principal já é a despesa "Pix enviado com cartão" da conta (item 1); aqui só entra o que passa dele.
         var pix = cardRows.Count == 0 ? null : await Saldo360.Infrastructure.CreditCards.CardPixFundingReader.LoadAsync(db, workspaceId, ct);
         decimal AlreadySpent(Guid purchaseId, decimal amount) => pix?.OfPurchase(purchaseId, amount) ?? 0m;
         facts.AddRange(cardRows.Select(c => new BudgetFact(BudgetFactOrigin.CardInstallment, c.Id, c.DueDate, c.Amount - AlreadySpent(c.PurchaseId, c.Amount), BudgetFactState.CardLaunched, c.CategoryId, c.Nature,
             c.InstallmentCount > 1 ? $"{c.Description} ({c.InstallmentNumber}/{c.InstallmentCount})" : c.Description, c.CardId, c.CardName, InvoiceCompetence: c.Competence,
-            CompetenceReliable: c.Closed || !hasBill.TryGetValue(c.PurchaseId, out var bill) || bill, PurchaseId: c.PurchaseId, Imported: hasBill.ContainsKey(c.PurchaseId), InvoiceFinancing: c.OperationKind == CreditCardOperationKind.InvoiceFinancing, AlreadySpent: AlreadySpent(c.PurchaseId, c.Amount), InstallmentTotal: c.InstallmentCount)));
+            CompetenceReliable: c.Closed || !hasBill.TryGetValue(c.PurchaseId, out var bill) || bill, PurchaseId: c.PurchaseId, Imported: hasBill.ContainsKey(c.PurchaseId), InvoiceFinancing: c.OperationKind == CreditCardOperationKind.InvoiceFinancing, AlreadySpent: AlreadySpent(c.PurchaseId, c.Amount), InstallmentTotal: Math.Max(c.InstallmentCount, bankInstallments.GetValueOrDefault(c.PurchaseId) ?? 1))));
 
         var knownRows = await (from item in db.FinancialCreditCardImportedInstallments.AsNoTracking()
                                join card in db.FinancialCreditCards.AsNoTracking() on item.CreditCardId equals card.Id
