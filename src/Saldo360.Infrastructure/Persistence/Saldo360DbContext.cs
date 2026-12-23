@@ -41,6 +41,8 @@ public sealed class Saldo360DbContext(DbContextOptions<Saldo360DbContext> option
     public DbSet<OverdraftExitPlan> OverdraftExitPlans => Set<OverdraftExitPlan>();
 
     public DbSet<FinancialCategory> FinancialCategories => Set<FinancialCategory>();
+    public DbSet<FinancialCategoryMerge> FinancialCategoryMerges => Set<FinancialCategoryMerge>();
+    public DbSet<FinancialCategoryMergeItem> FinancialCategoryMergeItems => Set<FinancialCategoryMergeItem>();
 
     public DbSet<FinancialTransaction> FinancialTransactions => Set<FinancialTransaction>();
     public DbSet<FinancialBankRefund> FinancialBankRefunds => Set<FinancialBankRefund>();

@@ -9,11 +9,13 @@ import {
   setCategoryEssential,
   setCategoryExcludedFromRevenue,
   type CategoryImpact,
+  type CategoryMerge,
   type CategoryType,
   type FinancialCategory,
 } from '../api/categories'
-import { groupCategories, isAvailable, searchGroups, type CategoryGroup } from '../categoryTree'
+import { categoryPath, groupCategories, isAvailable, searchGroups, type CategoryGroup } from '../categoryTree'
 import { CategoryDefaults } from './CategoryDefaults'
+import { CategoryMergeForm, CategoryMerges } from './CategoryMerge'
 import { EssentialSuggestions } from './EssentialSuggestions'
 import { ActionMenu, type Action } from './ui/ActionMenu'
 
@@ -56,6 +58,7 @@ export function Categories({ workspaceId }: { workspaceId: string }) {
   const [includeInactive, setIncludeInactive] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const [search, setSearch] = useState('')
+  const [merged, setMerged] = useState<CategoryMerge | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -76,6 +79,7 @@ export function Categories({ workspaceId }: { workspaceId: string }) {
       <div className="categories__tools">
         <CategoryDefaults workspaceId={workspaceId} onApplied={reload} />
         <EssentialSuggestions workspaceId={workspaceId} onMarked={reload} />
+        <CategoryMerges workspaceId={workspaceId} latest={merged} onUndone={() => { setMerged(null); reload() }} />
       </div>
 
       <label className="categories__search">
@@ -105,6 +109,7 @@ export function Categories({ workspaceId }: { workspaceId: string }) {
               includeInactive={includeInactive}
               search={search}
               onChanged={reload}
+              onMerged={(merge) => { setMerged(merge); reload() }}
             />
           ))}
         </div>
@@ -122,6 +127,7 @@ function CategorySection({
   includeInactive,
   search,
   onChanged,
+  onMerged,
 }: {
   workspaceId: string
   type: CategoryType
@@ -131,6 +137,7 @@ function CategorySection({
   includeInactive: boolean
   search: string
   onChanged: () => void
+  onMerged: (merge: CategoryMerge) => void
 }) {
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -304,6 +311,7 @@ function CategorySection({
             <CategoryGroupItem
               key={group.parentId}
               workspaceId={workspaceId}
+              categories={categories}
               group={group}
               hasSubcategories={groups.some((full) => full.parentId === group.parentId && full.subs.length > 0)}
               searching={searching}
@@ -315,6 +323,7 @@ function CategorySection({
               onEssentialToggle={handleEssentialToggle}
               onDelete={handleDelete}
               onChanged={onChanged}
+              onMerged={onMerged}
             />
           ))}
         </ul>
@@ -344,6 +353,7 @@ function nameProblem(name: string): string | null {
 
 function CategoryGroupItem({
   workspaceId,
+  categories,
   group,
   hasSubcategories,
   searching,
@@ -355,8 +365,11 @@ function CategoryGroupItem({
   onEssentialToggle,
   onDelete,
   onChanged,
+  onMerged,
 }: {
   workspaceId: string
+  /** Todas as do tipo: são os destinos possíveis de uma fusão. */
+  categories: FinancialCategory[]
   group: CategoryGroup
   /** A principal tem subcategorias, mesmo que a busca não as mostre: os avisos de desativar e excluir dependem disso. */
   hasSubcategories: boolean
@@ -370,9 +383,11 @@ function CategoryGroupItem({
   onEssentialToggle: (category: FinancialCategory) => Promise<void>
   onDelete: (category: FinancialCategory, hasSubcategories?: boolean) => Promise<void>
   onChanged: () => void
+  onMerged: (merge: CategoryMerge) => void
 }) {
   const { main, subs } = group
   const [adding, setAdding] = useState(false)
+  const [mergingId, setMergingId] = useState<string | null>(null)
   const [expanded, setExpanded] = useState(false)
   const open = searching || expanded
   const subsId = `category-subs-${group.parentId}`
@@ -386,6 +401,7 @@ function CategoryGroupItem({
       actions.push({ label: category.isEssential ? 'Desmarcar essencial' : 'Marcar essencial', onSelect: () => void onEssentialToggle(category) })
     if (!isSub && category.type === 'Income')
       actions.push({ label: category.excludedFromRevenue ? 'Contar como receita' : 'Não é receita', onSelect: () => void onRevenueToggle(category) })
+    actions.push({ label: 'Juntar com outra', onSelect: () => setMergingId(category.id) })
     actions.push({ label: category.isActive ? 'Desativar' : 'Reativar', onSelect: () => void onToggle(category, hasSubs) })
     actions.push({ label: 'Excluir', destructive: true, onSelect: () => void onDelete(category, hasSubs) })
     return actions
@@ -406,16 +422,26 @@ function CategoryGroupItem({
       <>
         <span className="category__name">
           {category.name}
-          {!category.isActive && <span className="meta"> (inativa)</span>}
+          {!category.isActive && <span className="meta">{category.mergedIntoCategoryId ? ` (${mergedText(category)})` : ' (inativa)'}</span>}
           {category.isActive && isSub && !isAvailable(category) && (
             <span className="meta"> (indisponível: categoria principal inativa)</span>
           )}
           {category.excludedFromRevenue && <span className="meta"> (não é receita: fica no saldo, fora de Receitas)</span>}
           {category.isEssential && <span className="meta"> (essencial)</span>}
         </span>
-        <ActionMenu label={category.name} actions={actionsOf(category, isSub)} />
+        {!category.mergedIntoCategoryId && <ActionMenu label={category.name} actions={actionsOf(category, isSub)} />}
       </>
     )
+
+  const mergedText = (category: FinancialCategory) => {
+    const target = categories.find((other) => other.id === category.mergedIntoCategoryId)
+    return target ? `junta com ${categoryPath(target)}` : 'junta com outra'
+  }
+
+  const mergeForm = (category: FinancialCategory) => mergingId === category.id && (
+    <CategoryMergeForm workspaceId={workspaceId} category={category} categories={categories} onCancel={() => setMergingId(null)}
+      onDone={(merge) => { setMergingId(null); onMerged(merge) }} />
+  )
 
   return (
     <li className="category-group">
@@ -437,6 +463,7 @@ function CategoryGroupItem({
           <span className="category-group__count">{subs.length}</span>
         </button>
       )}
+      {main && mergeForm(main)}
       {main && adding && (
         <SubcategoryForm
           workspaceId={workspaceId}
@@ -455,6 +482,7 @@ function CategoryGroupItem({
           {subs.map((sub) => (
             <li key={sub.id} className={sub.isActive ? 'category category--sub' : 'category category--sub category--inactive'}>
               {row(sub, true)}
+              {mergeForm(sub)}
             </li>
           ))}
         </ul>

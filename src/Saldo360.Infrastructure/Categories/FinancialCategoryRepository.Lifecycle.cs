@@ -59,6 +59,11 @@ internal sealed partial class FinancialCategoryRepository
                 return false;
             }
 
+            // Fusão já desfeita é só histórico: não impede a exclusão. A que ainda vale conta como vínculo.
+            var doomedIds = doomed.Select(c => c.Id).ToList();
+            await db.FinancialCategoryMerges.Where(m => m.WorkspaceId == workspaceId && m.UndoneAt != null
+                && (doomedIds.Contains(m.SourceCategoryId) || doomedIds.Contains(m.TargetCategoryId))).ExecuteDeleteAsync(cancellationToken);
+
             // Subcategorias primeiro: a principal é referenciada por elas (Restrict).
             db.FinancialCategories.RemoveRange(doomed.Where(c => c.Id != categoryId));
             db.FinancialCategories.Remove(doomed.Single(c => c.Id == categoryId));
@@ -144,6 +149,7 @@ internal sealed partial class FinancialCategoryRepository
         await Count("budgetTargets", "Limites do orçamento", db.FinancialBudgetTargets.Where(x => x.WorkspaceId == w && x.CategoryId != null && ids.Contains(x.CategoryId.Value)));
         await Count("budgetRules", "Metas do orçamento recorrente", db.FinancialBudgetRuleChanges.Where(x => x.WorkspaceId == w && x.CategoryId != null && ids.Contains(x.CategoryId.Value)));
         await Count("pluggyPostings", "Lançamentos importados (classificação)", db.PluggyPostings.Where(x => x.WorkspaceId == w && x.CategoryId != null && ids.Contains(x.CategoryId.Value)));
+        await Count("merges", "Fusões em vigor", db.FinancialCategoryMerges.Where(x => x.WorkspaceId == w && x.UndoneAt == null && (ids.Contains(x.SourceCategoryId) || ids.Contains(x.TargetCategoryId))));
         return references;
     }
 }

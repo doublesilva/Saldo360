@@ -12,7 +12,7 @@ export const resetGroups: readonly { title: string; items: Readonly<Record<strin
     debtInstallmentReconciliations: 'Conciliações de dívidas',
   } },
   { title: 'Orçamento, metas e categorias', items: {
-    categories: 'Categorias', budgets: 'Orçamentos mensais', budgetTargets: 'Metas por categoria', budgetRuleChanges: 'Alterações de metas', monthlyAggregateTargets: 'Metas mensais agregadas',
+    categories: 'Categorias', categoryMerges: 'Fusões de categorias', categoryMergeItems: 'Registros de fusões de categorias', budgets: 'Orçamentos mensais', budgetTargets: 'Metas por categoria', budgetRuleChanges: 'Alterações de metas', monthlyAggregateTargets: 'Metas mensais agregadas',
     goals: 'Objetivos', goalAllocations: 'Valores reservados para objetivos',
   } },
   { title: 'Planejamento e parâmetros de cálculo', items: {

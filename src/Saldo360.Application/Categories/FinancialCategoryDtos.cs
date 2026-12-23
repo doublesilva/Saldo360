@@ -17,7 +17,8 @@ public sealed record FinancialCategoryDto(
     string? ParentName = null,
     bool IsAvailable = true,
     bool ExcludedFromRevenue = false,
-    bool IsEssential = false)
+    bool IsEssential = false,
+    Guid? MergedIntoCategoryId = null)
 {
     /// <summary>"Categoria / Subcategoria" (ou só o nome, numa principal).</summary>
     public string Path => ParentName is null ? Name : $"{ParentName} / {Name}";
@@ -36,6 +37,9 @@ public enum CategoryAccess
     /// <summary>Já existe categoria com o mesmo nome (e tipo, ou principal) no orçamento, inclusive inativa (409).</summary>
     Conflict,
 
+    /// <summary>Categoria junta a outra (409): só volta a ser editável depois de desfazer a fusão.</summary>
+    Merged,
+
     /// <summary>Inativação impedida por configurações ativas que dependem da categoria (409); o impacto as lista.</summary>
     Blocked,
 }
@@ -48,6 +52,8 @@ public sealed record CategoryResult(
     public static CategoryResult NotFound { get; } = new(CategoryAccess.NotFound, null, null);
 
     public static CategoryResult Conflict { get; } = new(CategoryAccess.Conflict, null, null);
+
+    public static CategoryResult Merged { get; } = new(CategoryAccess.Merged, null, null);
 
     public static CategoryResult Ok(FinancialCategoryDto category) => new(CategoryAccess.Allowed, category, null);
 

@@ -1894,6 +1894,61 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
   display: block;
 }
 
+/* Juntar categorias: escolha do destino, prévia e fusões que podem ser desfeitas. */
+.category-merge {
+  flex: 1 1 100%;
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0 0 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+.category-merge p,
+.category-merge__changes {
+  margin: 0;
+}
+.category-merge__changes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 1rem;
+  max-width: 24rem;
+}
+.category-merge__changes dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.category-merge fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+.category-merge fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  overflow-wrap: anywhere;
+}
+.category-merge button,
+.category-merges__latest button {
+  min-height: 2.75rem;
+}
+.category-merges__latest {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.category-merges__latest p {
+  margin: 0;
+}
+
 .category-defaults__list,
 .category-defaults__list ul {
   list-style: none;

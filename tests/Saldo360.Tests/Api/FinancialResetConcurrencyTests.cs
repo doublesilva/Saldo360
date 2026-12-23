@@ -79,7 +79,7 @@ public sealed class FinancialResetConcurrencyTests(PostgresFixture postgres) : P
         await using var writer = Db();
         // This DB read captures the original epoch before the reset, as in a long-running import.
         var account = await writer.FinancialAccounts.AsNoTracking().FirstAsync();
-        var category = await writer.FinancialCategories.AsNoTracking().SingleAsync();
+        var category = await writer.FinancialCategories.AsNoTracking().SingleAsync(c => c.Name == "Expense");
         var recurrence = await writer.FinancialRecurrences.AsNoTracking().SingleAsync();
         // Independent request/execution context, not the suspended writer context.
         using (FinancialWriteScope.Enter(w.Id))
@@ -124,7 +124,7 @@ public sealed class FinancialResetConcurrencyTests(PostgresFixture postgres) : P
     {
         var (session,w)=await Arrange();
         var resetSession=await SignInAsync("reset-owner");
-        await using var blocker=Db(); var account=await blocker.FinancialAccounts.FirstAsync(); var category=await blocker.FinancialCategories.SingleAsync();
+        await using var blocker=Db(); var account=await blocker.FinancialAccounts.FirstAsync(); var category=await blocker.FinancialCategories.SingleAsync(c => c.Name == "Expense");
         await using var hold=await blocker.Database.BeginTransactionAsync();
         await blocker.Database.ExecuteSqlInterpolatedAsync($"SELECT id FROM financial_workspaces WHERE id={w.Id} FOR UPDATE");
         var body=new Dictionary<string,object> { ["accountId"]=account.Id,["categoryId"]=category.Id,["type"]="Expense",["description"]="Concurrent",["amount"]="1.00",[dateField]="2026-10-01" };

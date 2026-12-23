@@ -16,6 +16,10 @@ public static class FinancialCategoryEndpoints
         categories.MapGet("/{categoryId:guid}/impact", Impact);
         categories.MapDelete("/{categoryId:guid}", Delete).AddEndpointFilter<ValidateCsrfTokenFilter>();
         categories.MapGet("/essential-suggestions", EssentialSuggestions);
+        categories.MapGet("/{categoryId:guid}/merge-preview", PreviewMerge);
+        categories.MapPost("/{categoryId:guid}/merge", Merge).AddEndpointFilter<ValidateCsrfTokenFilter>();
+        categories.MapGet("/merges", ListMerges);
+        categories.MapPost("/merges/{mergeId:guid}/undo", UndoMerge).AddEndpointFilter<ValidateCsrfTokenFilter>();
         categories.MapGet("/defaults", PreviewDefaults);
         categories.MapPost("/defaults", ApplyDefaults).AddEndpointFilter<ValidateCsrfTokenFilter>();
         return app;
@@ -108,6 +112,63 @@ public static class FinancialCategoryEndpoints
             : Results.NotFound();
     }
 
+    /// <summary>O que juntar esta categoria em outra mudaria (não altera nada).</summary>
+    private static async Task<IResult> PreviewMerge(
+        Guid workspaceId, Guid categoryId, Guid targetId, CurrentUser currentUser, FinancialCategoryService categories, CancellationToken cancellationToken)
+    {
+        if (await currentUser.GetUserIdAsync(cancellationToken) is not { } userId)
+        {
+            return Results.Unauthorized();
+        }
+
+        return await categories.PreviewMergeAsync(workspaceId, categoryId, targetId, userId, cancellationToken) is { } preview ? Results.Ok(preview) : Results.NotFound();
+    }
+
+    /// <summary>Junta esta categoria em outra. 409 com <c>code</c> quando as regras impedem, quando os registros mudaram depois da prévia ou quando o total de um mês mudaria; nesses casos nada é alterado.</summary>
+    private static async Task<IResult> Merge(
+        Guid workspaceId, Guid categoryId, MergeCategoryRequest? request, CurrentUser currentUser, FinancialCategoryService categories, CancellationToken cancellationToken)
+    {
+        if (await currentUser.GetUserIdAsync(cancellationToken) is not { } userId)
+        {
+            return Results.Unauthorized();
+        }
+
+        return ToResponse(await categories.MergeAsync(workspaceId, categoryId, request?.TargetCategoryId, request?.KeepGoals, request?.ExpectedRecords, userId, cancellationToken));
+    }
+
+    private static async Task<IResult> ListMerges(Guid workspaceId, CurrentUser currentUser, FinancialCategoryService categories, CancellationToken cancellationToken)
+    {
+        if (await currentUser.GetUserIdAsync(cancellationToken) is not { } userId)
+        {
+            return Results.Unauthorized();
+        }
+
+        return await categories.ListMergesAsync(workspaceId, userId, cancellationToken) is { } merges ? Results.Ok(merges) : Results.NotFound();
+    }
+
+    private static async Task<IResult> UndoMerge(Guid workspaceId, Guid mergeId, CurrentUser currentUser, FinancialCategoryService categories, CancellationToken cancellationToken)
+    {
+        if (await currentUser.GetUserIdAsync(cancellationToken) is not { } userId)
+        {
+            return Results.Unauthorized();
+        }
+
+        return ToResponse(await categories.UndoMergeAsync(workspaceId, mergeId, userId, cancellationToken));
+    }
+
+    private static IResult ToResponse(CategoryMergeResult result) => result.Outcome switch
+    {
+        CategoryMergeOutcome.NotFound => Results.NotFound(),
+        CategoryMergeOutcome.Invalid => Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: result.Reason),
+        CategoryMergeOutcome.Done => result.Undo is { } undo ? Results.Ok(undo) : Results.Ok(result.Merge),
+        _ => Results.Json(new CategoryProblem(result.Outcome switch
+        {
+            CategoryMergeOutcome.PreviewChanged => "CATEGORY_MERGE_PREVIEW_CHANGED",
+            CategoryMergeOutcome.TotalsChanged => "CATEGORY_MERGE_TOTALS_CHANGED",
+            _ => "CATEGORY_MERGE_REFUSED",
+        }, result.Reason!, null), statusCode: StatusCodes.Status409Conflict),
+    };
+
     private static async Task<IResult> Create(
         Guid workspaceId, CreateCategoryRequest? request, CurrentUser currentUser, FinancialCategoryService categories,
         CancellationToken cancellationToken)
@@ -169,6 +230,8 @@ public static class FinancialCategoryEndpoints
         CategoryAccess.NotFound => Results.NotFound(),
         CategoryAccess.Invalid => Results.ValidationProblem(result.Errors!),
         CategoryAccess.Conflict => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: CategoryResult.DuplicateMessage),
+        CategoryAccess.Merged => Results.Json(new CategoryProblem("CATEGORY_MERGED", "Esta categoria foi juntada a outra. Desfaça a fusão para voltar a usá-la.", null),
+            statusCode: StatusCodes.Status409Conflict),
         CategoryAccess.Blocked => Results.Json(
             new CategoryProblem(
                 ActiveDependenciesCode,
@@ -193,3 +256,7 @@ public sealed record CreateCategoryRequest(string? Name, string? Type, Guid? Par
 /// <summary>Edição: nome e situação. O tipo é imutável: enviá-lo (ou qualquer campo do servidor) dá 400.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record UpdateCategoryRequest(string? Name, bool? IsActive, bool? ExcludedFromRevenue = null, bool? IsEssential = null);
+
+/// <summary>Fusão: destino, a meta que continua valendo quando as duas têm (<c>Source</c> ou <c>Target</c>) e o total de registros mostrado na prévia.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record MergeCategoryRequest(Guid? TargetCategoryId, string? KeepGoals = null, int? ExpectedRecords = null);

@@ -114,6 +114,12 @@ public sealed class FinancialCategoryService(
             return CategoryResult.NotFound;
         }
 
+        // O nome da categoria junta ainda serve à classificação automática e desfazer devolve a situação anterior: editar antes disso estragaria os dois.
+        if ((await categories.GetAsync(workspaceId, categoryId, cancellationToken))?.MergedIntoCategoryId is not null)
+        {
+            return CategoryResult.Merged;
+        }
+
         var errors = new Dictionary<string, string[]>();
         if (!FinancialCategory.TryNormalizeName(name, out var normalized, out var nameError))
         {
@@ -220,6 +226,30 @@ public sealed class FinancialCategoryService(
         var plan = await categories.ApplyDefaultCategoriesAsync(workspaceId, userId, catalog, timeProvider.GetUtcNow(), cancellationToken);
         return new DefaultCategoriesApplyDto(plan.CategoriesToCreate, plan.SubcategoriesToCreate, ToPreview(plan));
     }
+
+    /// <summary>FINUX-59: o que juntar uma categoria em outra mudaria (não altera nada).</summary>
+    public async Task<CategoryMergePreviewDto?> PreviewMergeAsync(Guid workspaceId, Guid sourceId, Guid targetId, Guid userId, CancellationToken cancellationToken) =>
+        await IsParticipantAsync(workspaceId, userId, cancellationToken) ? await categories.PreviewMergeAsync(workspaceId, sourceId, targetId, cancellationToken) : null;
+
+    public async Task<CategoryMergeResult> MergeAsync(
+        Guid workspaceId, Guid sourceId, Guid? targetId, string? keepGoals, int? expectedRecords, Guid userId, CancellationToken cancellationToken)
+    {
+        if (!await IsParticipantAsync(workspaceId, userId, cancellationToken)) return CategoryMergeResult.NotFound;
+        if (targetId is not { } target) return CategoryMergeResult.Invalid("Escolha a categoria de destino.");
+        if (expectedRecords is not { } expected) return CategoryMergeResult.Invalid("Confira a prévia antes de juntar.");
+        CategoryMergeGoals? goals = keepGoals switch { nameof(CategoryMergeGoals.Source) => CategoryMergeGoals.Source, nameof(CategoryMergeGoals.Target) => CategoryMergeGoals.Target, _ => null };
+        if (keepGoals is not null && goals is null) return CategoryMergeResult.Invalid("Escolha qual meta continua valendo.");
+
+        return await categories.MergeAsync(workspaceId, sourceId, target, goals, expected, userId, timeProvider.GetUtcNow(), cancellationToken);
+    }
+
+    public async Task<CategoryMergeResult> UndoMergeAsync(Guid workspaceId, Guid mergeId, Guid userId, CancellationToken cancellationToken) =>
+        await IsParticipantAsync(workspaceId, userId, cancellationToken)
+            ? await categories.UndoMergeAsync(workspaceId, mergeId, userId, timeProvider.GetUtcNow(), cancellationToken)
+            : CategoryMergeResult.NotFound;
+
+    public async Task<IReadOnlyList<CategoryMergeDto>?> ListMergesAsync(Guid workspaceId, Guid userId, CancellationToken cancellationToken) =>
+        await IsParticipantAsync(workspaceId, userId, cancellationToken) ? await categories.ListMergesAsync(workspaceId, cancellationToken) : null;
 
     private static DefaultCategoriesPreviewDto ToPreview(DefaultCategoriesPlan plan) =>
         new(plan.CatalogVersion, plan.CategoriesToCreate, plan.SubcategoriesToCreate, plan.Categories);

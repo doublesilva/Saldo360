@@ -27,6 +27,8 @@ export interface FinancialCategory {
   isEssential?: boolean
   /** "Categoria / Subcategoria", ou só o nome numa categoria principal. */
   path?: string
+  /** Foi juntada a outra categoria: fica inativa e só volta a ser usada se a fusão for desfeita. */
+  mergedIntoCategoryId?: string | null
 }
 
 /** Quantos registros de uma origem (ex.: "Lançamentos") usam a categoria ou alguma das suas subcategorias. */
@@ -185,6 +187,61 @@ export async function deleteCategory(
   if (response.status === 404) throw new Error('Categoria ou orçamento não encontrado.')
   throw new Error(`Falha ao excluir a categoria (HTTP ${response.status}).`)
 }
+
+export type MergeGoals = 'Source' | 'Target'
+
+export interface CategoryMergeSide {
+  id: string
+  label: string
+  isEssential: boolean
+}
+
+/** O que juntar `source` em `target` mudaria. `blocker` = por que não é possível. */
+export interface CategoryMergePreview {
+  source: CategoryMergeSide
+  target: CategoryMergeSide
+  changes: CategoryReference[]
+  totalRecords: number
+  officialInvoiceRecords: number
+  goalsChoiceRequired: boolean
+  canKeepSourceGoals: boolean
+  blocker: string | null
+}
+
+export interface CategoryMerge {
+  id: string
+  sourceCategoryId: string
+  source: string
+  targetCategoryId: string
+  target: string
+  recordCount: number
+  createdAt: string
+  undoBlocker: string | null
+}
+
+async function mergeRequest<T>(url: string, what: string, init?: { body?: unknown; signal?: AbortSignal; post?: boolean }): Promise<T> {
+  const response = await fetch(url, init?.post
+    ? { method: 'POST', headers: { ...jsonHeaders, 'Content-Type': 'application/json', [CSRF_HEADER]: await getCsrfToken() }, body: init.body === undefined ? undefined : JSON.stringify(init.body) }
+    : { signal: init?.signal, headers: jsonHeaders })
+  if (response.ok) return (await response.json()) as T
+  if (response.status === 404) throw new Error('Categoria, fusão ou orçamento não encontrado.')
+  const problem = (await response.json().catch(() => ({}))) as { title?: string }
+  throw new Error((response.status === 400 || response.status === 409) && problem.title ? problem.title : `Falha ao ${what} (HTTP ${response.status}).`)
+}
+
+/** Prévia da fusão: não altera nada. */
+export const previewCategoryMerge = (workspaceId: string, sourceId: string, targetId: string, signal?: AbortSignal) =>
+  mergeRequest<CategoryMergePreview>(`${categoriesUrl(workspaceId, sourceId)}/merge-preview?targetId=${encodeURIComponent(targetId)}`, 'carregar a prévia', { signal })
+
+/** Junta as categorias da prévia. `expectedRecords` é o total mostrado: se mudou, o servidor recusa e nada é alterado. */
+export const mergeCategory = (workspaceId: string, sourceId: string, targetCategoryId: string, expectedRecords: number, keepGoals: MergeGoals | null) =>
+  mergeRequest<CategoryMerge>(`${categoriesUrl(workspaceId, sourceId)}/merge`, 'juntar as categorias', { post: true, body: { targetCategoryId, keepGoals, expectedRecords } })
+
+export const listCategoryMerges = (workspaceId: string) => mergeRequest<CategoryMerge[]>(`${categoriesUrl(workspaceId)}/merges`, 'carregar as fusões')
+
+/** `kept` = registros que não voltaram porque foram reclassificados ou excluídos depois da fusão. */
+export const undoCategoryMerge = (workspaceId: string, mergeId: string) =>
+  mergeRequest<{ restored: number; kept: number }>(`${categoriesUrl(workspaceId)}/merges/${encodeURIComponent(mergeId)}/undo`, 'desfazer a fusão', { post: true })
 
 /** O que acontece com um item do catálogo: criado, já existente (reutilizado) ou mantido inativo/ignorado. */
 export type DefaultCategoryAction = 'Create' | 'Exists' | 'ExistsInactive' | 'SkippedParentInactive'

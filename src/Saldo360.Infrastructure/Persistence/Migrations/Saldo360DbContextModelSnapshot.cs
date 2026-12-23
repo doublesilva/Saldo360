@@ -888,6 +888,108 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Saldo360.Domain.Categories.FinancialCategoryMerge", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<int>("RecordCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("record_count");
+
+                    b.Property<Guid>("SourceCategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_category_id");
+
+                    b.Property<bool>("SourceWasActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("source_was_active");
+
+                    b.Property<Guid>("TargetCategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_category_id");
+
+                    b.Property<DateTimeOffset?>("UndoneAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("undone_at");
+
+                    b.Property<Guid?>("UndoneByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("undone_by_user_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_financial_category_merges");
+
+                    b.HasIndex("SourceCategoryId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_financial_category_merges_active_source")
+                        .HasFilter("undone_at IS NULL");
+
+                    b.HasIndex("TargetCategoryId")
+                        .HasDatabaseName("ix_financial_category_merges_target_category_id");
+
+                    b.HasIndex("WorkspaceId", "TargetCategoryId")
+                        .HasDatabaseName("ix_financial_category_merges_workspace_id_target_category_id");
+
+                    b.ToTable("financial_category_merges", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_financial_category_merges_distinct", "source_category_id <> target_category_id");
+
+                            t.HasCheckConstraint("ck_financial_category_merges_undone", "(undone_at IS NULL) = (undone_by_user_id IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Saldo360.Domain.Categories.FinancialCategoryMergeItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("MergeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("merge_id");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("record_id");
+
+                    b.Property<string>("RemovedRow")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("removed_row");
+
+                    b.Property<string>("Slot")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("slot");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_financial_category_merge_items");
+
+                    b.HasIndex("MergeId", "Slot", "RecordId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_financial_category_merge_items_merge_id_slot_record_id");
+
+                    b.ToTable("financial_category_merge_items", (string)null);
+                });
+
             modelBuilder.Entity("Saldo360.Domain.CreditCards.FinancialCreditCard", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6518,6 +6620,33 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("WorkspaceId", "Id", "Type")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_financial_categories_parent_same_workspace_type");
+                });
+
+            modelBuilder.Entity("Saldo360.Domain.Categories.FinancialCategoryMerge", b =>
+                {
+                    b.HasOne("Saldo360.Domain.Categories.FinancialCategory", null)
+                        .WithMany()
+                        .HasForeignKey("SourceCategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_financial_category_merges_source");
+
+                    b.HasOne("Saldo360.Domain.Categories.FinancialCategory", null)
+                        .WithMany()
+                        .HasForeignKey("TargetCategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_financial_category_merges_target");
+                });
+
+            modelBuilder.Entity("Saldo360.Domain.Categories.FinancialCategoryMergeItem", b =>
+                {
+                    b.HasOne("Saldo360.Domain.Categories.FinancialCategoryMerge", null)
+                        .WithMany()
+                        .HasForeignKey("MergeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_financial_category_merge_items_merge");
                 });
 
             modelBuilder.Entity("Saldo360.Domain.CreditCards.FinancialCreditCard", b =>

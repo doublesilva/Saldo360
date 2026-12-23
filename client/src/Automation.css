@@ -30,6 +30,8 @@
 .classification-review__edit label:not(.checkbox) { display: grid; gap: .2rem; min-width: 0; }
 .classification-review__edit select { max-width: 100%; }
 .classification-review__edit > .form-field { flex: 1 1 16rem; max-width: 24rem; }
+/* Com a lista de categorias aberta, os campos vizinhos ficam no topo em vez de descer com ela. */
+.classification-review__edit:has(.category-select__list) { align-items: start; }
 .classification-review__picks { flex: 1 1 100%; min-width: 0; margin: 0; padding: .6rem; border: 1px solid var(--border); border-radius: .6rem; }
 .classification-review__picks ul { list-style: none; margin: .5rem 0 0; padding: 0; max-height: 20rem; overflow-y: auto; }
 .classification-review__picks li { padding: .35rem 0; }

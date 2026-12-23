@@ -60,7 +60,8 @@ internal sealed partial class FinancialCategoryRepository(Saldo360DbContext db) 
         from parent in parents.DefaultIfEmpty()
         select new FinancialCategoryDto(c.Id, c.Name, c.Type, c.IsActive, c.CreatedAt, c.ParentCategoryId, parent == null ? null : parent.Name,
             c.IsActive && (parent == null || parent.IsActive), c.ExcludedFromRevenue || (parent != null && parent.ExcludedFromRevenue),
-            c.IsEssential || (parent != null && parent.IsEssential));
+            c.IsEssential || (parent != null && parent.IsEssential),
+            db.FinancialCategoryMerges.Where(m => m.SourceCategoryId == c.Id && m.UndoneAt == null).Select(m => (Guid?)m.TargetCategoryId).FirstOrDefault());
 
     private static bool IsDuplicateName(DbUpdateException exception) =>
         exception.InnerException is PostgresException

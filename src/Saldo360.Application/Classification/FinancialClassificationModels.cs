@@ -101,13 +101,25 @@ public static class FinancialCategoryMatching
 
     /// <summary>
     /// Categoria disponível (ela e a principal ativas) com esse nome e tipo. A principal vence a subcategoria homônima; entre subcategorias
-    /// homônimas de principais diferentes a escolha seria um palpite, então não há correspondência segura (null).
+    /// homônimas de principais diferentes a escolha seria um palpite, então não há correspondência segura (null). Uma categoria juntada a outra
+    /// responde pela de destino.
     /// </summary>
     public static MappableCategory? Find(IReadOnlyCollection<MappableCategory> categories, string name, CategoryType type)
     {
         var key = Key(name);
-        var matches = categories.Where(c => c.IsAvailable && c.Type == type && Key(c.Name) == key).ToList();
+        var matches = categories.Where(c => c.Type == type && Key(c.Name) == key && (c.IsAvailable || c.MergedIntoId is not null)).ToList();
+        var available = matches.Where(c => c.IsAvailable).ToList();
+        if (available.Count == 0) return matches.Select(c => Destination(categories, c)).Distinct().ToList() is [{ IsAvailable: true } only] ? only : null;
+        matches = available;
         return matches.FirstOrDefault(c => !c.IsSubcategory) ?? (matches.Count == 1 ? matches[0] : null);
+    }
+
+    /// <summary>Segue as fusões em cadeia até a categoria que recebeu os registros. As fusões não formam ciclo: a origem fica inativa e o destino precisa estar ativo.</summary>
+    private static MappableCategory? Destination(IReadOnlyCollection<MappableCategory> categories, MappableCategory category)
+    {
+        var current = category;
+        for (var hops = 0; current?.MergedIntoId is { } next && hops <= categories.Count; hops++) current = categories.FirstOrDefault(c => c.Id == next);
+        return current;
     }
 
     /// <summary>Existe (ativa ou não) uma categoria equivalente? Criar outra violaria a unicidade por nome e tipo.</summary>

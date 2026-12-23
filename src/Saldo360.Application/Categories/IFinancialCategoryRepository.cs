@@ -43,4 +43,20 @@ public interface IFinancialCategoryRepository
     /// </summary>
     Task<DefaultCategoriesPlan> ApplyDefaultCategoriesAsync(
         Guid workspaceId, Guid userId, IDefaultCategoryCatalog catalog, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>O que a fusão mudaria, sem alterar nada. Nulo se alguma das categorias não for do orçamento.</summary>
+    Task<CategoryMergePreviewDto?> PreviewMergeAsync(Guid workspaceId, Guid sourceId, Guid targetId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Junta a origem no destino, numa transação serializada por orçamento: troca só a categoria dos registros, anota cada um e inativa a origem. Compara os totais por mês antes e
+    /// depois; qualquer diferença cancela tudo.
+    /// </summary>
+    Task<CategoryMergeResult> MergeAsync(
+        Guid workspaceId, Guid sourceId, Guid targetId, CategoryMergeGoals? keepGoals, int expectedRecords, Guid userId, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>Devolve à origem os registros anotados que ainda estão no destino, com a mesma conferência dos totais por mês.</summary>
+    Task<CategoryMergeResult> UndoMergeAsync(Guid workspaceId, Guid mergeId, Guid userId, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>Fusões em vigor, da mais recente para a mais antiga.</summary>
+    Task<IReadOnlyList<CategoryMergeDto>> ListMergesAsync(Guid workspaceId, CancellationToken cancellationToken);
 }
