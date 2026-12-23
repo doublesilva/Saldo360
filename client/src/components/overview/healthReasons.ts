@@ -1,4 +1,4 @@
-import type { FinancialDecision, OverviewEssentials } from '../../api/overview'
+import type { FinancialDecision, OverviewEssentials, OverviewIncomeCommitment } from '../../api/overview'
 import { unavailableReason } from './decisionText'
 import { availabilityReason } from './verdictFacts'
 import { recoveryPendingText } from './overviewText'
@@ -33,3 +33,19 @@ export function essentialReason(essentials: OverviewEssentials | null | undefine
   const code = essentials?.reasons.find(reason => essentialReasons[reason])
   return code ? essentialReasons[code] : notRead
 }
+
+const commitmentReasons: Record<string, string> = {
+  InsufficientHistory: 'São necessários três meses fechados com receitas registradas.',
+  NoRecurringIncome: 'Nenhuma receita se repetiu em cada um dos três meses fechados.',
+}
+export function commitmentReason(commitment: OverviewIncomeCommitment | null | undefined): string {
+  const code = commitment?.reasons.find(reason => commitmentReasons[reason])
+  return code ? commitmentReasons[code] : notRead
+}
+
+const commitmentCaveats: Record<string, string> = {
+  VariableIncome: 'A renda variou muito nesses meses: o percentual pode mudar bastante.',
+  UnassignedCommitments: 'Há parcelas sem conta de pagamento definida: elas ficaram fora desta conta.',
+  CardInstallmentsIncomplete: 'Algumas parcelas de cartão ainda não podem ser previstas: o percentual pode ser maior.',
+}
+export const commitmentCaveatsOf = (commitment: OverviewIncomeCommitment) => commitment.reasons.flatMap(reason => commitmentCaveats[reason] ?? [])

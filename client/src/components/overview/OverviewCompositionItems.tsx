@@ -17,12 +17,12 @@ const kindText: Record<string, string> = {
   ProjectedRepasse: 'Repasse projetado', PlannedRepasse: 'Repasse previsto', PlannedTransfer: 'Transferência prevista', CardInvoice: 'Fatura de cartão',
   CardInvoiceScheduled: 'Fatura agendada no banco', StartingBalance: 'Saldo de partida', NonRevenue: 'Entrada que não é receita', OverdraftDebited: 'Já debitado',
   OverdraftRegistered: 'Ainda não debitado', CardPurchase: 'Compra no cartão', CardAdjustment: 'Ajuste da fatura', CardPending: 'Cartão', InvoiceDifference: 'Fatura do banco',
-  DebtPayment: 'Parcela de dívida', Adjustment: 'Ajuste',
+  DebtPayment: 'Parcela de dívida', Financing: 'Financiamento', CardInstallment: 'Parcela de cartão', Adjustment: 'Ajuste',
 }
 const day = (iso: string) => formatDate(iso).slice(0, 5)
 
 /** Compra no cartão, fatura e dívida dizem sempre de onde vêm: numa conta só, o cartão ainda precisa ser nomeado. */
-const namesSource = new Set(['Transfer', 'PjRepasse', 'PlannedTransfer', 'PlannedRepasse', 'CardPurchase', 'CardAdjustment', 'CardPending', 'InvoiceDifference'])
+const namesSource = new Set(['Transfer', 'PjRepasse', 'PlannedTransfer', 'PlannedRepasse', 'CardPurchase', 'CardAdjustment', 'CardPending', 'CardInstallment', 'InvoiceDifference'])
 
 function Line({ item, showAccount }: { item: CompositionItem; showAccount: boolean }) {
   const where = showAccount || namesSource.has(item.kind) ? item.account : null

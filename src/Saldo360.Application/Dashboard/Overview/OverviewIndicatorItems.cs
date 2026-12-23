@@ -32,8 +32,9 @@ public sealed partial class DashboardOverviewService
         public const string ProjectedConsumption = "ProjectedConsumption";
         /// <summary>Despesas essenciais dos três últimos meses fechados: a soma que, dividida por três, dá a média mensal.</summary>
         public const string EssentialSpending = "EssentialSpending";
+        public const string IncomeCommitment = "IncomeCommitment";
 
-        public static readonly string[] All = [MinimumBalance, ProjectedClosing, CashResult, OverdraftCost, OwnFunds, Obligations, Consumption, ProjectedConsumption, EssentialSpending];
+        public static readonly string[] All = [MinimumBalance, ProjectedClosing, CashResult, OverdraftCost, OwnFunds, Obligations, Consumption, ProjectedConsumption, EssentialSpending, IncomeCommitment];
     }
 
     private const string StartingBalanceKind = "StartingBalance", AdjustmentKind = "Adjustment";
@@ -51,9 +52,7 @@ public sealed partial class DashboardOverviewService
         using var sharedCardFacts = cardFacts.Begin();
         using var sharedRepeatedReads = repeatedReads.Begin();
         var month = resolved.Month!;
-        var first = new DateOnly(int.Parse(month[..4], CultureInfo.InvariantCulture), int.Parse(month[5..], CultureInfo.InvariantCulture), 1);
-        var scope = new IndicatorScope(workspaceId, userId, resolved, first, first.AddMonths(1).AddDays(-1),
-            (await accountService.ListAsync(workspaceId, userId, includeInactive: true, ct)) ?? []);
+        var scope = await IndicatorScopeAsync(workspaceId, userId, resolved, ct);
         var (items, official) = code switch
         {
             Indicators.MinimumBalance => await MinimumBalanceItemsAsync(scope, ct),
@@ -64,6 +63,7 @@ public sealed partial class DashboardOverviewService
             Indicators.Obligations => await ObligationItemsAsync(scope, ct),
             Indicators.Consumption => await ConsumptionItemsAsync(scope, projected: false, ct),
             Indicators.ProjectedConsumption => await ConsumptionItemsAsync(scope, projected: true, ct),
+            Indicators.IncomeCommitment => await IncomeCommitmentItemsAsync(scope, ct),
             _ => await EssentialSpendingItemsAsync(scope, ct),
         };
         // O saldo de partida abre a lista e o ajuste a fecha; entre eles, a ordem em que o dinheiro se move.
@@ -90,6 +90,13 @@ public sealed partial class DashboardOverviewService
         /// <summary>Repasse PJ → PF: na conta PF sozinha é receita, não transferência recebida.</summary>
         public IReadOnlySet<Guid> RepasseSources(FinancialAccountDto? account) => account?.FinancialScope == FinancialScope.PF
             ? Accounts.Where(a => a.FinancialScope == FinancialScope.PJ).Select(a => a.Id).ToHashSet() : new HashSet<Guid>();
+    }
+
+    private async Task<IndicatorScope> IndicatorScopeAsync(Guid workspaceId, Guid userId, Resolution resolved, CancellationToken ct)
+    {
+        var month = resolved.Month!;
+        var first = new DateOnly(int.Parse(month[..4], CultureInfo.InvariantCulture), int.Parse(month[5..], CultureInfo.InvariantCulture), 1);
+        return new(workspaceId, userId, resolved, first, first.AddMonths(1).AddDays(-1), (await accountService.ListAsync(workspaceId, userId, includeInactive: true, ct)) ?? []);
     }
 
     private static CompositionItemDto Signed(string code, CompositionItemDto item) =>

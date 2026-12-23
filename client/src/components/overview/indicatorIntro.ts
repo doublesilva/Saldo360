@@ -8,4 +8,5 @@ export const indicatorIntro: Record<string, string> = {
   Consumption: 'Compras no cartão aparecem na data de vencimento da fatura, que é o mês em que elas contam.',
   ProjectedConsumption: 'Compras no cartão aparecem na data de vencimento da fatura, que é o mês em que elas contam.',
   EssentialSpending: 'Soma dos três últimos meses fechados. Dividida por três, é a média mensal.',
+  IncomeCommitment: 'Parcelas de dívidas, despesas em categorias de financiamento ou empréstimo e parcelas de cartão do mês. A parcela do cartão conta no vencimento da fatura.',
 }

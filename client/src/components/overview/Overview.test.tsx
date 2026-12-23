@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Overview, type OverviewNavigation, type OverviewSection, type OverviewSelection } from './Overview'
-import type { BankSource, CompositionItems, BudgetCardItem, BudgetCards, BudgetCategories, BudgetOutside, BudgetOutsideItem, BudgetCategoryLine, BudgetControl, DashboardOverview, ExpenseCategoryShare, ExpenseDistribution, FinancialDecision } from '../../api/overview'
+import type { BankSource, CompositionItems, BudgetCardItem, BudgetCards, BudgetCategories, BudgetOutside, BudgetOutsideItem, BudgetCategoryLine, BudgetControl, DashboardOverview, ExpenseCategoryShare, ExpenseDistribution, FinancialDecision, OverviewIncomeCommitment } from '../../api/overview'
 import type { PlanActualDashboard, PlanSync } from '../../api/planActual'
 import type { SyncHealthState } from '../../api/syncHealth'
 import type { OverdraftOutlook, SixMonthPlan } from '../../api/monthlyPlan'
@@ -214,6 +214,27 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     expect(navigations.at(-1)).toMatchObject({ section: 'categories' })
   })
 
+  const commitment: OverviewIncomeCommitment = { state: 'Partial', percent: '32.5', committed: '1300.00', debts: '150.00', financing: '1000.00', cardInstallments: '150.00', monthlyIncome: '4000.00',
+    incomeFrom: '2026-07', incomeThrough: '2026-09', sources: [{ kind: 'PjIncome', description: null, monthlyAmount: '3500.00' }, { kind: 'Payer', description: 'Aluguel recebido', monthlyAmount: '500.00' }], reasons: ['VariableIncome'] }
+  const commitmentCard = () => screen.getByRole('heading', { name: 'Comprometimento da renda', hidden: true }).closest('article')!
+
+  it('FINUX-40: o comprometimento da renda mostra o percentual, as partes, a base e a ressalva', async () => {
+    mockApi({ overview: withSummary({ incomeCommitment: commitment }) }); renderPage()
+    await loaded()
+    for (const part of ['32,5%', 'Comprometido no mêsR$ 1.300,00', 'DívidasR$ 150,00', 'FinanciamentosR$ 1.000,00', 'Parcelas de cartãoR$ 150,00', 'Renda típica de R$ 4.000,00 por mês', 'de jul/26 a set/26',
+      'Recebimentos da PJ, antes dos impostosR$ 3.500,00', 'Aluguel recebidoR$ 500,00', 'A renda variou muito']) expect(text(commitmentCard())).toContain(part)
+    expect(within(commitmentCard()).getByRole('button', { name: 'Ver itens de comprometido no mês', hidden: true })).toBeTruthy()
+  })
+
+  it('FINUX-40: sem renda recorrente confiável o percentual fica indisponível, com o motivo, e o comprometido continua à vista', async () => {
+    mockApi({ overview: withSummary({ incomeCommitment: { ...commitment, state: 'Unavailable', percent: null, monthlyIncome: null, sources: [], reasons: ['NoRecurringIncome'] } }) }); renderPage()
+    await loaded()
+    expect(text(commitmentCard())).toContain('IndisponívelNenhuma receita se repetiu')
+    expect(text(commitmentCard())).toContain('Comprometido no mêsR$ 1.300,00')
+    expect(text(commitmentCard())).not.toContain('Base da renda')
+    expect(text(commitmentCard())).not.toContain('%')
+  })
+
   it('FINUX-13: as cinco dimensões da saúde financeira têm valor ou o motivo de não ter', async () => {
     const base = decision()
     mockApi({ overview: withSummary({ essentials: { state: 'Unavailable', monthlyAverage: null, coverageMonths: null, months: [], reasons: ['NoEssentialCategories'] }, decision: {
@@ -222,7 +243,7 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     await loaded()
     const dimensions = [...document.querySelectorAll('.ov-financial-health__dimensions article')]
     expect(dimensions.map(d => text(d.querySelector('h5')))).toEqual(['Liquidez', 'Equilíbrio de caixa', 'Endividamento', 'Reserva e proteção', 'Comprometimento da renda'])
-    const reasons = ['O saldo projetado não pôde ser calculado.', 'O saldo projetado não pôde ser calculado.', 'Calculado por conta: escolha uma conta para ver.', 'Marque em Categorias quais despesas são essenciais.', 'Ainda falta separar a renda recorrente confiável']
+    const reasons = ['O saldo projetado não pôde ser calculado.', 'O saldo projetado não pôde ser calculado.', 'Calculado por conta: escolha uma conta para ver.', 'Marque em Categorias quais despesas são essenciais.', 'Os dados desta parte não puderam ser lidos agora.']
     dimensions.forEach((d, index) => { expect(text(d)).toContain('Indisponível'); expect(text(d)).toContain(reasons[index]) })
   })
 

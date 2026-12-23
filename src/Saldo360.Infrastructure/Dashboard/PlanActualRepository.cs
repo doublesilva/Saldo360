@@ -124,7 +124,7 @@ internal sealed class PlanActualRepository(Saldo360DbContext db) : IPlanActualRe
             var detail = details[row.TransactionId];
             return new RealizedMovementFact(row.TransactionId, row.Date, detail.Description, accounts.GetValueOrDefault(detail.AccountId),
                 detail.CategoryId is { } category ? categories.GetValueOrDefault(category) : null, row.Revenue, row.NetExpense, row.Refund, row.CardPayment,
-                historical.GetValueOrDefault(row.TransactionId), row.NonRevenue);
+                historical.GetValueOrDefault(row.TransactionId), row.NonRevenue, detail.AccountId);
         }).ToList();
     }
 

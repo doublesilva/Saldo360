@@ -124,6 +124,42 @@ public sealed class OverviewIndicatorItemsTests(PostgresFixture postgres) : Post
     }
 
     [Fact]
+    public async Task TheIncomeCommitmentCountsEachInstallmentOnceAndItsItemsExplainIt()
+    {
+        await ArrangeAsync("indicadores-renda");
+        var loan = await PostAsync("categories", new { name = "Financiamento", type = "Expense" });
+        for (var back = 1; back <= 3; back++)
+        {
+            await TransactionAsync("Income", "4000.00", ThisMonth.AddMonths(-back).AddDays(1), "Cliente mensal", _pj);
+            var sent = await SendWithCsrfAsync(HttpMethod.Post, $"{_root}/transfers", _session,
+                new { sourceAccountId = _pj, destinationAccountId = _pf, amount = 1000m, transferDate = ThisMonth.AddMonths(-back).AddDays(2), description = "Repasse" });
+            Assert.True(sent.IsSuccessStatusCode, await sent.Content.ReadAsStringAsync());
+        }
+        await PostAsync("transactions", new { accountId = _pf, categoryId = loan, type = "Expense", amount = "400.00", transactionDate = ThisMonth, description = "Parcela do carro" });
+        await PostAsync("planned-transactions", new { accountId = _pj, categoryId = loan, type = "Expense", amount = "200.00", dueDate = ThisMonth.AddMonths(1).AddDays(3), description = "Capital de giro" });
+
+        // As duas parcelas do notebook caem em meses seguidos: no conjunto dos meses, cada uma aparece uma única vez.
+        var notebook = new List<string>();
+        foreach (var offset in new[] { 0, 1, 2, 3 })
+        {
+            var month = ThisMonth.AddMonths(offset);
+            foreach (var (scope, income, account) in new[] { ("all", "4000.00", (Guid?)null), ("primary", "1000.00", null), ("account", "4000.00", _pj) })
+            {
+                var commitment = At(await GetAsync($"financial-dashboard/overview?{Query(month, scope, account)}"), "incomeCommitment");
+                Assert.Equal(income, Text(commitment, "monthlyIncome"));
+                var part = await ItemsAsync("IncomeCommitment", month, scope, account);
+                AssertExplains(part, Text(commitment, "committed"), $"{scope} {offset}");
+                var expected = decimal.Round(decimal.Parse(Text(commitment, "committed")!, CultureInfo.InvariantCulture) * 100m / decimal.Parse(income, CultureInfo.InvariantCulture), 1, MidpointRounding.AwayFromZero);
+                Assert.Equal(expected.ToString("0.0", CultureInfo.InvariantCulture), Text(commitment, "percent"));
+                if (scope == "all") notebook.AddRange(Rows(part).Where(r => r.Kind == "CardInstallment").Select(r => r.Description));
+                Assert.Equal(offset == 0 && scope != "account", Rows(part).Contains(("Parcela do carro", "400.00", "Financing")));
+                Assert.Equal(offset == 1 && scope != "primary", Rows(part).Contains(("Capital de giro", "200.00", "Financing")));
+            }
+        }
+        Assert.Equal(["Notebook (1/2)", "Notebook (2/2)"], notebook);
+    }
+
+    [Fact]
     public async Task WithoutTheIndicatorTheItemsSaySoInsteadOfShowingZero()
     {
         await ArrangeAsync("indicadores-ausentes");

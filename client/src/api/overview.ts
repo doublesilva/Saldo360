@@ -32,6 +32,15 @@ export interface OverviewGoals { state: BlockState; activeCount: number; complet
  */
 export interface OverviewEssentials { state: BlockState; monthlyAverage: string | null; coverageMonths: string | null; months: { competence: string; total: string }[]; reasons: string[] }
 
+/**
+ * FINUX-40: parte da renda recorrente comprometida com dívidas, financiamentos e parcelas de cartão, no mês e na conta escolhidos. `monthlyIncome` = renda mensal típica das origens que se
+ * repetiram nos três meses de `incomeFrom` a `incomeThrough`. `Unavailable` = sem renda recorrente confiável: `percent` vem nulo, nunca zero. Percentual e somas são do servidor.
+ */
+export interface OverviewIncomeCommitment {
+  state: BlockState; percent: string | null; committed: string | null; debts: string | null; financing: string | null; cardInstallments: string | null; monthlyIncome: string | null
+  incomeFrom: string | null; incomeThrough: string | null; sources: { kind: 'PjIncome' | 'Repasse' | 'Payer'; description: string | null; monthlyAmount: string }[]; reasons: string[]
+}
+
 export type BudgetStatus = 'WithinBudget' | 'ApproachingLimit' | 'LimitReached' | 'Exceeded'
 /**
  * Uma meta do mês (R03). `group` = Category, FixedExpenses ou AllCards. Consumido = efetivo + cartão lançado; `pending` = previsto adicional. As perspectivas
@@ -244,6 +253,8 @@ export interface DashboardOverview {
   planActual?: PlanActualDashboard | null
   /** Aditivo (FINUX-13): cobertura das despesas essenciais. */
   essentials?: OverviewEssentials | null
+  /** Aditivo (FINUX-40): parte da renda recorrente comprometida no mês. */
+  incomeCommitment?: OverviewIncomeCommitment | null
   quality?: { competence: string; scopeKind: DashboardOverview['scopeKind']; scopeAccountId: string | null; asOf: string; calculatedAt: string; blocks: Record<string, { state: BlockState; reasons: string[] }> } | null
 }
 

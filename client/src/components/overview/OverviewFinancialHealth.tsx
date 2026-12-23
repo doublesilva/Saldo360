@@ -5,10 +5,10 @@ import { indicatorIntro } from './indicatorIntro'
 import type { Go } from './Overview'
 import { FinancialAmount } from '../FinancialAmount'
 import { SourceLine } from './OverviewProvenance'
-import { money } from './overviewText'
+import { money, shortMonth } from './overviewText'
 import { missingRateText, overdraftCostDetail, verdictText } from './decisionText'
 import { FinancialPosition } from '../FinancialPosition'
-import { balanceReason, essentialReason, liquidityReason, overdraftReason } from './healthReasons'
+import { balanceReason, essentialReason, liquidityReason, overdraftReason, commitmentCaveatsOf, commitmentReason } from './healthReasons'
 
 /** Meses com uma casa, já arredondados para baixo pelo servidor. */
 const coverageText = (months: string | null) => months === null ? 'Indisponível' : `${months.replace('.', ',')} ${months === '1.0' ? 'mês' : 'meses'}`
@@ -76,13 +76,30 @@ export function OverviewFinancialHealth({ data, shownAbove, onNavigate }: { data
         <button className="ov-link" type="button" onClick={() => onNavigate('categories')}>Escolher despesas essenciais ›</button>
         <button className="ov-link" type="button" onClick={() => onNavigate('goals', reserve ? { goalId: reserve.goalId } : undefined)}>Ver objetivos e reservas ›</button>
       </article>
-      <article><h5>Comprometimento da renda</h5><p className="ov-meta">Parte da renda já reservada para parcelas e despesas fixas</p>
-        <FinancialAmount className="ov-mono" value={null} />
-        <p className="ov-meta">Ainda falta separar a renda recorrente confiável das demais entradas.</p>
-      </article>
+      <IncomeCommitmentCard commitment={data.incomeCommitment} />
     </div>
     <FinancialPosition allocated={reserve?.allocated} asOf={data.asOf} />
     <button className="ov-link" type="button" onClick={() => onNavigate('planning', { planningTab: 'scenarios', competence: data.competence,
       planningScope: accountId ? { kind: 'account', accountId } : { kind: 'all' } })}>Simular cenários ›</button>
   </section>
+}
+
+const sourceName = { PjIncome: 'Recebimentos da PJ, antes dos impostos', Repasse: 'Repasse da PJ', Payer: 'Outra receita' }
+
+/** FINUX-40: percentual, partes e base vêm do servidor; sem renda recorrente confiável, o motivo fica no lugar do percentual e o comprometido continua à vista. */
+function IncomeCommitmentCard({ commitment }: { commitment: DashboardOverview['incomeCommitment'] }) {
+  const percent = commitment?.percent ?? null
+  const parts = commitment ? ([['Dívidas', commitment.debts], ['Financiamentos', commitment.financing], ['Parcelas de cartão', commitment.cardInstallments]] as const) : []
+  return <article><h5>Comprometimento da renda</h5><p className="ov-meta">Parte da renda recorrente que vai para dívidas, financiamentos e parcelas de cartão no mês</p>
+    <p className="financial-amount ov-mono" data-unavailable={percent === null || undefined}>{percent === null ? 'Indisponível' : `${percent.replace('.', ',')}%`}</p>
+    {(!commitment || percent === null) && <p className="ov-meta">{commitmentReason(commitment)}</p>}
+    {commitment?.committed != null && <><p className="ov-meta">Comprometido no mês</p><FinancialAmount className="ov-mono" value={commitment.committed} />
+      <ul className="ov-commitment-parts">{parts.map(([name, value]) => <li key={name}><span>{name}</span><span className="ov-mono">{money(value)}</span></li>)}</ul>
+      <IndicatorItems code="IncomeCommitment" label="Comprometido no mês" intro={indicatorIntro.IncomeCommitment} /></>}
+    {commitment?.monthlyIncome != null && <details><summary>Base da renda</summary>
+      <p className="ov-meta">Renda típica de {money(commitment.monthlyIncome)} por mês: o que se repetiu em cada mês de {shortMonth(commitment.incomeFrom ?? '')} a {shortMonth(commitment.incomeThrough ?? '')}.</p>
+      <ul className="ov-commitment-parts">{commitment.sources.map((source, index) => <li key={index}><span>{source.description ?? sourceName[source.kind]}</span><span className="ov-mono">{money(source.monthlyAmount)}</span></li>)}</ul>
+    </details>}
+    {commitment && percent !== null && commitmentCaveatsOf(commitment).map(caveat => <p key={caveat} className="ov-meta">{caveat}</p>)}
+  </article>
 }

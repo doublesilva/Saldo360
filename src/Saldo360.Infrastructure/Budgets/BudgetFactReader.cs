@@ -107,7 +107,7 @@ internal static class BudgetFactReader
         decimal AlreadySpent(Guid purchaseId, decimal amount) => pix?.OfPurchase(purchaseId, amount) ?? 0m;
         facts.AddRange(cardRows.Select(c => new BudgetFact(BudgetFactOrigin.CardInstallment, c.Id, c.DueDate, c.Amount - AlreadySpent(c.PurchaseId, c.Amount), BudgetFactState.CardLaunched, c.CategoryId, c.Nature,
             c.InstallmentCount > 1 ? $"{c.Description} ({c.InstallmentNumber}/{c.InstallmentCount})" : c.Description, c.CardId, c.CardName, InvoiceCompetence: c.Competence,
-            CompetenceReliable: c.Closed || !hasBill.TryGetValue(c.PurchaseId, out var bill) || bill, PurchaseId: c.PurchaseId, Imported: hasBill.ContainsKey(c.PurchaseId), InvoiceFinancing: c.OperationKind == CreditCardOperationKind.InvoiceFinancing, AlreadySpent: AlreadySpent(c.PurchaseId, c.Amount))));
+            CompetenceReliable: c.Closed || !hasBill.TryGetValue(c.PurchaseId, out var bill) || bill, PurchaseId: c.PurchaseId, Imported: hasBill.ContainsKey(c.PurchaseId), InvoiceFinancing: c.OperationKind == CreditCardOperationKind.InvoiceFinancing, AlreadySpent: AlreadySpent(c.PurchaseId, c.Amount), InstallmentTotal: c.InstallmentCount)));
 
         var knownRows = await (from item in db.FinancialCreditCardImportedInstallments.AsNoTracking()
                                join card in db.FinancialCreditCards.AsNoTracking() on item.CreditCardId equals card.Id
@@ -115,10 +115,10 @@ internal static class BudgetFactReader
                                from invoice in invoices.DefaultIfEmpty()
                                where item.WorkspaceId == workspaceId && item.IsHistorical && item.Status == FinancialCreditCardImportedInstallmentStatus.Active
                                    && (invoice != null ? invoice.DueDate : item.DueDate) >= first && (invoice != null ? invoice.DueDate : item.DueDate) < through
-                               select new { item.Id, Due = invoice != null ? invoice.DueDate : item.DueDate!.Value, item.Amount, item.CategoryId, item.Description, CardId = card.Id, CardName = card.Name,
+                               select new { item.Id, Due = invoice != null ? invoice.DueDate : item.DueDate!.Value, item.Amount, item.CategoryId, item.Description, item.InstallmentCount, CardId = card.Id, CardName = card.Name,
                                    Competence = invoice != null ? invoice.Competence : null }).ToListAsync(ct);
         facts.AddRange(knownRows.Select(k => new BudgetFact(BudgetFactOrigin.CardKnownInstallment, k.Id, k.Due, k.Amount, BudgetFactState.CardLaunched, k.CategoryId, ExpenseNature.Undefined,
-            k.Description, k.CardId, k.CardName, InvoiceCompetence: k.Competence)));
+            k.Description, k.CardId, k.CardName, InvoiceCompetence: k.Competence, InstallmentTotal: k.InstallmentCount)));
 
         var adjustments = await (from adjustment in db.FinancialCreditCardInvoiceAdjustments.AsNoTracking()
                                  join invoice in db.FinancialCreditCardInvoices.AsNoTracking() on adjustment.InvoiceId equals invoice.Id

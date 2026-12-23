@@ -56,7 +56,9 @@ public sealed record BudgetFact(
     /// <summary>Parcela de financiamento de saldo de fatura: consome o orçamento da competência da sua fatura como qualquer compra parcelada (principal + juros embutidos informados pelo banco); o marcador só distingue o rótulo.</summary>
     bool InvoiceFinancing = false,
     /// <summary>Pix pago com o cartão: parte da cobrança que já é despesa na conta. Fica FORA de <see cref="Amount"/>; a cobrança na fatura é <c>Amount + AlreadySpent</c>.</summary>
-    decimal AlreadySpent = 0m)
+    decimal AlreadySpent = 0m,
+    /// <summary>Total de parcelas da compra de cartão; nulo ou 1 = não é compra parcelada.</summary>
+    int? InstallmentTotal = null)
 {
     /// <summary>A cobrança inteira já é despesa na conta: não consome orçamento (só aparece em Lançamentos, pelo valor cobrado na fatura).</summary>
     public bool IsFullyAlreadySpent => AlreadySpent > 0m && Amount == 0m;

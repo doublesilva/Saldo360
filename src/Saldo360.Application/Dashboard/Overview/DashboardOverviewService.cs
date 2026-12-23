@@ -95,7 +95,7 @@ public sealed record OverviewQualityDto(string Competence, string ScopeKind, Gui
 public sealed record DashboardOverviewDto(string Competence, DateOnly AsOf, string ScopeKind, Guid? ScopeAccountId, OverviewAccountsDto Accounts, OverviewCommitmentsDto Commitments, OverviewGoalsDto Goals,
     OverviewBudgetDto Budget, OverviewRecentDto Recent, OverviewClassificationDto Classification, OverviewTransfersDto? Transfers = null, OverviewCashFlowDto? CashFlow = null,
     FinancialDecisionDto? Decision = null, BudgetControlDto? BudgetControl = null, ExpenseDistributionDto? ExpenseDistribution = null, BudgetControlDto? PfBudgetControl = null, OverviewMonthlyResultDto? MonthlyResult = null,
-    OverviewQualityDto? Quality = null, PlanActualDashboardDto? PlanActual = null, OverviewEssentialsDto? Essentials = null);
+    OverviewQualityDto? Quality = null, PlanActualDashboardDto? PlanActual = null, OverviewEssentialsDto? Essentials = null, OverviewIncomeCommitmentDto? IncomeCommitment = null);
 
 public sealed partial class DashboardOverviewService(
     IFinancialWorkspaceRepository workspaces,
@@ -224,6 +224,7 @@ public sealed partial class DashboardOverviewService(
         var pfBudgetControl = await TimedAsync("pfBudgetControl", async () => await BuildBudgetControlAsync(workspaceId, userId, month, PlanActualScopes.All, null, "pf", today, budget, classification, null, ct, (await accountService.ListAsync(workspaceId, userId, includeInactive: true, ct) ?? all).Where(a => a.FinancialScope == Saldo360.Domain.Accounts.FinancialScope.PF).ToList()));
         var distribution = await TimedAsync("distribution", () => BuildExpenseDistributionAsync(workspaceId, userId, month, requested, selected?.Id, ExpenseDistributionCalculator.OverviewTop, ct));
         var (monthlyResult, sharedPlan) = await TimedAsync("monthlyResult", () => BuildMonthlyResultAsync(workspaceId, userId, month, requested, selected?.Id, transfers, decision, cashFlow, ct));
+        var incomeCommitment = await TimedAsync("incomeCommitment", async () => await BuildIncomeCommitmentAsync(await IndicatorScopeAsync(workspaceId, userId, resolved, ct), ct));
         var quality = new OverviewQualityDto(month, kind, selected?.Id, today, time.GetUtcNow(), new Dictionary<string, OverviewQualityBlockDto>
         {
             ["accounts"] = DescribeQuality(accounts.State, "AccountBalanceCoverage"),
@@ -244,7 +245,7 @@ public sealed partial class DashboardOverviewService(
             ["monthlyResult"] = DescribeQuality(monthlyResult?.State, "MonthlyResultCoverage", monthlyResult?.Reasons),
             ["balanceBridge"] = DescribeQuality(monthlyResult?.Bridge.State, "BalanceBridgeCoverage", monthlyResult?.Bridge.Reasons),
         });
-        return PlanActualResult<DashboardOverviewDto>.Ok(new(month, today, kind, selected?.Id, accounts, commitments, goals, budget, recent, classification, transfers, cashFlow, decision, budgetControl, distribution, pfBudgetControl, monthlyResult, quality, sharedPlan, essentials));
+        return PlanActualResult<DashboardOverviewDto>.Ok(new(month, today, kind, selected?.Id, accounts, commitments, goals, budget, recent, classification, transfers, cashFlow, decision, budgetControl, distribution, pfBudgetControl, monthlyResult, quality, sharedPlan, essentials, incomeCommitment));
     }
 
     private readonly RequestTimings timings = requestTimings ?? new();
