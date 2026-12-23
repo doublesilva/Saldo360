@@ -12,6 +12,7 @@ describe('Responsividade e contrato visual do planejamento mensal', () => {
     expect(css).toContain('minmax(min(100%')
     expect(css).toMatch(/\.monthly-plan__table-wrap\s*\{[^}]*overflow-x:\s*auto/)
     expect(css).toMatch(/\.monthly-plan\s*\{[^}]*min-width:\s*0/)
+    expect(css).toMatch(/\.settings-panel\s*\{[^}]*minmax\(0, 1fr\)/) // sem isto, a tabela da receita PJ alarga a página de Configurações
     // Larguras fixas são proibidas; a única exceção é o 1 px do utilitário de texto só para leitores de tela.
     expect(css).not.toMatch(/[^-]width:\s*(?!1px)\d+(px|rem)\s*;/)
     expect(css).not.toMatch(/overflow-x:\s*scroll/)

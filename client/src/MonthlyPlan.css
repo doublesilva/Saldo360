@@ -147,7 +147,7 @@
 /* Configurações (FINUX-60) */
 .settings { display: grid; gap: var(--space-4); min-width: 0; }
 .settings > * { min-width: 0; }
-.settings-panel { display: grid; gap: var(--space-4); }
+.settings-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 .settings .card + .card { margin-top: 0; }
 .settings-month { display: grid; gap: var(--space-1); max-width: 14rem; margin-bottom: var(--space-3); font-size: .85rem; color: var(--muted); }
 .settings-terms__list, .settings-links { display: grid; margin: 0; padding: 0; list-style: none; }
