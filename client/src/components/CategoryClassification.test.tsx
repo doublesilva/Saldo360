@@ -6,6 +6,8 @@ import type { FinancialTransaction } from '../api/transactions'
 import type { FinancialEntry } from '../api/financialEntries'
 import { Categories } from './Categories'
 import { Transactions } from './Transactions'
+import { act, actionsIn, openSubs } from './categoriesTesting'
+import { categoryOptionsOf, chooseCategory } from './categorySelectTesting'
 
 /** R02: hierarquia de categorias e tipo de despesa nas telas. API simulada; nada de rede. */
 
@@ -93,7 +95,8 @@ describe('Categorias — hierarquia', () => {
     mockApi()
     render(<Categories workspaceId="f1" />)
 
-    const subs = await screen.findByRole('list', { name: 'Subcategorias de Moradia' })
+    await openSubs('Moradia')
+    const subs = screen.getByRole('list', { name: 'Subcategorias de Moradia' })
     expect(within(subs).getByText('Energia')).toBeTruthy()
     expect(within(subs).getByText('Água')).toBeTruthy()
     expect(within(screen.getByRole('heading', { name: 'Despesas' }).closest('section')!).getByText('Moradia')).toBeTruthy()
@@ -105,7 +108,7 @@ describe('Categorias — hierarquia', () => {
     render(<Categories workspaceId="f1" />)
     const row = (await screen.findByText('Moradia')).closest('.category') as HTMLElement
 
-    fireEvent.click(within(row).getByRole('button', { name: 'Nova subcategoria' }))
+    act(row, 'Nova subcategoria')
     expect(screen.getByText('Moradia', { selector: 'strong' })).toBeTruthy() // principal identificada no formulário
     fireEvent.change(screen.getByLabelText('Nova subcategoria de Moradia'), { target: { value: '  Internet ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Adicionar subcategoria' }))
@@ -119,7 +122,7 @@ describe('Categorias — hierarquia', () => {
     const calls = mockApi({ saveStatus: 409, saveBody: { title: 'Já existe uma categoria com esse nome neste nível.' } })
     render(<Categories workspaceId="f1" />)
     const row = (await screen.findByText('Moradia')).closest('.category') as HTMLElement
-    fireEvent.click(within(row).getByRole('button', { name: 'Nova subcategoria' }))
+    act(row, 'Nova subcategoria')
 
     fireEvent.change(screen.getByLabelText('Nova subcategoria de Moradia'), { target: { value: 'Luz, Gás, Internet' } })
     fireEvent.click(screen.getByRole('button', { name: 'Adicionar subcategoria' }))
@@ -131,12 +134,31 @@ describe('Categorias — hierarquia', () => {
     expect(await screen.findByText('Já existe uma categoria com esse nome neste nível.')).toBeTruthy()
   })
 
+  it('começa recolhida; a busca abre o que encontrou, sem depender de acento, e some ao limpar', async () => {
+    mockApi()
+    render(<Categories workspaceId="f1" />)
+    await screen.findByText('Moradia')
+    expect(screen.queryByText('Água')).toBeNull()
+
+    fireEvent.change(screen.getByLabelText('Buscar categoria'), { target: { value: 'agua' } })
+    expect(screen.getByText('Água')).toBeTruthy()
+    expect(screen.getByText('Moradia')).toBeTruthy() // a principal identifica onde está
+    expect(screen.queryByText('Energia')).toBeNull()
+    expect(screen.queryByText('Lazer')).toBeNull()
+    expect(screen.getByText('Nenhuma categoria de receita com “agua”.')).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Buscar categoria'), { target: { value: '' } })
+    expect(screen.queryByText('Água')).toBeNull()
+    expect(screen.getByText('Lazer')).toBeTruthy()
+  })
+
   it('subcategoria não oferece criar um terceiro nível', async () => {
     mockApi()
     render(<Categories workspaceId="f1" />)
-    const subRow = (await screen.findByText('Energia')).closest('.category') as HTMLElement
+    await openSubs('Moradia')
+    const subRow = screen.getByText('Energia').closest('.category') as HTMLElement
 
-    expect(within(subRow).queryByRole('button', { name: 'Nova subcategoria' })).toBeNull()
+    expect(actionsIn(subRow)).not.toContain('Nova subcategoria')
   })
 
   it('principal inativa deixa as subcategorias indisponíveis e avisa na desativação', async () => {
@@ -146,11 +168,12 @@ describe('Categorias — hierarquia', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     render(<Categories workspaceId="f1" />)
 
+    await openSubs('Velha')
     const filhaRow = (await screen.findByText('Filha')).closest('.category') as HTMLElement
     expect(within(filhaRow).getByText(/indisponível: categoria principal inativa/)).toBeTruthy()
 
     const moradiaRow = screen.getByText('Moradia').closest('.category') as HTMLElement
-    fireEvent.click(within(moradiaRow).getByRole('button', { name: 'Desativar' }))
+    act(moradiaRow, 'Desativar')
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('As subcategorias ficam indisponíveis para novos registros'))
   })
 })
@@ -216,12 +239,12 @@ describe('Lançamentos — categoria/subcategoria e tipo de despesa', () => {
     const nature = screen.getByLabelText('Tipo de despesa') as HTMLSelectElement
     expect(nature.value).toBe('Undefined') // explícito, nunca "variável" por omissão
     expect(screen.getByText('Fixa é um compromisso habitual, mesmo que o valor mude.')).toBeTruthy()
-    const options = [...(screen.getByLabelText('Categoria') as HTMLSelectElement).options].map((o) => o.textContent)
+    const options = categoryOptionsOf(screen.getByLabelText('Categoria'))
     expect(options).toContain('Moradia / Energia')
     expect(options).not.toContain('Salário') // categoria de receita fora de uma despesa
 
     fireEvent.change(screen.getByLabelText('Conta'), { target: { value: 'acc' } })
-    fireEvent.change(screen.getByLabelText('Categoria'), { target: { value: 'energia' } })
+    chooseCategory(screen.getByLabelText('Categoria'), 'Moradia / Energia')
     fireEvent.change(nature, { target: { value: 'Fixed' } })
     fireEvent.change(screen.getByLabelText('Descrição'), { target: { value: 'Luz de novembro' } })
     fireEvent.change(screen.getByLabelText('Valor (R$)'), { target: { value: '150,00' } })
@@ -239,7 +262,7 @@ describe('Lançamentos — categoria/subcategoria e tipo de despesa', () => {
     fireEvent.click(screen.getByRole('button', { name: '+ Novo lançamento' }))
     await screen.findByLabelText('Conta')
 
-    const labels = [...(screen.getByLabelText('Categoria') as HTMLSelectElement).options].map((o) => o.textContent)
+    const labels = categoryOptionsOf(screen.getByLabelText('Categoria'))
 
     expect(labels.some((label) => label?.includes('Velha filha'))).toBe(false)
   })

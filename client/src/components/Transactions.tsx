@@ -24,7 +24,8 @@ import { decimalToInput, formatBrlDecimal, formatDate, isZeroDecimal, parseAmoun
 import { undoRefund } from '../api/pluggyIntegration'
 import { expenseNatureLabels, expenseNatures, type ExpenseNature } from '../api/expenseNature'
 import { hasAvailableCategory } from '../categoryTree'
-import { CategoryFilterOptions, CategoryOptions } from './CategoryOptions'
+import { CategoryFilterOptions } from './CategoryOptions'
+import { CategorySelect } from './CategorySelect'
 import { ExpenseNatureField } from './ExpenseNatureField'
 import { FormTitle } from './ui/FormTitle'
 import '../Entries.css'
@@ -511,11 +512,9 @@ function Row({ entry, byDay, categories, busy, detailOpen, menuOpen, menuRef, on
         {entry.plannedTransactionId && entry.source === 'Transaction' && <div><dt>Vínculo</dt><dd>Realiza uma previsão</dd></div>}
       </dl>
       {entry.flags.filter(flag => flagLabels[flag]).length > 0 && <ul className="entries__flags" aria-label="Ressalvas">{entry.flags.filter(flag => flagLabels[flag]).map(flag => <li key={flag}>{flagLabels[flag]}</li>)}</ul>}
-      {entry.actions.includes('Recategorize') && <label>Categoria
-        <select aria-label={`Categoria de ${entry.description}`} value={entry.category?.id ?? ''} disabled={busy} onChange={event => onRecategorize(event.target.value)}>
-          <option value="">Sem categoria</option>
-          <CategoryOptions categories={categories} type={entry.type === 'Income' ? 'Income' : 'Expense'} keepId={entry.category?.id ?? undefined} />
-        </select></label>}
+      {entry.actions.includes('Recategorize') && <div className="entries__field"><span aria-hidden="true">Categoria</span>
+        <CategorySelect label={`Categoria de ${entry.description}`} value={entry.category?.id ?? ''} disabled={busy} onChange={onRecategorize} emptyLabel="Sem categoria" clearable
+          categories={categories} type={entry.type === 'Income' ? 'Income' : 'Expense'} keepId={entry.category?.id} /></div>}
       {entry.actions.includes('ChangeNature') && <label>Tipo de despesa
         <select aria-label={`Tipo de despesa de ${entry.description}`} value={entry.nature ?? 'Undefined'} disabled={busy} onChange={event => onNature(event.target.value as ExpenseNature)}>
           {expenseNatures.map(nature => <option key={nature} value={nature}>{expenseNatureLabels[nature]}</option>)}
@@ -691,16 +690,17 @@ export function TransactionForm({
       {fieldError('accountId')}
 
       <label htmlFor="transaction-category">Categoria</label>
-      <select
+      <CategorySelect
         id="transaction-category"
         value={form.categoryId}
-        onChange={(event) => set('categoryId', event.target.value)}
-        aria-invalid={Boolean(errors.categoryId)}
-        aria-describedby={describedBy('categoryId')}
-      >
-        <option value="">Escolha a categoria de {singular}</option>
-        <CategoryOptions categories={references.categories} type={form.type} keepId={transaction?.category?.id} />
-      </select>
+        onChange={(categoryId) => set('categoryId', categoryId)}
+        invalid={Boolean(errors.categoryId)}
+        describedBy={describedBy('categoryId')}
+        emptyLabel={`Escolha a categoria de ${singular}`}
+        categories={references.categories}
+        type={form.type}
+        keepId={transaction?.category?.id}
+      />
       {fieldError('categoryId')}
       {fieldError('type')}
 

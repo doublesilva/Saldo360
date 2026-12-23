@@ -7,6 +7,7 @@ import type { EntryGroupSummary, FinancialEntriesPage, FinancialEntry } from '..
 import type { FinancialTransaction } from '../api/transactions'
 import { todayInSaoPaulo } from '../dates'
 import { Transactions } from './Transactions'
+import { categoryOptionsOf, chooseCategory } from './categorySelectTesting'
 
 const account = (id: string, name: string, isActive = true): FinancialAccount => ({
   id, name, institution: null, type: 'Checking', financialScope: 'PF', responsible: null, openingBalance: null, openingBalanceDate: null, isActive, currency: 'BRL', createdAt: '2026-10-01T00:00:00Z',
@@ -287,7 +288,7 @@ describe('Lançamentos — menu de ações por origem', () => {
     const calls2 = mockApi({ items: [importado] }); renderPage()
     await screen.findByText('MERCADO CENTRAL')
     openMenu('MERCADO CENTRAL'); pick('Corrigir categoria')
-    fireEvent.change(screen.getByLabelText('Categoria de MERCADO CENTRAL'), { target: { value: mercado.id } })
+    chooseCategory(screen.getByLabelText('Categoria de MERCADO CENTRAL'), 'Mercado')
     await waitFor(() => expect(writes(calls2)).toHaveLength(1)); expect(writes(calls2)[0].url).toMatch(/\/transactions\/t4\/category$/); expect(JSON.parse(String(writes(calls2)[0].init!.body))).toEqual({ categoryId: mercado.id })
     fireEvent.change(screen.getByLabelText('Tipo de despesa de MERCADO CENTRAL'), { target: { value: 'Fixed' } })
     await waitFor(() => expect(writes(calls2)).toHaveLength(2)); expect(writes(calls2)[1].url).toMatch(/\/transactions\/t4\/expense-nature$/)
@@ -300,12 +301,12 @@ describe('Lançamentos — formulário e avisos', () => {
     await screen.findByText('Feira do mês'); fireEvent.click(screen.getByRole('button', { name: '+ Novo lançamento' })); await screen.findByLabelText('Conta')
     return calls
   }
-  const fill = (fields: Partial<Record<'Conta' | 'Categoria' | 'Descrição' | 'Valor (R$)', string>>) => { for (const [label, value] of Object.entries(fields)) fireEvent.change(screen.getByLabelText(label), { target: { value } }) }
+  const fill = (fields: Partial<Record<'Conta' | 'Categoria' | 'Descrição' | 'Valor (R$)', string>>) => { for (const [label, value] of Object.entries(fields)) { if (label === 'Categoria') chooseCategory(screen.getByLabelText(label), value); else fireEvent.change(screen.getByLabelText(label), { target: { value } }) } }
 
   it('cria despesa enviando o valor como texto decimal exato e a data sem horário', async () => {
     const calls = await openNewForm()
     expect((screen.getByLabelText('Data do pagamento') as HTMLInputElement).value).toBe(todayInSaoPaulo())
-    fill({ Conta: itau.id, Categoria: mercado.id, Descrição: '  Mercado da semana ', 'Valor (R$)': '1.234,56' }); fireEvent.change(screen.getByLabelText('Data do pagamento'), { target: { value: '2026-10-05' } })
+    fill({ Conta: itau.id, Categoria: 'Mercado', Descrição: '  Mercado da semana ', 'Valor (R$)': '1.234,56' }); fireEvent.change(screen.getByLabelText('Data do pagamento'), { target: { value: '2026-10-05' } })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(writes(calls)).toHaveLength(1))
     expect(JSON.parse(String(writes(calls)[0].init!.body))).toEqual({ accountId: itau.id, categoryId: mercado.id, type: 'Expense', description: 'Mercado da semana', amount: '1234.56', transactionDate: '2026-10-05', expenseNature: 'Undefined' })
@@ -313,15 +314,15 @@ describe('Lançamentos — formulário e avisos', () => {
 
   it('mostra só categorias ativas do tipo escolhido e limpa a categoria ao trocar o tipo', async () => {
     await openNewForm()
-    const options = () => Array.from((screen.getByLabelText('Categoria') as HTMLSelectElement).options).map(o => o.textContent)
-    expect(options()).toEqual(['Escolha a categoria de despesa', 'Mercado'])
-    fireEvent.change(screen.getByLabelText('Categoria'), { target: { value: mercado.id } }); fireEvent.click(screen.getByLabelText('Receita (entrada)'))
-    expect(options()).toEqual(['Escolha a categoria de receita', 'Salário']); expect((screen.getByLabelText('Categoria') as HTMLSelectElement).value).toBe('')
+    const options = () => categoryOptionsOf(screen.getByLabelText('Categoria'))
+    expect(options()).toEqual(['Mercado'])
+    chooseCategory(screen.getByLabelText('Categoria'), 'Mercado'); fireEvent.click(screen.getByLabelText('Receita (entrada)'))
+    expect(options()).toEqual(['Salário']); expect((screen.getByLabelText('Categoria') as HTMLInputElement).value).toBe('')
   })
 
   it.each([['0,00', 'O valor deve ser maior que zero. Para saídas, escolha o tipo despesa.'], ['10,005', 'O valor deve ter no máximo duas casas decimais.'], ['', 'Informe o valor.']])('recusa valor "%s" sem enviar', async (amount, message) => {
     const calls = await openNewForm()
-    fill({ Conta: itau.id, Categoria: mercado.id, Descrição: 'Compra', 'Valor (R$)': amount }); fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    fill({ Conta: itau.id, Categoria: 'Mercado', Descrição: 'Compra', 'Valor (R$)': amount }); fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(await screen.findByText(message)).toBeTruthy(); expect(writes(calls)).toHaveLength(0)
   })
 
@@ -333,14 +334,14 @@ describe('Lançamentos — formulário e avisos', () => {
 
   it('exibe erros da API ao salvar e abre o formulário de novo lançamento ao entrar quando pedido', async () => {
     mockApi({ saveStatus: 409, saveBody: { title: 'Lançamento cancelado não pode ser editado.' } }); renderPage({ startWithForm: true })
-    await screen.findByLabelText('Conta'); fill({ Conta: itau.id, Categoria: mercado.id, Descrição: 'X', 'Valor (R$)': '10' }); fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await screen.findByLabelText('Conta'); fill({ Conta: itau.id, Categoria: 'Mercado', Descrição: 'X', 'Valor (R$)': '10' }); fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(await screen.findByText('Lançamento cancelado não pode ser editado.')).toBeTruthy()
   })
 
   it('chama onChanged após criar e após cancelar, e recarrega quando outra seção muda as finanças', async () => {
     const onChanged = vi.fn(); const calls = mockApi(); const view = renderPage({ onChanged })
     await screen.findByText('Feira do mês'); fireEvent.click(screen.getByRole('button', { name: '+ Novo lançamento' })); await screen.findByLabelText('Conta')
-    fireEvent.change(screen.getByLabelText('Conta'), { target: { value: itau.id } }); fireEvent.change(screen.getByLabelText('Categoria'), { target: { value: mercado.id } })
+    fireEvent.change(screen.getByLabelText('Conta'), { target: { value: itau.id } }); chooseCategory(screen.getByLabelText('Categoria'), 'Mercado')
     fireEvent.change(screen.getByLabelText('Descrição'), { target: { value: 'Compra' } }); fireEvent.change(screen.getByLabelText('Valor (R$)'), { target: { value: '10' } }); fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1)); await screen.findByText('Feira do mês')
     const before = entryCalls(calls).length; view.rerender(<Transactions workspaceId={`f${seq}`} onChanged={onChanged} refreshKey={1} />)

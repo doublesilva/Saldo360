@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AutomationOverview, AutomationRun, ClassificationReview, NatureSuggestion, ReviewItem } from '../api/pluggyAutomation'
 import { AutomationCenter } from './AutomationCenter'
+import { chooseCategory } from './categorySelectTesting'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
@@ -260,7 +261,7 @@ describe('Central de automação', () => {
     expect(screen.getByText(/Período de 01\/10\/2026 a 31\/10\/2026: 1 despesa\(s\)/)).toBeTruthy()
 
     fireEvent.change(within(item).getByLabelText('Tipo de despesa'), { target: { value: 'Variable' } })
-    fireEvent.change(within(item).getByLabelText('Categoria'), { target: { value: 'cat1' } })
+    chooseCategory(within(item).getByLabelText('Categoria'), 'Livros')
     fireEvent.click(within(item).getByRole('button', { name: 'Salvar classificação' }))
 
     await waitFor(() => expect(calls.some(call => call.method === 'PUT' && call.url.endsWith('/credit-cards/card1/purchases/p1/category') && call.body === JSON.stringify({ categoryId: 'cat1' }))).toBe(true))
@@ -286,8 +287,8 @@ describe('Central de automação', () => {
     expect(calls.filter(call => call.method === 'POST')).toHaveLength(0)
     fireEvent.click(within(group).getByRole('button', { name: 'Revisar este grupo' }))
     const category = screen.getByLabelText('Categoria do grupo')
-    await within(category).findByRole('option', { name: 'Livros' })
-    fireEvent.change(category, { target: { value: 'cat1' } })
+    await waitFor(() => expect((category as HTMLInputElement).disabled).toBe(false))
+    chooseCategory(category, 'Livros')
     const learn = screen.getByRole('checkbox', { name: 'Usar esta categoria nos próximos movimentos iguais desta conta ou cartão' }) as HTMLInputElement
     expect(learn.checked).toBe(false)
     fireEvent.click(learn)
@@ -315,8 +316,8 @@ describe('Central de automação', () => {
     expect(text(batch)).toContain('o banco indica: Livros e papelaria')
     expect(within(batch).queryByRole('checkbox', { name: /próximos movimentos iguais/ })).toBeNull()
     const category = within(batch).getByLabelText('Categoria do grupo')
-    await within(category).findByRole('option', { name: 'Livros' })
-    fireEvent.change(category, { target: { value: 'cat1' } })
+    await waitFor(() => expect((category as HTMLInputElement).disabled).toBe(false))
+    chooseCategory(category, 'Livros')
     const confirm = within(batch).getByRole('button', { name: 'Confirmar classificação em lote' }) as HTMLButtonElement
 
     fireEvent.click(within(batch).getByRole('button', { name: 'Desmarcar todos' }))
@@ -337,10 +338,10 @@ describe('Central de automação', () => {
     }) })
     render(<AutomationCenter workspaceId="w" entry={{ key: 1, tab: 'automations', review: { kind: 'category' } }} />)
     const item = (await screen.findByText(/Categoria sugerida pelas suas escolhas/)).closest('li')!
-    await waitFor(() => expect((within(item).getByLabelText('Categoria') as HTMLSelectElement).value).toBe('cat1'))
+    await waitFor(() => expect((within(item).getByLabelText('Categoria') as HTMLInputElement).value).toBe('Livros'))
     fireEvent.click(screen.getByText('Grupos de movimentos semelhantes'))
     fireEvent.click(screen.getByRole('button', { name: 'Revisar este grupo' }))
-    expect((screen.getByLabelText('Categoria do grupo') as HTMLSelectElement).value).toBe('cat1')
+    expect((screen.getByLabelText('Categoria do grupo') as HTMLInputElement).value).toBe('Livros')
     expect(screen.getByText(/Sugerida pelas suas escolhas anteriores/)).toBeTruthy()
     expect((screen.getByRole('checkbox', { name: /próximos movimentos iguais/ }) as HTMLInputElement).checked).toBe(false)
     expect(calls.filter(call => call.method !== 'GET' && !call.url.endsWith('/auth/csrf'))).toHaveLength(0)
@@ -385,7 +386,7 @@ describe('Central de automação', () => {
     const edit = screen.getByRole('button', { name: 'Editar regra' }) as HTMLButtonElement
     await waitFor(() => expect(edit.disabled).toBe(false))
     fireEvent.click(edit)
-    fireEvent.change(screen.getByLabelText('Nova categoria da regra'), { target: { value: 'cat1' } })
+    chooseCategory(screen.getByLabelText('Nova categoria da regra'), 'Livros')
     fireEvent.click(screen.getByRole('button', { name: 'Salvar categoria da regra' }))
     expect(await screen.findByText('Categoria aprendida atualizada para as próximas classificações.')).toBeTruthy()
     expect(JSON.parse(calls.find(call => call.method === 'PUT' && call.url.endsWith('/learned/rule1'))!.body!)).toEqual({ categoryId: 'cat1' })
@@ -423,7 +424,7 @@ describe('Central de automação', () => {
     }))
     render(<AutomationCenter workspaceId="w" entry={{ key: 1, tab: 'automations', review: { kind: 'nature' } }} />)
     const item = (await screen.findByText('Livraria Online')).closest('li')!
-    fireEvent.change(await within(item).findByLabelText('Categoria'), { target: { value: 'cat1' } })
+    chooseCategory(await within(item).findByLabelText('Categoria'), 'Livros')
     fireEvent.click(within(item).getByRole('button', { name: 'Salvar classificação' }))
     expect((await within(item).findByRole('alert')).textContent).toContain('fatura oficial fechada')
   })

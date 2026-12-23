@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FinancialCategory } from '../api/categories'
 import { Categories } from './Categories'
+import { act, actionsIn } from './categoriesTesting'
 
 const salario: FinancialCategory = {
   id: 'c1',
@@ -81,7 +82,7 @@ describe('Categories', () => {
     expect(calls.at(-1)!.url).toBe('/api/financial-workspaces/f1/categories?includeInactive=true')
     const item = screen.getByText('Academia').closest('li')!
     expect(within(item).getByText('(inativa)')).toBeTruthy()
-    expect(within(item).getByRole('button', { name: 'Reativar' })).toBeTruthy()
+    expect(actionsIn(item)).toContain('Reativar')
   })
 
   it('cria despesa com CSRF, nome sem espaços nas pontas e tipo da seção', async () => {
@@ -140,7 +141,7 @@ describe('Categories', () => {
     render(<Categories workspaceId="f1" />)
     const item = (await screen.findByText('Mercado')).closest('li')!
 
-    fireEvent.click(within(item).getByRole('button', { name: 'Renomear' }))
+    act(item, 'Renomear')
     fireEvent.change(screen.getByLabelText('Novo nome de “Mercado”'), { target: { value: 'Supermercado' } })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
@@ -156,7 +157,7 @@ describe('Categories', () => {
     render(<Categories workspaceId="f1" />)
     const item = (await screen.findByText('Mercado')).closest('li')!
 
-    fireEvent.click(within(item).getByRole('button', { name: 'Renomear' }))
+    act(item, 'Renomear')
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
 
     expect(await screen.findByText('Mercado')).toBeTruthy()
@@ -170,11 +171,11 @@ describe('Categories', () => {
     const item = (await screen.findByText('Mercado')).closest('li')!
 
     confirm.mockReturnValueOnce(false)
-    fireEvent.click(within(item).getByRole('button', { name: 'Desativar' }))
+    act(item, 'Desativar')
     expect(saves(calls)).toHaveLength(0)
 
     confirm.mockReturnValueOnce(true)
-    fireEvent.click(within(item).getByRole('button', { name: 'Desativar' }))
+    act(item, 'Desativar')
 
     await waitFor(() => expect(saves(calls)).toHaveLength(1))
     expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('Desativar a categoria "Mercado"'))
@@ -190,11 +191,11 @@ describe('Categories', () => {
     const item = (await screen.findByText('Academia')).closest('li')!
 
     confirm.mockReturnValueOnce(false)
-    fireEvent.click(within(item).getByRole('button', { name: 'Reativar' }))
+    act(item, 'Reativar')
     expect(saves(calls)).toHaveLength(0)
 
     confirm.mockReturnValueOnce(true)
-    fireEvent.click(within(item).getByRole('button', { name: 'Reativar' }))
+    act(item, 'Reativar')
 
     await waitFor(() => expect(saves(calls)).toHaveLength(1))
     expect(confirm).toHaveBeenLastCalledWith('Reativar a categoria "Academia"?')

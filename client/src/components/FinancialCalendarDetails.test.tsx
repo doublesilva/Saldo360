@@ -533,7 +533,7 @@ describe('FinancialCalendarDetails', () => {
 
     expect(await within(dialog).findByRole('heading', { name: 'Editar previsão' })).toBeTruthy()
     expect((within(dialog).getByLabelText('Conta') as HTMLSelectElement).value).toBe(inactiveAccount.id)
-    expect((within(dialog).getByLabelText('Categoria') as HTMLSelectElement).value).toBe(inactiveCategory.id)
+    expect((within(dialog).getByLabelText('Categoria') as HTMLInputElement).value).toBe(`${inactiveCategory.name} — inativa`)
     fireEvent.change(within(dialog).getByLabelText('Descrição'), { target: { value: 'Aluguel corrigido' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }))
 

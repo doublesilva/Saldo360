@@ -48,6 +48,7 @@
 .entries__menu-list button { width: 100%; justify-content: flex-start; text-align: left; border: 0; background: none; padding: .45rem .6rem; font-size: .8125rem; }
 .entries__menu-list button:hover { background: var(--en-muted-bg); }
 .entries__detail td { background: var(--en-muted-bg); }
+.entries__field { display: grid; gap: .2rem; max-width: 24rem; }
 .entries__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .5rem 1rem; margin: 0 0 .5rem; }
 .entries__facts dt { color: var(--en-muted); font-size: .75rem; }
 .entries__facts dd { margin: 0; font-size: .8125rem; }

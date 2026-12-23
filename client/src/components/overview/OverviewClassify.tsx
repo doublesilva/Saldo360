@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FinancialCategory } from '../../api/categories'
 import { recategorizeTransaction } from '../../api/transactions'
-import { CategoryOptions } from '../CategoryOptions'
+import { CategorySelect } from '../CategorySelect'
 
 /**
  * Classificação na própria linha dos últimos lançamentos: escolher a categoria grava só a categoria do lançamento (os dados de origem não mudam)
@@ -21,11 +21,9 @@ export function OverviewClassify({ workspaceId, transactionId, description, type
       else setError(Object.values(result.errors).flat()[0] ?? 'Não foi possível classificar.')
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Não foi possível classificar.') } finally { setBusy(false) }
   }
-  return <span className="ov-classify">
-    <select aria-label={`Categoria de ${description}`} value="" disabled={busy || categories === null} onChange={event => void choose(event.target.value)}>
-      <option value="">{categories === null ? 'Carregando categorias…' : busy ? 'Classificando…' : 'Classificar…'}</option>
-      {categories && <CategoryOptions categories={categories} type={type} />}
-    </select>
+  return <div className="ov-classify">
+    <CategorySelect label={`Categoria de ${description}`} value="" disabled={busy || categories === null} onChange={categoryId => void choose(categoryId)}
+      emptyLabel={categories === null ? 'Carregando categorias…' : busy ? 'Classificando…' : 'Classificar…'} categories={categories ?? []} type={type} />
     {error && <small className="ov-negative" role="alert">{error}</small>}
-  </span>
+  </div>
 }

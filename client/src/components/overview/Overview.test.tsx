@@ -14,6 +14,7 @@ import { projectionMonth } from '../projectionFixtures'
 import { overview as baseOverview, monthlyResult } from './overviewFixtures'
 import { decision, overdraftCost, verdict } from './decisionFixtures'
 import { budgetControl, group } from './budgetControlFixtures'
+import { categoryOptionsOf, chooseCategory } from '../categorySelectTesting'
 
 type Overrides = { outlook?: OverdraftOutlook; balances?: unknown; classify?: Response; plan?: PlanActualDashboard | Response; overview?: DashboardOverview | Response; evolution?: SixMonthPlan | Response; all?: ExpenseDistribution | Response; budgetCards?: BudgetCards | Response; budgetOutside?: BudgetOutside | Response; budgetCategories?: BudgetCategories | Response; review?: unknown | Response; classification?: unknown | Response; compositionItems?: CompositionItems | Response }
 const emptyReview = { items: [], total: 0, page: 1, pageSize: 25, counts: {} }
@@ -1325,9 +1326,9 @@ describe('Visão Geral — contas, compromissos, metas e lançamentos', () => {
     mockApi(); renderPage()
     const recent = await findCard('Últimos lançamentos')
     const select = await within(recent).findByRole('combobox', { name: 'Categoria de Salário' })
-    await waitFor(() => expect(within(select).getAllByRole('option').map(option => option.textContent)).toEqual(['Classificar…', 'Salário'])) // só categorias de receita
+    await waitFor(() => expect(categoryOptionsOf(select)).toEqual(['Salário'])) // só categorias de receita
     const before = calls.filter(url => url.includes('/financial-dashboard/overview')).length
-    fireEvent.change(select, { target: { value: 'c-sal' } })
+    chooseCategory(select, 'Salário')
     await waitFor(() => expect(calls).toContain('PUT /api/financial-workspaces/w/transactions/r2/category'))
     await waitFor(() => expect(calls.filter(url => url.includes('/financial-dashboard/overview')).length).toBeGreaterThan(before))
     expect(within(recent).queryByRole('combobox', { name: 'Categoria de Mercado' })).toBeNull() // já classificado: sem seletor
@@ -1336,8 +1337,8 @@ describe('Visão Geral — contas, compromissos, metas e lançamentos', () => {
   it('classificação recusada pelo servidor mostra o motivo e não recarrega', async () => {
     mockApi({ classify: new Response(JSON.stringify({ errors: { categoryId: ['Categoria inativa.'] } }), { status: 400, headers: { 'Content-Type': 'application/problem+json' } }) }); renderPage()
     const select = await within(await findCard('Últimos lançamentos')).findByRole('combobox', { name: 'Categoria de Salário' })
-    await waitFor(() => expect(within(select).getAllByRole('option')).toHaveLength(2))
-    fireEvent.change(select, { target: { value: 'c-sal' } })
+    await waitFor(() => expect((select as HTMLInputElement).disabled).toBe(false))
+    chooseCategory(select, 'Salário')
     expect((await screen.findByText('Categoria inativa.')).getAttribute('role')).toBe('alert')
   })
 

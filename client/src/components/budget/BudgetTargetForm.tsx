@@ -4,7 +4,7 @@ import type { FinancialCategory } from '../../api/categories'
 import { categoryPath, selectableCategories } from '../../categoryTree'
 import { formatMonthYear } from '../../dates'
 import { parseAmount } from '../../money'
-import { CategoryOptions } from '../CategoryOptions'
+import { CategorySelect } from '../CategorySelect'
 import { groupTitles } from './budgetText'
 import { FormTitle } from '../ui/FormTitle'
 
@@ -65,10 +65,7 @@ export function BudgetTargetForm({ workspaceId, competence, budget, categories, 
     </select>
     {grouping === 'Category' && <>
       <label htmlFor="budget-target-category">Categoria de despesa</label>
-      <select id="budget-target-category" value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
-        <option value="">Selecione…</option>
-        <CategoryOptions categories={eligible} type="Expense" />
-      </select>
+      <CategorySelect id="budget-target-category" value={categoryId} onChange={setCategoryId} emptyLabel="Selecione…" categories={eligible} type="Expense" />
       {eligible.length === 0 && <p className="meta">Não há categorias de despesa elegíveis.</p>}
     </>}
     <label htmlFor="budget-target-amount">Valor do limite</label>

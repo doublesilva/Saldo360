@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CategoryImpact, DefaultCategoriesPreview, FinancialCategory } from '../api/categories'
 import { Categories } from './Categories'
+import { act, actionsIn, openSubs } from './categoriesTesting'
 
 const base = '/api/financial-workspaces/f1/categories'
 const moradia: FinancialCategory = { id: 'c1', name: 'Moradia', type: 'Expense', isActive: true, createdAt: '2026-10-10T00:00:00Z' }
@@ -73,7 +74,7 @@ describe('Categories: excluir e inativar com proteção de vínculos', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<Categories workspaceId="f1" />)
 
-    fireEvent.click(within(await itemOf('Lazer')).getByRole('button', { name: 'Excluir' }))
+    act(await itemOf('Lazer'), 'Excluir')
 
     await waitFor(() => expect(writes(calls)).toHaveLength(1))
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Excluir "Lazer"?'))
@@ -88,7 +89,7 @@ describe('Categories: excluir e inativar com proteção de vínculos', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false)
     render(<Categories workspaceId="f1" />)
 
-    fireEvent.click(within(await itemOf('Lazer')).getByRole('button', { name: 'Excluir' }))
+    act(await itemOf('Lazer'), 'Excluir')
 
     await waitFor(() => expect(calls.some((c) => c.url.endsWith('/c3/impact'))).toBe(true))
     expect(writes(calls)).toHaveLength(0)
@@ -99,7 +100,7 @@ describe('Categories: excluir e inativar com proteção de vínculos', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<Categories workspaceId="f1" />)
 
-    fireEvent.click(within(await itemOf('Moradia')).getAllByRole('button', { name: 'Excluir' })[0])
+    act(await itemOf('Moradia'), 'Excluir')
 
     await waitFor(() => expect(writes(calls)).toHaveLength(1))
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('e as suas 1 subcategorias'))
@@ -120,7 +121,7 @@ describe('Categories: excluir e inativar com proteção de vínculos', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<Categories workspaceId="f1" />)
 
-    fireEvent.click(within(await itemOf('Lazer')).getByRole('button', { name: 'Excluir' }))
+    act(await itemOf('Lazer'), 'Excluir')
 
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toContain('Não é possível excluir "Lazer"')
@@ -151,7 +152,7 @@ describe('Categories: excluir e inativar com proteção de vínculos', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<Categories workspaceId="f1" />)
 
-    fireEvent.click(within(await itemOf('Lazer')).getByRole('button', { name: 'Desativar' }))
+    act(await itemOf('Lazer'), 'Desativar')
 
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toContain('Há configurações ativas que usam esta categoria.')
@@ -172,7 +173,7 @@ describe('Categories: excluir e inativar com proteção de vínculos', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<Categories workspaceId="f1" />)
 
-    fireEvent.click(within(await itemOf('Lazer')).getByRole('button', { name: 'Excluir' }))
+    act(await itemOf('Lazer'), 'Excluir')
 
     expect((await screen.findByRole('alert')).textContent).toContain('Lançamentos: 1')
   })
@@ -270,9 +271,10 @@ describe('Categories: entrada que não é receita', () => {
 
     const item = await itemOf('Entradas que não são receita')
     // Só a principal de receita tem a opção: nem a subcategoria nem a despesa.
-    expect(within(item).getAllByRole('button', { name: 'Não é receita' })).toHaveLength(1)
-    expect(within(await itemOf('Moradia')).queryByRole('button', { name: 'Não é receita' })).toBeNull()
-    fireEvent.click(within(item).getAllByRole('button', { name: 'Não é receita' })[0])
+    await openSubs(resgates.name)
+    expect(actionsIn(screen.getByText('Resgate CDB').closest('li')!)).not.toContain('Não é receita')
+    expect(actionsIn(await itemOf('Moradia'))).not.toContain('Não é receita')
+    act(item, 'Não é receita')
 
     await waitFor(() => expect(writes(calls)).toHaveLength(1))
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('continuam no saldo, mas saem de "Receitas"'))
@@ -286,8 +288,9 @@ describe('Categories: entrada que não é receita', () => {
     render(<Categories workspaceId="f1" />)
 
     const item = await itemOf('Entradas que não são receita')
+    await openSubs(resgates.name)
     expect(within(item).getAllByText(/não é receita: fica no saldo, fora de Receitas/)).toHaveLength(2)
-    expect(within(item).getByRole('button', { name: 'Contar como receita' })).toBeTruthy()
+    expect(actionsIn(item)).toContain('Contar como receita')
   })
 })
 
@@ -298,8 +301,8 @@ describe('Categories: despesa essencial', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     render(<Categories workspaceId="f1" />)
 
-    expect(within(await itemOf('Salário')).queryByRole('button', { name: 'Marcar essencial' })).toBeNull()
-    fireEvent.click(within(await itemOf('Lazer')).getByRole('button', { name: 'Marcar essencial' }))
+    expect(actionsIn(await itemOf('Salário'))).not.toContain('Marcar essencial')
+    act(await itemOf('Lazer'), 'Marcar essencial')
 
     await waitFor(() => expect(writes(calls)).toHaveLength(1))
     expect(confirm).not.toHaveBeenCalled()
@@ -312,8 +315,10 @@ describe('Categories: despesa essencial', () => {
     render(<Categories workspaceId="f1" />)
 
     const item = await itemOf('Moradia')
+    await openSubs('Moradia')
     expect(within(item).getAllByText(/\(essencial\)/)).toHaveLength(2)
-    expect(within(item).getAllByRole('button', { name: /essencial/ }).map((button) => button.textContent)).toEqual(['Desmarcar essencial'])
+    expect(actionsIn(item)).toContain('Desmarcar essencial')
+    expect(actionsIn(screen.getByText('Energia').closest('li')!).filter((action) => /essencial/.test(action))).toEqual([])
   })
 })
 

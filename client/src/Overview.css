@@ -678,4 +678,6 @@
 
 /* Classificar na própria linha dos últimos lançamentos. */
 .ov-classify { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-top: .3rem; }
-.ov-classify select { width: 11rem; min-height: 2rem; max-width: 100%; padding: 0 .4rem; border: 1px solid var(--border-control); border-radius: var(--ov-radius); background: var(--ov-card); color: var(--ov-fg); font: inherit; font-size: .8rem; }
+.ov-classify .category-select { width: 11rem; max-width: 100%; }
+.ov-classify .category-select > input { min-height: 2rem; padding: 0 .4rem; border: 1px solid var(--border-control); border-radius: var(--ov-radius); background: var(--ov-card); color: var(--ov-fg); font-size: .8rem; }
+@media (max-width: 42rem) { .ov-classify .category-select { width: 14rem; } .ov-classify .category-select > input { min-height: 2.75rem; } }

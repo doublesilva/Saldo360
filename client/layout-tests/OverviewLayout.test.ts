@@ -52,7 +52,7 @@ describe('Responsividade da Visão Geral', () => {
   it('últimos lançamentos medem a própria largura (no celular ficam fora da coluna principal) e a escolha de categoria não alarga a tabela', () => {
     expect(css).toMatch(/\.ov-recent\s*\{[^}]*container:\s*ovrecent \/ inline-size/)
     expect(src('components/overview/OverviewLists.tsx')).toMatch(/className="ov-card ov-recent"/)
-    expect(css).toMatch(/\.ov-classify select\s*\{[^}]*width:\s*11rem[^}]*max-width:\s*100%/)
+    expect(css).toMatch(/\.ov-classify \.category-select\s*\{[^}]*width:\s*11rem[^}]*max-width:\s*100%/)
   })
 
   it('nenhum texto abaixo de 12px e alvos de toque de 44px no celular', () => {

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CreditCardPurchaseForm } from './CreditCardPurchaseForm'
 import { createPurchase, previewPurchase, updatePurchase, type CreditCardPurchase, type FinancialCreditCard, type PurchasePreview } from '../api/creditCards'
+import { chooseCategory } from './categorySelectTesting'
 
 vi.mock('../api/creditCards', async importOriginal => ({ ...await importOriginal<typeof import('../api/creditCards')>(), createPurchase: vi.fn(), previewPurchase: vi.fn(), updatePurchase: vi.fn() }))
 afterEach(() => cleanup())
@@ -12,7 +13,7 @@ const preview: PurchasePreview = { totalAmount: '1000.00', installmentCount: 4, 
 const purchase: CreditCardPurchase = { id: 'purchase', creditCardId: 'card-1', categoryId: 'expense', description: 'Compra antiga', purchaseDate: '2026-03-26', totalAmount: '1000.00', installmentCount: 4, status: 'Active', installments: [], previouslyPaidInstallments: 2, firstPendingCompetence: '2026-11-01' }
 const field = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const show = (p?: CreditCardPurchase, competence?: string) => { const done = vi.fn(); render(<CreditCardPurchaseForm workspaceId="workspace" cards={cards} cardId="card-1" categories={categories} purchase={p} competence={competence} onDone={done} onCancel={vi.fn()} />); return done }
-const fill = () => { field('Descrição', 'Compra nova'); field('Data da compra', '2026-03-26'); field('Valor total', '1000,00'); field('Categoria', 'expense'); field('Tipo', 'installments'); field('Número de parcelas', '4'); field('Parcelas já pagas', '2'); field('Primeira competência pendente (opcional para compra nova)', '2026-11') }
+const fill = () => { field('Descrição', 'Compra nova'); field('Data da compra', '2026-03-26'); field('Valor total', '1000,00'); chooseCategory(screen.getByLabelText('Categoria'), 'Compras'); field('Tipo', 'installments'); field('Número de parcelas', '4'); field('Parcelas já pagas', '2'); field('Primeira competência pendente (opcional para compra nova)', '2026-11') }
 const review = async () => { vi.mocked(previewPurchase).mockResolvedValue({ ok: true, value: preview }); fireEvent.click(screen.getByRole('button', { name: 'Revisar resumo' })); await screen.findByRole('region', { name: 'Resumo da compra' }) }
 
 describe('CreditCardPurchaseForm', () => {
@@ -93,7 +94,7 @@ describe('CreditCardPurchaseForm', () => {
   })
 
   it('usa competência preselecionada da fatura e tipo à vista sem campos contraditórios', async () => {
-    show(undefined, '2026-11'); field('Descrição', 'À vista'); field('Valor total', '50,00'); field('Categoria', 'expense')
+    show(undefined, '2026-11'); field('Descrição', 'À vista'); field('Valor total', '50,00'); chooseCategory(screen.getByLabelText('Categoria'), 'Compras')
     expect((screen.getByLabelText('Primeira competência pendente (opcional para compra nova)') as HTMLInputElement).value).toBe('2026-11')
     expect(screen.queryByLabelText('Parcelas já pagas')).toBeNull()
     await review()

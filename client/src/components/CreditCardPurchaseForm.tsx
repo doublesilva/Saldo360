@@ -5,7 +5,7 @@ import { todayInSaoPaulo } from '../dates'
 import { formatBrlExact, parseAmount } from '../money'
 import { OperationalError } from './OperationalFeedback'
 import type { ExpenseNature } from '../api/expenseNature'
-import { CategoryOptions } from './CategoryOptions'
+import { CategorySelect } from './CategorySelect'
 import { ExpenseNatureField } from './ExpenseNatureField'
 import { FormTitle } from './ui/FormTitle'
 
@@ -72,7 +72,7 @@ export function CreditCardPurchaseForm({ workspaceId, cards, cardId, categories,
     {numberMode === 'paid' ? <div className="form-row"><label>Número de parcelas<input type="number" min="2" max="120" value={count} onChange={e => { setCount(e.target.value); setPaid('0') }} /></label><label>Parcelas já pagas<input type="number" min="0" max={Number(count) - 1} value={paid} onChange={e => setPaid(e.target.value)} /></label></div> : <label>Primeira parcela pendente<input placeholder="7/10" value={fraction} onChange={e => setFraction(e.target.value)} /></label>}</>}
     <p className="meta">Uma parcela significa compra à vista. Parcelas anteriores pagas não geram pagamentos nem movimentos bancários.</p>
     <label>Primeira competência pendente (opcional para compra nova)<input type="month" value={firstMonth} onChange={e => setFirstMonth(e.target.value)} /></label>
-    <label>Categoria<select value={category} onChange={e => setCategory(e.target.value)} required><option value="">Selecionar categoria</option><CategoryOptions categories={categories} type="Expense" keepId={purchase?.categoryId} /></select></label>
+    <div className="form-field"><label htmlFor="purchase-category">Categoria</label><CategorySelect id="purchase-category" value={category} onChange={setCategory} required emptyLabel="Selecionar categoria" categories={categories} type="Expense" keepId={purchase?.categoryId} /></div>
     <ExpenseNatureField id="purchase-expense-nature" value={expenseNature} onChange={setExpenseNature} disabled={busy} />
     <p className="meta">Cartão e parcelas não definem o tipo de despesa: ele só muda quando você escolhe.</p>
     <button type="button" disabled={busy} onClick={() => void run(false)}>Revisar resumo</button>

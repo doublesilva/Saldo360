@@ -25,7 +25,8 @@ import { todayInSaoPaulo } from '../dates'
 import { decimalToInput, formatBrlDecimal, formatBrlExact, formatDate, isZeroDecimal, parseAmount } from '../money'
 import { expenseNatureLabels, expenseNatures, type ExpenseNature } from '../api/expenseNature'
 import { categoryPath, hasAvailableCategory } from '../categoryTree'
-import { CategoryFilterOptions, CategoryOptions } from './CategoryOptions'
+import { CategoryFilterOptions } from './CategoryOptions'
+import { CategorySelect } from './CategorySelect'
 import { ExpenseNatureBadge, ExpenseNatureField } from './ExpenseNatureField'
 import { PageHeader } from './ui/PageHeader'
 import { FinancialList } from './ui/FinancialList'
@@ -732,16 +733,17 @@ export function PlannedForm({
       {fieldError('accountId')}
 
       <label htmlFor="planned-category">Categoria</label>
-      <select
+      <CategorySelect
         id="planned-category"
         value={form.categoryId}
-        onChange={(event) => set('categoryId', event.target.value)}
-        aria-invalid={Boolean(errors.categoryId)}
-        aria-describedby={describedBy('categoryId')}
-      >
-        <option value="">Escolha a categoria de {singular}</option>
-        <CategoryOptions categories={references.categories} type={form.type} keepId={planned?.category.id} />
-      </select>
+        onChange={(categoryId) => set('categoryId', categoryId)}
+        invalid={Boolean(errors.categoryId)}
+        describedBy={describedBy('categoryId')}
+        emptyLabel={`Escolha a categoria de ${singular}`}
+        categories={references.categories}
+        type={form.type}
+        keepId={planned?.category.id}
+      />
       {fieldError('categoryId')}
       {fieldError('type')}
 

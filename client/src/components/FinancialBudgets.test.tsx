@@ -5,6 +5,7 @@ import type { FinancialCategory } from '../api/categories'
 import { FinancialBudgetsPage } from './FinancialBudgets'
 import { budgetControl } from './overview/budgetControlFixtures'
 import type { BudgetControl } from '../api/overview'
+import { categoryOptionsOf, chooseCategory } from './categorySelectTesting'
 
 /** R03: orçamento com metas de despesas fixas, todos os cartões e categorias. API simulada; os valores vêm prontos do servidor. */
 
@@ -195,14 +196,14 @@ describe('FinancialBudgetsPage — metas fixas, todos os cartões e categorias',
     const type = within(form).getByLabelText('Tipo de meta') as HTMLSelectElement
     expect([...type.options].filter((o) => o.disabled).map((o) => o.textContent)).toEqual(['Despesas fixas (já definida)', 'Todos os cartões (já definida)'])
     fireEvent.change(type, { target: { value: 'Category' } })
-    const labels = [...(within(form).getByLabelText('Categoria de despesa') as HTMLSelectElement).options].map((o) => o.textContent)
+    const labels = categoryOptionsOf(within(form).getByLabelText('Categoria de despesa'))
     expect(labels).toContain('Moradia / Energia')
     expect(labels).toContain('Lazer')
     expect(labels).not.toContain('Salário') // receita fora
     expect(labels).not.toContain('Moradia') // já tem meta
     expect(labels.some((label) => label?.includes('Academia'))).toBe(false) // categoria inativa não é oferecida
 
-    fireEvent.change(within(form).getByLabelText('Categoria de despesa'), { target: { value: energia.id } })
+    chooseCategory(within(form).getByLabelText('Categoria de despesa'), 'Moradia / Energia')
     fireEvent.change(within(form).getByLabelText('Valor do limite'), { target: { value: '1234,56' } })
     fireEvent.click(within(form).getByRole('button', { name: 'Adicionar meta' }))
     await waitFor(() => expect(writes(calls)).toHaveLength(1))

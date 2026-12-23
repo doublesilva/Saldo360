@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FinancialCreditCardsPage } from './FinancialCreditCards'
+import { chooseCategory } from './categorySelectTesting'
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
@@ -53,7 +54,7 @@ describe('FinancialCreditCardsPage', () => {
     expect((screen.getByLabelText('Primeira competência pendente (opcional para compra nova)') as HTMLInputElement).value).toBe('2030-11')
     fireEvent.change(screen.getByLabelText('Descrição'), { target: { value: 'Compra sintética' } })
     fireEvent.change(screen.getByLabelText('Valor total'), { target: { value: '50,00' } })
-    fireEvent.change(screen.getByLabelText('Categoria'), { target: { value: 'expense' } })
+    chooseCategory(screen.getByLabelText('Categoria'), 'Compras')
     fireEvent.click(screen.getByRole('button', { name: 'Revisar resumo' }))
     await screen.findByRole('region', { name: 'Resumo da compra' })
     const readsBefore = invoiceReads

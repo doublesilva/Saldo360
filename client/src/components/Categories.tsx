@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   CATEGORY_NAME_MAX_LENGTH,
   createCategory,
@@ -12,9 +12,10 @@ import {
   type CategoryType,
   type FinancialCategory,
 } from '../api/categories'
-import { groupCategories, isAvailable, type CategoryGroup } from '../categoryTree'
+import { groupCategories, isAvailable, searchGroups, type CategoryGroup } from '../categoryTree'
 import { CategoryDefaults } from './CategoryDefaults'
 import { EssentialSuggestions } from './EssentialSuggestions'
+import { ActionMenu, type Action } from './ui/ActionMenu'
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Erro desconhecido.'
@@ -54,6 +55,7 @@ export function Categories({ workspaceId }: { workspaceId: string }) {
   const [list, setList] = useState<ListState>({ kind: 'loading' })
   const [includeInactive, setIncludeInactive] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+  const [search, setSearch] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -71,9 +73,15 @@ export function Categories({ workspaceId }: { workspaceId: string }) {
     <div className="categories">
       <h2>Categorias</h2>
 
-      <CategoryDefaults workspaceId={workspaceId} onApplied={reload} />
-      <EssentialSuggestions workspaceId={workspaceId} onMarked={reload} />
+      <div className="categories__tools">
+        <CategoryDefaults workspaceId={workspaceId} onApplied={reload} />
+        <EssentialSuggestions workspaceId={workspaceId} onMarked={reload} />
+      </div>
 
+      <label className="categories__search">
+        Buscar categoria
+        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Ex.: mercado" autoComplete="off" />
+      </label>
       <label className="checkbox">
         <input type="checkbox" checked={includeInactive} onChange={(event) => setIncludeInactive(event.target.checked)} />
         Mostrar categorias inativas
@@ -95,6 +103,7 @@ export function Categories({ workspaceId }: { workspaceId: string }) {
               {...section}
               categories={list.categories.filter((category) => category.type === section.type)}
               includeInactive={includeInactive}
+              search={search}
               onChanged={reload}
             />
           ))}
@@ -111,6 +120,7 @@ function CategorySection({
   singular,
   categories,
   includeInactive,
+  search,
   onChanged,
 }: {
   workspaceId: string
@@ -119,6 +129,7 @@ function CategorySection({
   singular: string
   categories: FinancialCategory[]
   includeInactive: boolean
+  search: string
   onChanged: () => void
 }) {
   const [name, setName] = useState('')
@@ -127,6 +138,15 @@ function CategorySection({
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const inputId = `category-new-${type}`
+  const feedbackRef = useRef<HTMLDivElement>(null)
+  const searching = search.trim().length > 0
+  const groups = groupCategories(categories)
+  const shown = searching ? searchGroups(groups, search) : groups
+
+  // A ação sai de um menu que pode estar longe do aviso: traz o motivo para a vista.
+  useEffect(() => {
+    if (feedback) feedbackRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [feedback])
 
   const handleCreate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -253,7 +273,7 @@ function CategorySection({
         </p>
       )}
       {feedback && (
-        <div className="field-error category-feedback" role="alert">
+        <div ref={feedbackRef} className="field-error category-feedback" role="alert">
           <p>{feedback.text}</p>
           {feedback.lines && feedback.lines.length > 0 && (
             <ul>
@@ -270,19 +290,23 @@ function CategorySection({
         </div>
       )}
 
-      {type === 'Expense' && categories.length > 0 && (
+      {type === 'Expense' && categories.length > 0 && !searching && (
         <p className="meta">Marque como essenciais as despesas que não podem parar, como moradia e mercado. A Saúde financeira mostra quantos meses delas a sua reserva cobre.</p>
       )}
 
       {categories.length === 0 ? (
         <p className="meta">Nenhuma categoria de {singular} {includeInactive ? '' : 'ativa '}cadastrada.</p>
+      ) : shown.length === 0 ? (
+        <p className="meta">Nenhuma categoria de {singular} com “{search.trim()}”.</p>
       ) : (
         <ul className="category-list">
-          {groupCategories(categories).map((group) => (
+          {shown.map((group) => (
             <CategoryGroupItem
               key={group.parentId}
               workspaceId={workspaceId}
               group={group}
+              hasSubcategories={groups.some((full) => full.parentId === group.parentId && full.subs.length > 0)}
+              searching={searching}
               type={type}
               renamingId={renamingId}
               setRenamingId={setRenamingId}
@@ -321,6 +345,8 @@ function nameProblem(name: string): string | null {
 function CategoryGroupItem({
   workspaceId,
   group,
+  hasSubcategories,
+  searching,
   type,
   renamingId,
   setRenamingId,
@@ -332,6 +358,10 @@ function CategoryGroupItem({
 }: {
   workspaceId: string
   group: CategoryGroup
+  /** A principal tem subcategorias, mesmo que a busca não as mostre: os avisos de desativar e excluir dependem disso. */
+  hasSubcategories: boolean
+  /** Com busca, o grupo fica aberto para mostrar o que foi encontrado. */
+  searching: boolean
   type: CategoryType
   renamingId: string | null
   setRenamingId: (id: string | null) => void
@@ -343,6 +373,23 @@ function CategoryGroupItem({
 }) {
   const { main, subs } = group
   const [adding, setAdding] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const open = searching || expanded
+  const subsId = `category-subs-${group.parentId}`
+
+  const actionsOf = (category: FinancialCategory, isSub: boolean): Action[] => {
+    const hasSubs = !isSub && hasSubcategories
+    const actions: Action[] = [{ label: 'Renomear', onSelect: () => setRenamingId(category.id) }]
+    if (!isSub && category.isActive) actions.push({ label: 'Nova subcategoria', onSelect: () => setAdding(true) })
+    // A marca da principal vale para as subcategorias: enquanto ela existir, não há o que marcar em cada uma.
+    if (category.type === 'Expense' && (!isSub || (main && !main.isEssential)))
+      actions.push({ label: category.isEssential ? 'Desmarcar essencial' : 'Marcar essencial', onSelect: () => void onEssentialToggle(category) })
+    if (!isSub && category.type === 'Income')
+      actions.push({ label: category.excludedFromRevenue ? 'Contar como receita' : 'Não é receita', onSelect: () => void onRevenueToggle(category) })
+    actions.push({ label: category.isActive ? 'Desativar' : 'Reativar', onSelect: () => void onToggle(category, hasSubs) })
+    actions.push({ label: 'Excluir', destructive: true, onSelect: () => void onDelete(category, hasSubs) })
+    return actions
+  }
 
   const row = (category: FinancialCategory, isSub: boolean) =>
     renamingId === category.id ? (
@@ -366,40 +413,16 @@ function CategoryGroupItem({
           {category.excludedFromRevenue && <span className="meta"> (não é receita: fica no saldo, fora de Receitas)</span>}
           {category.isEssential && <span className="meta"> (essencial)</span>}
         </span>
-        <span className="category__actions">
-          <button type="button" onClick={() => setRenamingId(category.id)}>
-            Renomear
-          </button>
-          <button type="button" onClick={() => void onToggle(category, !isSub && subs.length > 0)}>
-            {category.isActive ? 'Desativar' : 'Reativar'}
-          </button>
-          <button type="button" onClick={() => void onDelete(category, !isSub && subs.length > 0)}>
-            Excluir
-          </button>
-          {!isSub && category.type === 'Income' && (
-            <button type="button" onClick={() => void onRevenueToggle(category)}>
-              {category.excludedFromRevenue ? 'Contar como receita' : 'Não é receita'}
-            </button>
-          )}
-          {/* A marca da principal vale para as subcategorias: enquanto ela existir, não há o que marcar em cada uma. */}
-          {category.type === 'Expense' && (!isSub || (main && !main.isEssential)) && (
-            <button type="button" onClick={() => void onEssentialToggle(category)}>
-              {category.isEssential ? 'Desmarcar essencial' : 'Marcar essencial'}
-            </button>
-          )}
-          {!isSub && category.isActive && (
-            <button type="button" aria-expanded={adding} onClick={() => setAdding((open) => !open)}>
-              Nova subcategoria
-            </button>
-          )}
-        </span>
+        <ActionMenu label={category.name} actions={actionsOf(category, isSub)} />
       </>
     )
 
   return (
     <li className="category-group">
       {main ? (
-        <div className={main.isActive ? 'category' : 'category category--inactive'}>{row(main, false)}</div>
+        <div className={main.isActive ? 'category' : 'category category--inactive'}>
+          {row(main, false)}
+        </div>
       ) : (
         <div className="category category--inactive">
           <span className="category__name">
@@ -408,6 +431,12 @@ function CategoryGroupItem({
           </span>
         </div>
       )}
+      {subs.length > 0 && !searching && (
+        <button type="button" className="category-group__toggle" aria-expanded={open} aria-controls={open ? subsId : undefined} aria-label={`Subcategorias de ${group.parentName}: ${subs.length}`} onClick={() => setExpanded((value) => !value)}>
+          <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+          <span className="category-group__count">{subs.length}</span>
+        </button>
+      )}
       {main && adding && (
         <SubcategoryForm
           workspaceId={workspaceId}
@@ -415,13 +444,14 @@ function CategoryGroupItem({
           type={type}
           onDone={() => {
             setAdding(false)
+            setExpanded(true)
             onChanged()
           }}
           onCancel={() => setAdding(false)}
         />
       )}
-      {subs.length > 0 && (
-        <ul className="subcategory-list" aria-label={`Subcategorias de ${group.parentName}`}>
+      {open && subs.length > 0 && (
+        <ul id={subsId} className="subcategory-list" aria-label={`Subcategorias de ${group.parentName}`}>
           {subs.map((sub) => (
             <li key={sub.id} className={sub.isActive ? 'category category--sub' : 'category category--sub category--inactive'}>
               {row(sub, true)}

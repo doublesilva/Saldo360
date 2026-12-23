@@ -5,6 +5,7 @@ import type { FinancialCategory } from '../api/categories'
 import { type PlannedPage, type PlannedTransaction } from '../api/planned'
 import { todayInSaoPaulo } from '../dates'
 import { Planned } from './Planned'
+import { categoryOptionsOf, chooseCategory } from './categorySelectTesting'
 
 const account = (id: string, name: string, isActive = true): FinancialAccount => ({
   id,
@@ -121,7 +122,8 @@ afterEach(() => {
 
 function fill(fields: Partial<Record<'Conta' | 'Categoria' | 'Descrição' | 'Valor (R$)' | 'Data prevista', string>>) {
   for (const [label, value] of Object.entries(fields)) {
-    fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    if (label === 'Categoria') chooseCategory(screen.getByLabelText(label), value)
+    else fireEvent.change(screen.getByLabelText(label), { target: { value } })
   }
 }
 
@@ -276,7 +278,7 @@ describe('Planned — formulário', () => {
     const calls = await openNewForm()
     fireEvent.click(screen.getByLabelText('Receita prevista'))
 
-    fill({ Conta: itau.id, Categoria: salario.id, Descrição: ' Salário de novembro ', 'Valor (R$)': '5.432,10', 'Data prevista': shift(30) })
+    fill({ Conta: itau.id, Categoria: 'Salário', Descrição: ' Salário de novembro ', 'Valor (R$)': '5.432,10', 'Data prevista': shift(30) })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     await waitFor(() => expect(writes(calls)).toHaveLength(1))
@@ -295,7 +297,7 @@ describe('Planned — formulário', () => {
   it('aceita data passada (previsão vencida)', async () => {
     const calls = await openNewForm()
 
-    fill({ Conta: itau.id, Categoria: aluguel.id, Descrição: 'Aluguel atrasado', 'Valor (R$)': '1.800,00', 'Data prevista': shift(-10) })
+    fill({ Conta: itau.id, Categoria: 'Aluguel', Descrição: 'Aluguel atrasado', 'Valor (R$)': '1.800,00', 'Data prevista': shift(-10) })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     await waitFor(() => expect(writes(calls)).toHaveLength(1))
@@ -304,14 +306,14 @@ describe('Planned — formulário', () => {
 
   it('mostra só categorias ativas do tipo e limpa a categoria ao trocar o tipo', async () => {
     await openNewForm()
-    const options = () => Array.from((screen.getByLabelText('Categoria') as HTMLSelectElement).options).map((o) => o.textContent)
+    const options = () => categoryOptionsOf(screen.getByLabelText('Categoria'))
 
-    expect(options()).toEqual(['Escolha a categoria de despesa', 'Aluguel'])
-    fireEvent.change(screen.getByLabelText('Categoria'), { target: { value: aluguel.id } })
+    expect(options()).toEqual(['Aluguel'])
+    chooseCategory(screen.getByLabelText('Categoria'), 'Aluguel')
     fireEvent.click(screen.getByLabelText('Receita prevista'))
 
-    expect(options()).toEqual(['Escolha a categoria de receita', 'Salário'])
-    expect((screen.getByLabelText('Categoria') as HTMLSelectElement).value).toBe('')
+    expect(options()).toEqual(['Salário'])
+    expect((screen.getByLabelText('Categoria') as HTMLInputElement).value).toBe('')
   })
 
   it.each([
@@ -321,7 +323,7 @@ describe('Planned — formulário', () => {
   ])('recusa valor "%s" sem enviar', async (amount, message) => {
     const calls = await openNewForm()
 
-    fill({ Conta: itau.id, Categoria: aluguel.id, Descrição: 'X', 'Valor (R$)': amount, 'Data prevista': shift(1) })
+    fill({ Conta: itau.id, Categoria: 'Aluguel', Descrição: 'X', 'Valor (R$)': amount, 'Data prevista': shift(1) })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     expect(await screen.findByText(message)).toBeTruthy()
@@ -331,7 +333,7 @@ describe('Planned — formulário', () => {
   it('exige data prevista', async () => {
     const calls = await openNewForm()
 
-    fill({ Conta: itau.id, Categoria: aluguel.id, Descrição: 'X', 'Valor (R$)': '10' })
+    fill({ Conta: itau.id, Categoria: 'Aluguel', Descrição: 'X', 'Valor (R$)': '10' })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
 
     expect(await screen.findByText('Informe a data prevista.')).toBeTruthy()
@@ -354,7 +356,7 @@ describe('Planned — formulário', () => {
     await screen.findByLabelText('Conta')
 
     expect((screen.getByLabelText('Conta') as HTMLSelectElement).value).toBe(antiga.id)
-    expect((screen.getByLabelText('Categoria') as HTMLSelectElement).value).toBe(lazer.id)
+    expect((screen.getByLabelText('Categoria') as HTMLInputElement).value).toContain(lazer.name)
     expect((screen.getByLabelText('Valor (R$)') as HTMLInputElement).value).toBe('1800,00')
     fill({ Descrição: 'Aluguel de outubro (reajustado)', 'Data prevista': shift(5) })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
@@ -655,7 +657,7 @@ describe('Planned — avisa a projeção', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Nova previsão' }))
     await screen.findByLabelText('Conta')
-    fill({ Conta: itau.id, Categoria: aluguel.id, Descrição: 'X', 'Valor (R$)': '10', 'Data prevista': shift(3) })
+    fill({ Conta: itau.id, Categoria: 'Aluguel', Descrição: 'X', 'Valor (R$)': '10', 'Data prevista': shift(3) })
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
 

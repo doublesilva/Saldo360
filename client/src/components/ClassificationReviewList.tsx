@@ -8,7 +8,7 @@ import { toUserMessage } from '../api/apiErrors'
 import { endOfMonth, startOfMonth, todayInSaoPaulo } from '../dates'
 import { formatBrlDecimal, formatDate, sumMoneyDecimals } from '../money'
 import { categoryPath } from '../categoryTree'
-import { CategoryOptions } from './CategoryOptions'
+import { CategorySelect } from './CategorySelect'
 import { NatureSuggestions } from './NatureSuggestions'
 import { locatePage } from './decisionQueue/queueModel'
 import { OperationalEmpty, OperationalError, OperationalLoading } from './OperationalFeedback'
@@ -205,10 +205,9 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
             onChange={event => setBatch({ ...batch, excluded: event.target.checked ? batch.excluded.filter(id => id !== item.postingId) : [...batch.excluded, item.postingId] })} />
             <span>{formatDate(item.date)} · {item.description} · {formatBrlDecimal(item.amount)}{item.bankHint && <span className="meta"> · o banco indica: {item.bankHint}</span>}</span></label></li>)}</ul>
         </fieldset>}
-        <label>Categoria do grupo<select value={batch.categoryId} onChange={event => setBatch({ ...batch, categoryId: event.target.value })} disabled={busy !== null || !categories}>
-          <option value="">Escolha uma categoria</option>
-          <CategoryOptions categories={categories ?? []} type={batch.group.isIncome ? 'Income' : 'Expense'} />
-        </select></label>
+        <div className="form-field"><label htmlFor="review-batch-category">Categoria do grupo</label>
+          <CategorySelect id="review-batch-category" value={batch.categoryId} onChange={categoryId => setBatch({ ...batch, categoryId })} disabled={busy !== null || !categories}
+            emptyLabel="Escolha uma categoria" categories={categories ?? []} type={batch.group.isIncome ? 'Income' : 'Expense'} /></div>
         {batch.group.suggestedCategoryId && batch.categoryId === batch.group.suggestedCategoryId && <p className="meta">Sugerida pelas suas escolhas anteriores em movimentos iguais. Confirme ou troque.</p>}
         {batch.group.canLearnMerchant && <label className="checkbox"><input type="checkbox" checked={batch.learnMerchant} disabled={busy !== null}
           onChange={event => setBatch({ ...batch, learnMerchant: event.target.checked })} /> Usar esta categoria nos próximos movimentos iguais desta conta ou cartão</label>}
@@ -228,11 +227,9 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
           ? <div className="meta">Aprendida das suas escolhas: {rule.matching} de {rule.total} movimentos iguais</div>
           : rule.taught && <div className="meta">Ensinada por você</div>}
         {ruleEdit?.postingId === rule.postingId && ruleEdit.loadKey === key ? <div className="classification-review__edit">
-          <label>Nova categoria da regra<select value={ruleEdit.categoryId} disabled={busy !== null}
-            onChange={event => setRuleEdit({ ...ruleEdit, categoryId: event.target.value })}>
-            <option value="">Escolha uma categoria</option>
-            <CategoryOptions categories={categories ?? []} type="Expense" />
-          </select></label>
+          <div className="form-field"><label htmlFor="review-rule-category">Nova categoria da regra</label>
+            <CategorySelect id="review-rule-category" value={ruleEdit.categoryId} disabled={busy !== null} onChange={categoryId => setRuleEdit({ ...ruleEdit, categoryId })}
+              emptyLabel="Escolha uma categoria" categories={categories ?? []} type="Expense" /></div>
           <button type="button" disabled={busy !== null || !ruleEdit.categoryId || ruleEdit.categoryId === rule.categoryId} onClick={() => void saveRule()}>Salvar categoria da regra</button>
           <button type="button" disabled={busy !== null} onClick={() => setRuleEdit(null)}>Cancelar</button>
         </div> : <button type="button" disabled={busy !== null || !categories} onClick={() => setRuleEdit({ postingId: rule.postingId, categoryId: rule.categoryId, loadKey: key })}>Editar regra</button>}
@@ -262,9 +259,9 @@ export function ClassificationReviewList({ workspaceId, refreshKey = '', initial
               : <div className="classification-review__edit">
                 {item.canChangeNature && <label htmlFor={`${id}-nature`}>Tipo de despesa<select id={`${id}-nature`} value={edit.nature} onChange={event => setEdit(item, { nature: event.target.value as ExpenseNature })}>
                   {expenseNatures.map(nature => <option key={nature} value={nature}>{expenseNatureLabels[nature]}</option>)}</select></label>}
-                {item.canChangeCategory && categories && <label htmlFor={`${id}-category`}>Categoria<select id={`${id}-category`} value={edit.categoryId} onChange={event => setEdit(item, { categoryId: event.target.value })}>
-                  <option value="">{item.categoryId ? 'Manter a atual' : 'Escolha uma categoria'}</option>
-                  <CategoryOptions categories={categories} type="Expense" keepId={item.categoryId} /></select></label>}
+                {item.canChangeCategory && categories && <div className="form-field"><label htmlFor={`${id}-category`}>Categoria</label>
+                  <CategorySelect id={`${id}-category`} value={edit.categoryId} onChange={categoryId => setEdit(item, { categoryId })} clearable
+                    emptyLabel={item.categoryId ? 'Manter a atual' : 'Escolha uma categoria'} categories={categories} type="Expense" keepId={item.categoryId} /></div>}
                 {item.suggestedCategoryId && edit.categoryId === item.suggestedCategoryId && <p className="meta">Categoria sugerida pelas suas escolhas anteriores em movimentos iguais. Salve para confirmar ou troque.</p>}
                 <button type="button" disabled={busy !== null} onClick={() => void save(item)}>{busy === rowKey(item) ? 'Salvando…' : 'Salvar classificação'}</button>
               </div>}
