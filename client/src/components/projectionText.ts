@@ -1,12 +1,21 @@
-import type { ProjectionScenario, ProjectionScenarioName } from '../api/projection'
+import type { PlanMonth, RiskLevel } from '../api/monthlyPlan'
+import type { ProjectionMonth, ProjectionScenario, ProjectionScenarioName } from '../api/projection'
 import { dataReasonText, explainReasons } from './dataQualityText'
 
 /** Textos da projeção financeira (Entrega 3). Só apresentação: nenhum número é calculado aqui. */
 export const scenarioLabels: Record<ProjectionScenarioName, string> = { Current: 'Já conhecido', Ceilings: 'Até as metas' }
 export const scenarioHints: Record<ProjectionScenarioName, string> = {
   Current: 'Só o que o sistema já conhece: previsões, recorrências, parcelas, faturas, receita PJ e repasse.',
-  Ceilings: 'Gastando em cada mês até as metas de cartões e de fora dos cartões. Não soma os juros do uso a mais do limite, que a Visão Geral inclui.',
+  Ceilings: 'Gastando em cada mês até as metas de cartões e de fora dos cartões. Com a taxa cadastrada na conta, inclui os juros do uso a mais do limite.',
 }
+
+/** Linha da tabela da projeção, igual para a conta PF e para as outras contas. */
+export interface ProjectionRow { competence: string; result: string | null; closing: string | null; used: string | null; risk: RiskLevel | null }
+export const rowOf = (month: ProjectionMonth, risk: RiskLevel | null): ProjectionRow =>
+  ({ competence: month.competence, result: month.pf.result, closing: month.pf.closing, used: month.overdraft?.usedEnd ?? null, risk })
+/** Conta sem a composição PJ e PF: a mesma linha, com a variação do saldo calculada pelo backend. */
+export const planRowOf = (month: PlanMonth): ProjectionRow =>
+  ({ competence: month.competence, result: month.balanceChange ?? null, closing: month.closingBalance, used: month.overdraftUsed ?? null, risk: month.risk })
 
 /** Gravidade do aviso: `limit` não invalida a projeção (é um limite conhecido); `partial` a torna parcial e nunca garantida. */
 export interface QualityMessage { text: string; severity: 'partial' | 'info' }
@@ -18,7 +27,7 @@ export const projectionQualityText: Record<string, QualityMessage> = {
   ConsumptionProvisionInCards: { severity: 'info', text: 'A provisão de consumo dos cartões já está nas faturas previstas (valor configurado menos as compras novas já lançadas ou pendentes) e não é somada de novo.' },
   FoodProvisionEstimated: { severity: 'info', text: 'Inclui provisão de alimentação estimada no cartão (apenas a diferença ainda não reconhecida na fatura).' },
   OverdraftChargesNotEstimated: { severity: 'partial', text: 'Há uso projetado do cheque especial: juros e IOF futuros não são estimados e não estão no saldo. Não são zero, estão desconhecidos. Para estimá-los, informe a taxa do cheque especial em Contas.' },
-  OverdraftChargesEstimated: { severity: 'info', text: 'Os juros e o IOF do cheque especial são estimados pela taxa cadastrada na conta e já estão no saldo. No cenário até as metas, o custo do uso a mais do limite não é somado.' },
+  OverdraftChargesEstimated: { severity: 'info', text: 'Os juros e o IOF do cheque especial são estimados pela taxa cadastrada na conta e já estão no saldo. No cenário até as metas entram também os do uso a mais do limite.' },
   CeilingTargetsNotDefined: { severity: 'partial', text: 'As metas de cartões e do total do orçamento não estão definidas: o cenário até as metas fica igual ao já conhecido neste mês.' },
   CardsCeilingExceeded: { severity: 'info', text: 'O consumo de cartões já excede a meta: o excesso é preservado, não reduzido.' },
   IncomeReceiptExceedsForecast: { severity: 'info', text: dataReasonText.IncomeReceiptExceedsForecast },

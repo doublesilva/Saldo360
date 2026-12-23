@@ -52,7 +52,9 @@ export type RiskLevel = 'High' | 'Medium' | 'Unknown' | 'Low'
 export interface PlanMonth {
   competence: string; periodKind: 'Past' | 'Current' | 'Future'; plannedIncome: string | null; plannedIncomeSource: string | null; projectedIncome: string; realizedIncome: string
   plannedExpense: string | null; plannedExpenseSource: string | null; projectedExpense: string; realizedExpense: string; plannedReserve: string | null
-  plannedResult: string | null; projectedResult: string; realizedResult: string; knownObligations: string; closingBalance: string | null; minimumProjectedBalance: string | null
+  plannedResult: string | null; projectedResult: string; realizedResult: string; knownObligations: string; closingBalance: string | null
+  /** Variação do saldo no mês e limite usado no fim dele (nulo com todas as contas somadas). */ balanceChange?: string | null; overdraftUsed?: string | null
+  minimumProjectedBalance: string | null
   firstNegativeProjectedDate: string | null; balanceStatus: string; risk: RiskLevel; riskReasons: string[]
   coverage: { dataComplete: boolean; obligationsCoverage: CoverageState; reasons: string[]; /** Todas as contas: a que decidiu o estado. */ accountName?: string | null }
 }
@@ -170,9 +172,10 @@ export const saveOverdraftExitPlan = (workspaceId: string, accountId: string, { 
 export const endOverdraftExitPlan = (workspaceId: string, accountId: string) =>
   write<OverdraftExitPlan>('DELETE', exitPlanUrl(workspaceId, accountId), undefined, 'Falha ao encerrar o plano de saída.')
 
-export function getSixMonthPlan(workspaceId: string, from: string, scope: PlanScopeChoice, signal?: AbortSignal): Promise<SixMonthPlan> {
+export function getSixMonthPlan(workspaceId: string, from: string, scope: PlanScopeChoice, signal?: AbortSignal, months?: number): Promise<SixMonthPlan> {
   const query = new URLSearchParams({ from, scope: scope.kind })
   if (scope.kind === 'account' && scope.accountId) query.set('accountId', scope.accountId)
+  if (months) query.set('months', String(months)) // sem isso, seis
   return requestJson<SixMonthPlan>(`${base(workspaceId)}/six-months?${query}`, { ...read, signal }, { fallback: 'Falha ao carregar o planejamento de seis meses.' }).then(data => {
     if (!data?.scope || !Array.isArray(data.months) || !data.summary) throw new Error('Resposta inesperada do planejamento de seis meses.')
     return data

@@ -21,8 +21,7 @@ export const pageHelp: Record<RouteSection, string> = {
 /** No menu por pergunta (FINUX-52), cada aba do Planejamento aparece como tela própria: a ajuda fala da aba aberta. */
 export const planningHelp: Record<PlanningTabKey, string> = {
   monthly: pageHelp.planning,
-  projection: 'Veja o saldo pessoal e o uso do cheque especial mês a mês só com o que já é conhecido ou gastando até as metas. A projeção não cria lançamentos.',
-  six: 'Detalhe de seis meses a partir da competência escolhida. Meses futuros mostram só os compromissos já conhecidos; nada é inventado.',
+  projection: 'Veja o saldo de cada mês, o risco e o uso do cheque especial, só com o que já é conhecido ou, na conta pessoal, gastando até as metas. A projeção não cria lançamentos.',
   scenarios: 'Veja quanto reduzir por mês para sair do cheque especial, salve o plano e acompanhe. Monte também simulações manuais e compare com o plano. Simular não cria lançamentos nem altera valores reais.',
   calendar: 'Dias úteis de cada mês: de segunda a sexta, fora os feriados conhecidos e os dias que você cadastrar. A previsão de receita PJ usa esta contagem.',
 }

@@ -361,73 +361,73 @@ describe('PlanningHub — edição do orçamento', () => {
   })
 })
 
-describe('PlanningHub — seis meses', () => {
-  const openSix = async (stubs: Stubs = {}) => {
+// Sem contas PJ e PF (ou em outra conta) a Projeção mostra só o já conhecido, com o risco e o planejado de cada mês.
+describe('PlanningHub — projeção de uma conta', () => {
+  const open = async (stubs: Stubs = {}) => {
     const fetchMock = stub(stubs)
     render(<PlanningHub workspaceId="w" />)
     await screen.findByRole('article', { name: 'Receitas: planejado, projetado e realizado' })
-    fireEvent.click(screen.getByRole('tab', { name: 'Seis meses (detalhado)' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Projeção financeira' }))
     await screen.findByRole('table')
     return fetchMock
   }
+  const detail = (name: string) => { const button = screen.getByRole('button', { name }); if (button.getAttribute('aria-expanded') === 'false') fireEvent.click(button); return screen.getByRole('region', { name: `Detalhe de ${name}` }) }
+  const value = (region: HTMLElement, label: string) => text(within(region).getByText(label, { selector: 'dt' }).nextElementSibling)
+  const query = (fetchMock: ReturnType<typeof stub>) => new URL(String(calls(fetchMock, 'GET', '/monthly-plan/six-months').at(-1)?.[0]), 'http://x').searchParams
 
-  it('apresenta o mês e os cinco seguintes com planejado, projetado, realizado, obrigações, cobertura e risco', async () => {
-    const fetchMock = await openSix()
-
-    const table = screen.getByRole('table')
-    expect(within(table).getAllByRole('columnheader')).toHaveLength(7)
-    const rowText = (name: RegExp) => text(within(table).getByRole('row', { name }))
-    expect(rowText(/Receitas · Planejadas/)).toContain('R$ 7.500,50')
-    expect(rowText(/Receitas · Planejadas/)).toContain('Não definido')
-    expect(rowText(/Despesas · Projetadas/)).toContain('R$ 5.000,00')
-    expect(rowText(/Resultado · Projetado/)).toContain('-R$ 5.000,00')
-    expect(rowText(/Obrigações · Conhecidas no mês/)).toContain('R$ 300,00')
-    expect(rowText(/Cobertura · Das obrigações/)).toContain('Insuficiência projetada')
-    expect(rowText(/Cobertura · Dos dados/)).toContain('Parcial')
-    expect(rowText(/Risco do mês/)).toMatch(/Alto/)
+  it('mostra no detalhe do mês planejado, projetado, realizado, obrigações, cobertura e risco', async () => {
+    const fetchMock = await open()
+    expect(screen.queryByRole('radiogroup', { name: 'Cenário' })).toBeNull() // as metas são da conta PF
+    const october = detail('Outubro de 2026')
+    expect(value(october, 'Receitas planejadas')).toBe('R$ 7.500,50')
+    expect(value(october, 'Obrigações conhecidas no mês')).toBe('R$ 300,00')
+    const december = detail('Dezembro de 2026')
+    expect(value(december, 'Receitas planejadas')).toBe('Não definido')
+    expect(value(december, 'Despesas projetadas')).toBe('R$ 5.000,00')
+    expect(value(december, 'Resultado projetado')).toBe('-R$ 5.000,00')
+    expect(value(december, 'Cobertura das obrigações cadastradas')).toBe('Insuficiência projetada')
+    expect(text(december)).toMatch(/Alto Risco do mês\. .*O saldo passa do limite do cheque especial\..*Despesa projetada acima da planejada/)
+    const january = detail('Janeiro de 2027')
+    expect(value(january, 'Cobertura dos dados')).toBe('Parcial')
+    expect(text(january)).toContain('Parte das faturas dos cartões')
     expect(calls(fetchMock, 'GET', '/monthly-plan/six-months')).toHaveLength(1)
+    expect(query(fetchMock).get('months')).toBe('6')
   })
 
-  it('identifica os meses de maior risco e explica o motivo, sem calcular nada no navegador', async () => {
-    await openSix()
-
-    expect(text(screen.getByRole('region', { name: 'Resumo dos seis meses' }))).toContain('Meses de maior risco: Dezembro de 2026')
-    expect(text(screen.getByRole('region', { name: 'Resumo dos seis meses' }))).toContain('4 mês(es) sem planejamento')
-    const reasons = text(screen.getByRole('region', { name: 'Motivos de risco' }))
-    expect(reasons).toContain('O saldo passa do limite do cheque especial')
-    expect(reasons).toContain('Despesa projetada acima da planejada')
-    expect(reasons).toContain('Cobertura incompleta')
-    expect(text(screen.getByText(/nenhuma receita ou despesa é inventada/))).toContain('O plano é meta')
-    const notes = screen.getAllByRole('note').map(text)
-    expect(notes.some(note => note.includes('não a do planejamento financeiro integral'))).toBe(true)
-    expect(notes.some(note => note.startsWith('Dado parcial. jan/27 · Parte das faturas dos cartões'))).toBe(true) // só o mês afetado
+  it('identifica os meses de maior risco e o que falta planejar, sem inventar receita ou despesa', async () => {
+    await open()
+    expect(text(screen.getByText(/Meses de maior risco/).closest('p'))).toMatch(/^Meses de maior risco: Dezembro de 2026\. Em 2 meses faltam dados/)
+    const period = text(screen.getByText('Planejamento do período').closest('details'))
+    expect(period).toContain('4 mês(es) sem planejamento')
+    expect(period).toContain('nenhuma receita ou despesa é inventada')
+    expect(period).toContain('O plano é meta')
+    expect(screen.getAllByRole('note').some(note => text(note).startsWith('Projeção parcial'))).toBe(true)
   })
 
-  it('compartilha a conta escolhida e consulta a competência inicial informada', async () => {
-    const fetchMock = await openSix()
-
+  it('consulta a conta, a competência inicial e o horizonte escolhidos', async () => {
+    const fetchMock = await open()
     fireEvent.change(screen.getByLabelText('Conta do planejamento'), { target: { value: 'all' } })
-    await waitFor(() => expect(calls(fetchMock, 'GET', '/monthly-plan/six-months').some(([input]) => new URL(String(input), 'http://x').searchParams.get('scope') === 'all')).toBe(true))
-    fireEvent.change(screen.getByLabelText('Competência'), { target: { value: '2027-02' } })
-    await waitFor(() => expect(calls(fetchMock, 'GET', '/monthly-plan/six-months').some(([input]) => new URL(String(input), 'http://x').searchParams.get('from') === '2027-02')).toBe(true))
+    await waitFor(() => expect(query(fetchMock).get('scope')).toBe('all'))
+    fireEvent.change(screen.getByLabelText('Competência inicial'), { target: { value: '2027-02' } })
+    await waitFor(() => expect(query(fetchMock).get('from')).toBe('2027-02'))
+    fireEvent.change(screen.getByLabelText('Horizonte'), { target: { value: '13' } })
+    await waitFor(() => expect(query(fetchMock).get('months')).toBe('13'))
   })
 
   it('cada estado de cobertura tem o rótulo do veredito; sem limite cadastrado diz que faltam dados', async () => {
     const states = [['Covered', 'Low', []], ['CoveredWithCredit', 'Medium', ['UsesOverdraft']], ['Insufficient', 'High', ['BeyondOverdraftLimit']], ['Unavailable', 'Unknown', ['OverdraftLimitNotInformed']]] as const
-    await openSix({ six: { ...sixMonths, months: sixMonths.months.map((month, i) => ({ ...month, risk: states[i % 4][1], riskReasons: [...states[i % 4][2]], coverage: { ...month.coverage, obligationsCoverage: states[i % 4][0], accountName: i === 2 ? 'Conta B' : null } })) } })
-    expect(text(screen.getByRole('row', { name: /Das obrigações cadastradas/ }))).toContain('Compromissos cobertosDepende de créditoInsuficiência projetadaDados insuficientes')
-    expect(text(screen.getByRole('row', { name: /Risco do mês/ }))).toContain('BaixoMédioAltoIndefinido')
-    expect(text(screen.getByRole('region', { name: 'Resumo dos seis meses' }))).toContain('Em 1 mês faltam dados para avaliar o risco')
-    const reasons = text(screen.getByRole('region', { name: 'Motivos de risco' }))
-    expect(reasons).toContain('O saldo passa do limite do cheque especial. Conta: Conta B.')
-    expect(reasons).toContain('cadastre o limite em Contas')
+    await open({ six: { ...sixMonths, months: sixMonths.months.map((month, i) => ({ ...month, risk: states[i % 4][1], riskReasons: [...states[i % 4][2]], coverage: { ...month.coverage, obligationsCoverage: states[i % 4][0], accountName: i === 2 ? 'Conta B' : null } })) } })
+    expect([...document.querySelectorAll('.proj-months__row .monthly-plan__risk')].slice(0, 4).map(text)).toEqual(['Baixo', 'Médio', 'Alto', 'Indefinido'])
+    const labels = ['Outubro de 2026', 'Novembro de 2026', 'Dezembro de 2026', 'Janeiro de 2027'].map(name => value(detail(name), 'Cobertura das obrigações cadastradas'))
+    expect(labels).toEqual(['Compromissos cobertos', 'Depende de crédito', 'Insuficiência projetada', 'Dados insuficientes'])
+    expect(text(detail('Dezembro de 2026'))).toContain('O saldo passa do limite do cheque especial. Conta: Conta B.')
+    expect(text(detail('Janeiro de 2027'))).toContain('cadastre o limite em Contas')
+    expect(text(detail('Outubro de 2026'))).toContain('Nada sinaliza risco neste mês.')
   })
 
   it('sem nenhum risco informa isso claramente', async () => {
-    await openSix({ six: { ...sixMonths, summary: { ...sixMonths.summary, highestRiskMonths: [], monthsWithRisk: 0 }, months: sixMonths.months.map(month => ({ ...month, risk: 'Low' as const, riskReasons: [] })) } })
-
-    expect(text(screen.getByRole('region', { name: 'Resumo dos seis meses' }))).toContain('Nenhum mês com risco alto ou médio identificado')
-    expect(screen.queryByRole('region', { name: 'Motivos de risco' })).toBeNull()
+    await open({ six: { ...sixMonths, summary: { ...sixMonths.summary, highestRiskMonths: [], monthsWithRisk: 0 }, months: sixMonths.months.map(month => ({ ...month, risk: 'Low' as const, riskReasons: [] })) } })
+    expect(screen.getByText('Nenhum mês com risco alto ou médio identificado.')).toBeTruthy()
   })
 })
 

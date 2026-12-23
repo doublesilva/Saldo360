@@ -83,6 +83,15 @@ public sealed partial class MonthlyPlanService
         var facts = WithFoodReserve(months.Select((m, i) => ScenarioFactsFor(m, allCards, allCards.Select(c => PlanActualCalculator.Slice(c.Projection, c.Bills, Key(m.Month))).ToList(),
             budgets[i].CardTarget, budgets[i].TotalExpenses)).ToList(), food, first);
         var ceilings = ProjectionScenarios.Ceilings(facts);
+        var (path, spending) = SpendUpToTargets(projection, facts, ceilings, allCards, today);
+        return (path, spending, ceilings.Where(c => !c.TargetsDefined).Select(c => Key(c.Month)).ToList());
+    }
+
+    /// <summary>O dia a dia do cenário até as metas, com os juros e o IOF do uso a mais do limite: a mesma conta na Visão Geral, no plano de saída e na Projeção.</summary>
+    private static (IReadOnlyList<BalancePathDay> Path, IReadOnlyList<SpendingUpToTarget> Spending) SpendUpToTargets(FinancialCalendarMonthlyProjection projection,
+        IReadOnlyList<ScenarioMonthFacts> facts, IReadOnlyList<CeilingMonth> ceilings,
+        IReadOnlyList<(Saldo360.Application.CreditCards.Projection.CardProjection Projection, IReadOnlyList<Saldo360.Application.Pluggy.PluggyBillFact> Bills)> allCards, DateOnly today)
+    {
         var dues = allCards.SelectMany(c => c.Projection.Invoices).Select(i => i.Due).ToList();
         var accumulated = facts.Select((f, i) => f.Closing - ceilings[i].Closing ?? 0m).ToList();
         var spending = ceilings.Select((c, i) => new SpendingUpToTarget(c.Month, c.OutsideComplement, accumulated[i] - (i == 0 ? 0m : accumulated[i - 1]) - c.OutsideComplement,
@@ -90,7 +99,7 @@ public sealed partial class MonthlyPlanService
             Later(today, dues.Where(due => due.Year == c.Month.Year && due.Month == c.Month.Month).DefaultIfEmpty(c.Month).Min()))).ToList();
         var daily = projection.Daily;
         var charges = daily.OverdraftTerms is { } terms ? new OverdraftChargeProjection.ExtraUse(terms, daily.KnownOverdraftCharges, today, daily.Days[^1].Date) : null;
-        return (OverdraftOutlook.PathUpToTargets(daily.Days, spending, charges, today), spending, ceilings.Where(c => !c.TargetsDefined).Select(c => Key(c.Month)).ToList());
+        return (OverdraftOutlook.PathUpToTargets(daily.Days, spending, charges, today), spending);
     }
 
     private static DateOnly Later(DateOnly a, DateOnly b) => a > b ? a : b;

@@ -5,7 +5,7 @@ Consome `GET monthly-plan/projection` (Entrega 2) sem novas regras no backend e 
 ## O que mudou na interface
 
 - **Planejamento → Projeção financeira** (nova aba principal): competência inicial, horizonte (6, 13, 24, 36), cenário (Atual, Tetos ou comparação) e mês em detalhe. Padrão: competência corrente, 6 meses, comparação.
-- A visão anterior continua em **Seis meses (detalhado)** e os cenários manuais em **Cenários configuráveis**, com aviso de que não são os cenários automáticos Atual e Tetos. O editor de previsão de receita PJ também aparece na nova aba.
+- Desde a FINUX-58, a visão **Seis meses** é um horizonte desta tela (risco, planejado e realizado ficam no detalhe do mês). Os cenários manuais continuam em **Cenários configuráveis**, com aviso de que não são os cenários automáticos Atual e Tetos. O editor de previsão de receita PJ também aparece na nova aba.
 - Indicadores por cenário, gráfico de saldo PF (`pf.closing`, linha de zero, meses sem saldo ficam sem ponto), gráfico de uso do cheque especial (`overdraft.usedEnd`, ponto vazado quando a utilização aumenta), tabela de todos os meses e detalhamento do mês (Receita PJ, Orçamento PF, Fluxo de caixa, Cheque especial).
 - Qualidade dos dados: códigos traduzidos, agrupados por aviso, com as competências e o cenário em que ocorrem. "Projeção parcial" só aparece para avisos que tornam a projeção parcial.
 - **Provisão de alimentação**: valor padrão, categorias por identificador, ajuste por competência e restauração. Nada é gravado ao carregar; depois de salvar a projeção é recarregada.

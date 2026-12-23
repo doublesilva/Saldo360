@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { IncomeForecastSettings, IntegratedMonth, IntegratedProjection } from '../api/monthlyPlan'
+import type { IncomeForecastSettings, IntegratedMonth } from '../api/monthlyPlan'
 import { IncomeForecastEditor } from './IncomeForecastEditor'
-import { IntegratedProjectionView } from './IntegratedProjectionView'
+import { integratedNote, integratedRows } from './integratedRows'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
@@ -21,72 +21,46 @@ const month = (competence: string, over: Partial<IntegratedMonth> = {}): Integra
   complete: false, quality: ['NoCardsRegistered'],
   ...over,
 })
-const projection = (months: IntegratedMonth[] = [month('2026-11'), month('2026-12')]): IntegratedProjection => ({
-  incomeForecastActive: true, pjAccountId: 'pj', pjAccountName: 'Itaú PJ', pfAccountId: 'pf', pfAccountName: 'Itaú PF', recoveryOverPeriod: '-188.49', months,
-})
+const value = (from: IntegratedMonth, label: string) => { const row = integratedRows.find(item => `${item.group} · ${item.label}` === label); if (!row) throw new Error(label); return row.cell(from).replace(/[\u00a0\u202f]/g, ' ') }
 
-describe('IntegratedProjectionView', () => {
+describe('composição das contas PJ e PF no mês', () => {
   it('apresenta receita PJ, disponibilidade, repasse, conta PF e cheque especial vindos do backend', () => {
-    render(<IntegratedProjectionView projection={projection()} />)
-    const table = screen.getByRole('table')
-    const row = (name: RegExp) => text(within(table).getByRole('row', { name }))
-    expect(row(/Receita PJ · Receita esperada/)).toContain('R$ 16.800,00')
-    expect(row(/Receita PJ · Dias faturáveis/)).toContain('21 de 21 úteis')
-    expect(row(/Receita PJ · Recebimento previsto/)).toContain('10/11/2026')
-    expect(row(/Disponibilidade PJ · Reserva de tributos/)).toContain('R$ 1.848,00')
-    expect(row(/Disponibilidade PJ · Disponível para repasse/)).toContain('R$ 13.192,00')
-    expect(row(/Disponibilidade PJ · Repasse sugerido \(não cadastrado\)/)).toContain('R$ 13.192,00')
-    expect(row(/Transferências PJ → PF · Prevista/)).toContain('R$ 3.000,00')
-    expect(row(/Conta PF · Saldo final projetado/)).toContain('-R$ 14.000,00')
-    expect(row(/Cheque especial · Recuperação no mês/)).toContain('-R$ 188,49')
-    expect(row(/Cheque especial · Meta/)).toContain('Meta provisória (calculada, não gravada)')
+    const m = month('2026-11')
+    expect(value(m, 'Receita PJ · Receita esperada (bruta)')).toBe('R$ 16.800,00')
+    expect(value(m, 'Receita PJ · Dias faturáveis')).toBe('21 de 21 úteis')
+    expect(value(m, 'Receita PJ · Recebimento previsto')).toBe('10/11/2026')
+    expect(value(m, 'Disponibilidade PJ · Reserva de tributos')).toBe('R$ 1.848,00')
+    expect(value(m, 'Disponibilidade PJ · Disponível para repasse')).toBe('R$ 13.192,00')
+    expect(value(m, 'Disponibilidade PJ · Repasse sugerido (não cadastrado)')).toBe('R$ 13.192,00')
+    expect(value(m, 'Transferências PJ → PF · Prevista')).toBe('R$ 3.000,00')
+    expect(value(m, 'Conta PF · Saldo final projetado')).toBe('-R$ 14.000,00')
+    expect(value(m, 'Cheque especial · Recuperação no mês')).toBe('-R$ 188,49')
+    expect(value(m, 'Cheque especial · Meta')).toContain('Meta provisória (calculada, não gravada)')
+    expect(value(m, 'Qualidade · Cobertura da projeção')).toBe('Parcial')
   })
 
-  it('projeção parcial é dita como parcial, com as fontes ausentes, e não como fechamento integral', () => {
-    render(<IntegratedProjectionView projection={projection([month('2026-11', { quality: ['NoCardsRegistered', 'IncomeForecastNotConfigured'] })])} />)
-    const missing = screen.getByRole('note')
-    expect(text(missing)).toContain('Dado parcial.')
-    expect(text(missing)).toContain('Nenhum cartão cadastrado')
-    expect(text(missing)).toContain('sem previsão aprovada')
-    expect(text(within(screen.getByRole('table')).getByRole('row', { name: /Qualidade · Cobertura da projeção/ }))).toContain('Parcial')
-  })
-
-  it('projeção completa não mostra aviso de parcial; tributo pago sai da reserva de 11% e aparece junto dela', () => {
-    const complete = month('2026-11', { complete: true, quality: [], pj: { ...month('2026-11').pj, taxObligationRegistered: true, taxReserve: '2112.00', taxPaid: '1990.31', taxRemaining: '121.69' } })
-    render(<IntegratedProjectionView projection={projection([complete])} />)
-    expect(screen.queryByRole('note')).toBeNull()
-    expect(text(within(screen.getByRole('table')).getByRole('row', { name: /Reserva de tributos/ }))).toContain('R$ 2.112,00 (pago/cadastrado R$ 1.990,31)')
-  })
-
-  it('recebimento acima do esperado é informação: não vira dado parcial, sozinho ou junto de outro motivo', () => {
-    const { rerender } = render(<IntegratedProjectionView projection={projection([month('2026-11', { complete: true, quality: ['IncomeReceiptExceedsForecast'] })])} />)
-    expect(screen.queryByRole('note')).toBeNull()
-    rerender(<IntegratedProjectionView projection={projection([month('2026-11', { quality: ['IncomeReceiptExceedsForecast', 'NoCardsRegistered'] })])} />)
-    expect(text(screen.getByRole('note'))).toContain('Nenhum cartão cadastrado')
-    expect(text(screen.getByRole('note'))).not.toContain('acima do esperado')
+  it('tributo pago sai da reserva de 11% e aparece junto dela', () => {
+    const paid = month('2026-11', { complete: true, quality: [], pj: { ...month('2026-11').pj, taxObligationRegistered: true, taxReserve: '2112.00', taxPaid: '1990.31', taxRemaining: '121.69' } })
+    expect(value(paid, 'Disponibilidade PJ · Reserva de tributos')).toBe('R$ 2.112,00 (pago/cadastrado R$ 1.990,31)')
+    expect(value(paid, 'Qualidade · Cobertura da projeção')).toBe('Completa')
   })
 
   it('meta única de cartões: separa realizado, parcelas futuras, projetado, saldo da meta e excesso', () => {
-    const over = month('2026-12', { cards: { ...month('2026-12').cards, target: '2000.00', projected: '3300.00', remaining: '0.00', excessProjected: '1300.00' } })
-    render(<IntegratedProjectionView projection={projection([month('2026-11'), over])} />)
-    const row = (name: RegExp) => text(within(screen.getByRole('table')).getByRole('row', { name }))
-    expect(row(/Meta de cartões · Meta mensal \(todos os cartões\)/)).toContain('R$ 5.000,00')
-    expect(row(/Meta de cartões · Consumo realizado/)).toContain('R$ 1.000,00')
-    expect(row(/Meta de cartões · Parcelas e compras futuras comprometidas/)).toContain('R$ 2.300,00')
-    expect(row(/Meta de cartões · Consumo projetado/)).toContain('R$ 3.300,00')
-    expect(row(/Meta de cartões · Saldo disponível da meta/)).toContain('R$ 1.700,00')
-    expect(row(/Meta de cartões · Acima da meta/)).toContain('R$ 1.300,00')
-    expect(text(screen.getByText(/A meta de cartões é meta de consumo/))).toContain('não é fatura prevista nem débito')
+    const m = month('2026-11'); const over = month('2026-12', { cards: { ...m.cards, target: '2000.00', projected: '3300.00', remaining: '0.00', excessProjected: '1300.00' } })
+    expect(value(m, 'Meta de cartões · Meta mensal (todos os cartões)')).toBe('R$ 5.000,00')
+    expect(value(m, 'Meta de cartões · Consumo realizado (confirmado)')).toBe('R$ 1.000,00')
+    expect(value(m, 'Meta de cartões · Parcelas e compras futuras comprometidas')).toBe('R$ 2.300,00')
+    expect(value(m, 'Meta de cartões · Consumo projetado')).toBe('R$ 3.300,00')
+    expect(value(m, 'Meta de cartões · Saldo disponível da meta')).toBe('R$ 1.700,00')
+    expect(value(over, 'Meta de cartões · Acima da meta')).toBe('R$ 1.300,00')
+    expect(integratedNote).toContain('não é fatura prevista nem débito')
   })
 
   it('sem cartões vinculados o consumo não vira R$ 0,00 nem cobertura completa', () => {
-    const none = month('2026-11', { cards: { ...month('2026-11').cards, applicable: false, state: 'Unavailable', confirmed: '0.00', pendingKnown: '0.00', estimated: '0.00', projected: '0.00', remaining: null, excessProjected: null, reasons: ['NoCards'] } })
-    render(<IntegratedProjectionView projection={projection([none])} />)
-    const table = screen.getByRole('table')
-    expect(text(within(table).getByRole('row', { name: /Meta de cartões · Consumo projetado/ }))).toContain('Sem cartões vinculados')
-    expect(text(within(table).getByRole('row', { name: /Meta de cartões · Consumo projetado/ }))).not.toContain('R$ 0,00')
-    expect(text(within(table).getByRole('row', { name: /Meta de cartões · Meta mensal/ }))).toContain('R$ 5.000,00')
-    expect(text(within(table).getByRole('row', { name: /Qualidade · Cobertura da projeção/ }))).toContain('Parcial')
+    const none = month('2026-11', { cards: { ...month('2026-11').cards, applicable: false, state: 'Unavailable', confirmed: '0.00', pendingKnown: '0.00', estimated: '0.00', projected: '0.00', remaining: null, excessProjected: null, reasons: ['NoCardsRegistered'] } })
+    expect(value(none, 'Meta de cartões · Consumo projetado')).toBe('Sem cartões vinculados')
+    expect(value(none, 'Meta de cartões · Meta mensal (todos os cartões)')).toBe('R$ 5.000,00')
+    expect(value(none, 'Qualidade · Cobertura da projeção')).toBe('Parcial')
   })
 })
 

@@ -79,15 +79,15 @@ describe('rotas — a tela e os filtros ficam na URL', () => {
   it('recuperação: aba, competência e conta do link são restauradas e continuam na URL', async () => {
     mockApi(); open(`/planejamento?aba=seis-meses&competencia=2026-11&conta=${ACCOUNT}&recuperacao=1`)
     render(<PersonalFinance />)
-    await waitFor(() => expect(screen.getByRole('tab', { name: /Seis meses/ }).getAttribute('aria-selected')).toBe('true'))
-    expect((screen.getByLabelText('Competência') as HTMLInputElement).value).toBe('2026-11')
-    expect(path()).toBe(`/planejamento?aba=seis-meses&competencia=2026-11&conta=${ACCOUNT}&recuperacao=1`)
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Projeção financeira/ }).getAttribute('aria-selected')).toBe('true'))
+    expect((screen.getByLabelText('Competência inicial') as HTMLInputElement).value).toBe('2026-11')
+    expect(path()).toBe(`/planejamento?aba=projecao&competencia=2026-11&conta=${ACCOUNT}&recuperacao=1`)
   })
 
   it('menu por pergunta: abas do Planejamento abrem pelo destino, mantêm o recorte e o endereço antigo continua valendo', async () => {
     mockApi(); open(`/planejamento?aba=seis-meses&competencia=2026-11&conta=${ACCOUNT}`)
     render(<PersonalFinance />)
-    await waitFor(() => expect(screen.getByRole('tab', { name: /Seis meses/ }).getAttribute('aria-selected')).toBe('true'))
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Projeção financeira/ }).getAttribute('aria-selected')).toBe('true'))
     expect(screen.getByRole('button', { name: 'Área Futuro' }).getAttribute('aria-current')).toBe('location')
     fireEvent.click(screen.getByRole('button', { name: /Cenários/ }))
     await waitFor(() => expect(screen.getByRole('tab', { name: /Cenários/ }).getAttribute('aria-selected')).toBe('true'))

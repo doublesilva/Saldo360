@@ -176,7 +176,7 @@ function overdraftItems(plan: PriorityInput['plan'], competence: string): Priori
     else if (isPositiveAmount(account.projectedUsedAtEnd)) projected.push(account)
     else if (plan.periodKind === 'Current' && !observed) unobserved.push(account)
   }
-  const recovery = (account: (typeof used)[number]): PriorityAction => ({ label: 'Ver recuperação', to: { section: 'planning', context: { planningTab: 'six', competence, recoveryScope: { kind: 'account', accountId: account.accountId } } } })
+  const recovery = (account: (typeof used)[number]): PriorityAction => ({ label: 'Ver recuperação', to: { section: 'planning', context: { planningTab: 'projection', competence, recoveryScope: { kind: 'account', accountId: account.accountId } } } })
   const named = (accounts: typeof used) => accounts.length === 1 ? accounts[0].name : `${accounts.length} contas`
   const names = (accounts: typeof used) => accounts.map(a => a.name).join(', ')
   const items: PriorityItem[] = []

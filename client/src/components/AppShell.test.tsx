@@ -57,7 +57,7 @@ it('organiza o menu em nove destinos por pergunta e abre só o destino atual', (
   expect(navigate).toHaveBeenLastCalledWith('calendar')
   fireEvent.click(within(nav).getByRole('button', { name: 'Área Futuro' }))
   expect(navigate).toHaveBeenCalledTimes(1)
-  expect(destinations(nav)).toEqual(['Projeção', 'Seis meses', 'Cenários'])
+  expect(destinations(nav)).toEqual(['Projeção', 'Cenários'])
   fireEvent.click(within(nav).getByRole('button', { name: /Projeção/ }))
   expect(navigate).toHaveBeenLastCalledWith('planning:projection')
   expect(within(nav).queryByRole('button', { name: /Relatórios/ })).toBeNull()
@@ -72,16 +72,16 @@ it('nenhuma tela fica sem acesso: toda seção e toda aba do Planejamento têm u
     reachable.push(...destinations(nav).map(label => label ?? ''))
   }
   expect(reachable.sort()).toEqual(['Agenda', 'Automação', 'Cartões', 'Categorias', 'Cenários', 'Configurações', 'Contas', 'Dias úteis', 'Dívidas', 'Início', 'Lançamentos', 'Objetivos', 'Orçamento',
-    'Plano mensal', 'Previsões', 'Projeção', 'Recorrências', 'Seis meses', 'Transferências'])
+    'Plano mensal', 'Previsões', 'Projeção', 'Recorrências', 'Transferências'])
 })
 
 it('mostra a aba do Planejamento no destino a que pertence', () => {
-  const view = render(<AppShell section="planning" planningTab="six" onNavigate={vi.fn()} workspaceName="Personal">Body</AppShell>)
+  const view = render(<AppShell section="planning" planningTab="projection" onNavigate={vi.fn()} workspaceName="Personal">Body</AppShell>)
   const nav = () => screen.getByRole('navigation', { name: 'Navegação do orçamento pessoal' })
-  expect(screen.getByRole('heading', { level: 1, name: 'Seis meses' })).toBeTruthy()
-  expect(screen.getByText(/Detalhe de seis meses/)).toBeTruthy() // a ajuda fala da aba aberta, não do plano mensal
+  expect(screen.getByRole('heading', { level: 1, name: 'Projeção' })).toBeTruthy()
+  expect(screen.getByText(/Veja o saldo de cada mês/)).toBeTruthy() // a ajuda fala da aba aberta, não do plano mensal
   expect(within(nav()).getByRole('button', { name: 'Área Futuro' }).getAttribute('aria-current')).toBe('location')
-  expect(within(nav()).getByRole('button', { name: /Seis meses/ }).getAttribute('aria-current')).toBe('page')
+  expect(within(nav()).getByRole('button', { name: /Projeção/ }).getAttribute('aria-current')).toBe('page')
   view.rerender(<AppShell section="planning" onNavigate={vi.fn()} workspaceName="Personal">Body</AppShell>)
   expect(within(nav()).getByRole('button', { name: 'Área Orçamento' }).getAttribute('aria-current')).toBe('location')
   expect(within(nav()).getByRole('button', { name: /Plano mensal/ }).getAttribute('aria-current')).toBe('page')
@@ -188,7 +188,7 @@ it('na barra inferior, "Mais" fica marcado nos destinos sem atalho e abre o menu
   const bar = screen.getByRole('navigation', { name: 'Atalhos da navegação' })
   expect(within(bar).getAllByRole('button').filter(button => button.getAttribute('aria-current') === 'location').map(button => button.textContent)).toEqual(['Mais'])
   fireEvent.click(within(bar).getByRole('button', { name: 'Mais' }))
-  expect(destinations(screen.getByRole('navigation', { name: 'Navegação do orçamento pessoal' }))).toEqual(['Projeção', 'Seis meses', 'Cenários'])
+  expect(destinations(screen.getByRole('navigation', { name: 'Navegação do orçamento pessoal' }))).toEqual(['Projeção', 'Cenários'])
 })
 
 it('na barra inferior, Transferências marca o atalho Lançamentos e o plano mensal marca Orçamento', () => {

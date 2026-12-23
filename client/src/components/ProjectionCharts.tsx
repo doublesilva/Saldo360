@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import type { ProjectionMonth, ProjectionScenario } from '../api/projection'
+import type { ProjectionScenarioName } from '../api/projection'
 import { formatMonthYear } from '../dates'
 import { money } from './monthlyPlanText'
 import { shortMonth } from './overview/overviewText'
@@ -7,7 +7,8 @@ import { scenarioLabels } from './projectionText'
 
 const W = 640, H = 240, PAD = { left: 12, right: 12, top: 14, bottom: 30 }
 
-type Point = { index: number; value: number | null; month: ProjectionMonth }
+export type ChartMonth = { competence: string; pf: { closing: string | null } }
+type Point = { index: number; value: number | null; month: ChartMonth }
 
 /** Pixels de tela por unidade do desenho. O SVG escala com a tela (pela largura ou, no limite de altura, pela altura); o texto dentro dele não pode: a escala real deixa os rótulos com 12 px e os espaça para não se sobreporem. */
 function useDrawingScale() {
@@ -50,10 +51,10 @@ function segmentsOf(points: Point[], x: (index: number) => number, y: (value: nu
 }
 
 /**
- * Evolução do saldo PF no fechamento de cada mês (`pf.closing`), no cenário escolhido, com a referência em zero: abaixo dela, a conta usa o cheque especial.
+ * Evolução do saldo no fechamento de cada mês (`pf.closing`), no cenário escolhido, com a referência em zero: abaixo dela, a conta usa o cheque especial.
  * Tocar no desenho abre o mês; quem usa teclado ou leitor de tela tem a mesma escolha na tabela logo abaixo.
  */
-export function BalanceChart({ scenario, selected, onSelect }: { scenario: ProjectionScenario; selected: string | null; onSelect: (competence: string) => void }) {
+export function BalanceChart({ scenario, title = 'Saldo PF no fim de cada mês', selected, onSelect }: { scenario: { name: ProjectionScenarioName; months: ChartMonth[] }; title?: string; selected: string | null; onSelect: (competence: string) => void }) {
   const months = scenario.months
   const count = months.length
   const points = months.map((month, index): Point => ({ index, value: numeric(month.pf.closing), month }))
@@ -64,7 +65,7 @@ export function BalanceChart({ scenario, selected, onSelect }: { scenario: Proje
   const step = Math.max(1, Math.ceil(count / (pixelsPerUnit === null ? 8 : Math.max(2, Math.floor((W * pixelsPerUnit) / LABEL_WIDTH)))))
   const unit = { '--proj-unit': pixelsPerUnit === null ? 1 : 1 / pixelsPerUnit } as CSSProperties
   const selectedIndex = months.findIndex(month => month.competence === selected)
-  const title = 'Saldo PF no fim de cada mês', description = 'Abaixo de zero, a conta usa o cheque especial.'
+  const description = 'Abaixo de zero, a conta usa o cheque especial.'
   return <figure className="proj-chart">
     <figcaption><strong>{title}</strong><span className="meta">{description}</span></figcaption>
     <svg ref={svg} style={unit} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title}, ${scenarioLabels[scenario.name]}. ${description} Os valores estão na tabela abaixo.`} preserveAspectRatio="xMidYMid meet">

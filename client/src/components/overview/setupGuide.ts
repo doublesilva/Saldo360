@@ -124,8 +124,8 @@ function projectionStep({ projection, competence, scope }: SetupInput): SetupSte
   const plan = projection.data
   const where = `${monthTitle(competence)} · ${scopeLabel(plan.scope)}`
   const month = plan.months.find(m => m.competence === competence) ?? plan.months[0]
-  // Destino: Seis meses (detalhado), que aplica a mesma competência e o mesmo escopo.
-  const open: SetupAction = { label: 'Ver projeção', to: { section: 'planning', context: { planningTab: 'six', competence, recoveryScope: scope } } }
+  // Destino: a Projeção, que aplica a mesma competência e o mesmo escopo.
+  const open: SetupAction = { label: 'Ver projeção', to: { section: 'planning', context: { planningTab: 'projection', competence, recoveryScope: scope } } }
   if (!month || (!month.coverage.dataComplete && month.closingBalance === null && month.minimumProjectedBalance === null)) {
     return { ...base, state: 'unavailable', stateLabel: 'Projeção indisponível', actions: [], detail: `${where}: os dados atuais não permitem projetar este recorte.` }
   }

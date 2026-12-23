@@ -13,6 +13,7 @@ export type ProjectionHorizon = (typeof PROJECTION_HORIZONS)[number]
 export interface ProjectionPf {
   opening: string | null; entries: string; outsideCardsExpenses: string; outsideCardsComplement: string; cardConsumption: string; cardConsumptionComplement: string
   cardPaymentsInCash: string; transfersIn: string; result: string | null; closing: string | null
+  /** Juros e IOF do uso a mais do limite que não couberam na meta fora dos cartões. */ extraOverdraftCharges?: string
 }
 export interface ProjectionBudget {
   cardTarget: string | null; cardProjected: string; cardMargin: string | null; cardExcess: string | null

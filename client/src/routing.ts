@@ -19,7 +19,9 @@ const sectionByPath = new Map<string, RouteSection>((Object.entries(sectionPaths
 /** Endereços antigos, mantidos para links salvos: abrem a tela de hoje e a URL passa ao endereço atual. */
 const legacyPaths = new Map<string, RouteSection>([['/metas', 'goals'], ['/previsoes', 'planned'], ['/recorrencias', 'recurrences'], ['/dividas', 'debts']])
 
-export const planningTabParams = { monthly: 'plano-mensal', projection: 'projecao', six: 'seis-meses', calendar: 'dias-uteis', scenarios: 'cenarios' } as const
+export const planningTabParams = { monthly: 'plano-mensal', projection: 'projecao', calendar: 'dias-uteis', scenarios: 'cenarios' } as const
+/** Aba antiga que virou horizonte da Projeção (FINUX-58): o link salvo continua valendo. */
+const LEGACY_SIX_MONTHS = 'seis-meses'
 export type PlanningTabKey = keyof typeof planningTabParams
 
 const COMPETENCE = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -47,6 +49,8 @@ export interface AppRoute {
 export function parseRoute(location: { pathname: string; search: string }): AppRoute {
   const path = location.pathname.length > 1 ? location.pathname.replace(/\/+$/, '') : location.pathname
   const raw = new URLSearchParams(location.search)
+  const legacyTab = raw.get('aba') === LEGACY_SIX_MONTHS
+  if (legacyTab) raw.set('aba', planningTabParams.projection)
   const commitmentTab = path === COMMITMENTS_PATH ? raw.get('aba') : null
   const commitment = (Object.entries(commitmentTabParams) as [CommitmentSection, string][]).find(([, param]) => param === commitmentTab)?.[0]
   const legacy = legacyPaths.get(path)
@@ -80,7 +84,7 @@ export function parseRoute(location: { pathname: string; search: string }): AppR
   }
   // Endereço desconhecido: os parâmetros não têm a quem se aplicar, então a Visão Geral abre com o padrão.
   if (!section) for (const name of [...params.keys()]) params.delete(name)
-  return { section: section ?? 'overview', params, problems, ...(legacy ? { legacy: true } as const : {}) }
+  return { section: section ?? 'overview', params, problems, ...(legacy || (legacyTab && section === 'planning') ? { legacy: true } as const : {}) }
 }
 
 export function routeUrl(section: RouteSection, params?: URLSearchParams): string {

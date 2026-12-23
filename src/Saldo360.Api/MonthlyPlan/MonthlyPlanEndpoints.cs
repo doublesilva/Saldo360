@@ -72,8 +72,8 @@ public static class MonthlyPlanEndpoints
     private static Task<IResult> Get(Guid workspaceId, string? competence, string? scope, Guid? accountId, CurrentUser user, MonthlyPlanService service, CancellationToken ct) =>
         Run(user, ct, id => service.GetAsync(workspaceId, id, competence, scope, accountId, ct));
 
-    private static Task<IResult> SixMonths(Guid workspaceId, string? from, string? scope, Guid? accountId, CurrentUser user, MonthlyPlanService service, CancellationToken ct) =>
-        Run(user, ct, id => service.SixMonthsAsync(workspaceId, id, from, scope, accountId, ct));
+    private static Task<IResult> SixMonths(Guid workspaceId, string? from, string? scope, Guid? accountId, int? months, CurrentUser user, MonthlyPlanService service, CancellationToken ct) =>
+        Run(user, ct, id => service.SixMonthsAsync(workspaceId, id, from, scope, accountId, ct, months));
 
     private static async Task<IResult> Simulate(Guid workspaceId, string? from, string? scope, Guid? accountId, FinancialSimulationInput input,
         CurrentUser user, MonthlyPlanService service, CancellationToken ct)

@@ -17,7 +17,7 @@ const navigationGroups = [
   { id: 'money', label: 'Contas e cartões', items: [['accounts', 'Contas'], ['cards', 'Cartões']] },
   { id: 'budget', label: 'Orçamento', items: [['budgets', 'Orçamento'], ['planning:monthly', 'Plano mensal']] },
   { id: 'commitments', label: 'Compromissos', items: [['planned', 'Previsões'], ['recurrences', 'Recorrências'], ['debts', 'Dívidas']] },
-  { id: 'future', label: 'Futuro', items: [['planning:projection', 'Projeção'], ['planning:six', 'Seis meses'], ['planning:scenarios', 'Cenários']] },
+  { id: 'future', label: 'Futuro', items: [['planning:projection', 'Projeção'], ['planning:scenarios', 'Cenários']] },
   { id: 'goals', label: 'Objetivos', items: [['goals', 'Objetivos']] },
   { id: 'adjustments', label: 'Ajustes', items: [['categories', 'Categorias'], ['planning:calendar', 'Dias úteis'], ['settings', 'Configurações']] },
 ] as const

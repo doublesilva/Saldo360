@@ -31,10 +31,8 @@
 .monthly-plan__table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .monthly-plan__table th, .monthly-plan__table td { padding: .5rem .65rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); overflow-wrap: break-word; }
 .monthly-plan__table td { font-variant-numeric: tabular-nums; }
-.monthly-plan__table:not(.monthly-plan__table--months) th[scope="col"] { white-space: nowrap; }
+.monthly-plan__table th[scope="col"] { white-space: nowrap; }
 .monthly-plan__table th small, .monthly-plan__table td small { display: block; color: var(--muted); font-weight: 400; }
-.monthly-plan__table--months th[scope="row"] { position: sticky; left: 0; background: var(--surface); min-width: 11rem; }
-.monthly-plan__table--months td { min-width: 8.5rem; }
 .monthly-plan__row-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
 .monthly-plan__row-actions button { min-height: 2.25rem; }
 .monthly-plan__warn { color: var(--fail); }
@@ -46,22 +44,23 @@
 .monthly-plan__days-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
 .monthly-plan__days-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .75rem; overflow-wrap: anywhere; }
 @media (max-width: 40rem) {
-  .monthly-plan__table:not(.monthly-plan__table--months) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
-  .monthly-plan__table:not(.monthly-plan__table--months), .monthly-plan__table:not(.monthly-plan__table--months) tbody, .monthly-plan__table:not(.monthly-plan__table--months) tr { display: block; }
-  .monthly-plan__table:not(.monthly-plan__table--months) tr { padding: .6rem .75rem; border-bottom: 1px solid var(--border); }
-  .monthly-plan__table:not(.monthly-plan__table--months) th, .monthly-plan__table:not(.monthly-plan__table--months) td { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem .75rem; border: 0; padding: .2rem 0; }
-  .monthly-plan__table:not(.monthly-plan__table--months) [data-label]::before { content: attr(data-label); color: var(--muted); font-size: .8rem; font-weight: 400; }
+  .monthly-plan__table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  .monthly-plan__table, .monthly-plan__table tbody, .monthly-plan__table tr { display: block; }
+  .monthly-plan__table tr { padding: .6rem .75rem; border-bottom: 1px solid var(--border); }
+  .monthly-plan__table th, .monthly-plan__table td { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem .75rem; border: 0; padding: .2rem 0; }
+  .monthly-plan__table [data-label]::before { content: attr(data-label); color: var(--muted); font-size: .8rem; font-weight: 400; }
   .planning-hub__filters label { width: 100%; }
 }
 
 /* Entrega 3: Projeção financeira. Cenário Atual = linha cheia; Tetos = tracejada (a cor nunca é a única diferença). Sem rolagem horizontal da página:
    gráficos escalam pela largura (viewBox) e a tabela de meses rola dentro do próprio contêiner. */
 .proj { --proj-current: var(--accent); --proj-ceilings: var(--series-3); --proj-warn: var(--warning); }
-.proj-filters { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--space-3); align-items: end; max-width: 60rem; }
+.proj-filters { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--space-3); align-items: end; max-width: 72rem; }
 .proj-filters > label { display: grid; gap: var(--space-1); min-width: 0; font-size: .85rem; color: var(--muted); }
 .proj-filters :is(input, select) { width: 100%; min-width: 0; min-height: var(--control-height); box-sizing: border-box; }
 .proj-filters > .segmented { grid-column: 1 / -1; justify-self: start; }
-@media (min-width: 60rem) { .proj-filters { grid-template-columns: repeat(2, minmax(0, 14rem)) auto; } .proj-filters > .segmented { grid-column: auto; } }
+.proj-filters > label:has([aria-label="Conta do planejamento"]) { grid-column: 1 / -1; }
+@media (min-width: 60rem) { .proj-filters { grid-template-columns: repeat(2, minmax(0, 12rem)) minmax(0, 18rem) auto; } .proj-filters > label:has([aria-label="Conta do planejamento"]) { grid-column: auto; } .proj-filters > .segmented { grid-column: auto; } }
 @media (max-width: 40rem) { .proj-filters > .segmented { justify-self: stretch; } }
 .proj-body { display: grid; gap: var(--space-3); min-width: 0; }
 .proj-body > * { min-width: 0; margin: 0; }
@@ -84,6 +83,7 @@
 .proj-series--Ceilings circle { fill: var(--proj-ceilings); stroke: var(--proj-ceilings); }
 .proj-months { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
 .proj-months > :is(thead, tbody) > tr > :is(th, td) { padding: 0 var(--space-2); text-align: right; border-bottom: 1px solid var(--border); }
+.proj-months__row > td { white-space: nowrap; }
 .proj-months > :is(thead, tbody) > tr > th:first-child { padding-left: 0; text-align: left; }
 .proj-months > thead th { padding-block: var(--space-2); color: var(--muted); font-size: .85rem; }
 .proj-months__row button { display: flex; align-items: center; gap: var(--space-2); min-width: 100%; min-height: var(--control-height); padding: 0 var(--space-1); border: 0; background: transparent; color: var(--accent); font-weight: 600; text-align: left; white-space: nowrap; }
@@ -92,6 +92,8 @@
 .proj-months > tbody > .proj-months__detail > td { padding: var(--space-3) 0; text-align: left; }
 .proj-detail { display: grid; gap: var(--space-2); padding-left: var(--space-3); border-left: 3px solid var(--accent); }
 .proj-detail p { margin: 0; }
+.proj-risk { display: flex; align-items: baseline; gap: var(--space-2); }
+.proj-risk > .monthly-plan__risk { flex: none; }
 .proj-detail summary, .proj-block > summary, .proj-food__choice > summary { min-height: var(--control-height); padding-block: var(--space-3); box-sizing: border-box; cursor: pointer; font-weight: 600; }
 .proj-rows { display: grid; gap: var(--space-1); max-width: 40rem; margin: 0; }
 .proj-rows > div { display: flex; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-1); }

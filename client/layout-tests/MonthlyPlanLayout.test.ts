@@ -24,13 +24,13 @@ describe('Responsividade e contrato visual do planejamento mensal', () => {
     for (const label of ['Grupo ou categoria', 'Meta', 'Consumo', 'Projetado', 'Situação', 'Descrição', 'Vigente', 'Ações']) expect(view).toContain(`data-label="${label}"`)
   })
 
-  it('mantém a tabela de seis meses legível: primeira coluna fixa e células com largura mínima', () => {
-    expect(css).toMatch(/\.monthly-plan__table--months th\[scope="row"\]\s*\{[^}]*position:\s*sticky/)
-    expect(css).toMatch(/\.monthly-plan__table--months td\s*\{[^}]*min-width/)
+  it('a projeção cabe no celular: as colunas de apoio saem da tabela e ficam no detalhe do mês', () => {
+    expect(css).toMatch(/@media \(max-width: 40rem\) \{ \.proj-months__wide \{ display: none/)
+    expect(css).not.toContain('monthly-plan__table--months') // sem tabela larga de rolagem lateral
   })
 
   it('não implementa cálculo financeiro no navegador: nenhuma soma, arredondamento ou ponto flutuante nos componentes do módulo', () => {
-    for (const file of ['MonthlyPlanView.tsx', 'MonthlyPlanForms.tsx', 'SixMonthPlanView.tsx', 'IntegratedProjectionView.tsx', 'IncomeForecastEditor.tsx', 'WorkingCalendarView.tsx', 'PlanningHub.tsx', 'monthlyPlanText.ts', '../api/monthlyPlan.ts']) {
+    for (const file of ['MonthlyPlanView.tsx', 'MonthlyPlanForms.tsx', 'FinancialProjectionView.tsx', 'ProjectionPanels.tsx', 'integratedRows.ts', 'IncomeForecastEditor.tsx', 'WorkingCalendarView.tsx', 'PlanningHub.tsx', 'monthlyPlanText.ts', '../api/monthlyPlan.ts']) {
       expect(read(file.startsWith('..') ? file.slice(3) : `components/${file}`), file).not.toMatch(/parseFloat|toFixed|Math\.(round|floor|ceil)|\.reduce\(/)
     }
   })

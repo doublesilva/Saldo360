@@ -2,6 +2,7 @@ using Saldo360.Application.Dashboard.PlanActual;
 using Saldo360.Application.Accounts;
 using Saldo360.Application.Calendar;
 using Saldo360.Application.CreditCards.Projection;
+using Saldo360.Domain.Accounts;
 using Saldo360.Domain.Planning;
 
 namespace Saldo360.Application.MonthlyPlan;
@@ -11,20 +12,28 @@ public sealed partial class MonthlyPlanService
     // ---- Seis meses ------------------------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// O mês selecionado e os cinco seguintes: planejado (plano mensal), projetado e realizado, na MESMA base de cada mês do Dashboard. Receitas e despesas
+    /// O mês selecionado e os seguintes (seis no total, ou <paramref name="count"/>, até 36 meses desde o mês corrente): planejado (plano mensal), projetado e realizado, na MESMA base de cada mês do Dashboard. Receitas e despesas
     /// realizadas e pendentes vêm da projeção mensal da Agenda (T07.5); o consumo dos cartões, da projeção T09.4. Nada é gravado e nenhuma receita ou despesa é
     /// inventada para meses vazios: mês futuro sem compromissos conhecidos mostra projetado zero.
     /// Todos os blocos leem o mesmo instante do banco: as projeções da conta, da PJ e da PF repetem saldos, cartões e receita prevista.
     /// </summary>
-    public Task<MonthlyPlanResult<SixMonthPlanDto>> SixMonthsAsync(Guid workspaceId, Guid userId, string? from, string? scope, Guid? accountId, CancellationToken ct) =>
-        consistentReads.RunAsync(() => LoadSixMonthsAsync(workspaceId, userId, from, scope, accountId, ct), ct);
+    public Task<MonthlyPlanResult<SixMonthPlanDto>> SixMonthsAsync(Guid workspaceId, Guid userId, string? from, string? scope, Guid? accountId, CancellationToken ct, int? count = null) =>
+        consistentReads.RunAsync(() => LoadSixMonthsAsync(workspaceId, userId, from, scope, accountId, count, ct), ct);
 
-    private async Task<MonthlyPlanResult<SixMonthPlanDto>> LoadSixMonthsAsync(Guid workspaceId, Guid userId, string? from, string? scope, Guid? accountId, CancellationToken ct)
+    private async Task<MonthlyPlanResult<SixMonthPlanDto>> LoadSixMonthsAsync(Guid workspaceId, Guid userId, string? from, string? scope, Guid? accountId, int? count, CancellationToken ct)
     {
         if (!await IsParticipantAsync(workspaceId, userId, ct)) return MonthlyPlanResult<SixMonthPlanDto>.NotFound;
         var today = Today;
         var first = new DateOnly(today.Year, today.Month, 1);
         if (!string.IsNullOrWhiteSpace(from) && !TryMonth(from, out first)) return MonthlyPlanResult<SixMonthPlanDto>.Invalid("from", "Use uma competência válida no formato yyyy-MM.");
+        var monthCount = 6;
+        if (count is { } asked)
+        {
+            if (asked is < 1 or > MaxProjectionMonths) return MonthlyPlanResult<SixMonthPlanDto>.Invalid("months", $"A quantidade de meses deve estar entre 1 e {MaxProjectionMonths}.");
+            var ahead = Math.Max(0, (first.Year - today.Year) * 12 + first.Month - today.Month);
+            if (ahead >= MaxProjectionMonths) return MonthlyPlanResult<SixMonthPlanDto>.Invalid("from", $"A projeção alcança {MaxProjectionMonths} meses a partir do mês corrente.");
+            monthCount = Math.Min(asked, MaxProjectionMonths - ahead);
+        }
         var requested = string.IsNullOrWhiteSpace(scope) ? PlanActualScopes.Primary : scope.Trim().ToLowerInvariant();
         if (requested is not (PlanActualScopes.Primary or PlanActualScopes.All or PlanActualScopes.Account)) return MonthlyPlanResult<SixMonthPlanDto>.Invalid("scope", "Use primary, all ou account.");
 
@@ -41,8 +50,8 @@ public sealed partial class MonthlyPlanService
         var kind = selected is null ? PlanActualScopes.All : requested == PlanActualScopes.Primary ? PlanActualScopes.Primary : PlanActualScopes.Account;
         IReadOnlyList<Guid>? scopeIds = selected is null ? null : [selected.Id];
 
-        var last = first.AddMonths(5);
-        var projection = await monthlyProjection.GetAsync(workspaceId, userId, new(first, 6, selected?.Id), ct, today);
+        var last = first.AddMonths(monthCount - 1);
+        var projection = await monthlyProjection.GetAsync(workspaceId, userId, new(first, monthCount, selected?.Id), ct, today);
         if (projection.NotFound || projection.Projection is null) return projection.Errors is { } errors ? MonthlyPlanResult<SixMonthPlanDto>.Invalid(errors) : MonthlyPlanResult<SixMonthPlanDto>.NotFound;
         var allCards = await cardProjection.ComputeWithBillsAsync(workspaceId, today, ct);
         var cards = allCards.Where(c => selected is null || c.Projection.Card.PayerAccountId == selected.Id).ToList();
@@ -55,7 +64,7 @@ public sealed partial class MonthlyPlanService
         var byAccount = new Dictionary<Guid, FinancialCalendarMonthlyProjection>();
         if (selected is not null) byAccount[selected.Id] = projection.Projection;
         else foreach (var account in all.Where(a => a.IsActive))
-            if ((await monthlyProjection.GetAsync(workspaceId, userId, new(first, 6, account.Id), ct, today)).Projection is { } own) byAccount[account.Id] = own;
+            if ((await monthlyProjection.GetAsync(workspaceId, userId, new(first, monthCount, account.Id), ct, today)).Projection is { } own) byAccount[account.Id] = own;
         var judged = (selected is not null ? [selected] : all.Where(a => byAccount.ContainsKey(a.Id))).ToList();
 
         var months = new List<PlanMonthDto>(); var minimums = new Dictionary<string, decimal?>();
@@ -104,7 +113,9 @@ public sealed partial class MonthlyPlanService
                 m.FirstNegativeProjectedDate, m.Status, risk, riskReasons,
                 new(complete, coverage.State, reasons, MonthlyPlanCalculator.Cents(m.PendingBankAmbiguous),
                     selected is null && coverage.Reason is not null ? coverage.AccountName : null),
-                MonthlyPlanCalculator.Cents(m.PendingDebtExpense), MonthlyPlanCalculator.Cents(m.PendingOrdinaryExpense)));
+                MonthlyPlanCalculator.Cents(m.PendingDebtExpense), MonthlyPlanCalculator.Cents(m.PendingOrdinaryExpense),
+                m.ClosingBalance is { } closing && m.OpeningBalance is { } opening ? MonthlyPlanCalculator.Cents(closing - opening) : null,
+                selected is not null && m.ClosingBalance is { } end ? MonthlyPlanCalculator.Cents(OverdraftUse.Used(end)) : null));
         }
 
         // Só o pior nível presente: um mês que cabe no limite não aparece ao lado do que passa dele.

@@ -124,7 +124,7 @@ it('mostra o cheque especial entre as ações ao lado do resumo e abre a recuper
   fireEvent.click(within(item).getByRole('button', { name: /Ver recuperação$/ }))
   expect(navigations.at(-1)).toEqual({
     section: 'planning',
-    context: { planningTab: 'six', competence: '2026-10', recoveryScope: { kind: 'account', accountId: 'a1' } },
+    context: { planningTab: 'projection', competence: '2026-10', recoveryScope: { kind: 'account', accountId: 'a1' } },
   })
 })
 
@@ -1182,7 +1182,7 @@ describe('Visão Geral — faixa de indicadores', () => {
     expect(text(exit)).toContain('Saída prevista do cheque especial, considerando só o já conhecido')
     expect(calls).toContain('/api/financial-workspaces/w/monthly-plan/overdraft-outlook?accountId=pf')
     fireEvent.click(within(exit).getByRole('button', { name: /Ver recuperação/ }))
-    expect(navigations.at(-1)).toEqual({ section: 'planning', context: { planningTab: 'six', competence: '2026-10', recoveryScope: { kind: 'account', accountId: 'pf' } } })
+    expect(navigations.at(-1)).toEqual({ section: 'planning', context: { planningTab: 'projection', competence: '2026-10', recoveryScope: { kind: 'account', accountId: 'pf' } } })
   })
 
   const range = () => outlook({ known: { exitMonth: '2027-05', deepestMonth: '2026-11', deepestUsed: '1500.00' }, targets: { exitMonth: '2027-08', deepestMonth: '2027-01', deepestUsed: '2300.00' },

@@ -13,7 +13,8 @@ public sealed record ScenarioMonthFacts(
 /// <summary>Resultado do cenário Tetos de um mês: complementos, excessos e o saldo acumulado após o efeito de caixa dos complementos.</summary>
 public sealed record CeilingMonth(
     DateOnly Month, decimal? Opening, decimal? Closing, decimal? OutsideTarget, decimal OutsideComplement, decimal OutsideExcess, decimal CardComplement, decimal CardExcess,
-    decimal CashComplementInMonth, bool TargetsDefined, decimal? CurrentOpening = null, decimal? CurrentClosing = null);
+    decimal CashComplementInMonth, bool TargetsDefined, decimal? CurrentOpening = null, decimal? CurrentClosing = null,
+    decimal ExtraCharges = 0m);
 
 /// <summary>Uso do limite de cheque especial (T10.4): <c>usado = max(0, −saldo)</c>. Recuperação é a redução do uso e pode ser negativa; o saldo positivo é mostrado à parte.</summary>
 public sealed record OverdraftView(decimal UsedStart, decimal UsedEnd, decimal? Available, decimal MonthlyRecovery, decimal CumulativeRecovery, decimal PositiveBalance);
@@ -73,6 +74,24 @@ public static class ProjectionScenarios
             var currentOpening = previousCurrent ?? c.Facts.Opening;
             result.Add(new(c.Facts.Month, opening, closing, c.OutsideTarget, c.OutsideComplement, c.OutsideExcess, c.CardComplement, c.CardExcess, cash[c.Facts.Month], c.Defined, currentOpening, current));
             previousClosing = closing; previousCurrent = current;
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// O cenário Tetos com os juros e o IOF do uso a mais do limite: o fechamento de cada mês passa a ser o do dia a dia (<see cref="OverdraftOutlook.PathUpToTargets"/>). Os encargos ocupam
+    /// primeiro o que resta da meta fora dos cartões; <c>ExtraCharges</c> é só o que passou dela no mês, e conta como excesso.
+    /// </summary>
+    public static IReadOnlyList<CeilingMonth> WithExtraCharges(IReadOnlyList<CeilingMonth> months, IReadOnlyList<BalancePathDay> path)
+    {
+        var closings = path.GroupBy(d => new DateOnly(d.Date.Year, d.Date.Month, 1)).ToDictionary(g => g.Key, g => g.Last().Balance);
+        var result = new List<CeilingMonth>(months.Count); var accumulated = 0m;
+        foreach (var month in months)
+        {
+            var before = accumulated;
+            if (month.Closing is { } closing && closings.GetValueOrDefault(month.Month) is { } withCharges) accumulated = closing - withCharges;
+            var extra = accumulated - before;
+            result.Add(month with { Opening = month.Opening - before, Closing = month.Closing - accumulated, OutsideExcess = month.OutsideExcess + (month.OutsideTarget is null ? 0m : extra), ExtraCharges = extra });
         }
         return result;
     }

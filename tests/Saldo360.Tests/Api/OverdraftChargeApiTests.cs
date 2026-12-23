@@ -154,6 +154,45 @@ public sealed class OverdraftChargeApiTests(PostgresFixture postgres) : Postgres
         Assert.Equal(last.GetProperty("accumulatedOverdraftCharges").GetString(), outlook.GetProperty("charges").GetString()); // sem saída: o horizonte todo
     }
 
+    /// <summary>FINUX-58: até as metas, a Projeção soma os juros do uso a mais do limite como a Visão Geral, em qualquer início ou horizonte; o mês avaliado por conta tem o mesmo saldo.</summary>
+    [Fact]
+    public async Task TheProjectionUpToTheTargets_IncludesTheExtraCharges_LikeTheOverview_WhateverTheHorizon()
+    {
+        var s = await ArrangeAsync("od-projecao");
+        await JsonAsync(await SendWithCsrfAsync(HttpMethod.Post, $"{s.Root}/accounts", s.Session, new { name = "Itaú PJ", type = "Checking", financialScope = "PJ", openingBalance = "0.00", openingBalanceDate = "2026-10-01" }), HttpStatusCode.Created);
+        foreach (var (target, amount) in new[] { ("AllCards", 500m), ("TotalExpenses", 600m) }) // 100 fora dos cartões: menos que os juros
+            await JsonAsync(await SendWithCsrfAsync(HttpMethod.Post, $"{s.Root}/budgets/effective/changes", s.Session, new { competence = "2026-12", target, mode = "ThisAndNext", action = "Set", amount }));
+        async Task<List<JsonElement>> Projection(string from, int months, string scenario) => (await GetAsync(s, $"monthly-plan/projection?from={from}&months={months}")).GetProperty("scenarios").EnumerateArray()
+            .Single(x => x.GetProperty("name").GetString() == scenario).GetProperty("months").EnumerateArray().ToList();
+
+        var year = await Projection("2026-12", 12, "Ceilings");
+        var outlook = await GetAsync(s, $"monthly-plan/overdraft-outlook?accountId={s.Pf}");
+        // Sem receitas o saldo só cai: o ponto mais fundo da Visão Geral é o último dia do horizonte.
+        Assert.Equal((null, "2027-11", year[11].GetProperty("overdraft").GetProperty("usedEnd").GetString()), Scenario(outlook, "targets"));
+        Assert.Contains(year, m => Num(m.GetProperty("pf"), "extraOverdraftCharges") > 0m);
+        for (var i = 0; i < 12; i++)
+        {
+            var pf = year[i].GetProperty("pf");
+            Assert.Equal(Num(pf, "closing") - Num(pf, "opening"), Num(pf, "result"));
+            if (i > 0) Assert.Equal(year[i - 1].GetProperty("pf").GetProperty("closing").GetString(), pf.GetProperty("opening").GetString());
+        }
+        foreach (var (from, skip) in new[] { ("2026-12", 0), ("2027-03", 3) })
+        {
+            var shorter = await Projection(from, 6, "Ceilings");
+            for (var i = 0; i < 6; i++) Assert.Equal(year[skip + i].GetProperty("pf").GetRawText(), shorter[i].GetProperty("pf").GetRawText());
+        }
+
+        // Avaliação da mesma conta no mesmo horizonte: saldo, variação e limite usado iguais aos do cenário já conhecido. O padrão continua em seis meses.
+        var known = await Projection("2027-03", 12, "Current");
+        var rated = (await GetAsync(s, $"monthly-plan/six-months?from=2027-03&months=12&scope=account&accountId={s.Pf}")).GetProperty("months").EnumerateArray().ToList();
+        Assert.Equal(known.Select(m => (m.GetProperty("pf").GetProperty("closing").GetString(), m.GetProperty("pf").GetProperty("result").GetString(), m.GetProperty("overdraft").GetProperty("usedEnd").GetString())),
+            rated.Select(m => (m.GetProperty("closingBalance").GetString(), m.GetProperty("balanceChange").GetString(), m.GetProperty("overdraftUsed").GetString())));
+        Assert.Equal(6, (await GetAsync(s, "monthly-plan/six-months?from=2027-03")).GetProperty("months").GetArrayLength());
+        Assert.Equal(33, (await GetAsync(s, "monthly-plan/six-months?from=2027-03&months=36")).GetProperty("months").GetArrayLength()); // 36 meses desde o corrente
+        foreach (var invalid in new[] { "months=0", "months=37", "months=1&from=2029-12" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(HttpMethod.Get, $"{s.Root}/monthly-plan/six-months?{invalid}", s.Session)).StatusCode);
+    }
+
     // ---- FINUX-61: plano de saída ---------------------------------------------------------------------------------------------------------------------
 
     [Fact]

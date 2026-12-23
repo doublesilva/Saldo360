@@ -4,7 +4,7 @@ namespace Saldo360.Application.MonthlyPlan;
 
 public sealed record ProjectionPfDto(
     string? Opening, string Entries, string OutsideCardsExpenses, string OutsideCardsComplement, string CardConsumption, string CardConsumptionComplement, string CardPaymentsInCash,
-    string TransfersIn, string? Result, string? Closing);
+    string TransfersIn, string? Result, string? Closing, string ExtraOverdraftCharges = "0.00");
 
 public sealed record ProjectionBudgetDto(
     string? CardTarget, string CardProjected, string? CardMargin, string? CardExcess, string? OutsideTarget, string OutsideProjected, string? OutsideMargin, string? OutsideExcess);

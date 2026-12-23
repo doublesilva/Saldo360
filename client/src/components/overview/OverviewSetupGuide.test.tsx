@@ -186,14 +186,14 @@ describe('guia de primeira configuração — retomada', () => {
 })
 
 describe('guia de primeira configuração — projeção', () => {
-  it('projeção parcial: mantém o bloco, mostra a limitação e "Ver projeção" abre Seis meses na competência e no escopo mostrados', async () => {
+  it('projeção parcial: mantém o bloco, mostra a limitação e "Ver projeção" abre a Projeção na competência e no escopo mostrados', async () => {
     mockApi({ summary: defined('5000.00'), plan: plan(partialMonth) })
     setup({ scope: { kind: 'all' } })
     await block()
     await waitFor(() => expect(stateOf('Abrir a primeira projeção')).toBe('Projeção parcial'))
     expect(within(step('Abrir a primeira projeção')).getByText(/Novembro de 2026 · .*limitações/)).toBeTruthy()
     fireEvent.click(within(step('Abrir a primeira projeção')).getByRole('button', { name: 'Ver projeção' }))
-    expect(navigations[0]).toEqual({ section: 'planning', context: { planningTab: 'six', competence: COMPETENCE, recoveryScope: { kind: 'all', accountId: undefined } } })
+    expect(navigations[0]).toEqual({ section: 'planning', context: { planningTab: 'projection', competence: COMPETENCE, recoveryScope: { kind: 'all', accountId: undefined } } })
   })
 
   it('projeção indisponível é um estado distinto, sem ação de abrir', async () => {

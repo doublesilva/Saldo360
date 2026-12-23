@@ -51,7 +51,11 @@ describe('rotas do shell autenticado', () => {
   })
 
   it('aba do planejamento usa nomes legíveis', () => {
-    expect(planningTabFromParams(at('/planejamento', '?aba=seis-meses').params)).toBe('six')
+    expect(planningTabFromParams(at('/planejamento', '?aba=projecao').params)).toBe('projection')
+    // Seis meses virou horizonte da Projeção (FINUX-58): o link salvo abre a tela de hoje, com o mesmo recorte e sem aviso.
+    const old = at('/planejamento', `?aba=seis-meses&competencia=2026-11&conta=${ACCOUNT}&recuperacao=1`)
+    expect([old.legacy, old.problems]).toEqual([true, []])
+    expect(routeUrl(old.section, old.params)).toBe(`/planejamento?aba=projecao&competencia=2026-11&conta=${ACCOUNT}&recuperacao=1`)
     expect(planningTabFromParams(at('/planejamento').params)).toBeUndefined()
   })
 
@@ -62,7 +66,7 @@ describe('rotas do shell autenticado', () => {
 
   it('o retorno do login preserva só rota interna reconhecida e parâmetros válidos', () => {
     expect(loginReturnUrl({ pathname: '/agenda', search: '?competencia=2026-09&tipo=Expense&login=failed&ref=x' })).toBe('/agenda?competencia=2026-09&tipo=Expense')
-    expect(loginReturnUrl({ pathname: '/planejamento', search: `?aba=seis-meses&competencia=2026-11&conta=${ACCOUNT}&recuperacao=1` })).toBe(`/planejamento?aba=seis-meses&competencia=2026-11&conta=${ACCOUNT}&recuperacao=1`)
+    expect(loginReturnUrl({ pathname: '/planejamento', search: `?aba=seis-meses&competencia=2026-11&conta=${ACCOUNT}&recuperacao=1` })).toBe(`/planejamento?aba=projecao&competencia=2026-11&conta=${ACCOUNT}&recuperacao=1`)
     expect(loginReturnUrl({ pathname: '/agenda', search: '?competencia=2026-13' })).toBe('/agenda')
     expect(loginReturnUrl({ pathname: '/lancamentos', search: `?competencia=2026-11&conta=${ACCOUNT}&tipo=Payment&login=failed` })).toBe(`/lancamentos?competencia=2026-11&conta=${ACCOUNT}&tipo=Payment`)
     expect(loginReturnUrl({ pathname: '/contas', search: '?competencia=2026-11&tipo=Expense' })).toBe('/contas')

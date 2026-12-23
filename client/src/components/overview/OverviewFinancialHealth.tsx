@@ -63,7 +63,7 @@ export function OverviewFinancialHealth({ data, shownAbove, onNavigate }: { data
           {recovery?.projectedRecovery != null && <><p className="ov-meta">Recuperação projetada no mês</p><FinancialAmount className="ov-mono" value={recovery.projectedRecovery} /></>}
           {recovery?.target != null && <><p className="ov-meta">Meta {recovery.state === 'Fixed' ? 'fixada' : 'provisória'}</p><FinancialAmount className="ov-mono" value={recovery.target} /></>}
         </details>
-        {accountId && <button className="ov-link" type="button" onClick={() => onNavigate('planning', { planningTab: 'six', competence: data.competence, recoveryScope: { kind: 'account', accountId } })}>Ver trajetória ›</button>}
+        {accountId && <button className="ov-link" type="button" onClick={() => onNavigate('planning', { planningTab: 'projection', competence: data.competence, recoveryScope: { kind: 'account', accountId } })}>Ver trajetória ›</button>}
       </article>
       <article><h5>Reserva e proteção</h5>
         {reserve && <><p className="ov-meta">{reserve.name} · Valor alocado no orçamento pessoal</p><FinancialAmount className="ov-mono" value={reserve.allocated} /><p className="ov-meta">Objetivo: {money(reserve.target)}</p></>}

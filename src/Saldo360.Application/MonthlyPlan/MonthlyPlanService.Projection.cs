@@ -1,4 +1,5 @@
 using Saldo360.Application.Accounts;
+using Saldo360.Application.Calendar;
 
 namespace Saldo360.Application.MonthlyPlan;
 
@@ -25,19 +26,24 @@ public sealed partial class MonthlyPlanService
         var skip = (first.Year - start.Year) * 12 + first.Month - start.Month;
         if (skip >= MaxProjectionMonths) return MonthlyPlanResult<FinancialProjectionDto>.Invalid("from", $"A projeção alcança {MaxProjectionMonths} meses a partir do mês corrente.");
         count = Math.Min(count, MaxProjectionMonths - skip);
+        var last = first.AddMonths(count - 1);
 
         var all = await accounts.ListAsync(workspaceId, true, ct);
         var allCards = await cardProjection.ComputeWithBillsAsync(workspaceId, today, ct);
         var facts = new List<ScenarioMonthFacts>();
-        var integrated = await IntegratedAsync(workspaceId, userId, start, first.AddMonths(count - 1), today, all, allCards, ct, facts);
+        if (PlanPfAccount(all) is not { } pf
+            || (await monthlyProjection.GetAsync(workspaceId, userId, new(start, skip + count, pf.Id), ct, today)).Projection is not { } pfProjection) return MonthlyPlanResult<FinancialProjectionDto>.NotFound;
+        var integrated = await IntegratedAsync(workspaceId, userId, start, last, today, all, allCards, ct, facts, new Dictionary<Guid, FinancialCalendarMonthlyProjection> { [pf.Id] = pfProjection });
         if (integrated is not { PfAccountId: { } pfId, PjAccountId: { } pjId }) return MonthlyPlanResult<FinancialProjectionDto>.NotFound;
-        var pf = all.First(a => a.Id == pfId);
-        var food = await repository.FoodProvisionAsync(workspaceId, start, first.AddMonths(count - 1), ct);
+        var food = await repository.FoodProvisionAsync(workspaceId, start, last, ct);
         // A reserva alimentar é submeta da meta dos cartões: só entra a parte que cabe no espaço da meta (nunca além do teto) e nunca em competência encerrada.
         // Com a provisão de consumo já nas faturas dos cartões (mesma configuração), a reserva alimentar não é somada de novo.
         var cardsCarryProvision = allCards.Any(c => c.Projection.HasConsumptionProvision);
         facts = WithFoodReserve(facts, cardsCarryProvision ? null : food, currentMonth);
         var ceilings = ProjectionScenarios.Ceilings(facts, currentMonth);
+        // Gastar até as metas usa mais do limite: os juros e o IOF desse uso a mais entram no saldo, como na Visão Geral.
+        if (pfProjection.Daily.OverdraftTerms is not null)
+            ceilings = ProjectionScenarios.WithExtraCharges(ceilings, SpendUpToTargets(pfProjection, facts, ceilings, allCards, today).Path);
 
         var current = new List<ProjectionMonthDto>(); var ceiling = new List<ProjectionMonthDto>();
         for (var i = skip; i < integrated.Months.Count; i++)
@@ -68,11 +74,12 @@ public sealed partial class MonthlyPlanService
         if (pf.OverdraftMonthlyRate is null && (opening is < 0m || closing is < 0m)) quality.Add("OverdraftChargesNotEstimated");
         if (ceilingScenario && c.CardExcess > 0m) quality.Add("CardsCeilingExceeded");
         var cardComplement = ceilingScenario ? c.CardComplement : 0m; var outsideComplement = ceilingScenario ? c.OutsideComplement : 0m;
-        var cardProjected = f.CardProjected + f.FoodComplement + cardComplement; var outsideProjected = f.OutsideKnown + outsideComplement;
+        var cardProjected = f.CardProjected + f.FoodComplement + cardComplement; var extraCharges = ceilingScenario ? c.ExtraCharges : 0m;
+        var outsideProjected = f.OutsideKnown + outsideComplement + extraCharges;
 
         var pfDto = new ProjectionPfDto(MonthlyPlanCalculator.CentsOrNull(opening), m.Pf.Entries, MonthlyPlanCalculator.Cents(f.OutsideKnown), MonthlyPlanCalculator.Cents(outsideComplement),
             MonthlyPlanCalculator.Cents(f.CardProjected), MonthlyPlanCalculator.Cents(f.FoodComplement + cardComplement), m.Pf.CardsOutstanding, m.Pf.TransfersIn,
-            opening is { } o && closing is { } cl ? MonthlyPlanCalculator.Cents(cl - o) : null, MonthlyPlanCalculator.CentsOrNull(closing));
+            opening is { } o && closing is { } cl ? MonthlyPlanCalculator.Cents(cl - o) : null, MonthlyPlanCalculator.CentsOrNull(closing), MonthlyPlanCalculator.Cents(extraCharges));
         var budget = new ProjectionBudgetDto(
             MonthlyPlanCalculator.CentsOrNull(f.CardTarget), MonthlyPlanCalculator.Cents(cardProjected),
             f.CardTarget is { } cardTarget ? MonthlyPlanCalculator.Cents(Math.Max(0m, cardTarget - cardProjected)) : null,

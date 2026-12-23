@@ -265,7 +265,7 @@ describe('Cheque especial, vencimentos e ordenação', () => {
     const used = find(withOverdraft([account()]), 'overdraft-used')!
     expect(used.title).toBe('Cheque especial em uso · Conta Exemplo')
     expect(plain(used.impact)).toBe('R$ 520,00 utilizados na posição de 11/11/2026.')
-    expect(used.action).toEqual({ label: 'Ver recuperação', to: { section: 'planning', context: { planningTab: 'six', competence: '2026-11', recoveryScope: { kind: 'account', accountId: 'a1' } } } })
+    expect(used.action).toEqual({ label: 'Ver recuperação', to: { section: 'planning', context: { planningTab: 'projection', competence: '2026-11', recoveryScope: { kind: 'account', accountId: 'a1' } } } })
   })
 
   it('risco projetado não é apresentado como uso observado', () => {

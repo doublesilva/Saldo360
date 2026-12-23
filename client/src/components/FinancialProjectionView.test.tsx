@@ -1,7 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SixMonthPlan } from '../api/monthlyPlan'
 import type { FinancialProjection, FoodProvision } from '../api/projection'
 import { PlanningHub } from './PlanningHub'
+import { sixMonths } from './monthlyPlanFixtures'
 import { foodProvision, projection, projectionMonth } from './projectionFixtures'
 
 beforeEach(() => { vi.setSystemTime(new Date('2026-11-30T15:00:00Z')) })
@@ -16,7 +18,14 @@ const categories = [
 ]
 const forecastSettings = { exists: false, isActive: false, accountId: null, accountName: null, hourlyRate: '0.00', hoursPerDay: '8', paymentDay: 5, paymentOffsetMonths: 1, taxReservePercent: '0.00', operationalReserve: '0.00', months: [], accounts: [] }
 
-interface Stubs { projection?: (url: URL) => FinancialProjection | Response; food?: FoodProvision; write?: (url: URL, init: RequestInit) => FoodProvision }
+/** Avaliação da conta PF nos mesmos meses da projeção: risco médio em todos. */
+const planOf = (url: URL): SixMonthPlan => {
+  const months = projection(url.searchParams.get('from')!, Number(url.searchParams.get('months'))).scenarios[0].months
+  return { ...sixMonths, scope: { ...sixMonths.scope, kind: 'primary', accountId: 'pf', accountName: 'Conta PF' }, summary: { ...sixMonths.summary, highestRiskMonths: [months[0].competence] },
+    months: months.map(month => ({ ...sixMonths.months[1], competence: month.competence, closingBalance: '500.00', risk: 'Medium', riskReasons: ['UsesOverdraft'] })) }
+}
+
+interface Stubs { plan?: (url: URL) => SixMonthPlan; projection?: (url: URL) => FinancialProjection | Response; food?: FoodProvision; write?: (url: URL, init: RequestInit) => FoodProvision }
 const stub = (stubs: Stubs = {}) => {
   let food = stubs.food ?? foodProvision
   const fetchMock = vi.fn((input: string, init: RequestInit = {}) => {
@@ -28,6 +37,7 @@ const stub = (stubs: Stubs = {}) => {
       const value = stubs.projection ? stubs.projection(url) : projection(url.searchParams.get('from')!, Number(url.searchParams.get('months')))
       return value instanceof Response ? Promise.resolve(value) : json(value)
     }
+    if (url.pathname.endsWith('/monthly-plan/six-months')) return json(stubs.plan?.(url) ?? planOf(url))
     if (url.pathname.endsWith('/monthly-plan/income-forecast')) return json(forecastSettings)
     if (url.pathname.includes('/monthly-plan/food-provision')) {
       if (method !== 'GET') food = stubs.write?.(url, init) ?? food
@@ -71,11 +81,47 @@ describe('Projeção financeira no Planejamento', () => {
     expect(screen.getAllByRole('button', { expanded: false }).filter(button => button.closest('.proj-months'))).toHaveLength(6)
   })
 
-  it('a aba Projeção financeira substitui "Seis meses" como principal e a visão antiga e os cenários configuráveis continuam acessíveis', async () => {
+  it('Seis meses virou horizonte da Projeção; os cenários configuráveis continuam acessíveis', async () => {
     stub()
     render(<PlanningHub workspaceId="w" />)
     const tabs = screen.getAllByRole('tab').map(tab => tab.textContent)
-    expect(tabs).toEqual(['Plano mensal', 'Projeção financeira', 'Seis meses (detalhado)', 'Dias úteis', 'Cenários configuráveis'])
+    expect(tabs).toEqual(['Plano mensal', 'Projeção financeira', 'Dias úteis', 'Cenários configuráveis'])
+  })
+
+  it('no cenário já conhecido mostra risco, planejado e realizado; até as metas eles saem, porque não são desse cenário', async () => {
+    await open()
+    expect(text(screen.getByText('Meses de maior risco:').closest('p'))).toContain('Novembro de 2026')
+    expect(row('Novembro de 2026')).toContain('Médio')
+    const known = detail('Novembro de 2026')
+    expect(text(known)).toContain('cabe no limite do cheque especial')
+    expect(within(known).getByText('Planejado, projetado e realizado', { selector: 'summary' })).toBeTruthy()
+    show('Até as metas')
+    expect(row('Novembro de 2026')).not.toContain('Médio')
+    expect(screen.queryByText('Meses de maior risco:')).toBeNull()
+    expect(within(detail('Novembro de 2026')).queryByText('Planejado, projetado e realizado')).toBeNull()
+  })
+
+  it('outra conta mostra só o já conhecido, com o saldo e a variação dela, e não a projeção da conta PF', async () => {
+    const fetchMock = await open({ plan: url => url.searchParams.get('accountId') !== 'b' ? planOf(url)
+      : { ...planOf(url), scope: { ...planOf(url).scope, kind: 'account', accountId: 'b', accountName: 'Conta B' }, months: planOf(url).months.map(month => ({ ...month, closingBalance: '77.00', balanceChange: '-3.00', overdraftUsed: '0.00' })) } })
+    show('Até as metas')
+    const select = screen.getByLabelText('Conta do planejamento') as HTMLSelectElement
+    select.append(new Option('Conta B', 'account:b')); fireEvent.change(select, { target: { value: 'account:b' } })
+    expect(await screen.findByRole('img', { name: /^Saldo no fim de cada mês, Já conhecido/ })).toBeTruthy()
+    expect(row('Novembro de 2026')).toMatch(/-R\$ 3,00\s*R\$ 77,00\s*R\$ 0,00\s*Médio/)
+    expect(screen.queryByRole('radiogroup', { name: 'Cenário' })).toBeNull()
+    expect(screen.getByText(/O cenário até as metas existe na conta pessoal/)).toBeTruthy()
+    fireEvent.change(select, { target: { value: 'all' } })
+    await waitFor(() => expect(calls(fetchMock, 'GET', '/six-months')).toHaveLength(3))
+    expect(projectionQueries(fetchMock)).toHaveLength(2) // com todas as contas somadas os cenários da conta PF não se aplicam
+  })
+
+  it('"Ver recuperação" destaca a saída do cheque especial e recebe o foco', async () => {
+    stub()
+    render(<PlanningHub workspaceId="w" initialTab="projection" recoveryScope={{ kind: 'account', accountId: 'pf' }} />)
+    const title = await screen.findByRole('heading', { name: /Recuperação do cheque especial · Conta PF/ })
+    expect(document.activeElement).toBe(title)
+    expect(text(title.parentElement)).toContain('Primeiro fechamento projetado com saldo não negativo e cobertura completa: Novembro de 2026.')
   })
 
   it.each([13, 24, 36])('troca o horizonte para %i meses e refaz a consulta', async months => {
@@ -98,7 +144,7 @@ describe('Projeção financeira no Planejamento', () => {
     show('Até as metas')
     expect(row('Novembro de 2026')).toMatch(/-R\$ 500,00\s*-R\$ 1\.500,00\s*R\$ 1\.500,00/)
     expect(screen.getByRole('img', { name: /Até as metas/ })).toBeTruthy()
-    expect(screen.getByText(/Não soma os juros do uso a mais do limite/)).toBeTruthy()
+    expect(screen.getByText(/inclui os juros do uso a mais do limite/)).toBeTruthy()
     expect(projectionQueries(fetchMock)).toHaveLength(1)
   })
 

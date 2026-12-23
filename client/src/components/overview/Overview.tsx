@@ -42,7 +42,7 @@ const compactMedia = '(max-width: 42rem)'
 
 export type OverviewSection = 'accounts' | 'cards' | 'goals' | 'budgets' | 'calendar' | 'transactions' | 'transfers' | 'automation' | 'planning' | 'categories'
 /** Contexto levado ao detalhe: o mês da Agenda, a competência do orçamento ou o recorte da lista de lançamentos. */
-export interface OverviewNavigation { planningTab?: 'projection' | 'six' | 'scenarios'; planningScope?: PlanActualScopeChoice; recoveryScope?: PlanActualScopeChoice; month?: string; calendarAccount?: string; competence?: string; budgetGroup?: BudgetGroup; transactions?: { from: string; to: string; accountId: string | null; expenseNature?: ExpenseNature; type?: 'Transfer' }; newTransaction?: boolean; goalId?: string; automationTab?: 'connections' | 'automations' | 'decisions' | 'history'; connectionIds?: string[]; review?: { kind: 'nature' | 'category'; from?: string; to?: string } }
+export interface OverviewNavigation { planningTab?: 'projection' | 'scenarios'; planningScope?: PlanActualScopeChoice; recoveryScope?: PlanActualScopeChoice; month?: string; calendarAccount?: string; competence?: string; budgetGroup?: BudgetGroup; transactions?: { from: string; to: string; accountId: string | null; expenseNature?: ExpenseNature; type?: 'Transfer' }; newTransaction?: boolean; goalId?: string; automationTab?: 'connections' | 'automations' | 'decisions' | 'history'; connectionIds?: string[]; review?: { kind: 'nature' | 'category'; from?: string; to?: string } }
 
 export interface OverviewSelection { competence: string; scope: PlanActualScopeChoice }
 
@@ -196,7 +196,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
       {compact && actions}
       <OverviewBalanceTrend workspaceId={workspaceId} competence={competence} accountId={data?.scopeAccountId ?? null} refreshKey={projectionKey} decision={data?.decision ?? null} block={overviewBlock} wide={outlook.state === 'none'}
         minimumAbove={!compact && verdictOnTop && Boolean(data?.scopeAccountId)} />
-      <OverviewOverdraftOutlook load={outlook} onOpen={() => data?.scopeAccountId && onNavigate('planning', { planningTab: 'six', competence, recoveryScope: { kind: 'account', accountId: data.scopeAccountId } })}
+      <OverviewOverdraftOutlook load={outlook} onOpen={() => data?.scopeAccountId && onNavigate('planning', { planningTab: 'projection', competence, recoveryScope: { kind: 'account', accountId: data.scopeAccountId } })}
         onPlan={() => data?.scopeAccountId && onNavigate('planning', { planningTab: 'scenarios', competence, planningScope: { kind: 'account', accountId: data.scopeAccountId } })} />
       <OverviewMovement data={data} loading={overviewBlock.loading} competence={competence} kind={kind} />
       {compact && <OverviewBudgetSummary control={data?.pfBudgetControl ?? null} loading={overviewBlock.loading} onOpen={() => onNavigate('budgets', { competence })} />}

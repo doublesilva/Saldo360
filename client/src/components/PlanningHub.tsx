@@ -9,16 +9,15 @@ import { OverdraftExitPlanCard } from './OverdraftExitPlanCard'
 import { CompetenceInput } from './CompetenceInput'
 import { FinancialProjectionView } from './FinancialProjectionView'
 import { MonthlyPlanView } from './MonthlyPlanView'
-import { SixMonthPlanView } from './SixMonthPlanView'
 import { WorkingCalendarView } from './WorkingCalendarView'
 import '../MonthlyPlan.css'
 
-export type PlanningTab = 'monthly' | 'projection' | 'six' | 'calendar' | 'scenarios'
+export type PlanningTab = 'monthly' | 'projection' | 'calendar' | 'scenarios'
 type Tab = PlanningTab
-const tabs: readonly (readonly [Tab, string])[] = [['monthly', 'Plano mensal'], ['projection', 'Projeção financeira'], ['six', 'Seis meses (detalhado)'], ['calendar', 'Dias úteis'], ['scenarios', 'Cenários configuráveis']]
+const tabs: readonly (readonly [Tab, string])[] = [['monthly', 'Plano mensal'], ['projection', 'Projeção financeira'], ['calendar', 'Dias úteis'], ['scenarios', 'Cenários configuráveis']]
 
 /**
- * Módulo Planejamento (T10.2): o plano mensal (receitas, despesas e transferências planejadas, com as metas do Orçamento para consulta), a visão de seis meses e o calendário de
+ * Módulo Planejamento (T10.2): o plano mensal (receitas, despesas e transferências planejadas, com as metas do Orçamento para consulta), a projeção e o calendário de
  * dias úteis, além dos cenários de recuperação já existentes. Competência e conta escolhidas são compartilhadas entre as visões do plano.
  */
 export interface PlanningState { tab: PlanningTab; competence: string; scope: PlanScopeChoice; recovery: boolean }
@@ -41,8 +40,8 @@ export function PlanningHub({ workspaceId, refreshKey = 0, onChanged, initialTab
   const changed = () => { setVersion(value => value + 1); onChanged?.() }
   const value = scope.kind === 'account' ? `account:${scope.accountId}` : scope.kind
   const primaryName = choices?.primaryAccountName
-  const filters = tab === 'monthly' || tab === 'six' || tab === 'scenarios'
-  const recovery = tab === 'six' && recoveryScope?.kind === 'account' && scope.kind === 'account' && scope.accountId === recoveryScope.accountId
+  const filters = tab === 'monthly' || tab === 'scenarios'
+  const recovery = tab === 'projection' && recoveryScope?.kind === 'account' && scope.kind === 'account' && scope.accountId === recoveryScope.accountId
   const report = useRef(onStateChange)
   useEffect(() => { report.current = onStateChange })
   const reported = useRef(false)
@@ -51,29 +50,30 @@ export function PlanningHub({ workspaceId, refreshKey = 0, onChanged, initialTab
     reported.current = true
   }, [tab, competence, scope, recovery])
 
+  const accountFilter = <label>Conta
+    <select aria-label="Conta do planejamento" value={value} onChange={event => {
+      const next = event.target.value
+      setScope(next.startsWith('account:') ? { kind: 'account', accountId: next.slice('account:'.length) } : { kind: next as 'primary' | 'all' })
+    }}>
+      <option value="primary">{primaryName ? `Conta principal · ${primaryName}` : 'Conta principal'}</option>
+      <option value="all">Todas as contas (consolidado)</option>
+      {scope.kind === 'account' && !choices?.accounts.some(account => account.accountId === scope.accountId) && <option value={value}>Conta selecionada</option>}
+      {(choices?.accounts ?? []).map(account => <option key={account.accountId} value={`account:${account.accountId}`}>{account.name} · {account.scope}{account.isActive ? '' : ' (inativa)'}</option>)}
+    </select>
+  </label>
+
   return <section className="family-section planning-hub" aria-labelledby="planning-hub-title">
     <div className="section-heading"><h2 id="planning-hub-title">Planejamento</h2></div>
     <Tabs label="Seções do planejamento" idPrefix="planning" items={tabs} value={tab} onChange={setTab} />
     {filters && <div className="planning-hub__filters">
-      <label>{tab === 'six' ? 'Competência inicial' : 'Competência'}<CompetenceInput value={competence} onChange={setCompetence} /></label>
-      <label>Conta
-        <select aria-label="Conta do planejamento" value={value} onChange={event => {
-          const next = event.target.value
-          setScope(next.startsWith('account:') ? { kind: 'account', accountId: next.slice('account:'.length) } : { kind: next as 'primary' | 'all' })
-        }}>
-          <option value="primary">{primaryName ? `Conta principal · ${primaryName}` : 'Conta principal'}</option>
-          <option value="all">Todas as contas (consolidado)</option>
-          {scope.kind === 'account' && !choices?.accounts.some(account => account.accountId === scope.accountId) && <option value={value}>Conta selecionada</option>}
-          {(choices?.accounts ?? []).map(account => <option key={account.accountId} value={`account:${account.accountId}`}>{account.name} · {account.scope}{account.isActive ? '' : ' (inativa)'}</option>)}
-        </select>
-      </label>
+      <label>Competência<CompetenceInput value={competence} onChange={setCompetence} /></label>
+      {accountFilter}
     </div>}
     {notice && <p role="status" className="meta planning-hub__notice">{notice}</p>}
     {tab === 'calendar' && <div className="planning-hub__filters"><label>Competência<CompetenceInput value={competence} onChange={setCompetence} /></label></div>}
     <TabPanel idPrefix="planning" value={tab}>
       {tab === 'monthly' && <MonthlyPlanView workspaceId={workspaceId} competence={competence} scope={scope} refreshKey={refreshKey + version} onScope={setChoices} onChanged={changed} onNavigateToBudgets={onNavigateToBudgets} />}
-      {tab === 'six' && <SixMonthPlanView workspaceId={workspaceId} from={competence} scope={scope} refreshKey={refreshKey + version} onScope={setChoices} showRecovery={recovery} />}
-      {tab === 'projection' && <FinancialProjectionView workspaceId={workspaceId} from={competence} onFrom={setCompetence} refreshKey={refreshKey + version} />}
+      {tab === 'projection' && <FinancialProjectionView workspaceId={workspaceId} from={competence} onFrom={setCompetence} scope={scope} accountFilter={accountFilter} onScope={setChoices} showRecovery={recovery} refreshKey={refreshKey + version} />}
       {tab === 'calendar' && <WorkingCalendarView workspaceId={workspaceId} competence={competence} />}
       {tab === 'scenarios' && <><OverdraftExitPlanCard key={`${workspaceId}:${value}:${refreshKey}`} workspaceId={workspaceId} scope={scope} /><FinancialSimulator key={`${workspaceId}:${competence}:${value}:${refreshKey}`} workspaceId={workspaceId} competence={competence} scope={scope} /><p className="meta" role="note">Cenários configuráveis: simulações que você monta manualmente. Não são os cenários automáticos da Projeção financeira.</p><FinancialPlanning workspaceId={workspaceId} refreshKey={refreshKey} /></>}
     </TabPanel>

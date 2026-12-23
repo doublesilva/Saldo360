@@ -103,7 +103,8 @@ public sealed record PlanMonthDto(
     string? PlannedExpense, string? PlannedExpenseSource, string ProjectedExpense, string RealizedExpense, string? PlannedReserve,
     string? PlannedResult, string ProjectedResult, string RealizedResult, string KnownObligations, string? ClosingBalance, string? MinimumProjectedBalance,
     DateOnly? FirstNegativeProjectedDate, string BalanceStatus, string Risk, IReadOnlyList<string> RiskReasons, MonthCoverageDto Coverage,
-    string? PendingDebtExpense = null, string? PendingOrdinaryExpense = null);
+    string? PendingDebtExpense = null, string? PendingOrdinaryExpense = null,
+    string? BalanceChange = null, string? OverdraftUsed = null);
 
 public sealed record SixMonthSummaryDto(IReadOnlyList<string> HighestRiskMonths, int MonthsWithoutPlan, int MonthsWithRisk, string? PlannedResult, string ProjectedResult);
 
