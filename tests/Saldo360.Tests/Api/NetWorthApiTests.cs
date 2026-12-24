@@ -12,7 +12,7 @@ namespace Saldo360.Tests.Api;
 /// <summary>FINUX-66: patrimônio com data e origem em cada linha, avaliações preservadas e histórico mensal que não muda depois da virada.</summary>
 [Collection(PostgresCollection.Name)]
 [Trait("Category", "CORE")]
-[Trait("Area", "NetWorth")]
+[Trait("Area", "Goals")]
 [Trait("Dependency", "PostgreSQL")]
 public sealed class NetWorthApiTests(PostgresFixture postgres) : PostgresApiTestBase(postgres)
 {

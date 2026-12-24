@@ -11,7 +11,7 @@ namespace Saldo360.Tests.Application;
 
 /// <summary>FINUX-66: cada real entra uma vez no patrimônio, e o que falta nunca vira zero em silêncio. Hoje = 29/10/2026.</summary>
 [Trait("Category", "CORE")]
-[Trait("Area", "NetWorth")]
+[Trait("Area", "Goals")]
 public sealed class NetWorthCalculatorTests
 {
     private static readonly DateOnly Today = CardProjectionEngineTests.Today;
