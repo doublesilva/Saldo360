@@ -6197,9 +6197,17 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("linked_at");
 
+                    b.Property<Guid?>("PlanLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("plan_line_id");
+
                     b.Property<Guid?>("RealizedTransferId")
                         .HasColumnType("uuid")
                         .HasColumnName("realized_transfer_id");
+
+                    b.Property<Guid?>("RecurrenceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recurrence_id");
 
                     b.Property<Guid>("SourceAccountId")
                         .HasColumnType("uuid")
@@ -6218,10 +6226,20 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                     b.HasIndex("CreatedByUserId")
                         .HasDatabaseName("ix_financial_planned_transfers_created_by_user_id");
 
+                    b.HasIndex("PlanLineId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_financial_planned_transfers_plan_line")
+                        .HasFilter("plan_line_id IS NOT NULL AND NOT is_cancelled");
+
                     b.HasIndex("RealizedTransferId")
                         .IsUnique()
                         .HasDatabaseName("ix_financial_planned_transfers_realized_transfer_id")
                         .HasFilter("realized_transfer_id IS NOT NULL");
+
+                    b.HasIndex("RecurrenceId", "DueDate")
+                        .IsUnique()
+                        .HasDatabaseName("ux_financial_planned_transfers_recurrence_date")
+                        .HasFilter("recurrence_id IS NOT NULL");
 
                     b.HasIndex("WorkspaceId", "DestinationAccountId")
                         .HasDatabaseName("ix_financial_planned_transfers_workspace_id_destination_accoun");
@@ -6251,6 +6269,77 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_financial_planned_transfers_link", "(realized_transfer_id IS NULL) = (link_origin IS NULL) AND (realized_transfer_id IS NULL) = (linked_at IS NULL)");
 
                             t.HasCheckConstraint("ck_financial_planned_transfers_state", "NOT (is_cancelled AND realized_transfer_id IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Saldo360.Domain.Transfers.FinancialPlannedTransferRecurrence", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("description");
+
+                    b.Property<Guid>("DestinationAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("destination_account_id");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<Guid?>("EndedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ended_by_user_id");
+
+                    b.Property<DateOnly>("FirstDate")
+                        .HasColumnType("date")
+                        .HasColumnName("first_date");
+
+                    b.Property<Guid>("SourceAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_account_id");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_financial_planned_transfer_recurrences");
+
+                    b.HasIndex("WorkspaceId", "DestinationAccountId")
+                        .HasDatabaseName("ix_planned_transfer_recurrences_destination");
+
+                    b.HasIndex("WorkspaceId", "SourceAccountId", "DestinationAccountId", "Amount", "FirstDate")
+                        .IsUnique()
+                        .HasDatabaseName("ux_planned_transfer_recurrences_active")
+                        .HasFilter("ended_at IS NULL");
+
+                    b.ToTable("financial_planned_transfer_recurrences", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_planned_transfer_recurrences_amount", "amount > 0 AND scale(amount) <= 2 AND amount < 10000000000000");
+
+                            t.HasCheckConstraint("ck_planned_transfer_recurrences_description", "btrim(description) <> ''");
+
+                            t.HasCheckConstraint("ck_planned_transfer_recurrences_distinct_accounts", "source_account_id <> destination_account_id");
+
+                            t.HasCheckConstraint("ck_planned_transfer_recurrences_ended", "(ended_at IS NULL) = (ended_by_user_id IS NULL)");
                         });
                 });
 
@@ -8227,11 +8316,23 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_financial_planned_transfers_application_users_created_by_us");
 
+                    b.HasOne("Saldo360.Domain.Planning.FinancialPlanLine", null)
+                        .WithMany()
+                        .HasForeignKey("PlanLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_financial_planned_transfers_plan_line");
+
                     b.HasOne("Saldo360.Domain.Transfers.FinancialTransfer", null)
                         .WithMany()
                         .HasForeignKey("RealizedTransferId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_financial_planned_transfers_financial_transfers_realized_tr");
+
+                    b.HasOne("Saldo360.Domain.Transfers.FinancialPlannedTransferRecurrence", null)
+                        .WithMany()
+                        .HasForeignKey("RecurrenceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_financial_planned_transfers_recurrence");
 
                     b.HasOne("Saldo360.Domain.Workspaces.FinancialWorkspace", null)
                         .WithMany()
@@ -8255,6 +8356,32 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_financial_planned_transfers_source_account_same_family");
+                });
+
+            modelBuilder.Entity("Saldo360.Domain.Transfers.FinancialPlannedTransferRecurrence", b =>
+                {
+                    b.HasOne("Saldo360.Domain.Workspaces.FinancialWorkspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_planned_transfer_recurrences_workspace");
+
+                    b.HasOne("Saldo360.Domain.Accounts.FinancialAccount", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "DestinationAccountId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_planned_transfer_recurrences_destination");
+
+                    b.HasOne("Saldo360.Domain.Accounts.FinancialAccount", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "SourceAccountId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_planned_transfer_recurrences_source");
                 });
 
             modelBuilder.Entity("Saldo360.Domain.Transfers.FinancialTransfer", b =>

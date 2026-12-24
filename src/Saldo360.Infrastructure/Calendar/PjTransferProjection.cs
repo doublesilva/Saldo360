@@ -62,8 +62,8 @@ internal static class PjTransferProjection
         var realizedRepasse = await db.FinancialTransfers.AsNoTracking()
             .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && t.SourceAccountId == pjId && t.DestinationAccountId == pfId && t.TransferDate >= today)
             .Select(t => new { Date = t.TransferDate, t.Amount }).ToListAsync(ct);
-        var plannedRepasse = await db.FinancialPlannedTransfers.AsNoTracking()
-            .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && t.RealizedTransferId == null && t.SourceAccountId == pjId && t.DestinationAccountId == pfId
+        var plannedRepasse = await Saldo360.Infrastructure.Transfers.PlannedTransferRecurrences.Projecting(db, workspaceId, today)
+            .Where(t => t.SourceAccountId == pjId && t.DestinationAccountId == pfId
                 && t.DueDate >= today && t.DueDate <= dataThrough)
             .Select(t => new { Date = t.DueDate, t.Amount }).ToListAsync(ct);
         var manualRepasse = realizedRepasse.Concat(plannedRepasse).GroupBy(t => t.Date).ToDictionary(g => g.Key, g => g.Sum(t => t.Amount));

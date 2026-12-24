@@ -230,8 +230,8 @@ internal sealed class FinancialCalendarBalanceRepository(Saldo360DbContext db, S
 
         // Transferências PREVISTAS (pendentes: não canceladas e ainda sem transferência realizada associada): saída na origem e entrada no destino. Numa conta, só a ponta dela; no
         // consolidado, o líquido por dia (as duas pontas dentro do conjunto se anulam). Associada, a previsão deixa de projetar: o realizado já conta a transferência uma única vez.
-        var plannedTransfers = await (from item in db.FinancialPlannedTransfers.AsNoTracking()
-                                      where item.WorkspaceId == workspaceId && !item.IsCancelled && item.RealizedTransferId == null && item.DueDate <= evidenceThrough
+        var plannedTransfers = await (from item in Saldo360.Infrastructure.Transfers.PlannedTransferRecurrences.Projecting(db, workspaceId, today)
+                                      where item.DueDate <= evidenceThrough
                                       select new { item.DueDate, item.SourceAccountId, item.DestinationAccountId, item.Amount }).ToListAsync(cancellationToken);
         var plannedTransferRows = plannedTransfers.Where(item => item.DueDate <= through)
             .Select(item => new

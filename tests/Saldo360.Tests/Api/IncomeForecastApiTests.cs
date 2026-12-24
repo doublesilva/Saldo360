@@ -439,6 +439,26 @@ public sealed class IncomeForecastApiTests(PostgresFixture postgres) : PostgresA
     }
 
     [Fact]
+    public async Task MonthlyTransfer_ReplacesPartOfTheAutomaticTransferEveryMonth_InsteadOfAddingToIt()
+    {
+        var s = await ArrangeAsync();
+        await JsonAsync(await SaveForecastAsync(s));
+        var baseline = await SixMonthsAsync(s);
+        var due = new DateOnly(Today.Year, Today.Month, 28);
+        if (due < Today) due = Today.AddDays(1);
+
+        await JsonAsync(await PostAsync(s, "planned-transfers", new { sourceAccountId = s.Pj, destinationAccountId = s.Pf, amount = 1000m, dueDate = due, description = "Repasse mensal", repeatsMonthly = true }), HttpStatusCode.Created);
+
+        var plan = await SixMonthsAsync(s);
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal("1000.00", Text(Integrated(plan, i), "transfers", "plannedPjToPf"));
+            Assert.Equal(Num(Integrated(baseline, i), "pf", "transfersIn"), Num(Integrated(plan, i), "pf", "transfersIn"));
+            Assert.Equal((Num(Integrated(baseline, i), "pj", "closing"), Num(Integrated(baseline, i), "pf", "closing")), (Num(Integrated(plan, i), "pj", "closing"), Num(Integrated(plan, i), "pf", "closing")));
+        }
+    }
+
+    [Fact]
     public async Task PlannedTransfer_ReplacesPartOfTheAutomaticTransfer_AndLeavesTheConsolidatedUntouched()
     {
         var s = await ArrangeAsync();

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getMonthlyPlan, removePlanLine, type CopyResult, type LimitExecution, type MonthlyPlan, type PlanLine, type PlanLineKind, type PlanScopeChoice } from '../api/monthlyPlan'
+import { createPlannedTransferFromPlanLine, listPlannedTransfers, plannedTransferStatusLabels, type PlannedTransfer } from '../api/plannedTransfers'
 import type { PlanActualScope, PlanIndicator } from '../api/planActual'
 import type { FinancialBudgetAlertStatus } from '../api/budgets'
 import { listCategories, type FinancialCategory } from '../api/categories'
 import { toUserMessage } from '../api/apiErrors'
-import { formatMonthYear } from '../dates'
+import { formatMonthYear, todayInSaoPaulo } from '../dates'
 import { OperationalError, OperationalLoading, OperationalPartial } from './OperationalFeedback'
 import { CopyPlanDialog, PlanHistoryPanel, PlanLineForm } from './MonthlyPlanForms'
 import { BudgetTracking } from './budget/BudgetTracking'
@@ -34,6 +35,8 @@ export function MonthlyPlanView({ workspaceId, competence, scope, refreshKey, on
   const key = `${workspaceId}|${competence}|${scope.kind}|${scope.accountId ?? ''}|${refreshKey}|${reload}`
   const [loaded, setLoaded] = useState<Load>({ key, state: 'loading' })
   const [categories, setCategories] = useState<FinancialCategory[]>([])
+  const [forecasts, setForecasts] = useState<PlannedTransfer[] | null>(null)
+  const [creating, setCreating] = useState<string | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
@@ -51,6 +54,17 @@ export function MonthlyPlanView({ workspaceId, competence, scope, refreshKey, on
     listCategories(workspaceId, true, controller.signal).then(items => { if (!controller.signal.aborted) setCategories(items) }).catch(() => undefined)
     return () => controller.abort()
   }, [workspaceId])
+
+  // Só um mês com transferência planejada precisa saber se a previsão já existe; sem essa leitura, o botão não aparece.
+  const hasTransfers = visible.state === 'loaded' && visible.data.lines.some(line => line.kind === 'Transfer')
+  useEffect(() => {
+    if (!hasTransfers) return
+    const controller = new AbortController()
+    const last = new Date(Date.UTC(Number(competence.slice(0, 4)), Number(competence.slice(5, 7)), 0)).toISOString().slice(0, 10)
+    listPlannedTransfers(workspaceId, `${competence}-01`, last, false, controller.signal)
+      .then(items => { if (!controller.signal.aborted) setForecasts(items) }).catch(() => { if (!controller.signal.aborted) setForecasts(null) })
+    return () => controller.abort()
+  }, [workspaceId, competence, hasTransfers, key])
 
   const refresh = useCallback(() => { setReload(value => value + 1); onChanged() }, [onChanged])
   const saved = (message: string) => { setPanel(null); setNotice(message); setFailure(null); refresh() }
@@ -132,6 +146,8 @@ export function MonthlyPlanView({ workspaceId, competence, scope, refreshKey, on
           <td data-label="Vigente">{money(line.amount)}{line.revised && <small> · {line.difference.startsWith('-') ? '' : '+'}{money(line.difference)}</small>}</td>
           <td data-label="Data esperada">{line.expectedDate ? `${line.expectedDate.slice(8, 10)}/${line.expectedDate.slice(5, 7)}/${line.expectedDate.slice(0, 4)}` : '—'}</td>
           <td data-label="Ações" className="monthly-plan__row-actions">
+            {line.kind === 'Transfer' && forecasts && <TransferForecast line={line} forecast={forecasts.find(item => item.planLineId === line.id)} busy={creating !== null}
+              onCreate={() => { setCreating(line.id); void run(() => createPlannedTransferFromPlanLine(workspaceId, line.id), 'Previsão criada. Ela já entra no saldo projetado das duas contas.').finally(() => setCreating(null)) }} />}
             <button type="button" onClick={() => setPanel({ type: 'line', kind: line.kind, line })}>Revisar</button>
             <button type="button" onClick={() => setPanel({ type: 'history', subjectId: line.id, title: `Histórico · ${line.description}` })}>Histórico</button>
             <button type="button" onClick={() => { if (window.confirm(`Remover “${line.description}” do planejamento? O histórico será preservado.`)) void run(() => removePlanLine(workspaceId, line.id), 'Linha removida.') }}>Remover</button>
@@ -142,6 +158,13 @@ export function MonthlyPlanView({ workspaceId, competence, scope, refreshKey, on
 
     {!plan.execution.coverage.complete && <OperationalPartial reasons={plan.execution.coverage.reasons} />}
   </div>
+}
+
+/** O plano é meta; a previsão é o que entra na projeção. Aqui a linha vira previsão, uma única vez, e passa a mostrar a que foi criada. */
+function TransferForecast({ line, forecast, busy, onCreate }: { line: PlanLine; forecast?: PlannedTransfer; busy: boolean; onCreate: () => void }) {
+  if (forecast) return <small>Previsão de {money(forecast.amount)}: {plannedTransferStatusLabels[forecast.status].toLowerCase()}</small>
+  if (!line.expectedDate) return <small>Informe a data esperada para criar a previsão.</small>
+  return line.expectedDate < todayInSaoPaulo() ? null : <button type="button" disabled={busy} onClick={onCreate}>Criar previsão</button>
 }
 
 /**

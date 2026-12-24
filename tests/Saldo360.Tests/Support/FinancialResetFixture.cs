@@ -48,6 +48,7 @@ internal static class FinancialResetFixture
         var bankRefund = FinancialBankRefund.Create(w, refundTransaction.Id, transaction.Id, 4m, u, now);
         var transfer = FinancialTransfer.Create(w, TransferDetails.TryCreate(account.Id, destination.Id, 1m, date, "Transfer", date, out _)!, u, now);
         var plannedTransfer = FinancialPlannedTransfer.Create(w, TransferDetails.TryCreate(account.Id, destination.Id, 2m, date, "Planned transfer", date, out _, allowFutureDate: true)!, u, now);
+        var transferRecurrence = FinancialPlannedTransferRecurrence.Create(w, TransferDetails.TryCreate(account.Id, destination.Id, 3m, date, "Monthly transfer", date, out _)!, u, now);
         var recurrence = FinancialRecurrence.Create(w, new(account.Id, category.Id, CategoryType.Expense, "Recurrence", 10m, false, RecurrenceFrequency.Monthly, 1, date, null, 1, 1), now);
         var materialization = FinancialRecurrenceMaterialization.Create(w, recurrence.Id, 1, date, recurring.Id, now);
         var settlement = FinancialObligationSettlement.Create(w, recurrence.Id, date, null, refundTransaction.Id, SettlementOrigin.Manual, now);
@@ -118,7 +119,7 @@ internal static class FinancialResetFixture
         var valuation = Saldo360.Domain.NetWorth.FinancialAssetValuation.Create(w, asset.Id, date, 100m, now);
         var netWorth = Saldo360.Domain.NetWorth.FinancialNetWorthSnapshot.Create(w, new DateOnly(date.Year, date.Month, 1));
         netWorth.Record(date, 100m, 0m, """{"Assets":[],"Liabilities":[]}""", "[]", now);
-        db.AddRange(asset, valuation, netWorth, mergedCategory, categoryMerge, categoryMergeItem, telegram, telegramDelivery, recoverySnapshot, exitPlan, confirmationEvent, account, destination, category, realized, recurring, invoicePlanned, debtPlanned, transaction, refundTransaction, bankRefund, transfer, plannedTransfer,
+        db.AddRange(asset, valuation, netWorth, mergedCategory, categoryMerge, categoryMergeItem, telegram, telegramDelivery, recoverySnapshot, exitPlan, confirmationEvent, account, destination, category, realized, recurring, invoicePlanned, debtPlanned, transaction, refundTransaction, bankRefund, transfer, plannedTransfer, transferRecurrence,
             recurrence, materialization, settlement, budget, target, aggregateTarget, ruleChange, provenance, card, invoice, purchase, adjustment, batch,
             imported, reconciliation, debt, installment, debtTx, debtPayment, debtReconciliation, goal, allocation,
             scenario, parameter, document, binding, checkpoint, service, identifier, pluggyLink, pluggyRun, pluggyTransaction, pluggyTransaction2, pluggyChange, pluggyAccountLink, pluggyPosting, pluggyPosting2, pluggyRejection, pluggyBill, pluggyBillPayment, balanceAnchor, pluggySyncState, automationSettings, categorizationRun, cardTarget, planLine, planHistory, nonWorkingDay, incomeForecast, incomeForecastMonth, foodProvision);

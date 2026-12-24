@@ -39,13 +39,19 @@ public sealed class FinancialPlannedTransfer : Entity
     public PlannedTransferLinkOrigin? LinkOrigin { get; private set; }
     public DateTimeOffset? LinkedAt { get; private set; }
 
+    /// <summary>Regra mensal que gerou esta previsão; nulo numa previsão avulsa.</summary>
+    public Guid? RecurrenceId { get; private init; }
+
+    /// <summary>Linha do plano mensal de que esta previsão nasceu. A linha é meta; a previsão é o que entra na projeção.</summary>
+    public Guid? PlanLineId { get; private init; }
+
     public bool IsPending => !IsCancelled && RealizedTransferId is null;
 
-    public static FinancialPlannedTransfer Create(Guid workspaceId, TransferDetails details, Guid userId, DateTimeOffset now) =>
+    public static FinancialPlannedTransfer Create(Guid workspaceId, TransferDetails details, Guid userId, DateTimeOffset now, Guid? planLineId = null) =>
         new()
         {
             WorkspaceId = workspaceId, SourceAccountId = details.SourceAccountId, DestinationAccountId = details.DestinationAccountId, Amount = details.Amount,
-            DueDate = details.TransferDate, Description = details.Description, CreatedAt = now, CreatedByUserId = userId,
+            DueDate = details.TransferDate, Description = details.Description, CreatedAt = now, CreatedByUserId = userId, PlanLineId = planLineId,
         };
 
     /// <summary>Cancela a previsão (idempotente). Previsão já realizada não se cancela aqui: cancela-se a transferência realizada.</summary>

@@ -2048,3 +2048,6 @@ button.calendar-day--negative { background: color-mix(in srgb, var(--fail) 7%, v
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* Transferências previstas: respiro antes de "Todo mês" e de "Próximas e recentes". */
+.app-shell .card.planned-transfers h3 { margin: 1.25rem 0 .5rem; }

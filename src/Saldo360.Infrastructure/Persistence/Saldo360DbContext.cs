@@ -49,6 +49,7 @@ public sealed class Saldo360DbContext(DbContextOptions<Saldo360DbContext> option
 
     public DbSet<FinancialTransfer> FinancialTransfers => Set<FinancialTransfer>();
     public DbSet<FinancialPlannedTransfer> FinancialPlannedTransfers => Set<FinancialPlannedTransfer>();
+    public DbSet<FinancialPlannedTransferRecurrence> FinancialPlannedTransferRecurrences => Set<FinancialPlannedTransferRecurrence>();
 
     public DbSet<FinancialPlannedTransaction> FinancialPlannedTransactions => Set<FinancialPlannedTransaction>();
 

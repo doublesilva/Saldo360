@@ -183,10 +183,10 @@ internal sealed class MonthlyPlanRepository(Saldo360DbContext db) : IMonthlyPlan
         return true;
     }
 
-    public async Task<IReadOnlyList<TransferMonthFlow>> TransferFlowsAsync(Guid workspaceId, Guid sourceAccountId, Guid destinationAccountId, DateOnly from, DateOnly through, CancellationToken ct)
+    public async Task<IReadOnlyList<TransferMonthFlow>> TransferFlowsAsync(Guid workspaceId, Guid sourceAccountId, Guid destinationAccountId, DateOnly from, DateOnly through, DateOnly today, CancellationToken ct)
     {
-        var planned = await db.FinancialPlannedTransfers.AsNoTracking()
-            .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && t.RealizedTransferId == null && t.SourceAccountId == sourceAccountId && t.DestinationAccountId == destinationAccountId
+        var planned = await Saldo360.Infrastructure.Transfers.PlannedTransferRecurrences.Projecting(db, workspaceId, today)
+            .Where(t => t.SourceAccountId == sourceAccountId && t.DestinationAccountId == destinationAccountId
                 && t.DueDate >= from && t.DueDate <= through)
             .Select(t => new TransferFlowEntry(t.Id, t.DueDate, t.Amount, false)).ToListAsync(ct);
         var realized = await db.FinancialTransfers.AsNoTracking()

@@ -360,6 +360,21 @@ describe('PlanningHub — edição do orçamento', () => {
     await waitFor(() => expect(calls(fetchMock, 'POST', '/monthly-plan/lines')).toHaveLength(1))
     expect(bodyOf(calls(fetchMock, 'POST', '/monthly-plan/lines')[0])).toMatchObject({ kind: 'Transfer', nature: null, accountId: 'pj', destinationAccountId: 'pf', categoryId: null, amount: '4000' })
   })
+
+  it('cria a previsão a partir da linha de transferência e mostra a que já existe', async () => {
+    const line = (id: string, expectedDate: string | null) => ({ ...monthlyPlan.lines[0], id, kind: 'Transfer' as const, nature: null, description: `Linha ${id}`, expectedDate, hourly: null })
+    const account = { id: 'pj', name: 'PJ', financialScope: 'PJ', isActive: true }
+    const forecast = { id: 'p1', sourceAccount: account, destinationAccount: account, amount: '400.00', dueDate: '2099-10-10', description: 'x', status: 'Planned', realizedTransferId: null, linkOrigin: null, candidates: [], planLineId: 'b' }
+    const fetchMock = stub({ plan: { ...monthlyPlan, lines: [line('a', '2099-10-10'), line('b', '2099-10-11'), line('c', null)] } })
+    const base = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((input, init = {}) => (init.method ?? 'GET') === 'GET' && String(input).includes('/planned-transfers?') ? json([forecast]) : base(input, init))
+    render(<PlanningHub workspaceId="w" />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Criar previsão' }))
+    expect(screen.getAllByText('Previsão de R$ 400,00: prevista').length).toBe(1)
+    expect(screen.getAllByText('Informe a data esperada para criar a previsão.').length).toBe(1)
+    await waitFor(() => expect(calls(fetchMock, 'POST', '/planned-transfers/from-plan-line/a')).toHaveLength(1))
+  })
 })
 
 // Sem contas PJ e PF (ou em outra conta) a Projeção mostra só o já conhecido, com o risco e o planejado de cada mês.

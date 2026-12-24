@@ -28,7 +28,7 @@ public sealed partial class MonthlyPlanService
         var pjProjection = await ProjectionAsync(pj.Id);
         var pfProjection = await ProjectionAsync(pf.Id);
         if (pjProjection is null || pfProjection is null) return null;
-        var flows = (await repository.TransferFlowsAsync(workspaceId, pj.Id, pf.Id, first, through, ct)).ToDictionary(f => f.Month);
+        var flows = (await repository.TransferFlowsAsync(workspaceId, pj.Id, pf.Id, first, through, today, ct)).ToDictionary(f => f.Month);
         var fixedPending = await repository.PendingFixedByMonthAsync(workspaceId, pf.Id, first, through, today, ct);
         var autoTransfers = await repository.ProjectedPjTransfersAsync(workspaceId, today, ct, through);
 

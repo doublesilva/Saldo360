@@ -7,7 +7,7 @@ export const resetGroups: readonly { title: string; items: Readonly<Record<strin
     creditCardImportBatches: 'Lotes de importação', creditCardImportItems: 'Itens de importação', creditCardImportedInstallments: 'Parcelas importadas',
   } },
   { title: 'Previsões, recorrências e dívidas', items: {
-    plannedTransactions: 'Previsões', plannedTransfers: 'Transferências previstas', recurrences: 'Recorrências', recurrenceMaterializations: 'Previsões criadas por recorrências',
+    plannedTransactions: 'Previsões', plannedTransfers: 'Transferências previstas', plannedTransferRecurrences: 'Transferências mensais', recurrences: 'Recorrências', recurrenceMaterializations: 'Previsões criadas por recorrências',
     obligationSettlements: 'Baixas de compromissos', amountConfirmationEvents: 'Confirmações de valor', debts: 'Dívidas', debtInstallments: 'Parcelas de dívidas', debtPayments: 'Pagamentos de dívidas',
     debtInstallmentReconciliations: 'Conciliações de dívidas',
   } },

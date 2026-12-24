@@ -38,6 +38,12 @@ internal sealed class FinancialPlannedTransferConfiguration : IEntityTypeConfigu
         // Uma transferência realizada cumpre no máximo uma previsão ativa: nada de associação duplicada.
         builder.HasIndex(item => item.RealizedTransferId).IsUnique().HasFilter("realized_transfer_id IS NOT NULL");
 
+        // Uma ocorrência por data em cada regra (cancelada inclusive: não volta) e uma previsão ativa por linha do plano.
+        builder.HasIndex(item => new { item.RecurrenceId, item.DueDate }).IsUnique().HasFilter("recurrence_id IS NOT NULL").HasDatabaseName("ux_financial_planned_transfers_recurrence_date");
+        builder.HasIndex(item => item.PlanLineId).IsUnique().HasFilter("plan_line_id IS NOT NULL AND NOT is_cancelled").HasDatabaseName("ux_financial_planned_transfers_plan_line");
+        builder.HasOne<FinancialPlannedTransferRecurrence>().WithMany().HasForeignKey(item => item.RecurrenceId).HasConstraintName("fk_financial_planned_transfers_recurrence").OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Saldo360.Domain.Planning.FinancialPlanLine>().WithMany().HasForeignKey(item => item.PlanLineId).HasConstraintName("fk_financial_planned_transfers_plan_line").OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne<FinancialWorkspace>().WithMany().HasForeignKey(item => item.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<FinancialAccount>().WithMany().HasForeignKey(item => new { item.WorkspaceId, item.SourceAccountId })
             .HasPrincipalKey(account => new { account.WorkspaceId, account.Id }).HasConstraintName("fk_financial_planned_transfers_source_account_same_family").OnDelete(DeleteBehavior.Restrict);

@@ -70,6 +70,7 @@ public sealed record ReadOnlyBudgetDestinationSnapshot(int SchemaVersion, Guid W
         if (AppliedMigrations.Contains("20261224145720_AddNetWorth", StringComparer.Ordinal))
             foreach (var table in new[] { "financial_assets", "financial_asset_valuations", "financial_net_worth_snapshots" }) expected.Add(table);
         if (AppliedMigrations.Contains("20261031213935_AddPlannedTransfers", StringComparer.Ordinal)) expected.Add("financial_planned_transfers");
+        if (AppliedMigrations.Contains("20261224230848_AddPlannedTransferRecurrences", StringComparer.Ordinal)) expected.Add("financial_planned_transfer_recurrences");
         if (AppliedMigrations.Contains("20261101200304_AddFixedObligationConsolidation", StringComparer.Ordinal)) expected.Add("financial_obligation_settlements");
         if (AppliedMigrations.Contains("20261102171709_AddIncomeForecast", StringComparer.Ordinal))
             foreach (var table in new[] { "financial_income_forecasts", "financial_income_forecast_months", "financial_food_provisions" }) expected.Add(table);

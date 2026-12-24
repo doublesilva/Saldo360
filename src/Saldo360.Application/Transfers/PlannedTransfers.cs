@@ -4,13 +4,13 @@ using Saldo360.Domain.Transfers;
 
 namespace Saldo360.Application.Transfers;
 
-/// <summary>Situação de uma previsão: Planned (prevista), Overdue (prevista com data anterior a hoje), Realized (associada a uma transferência) ou Cancelled.</summary>
+/// <summary>Situação de uma previsão: Planned (prevista), Overdue (prevista com data anterior a hoje), Realized (associada a uma transferência), Cancelled ou Missed (ocorrência mensal que não aconteceu e foi substituída pela seguinte: não projeta mais).</summary>
 public static class PlannedTransferStatus
 {
-    public const string Planned = "Planned", Overdue = "Overdue", Realized = "Realized", Cancelled = "Cancelled";
+    public const string Planned = "Planned", Overdue = "Overdue", Realized = "Realized", Cancelled = "Cancelled", Missed = "Missed";
 
-    public static string Of(bool cancelled, Guid? realizedTransferId, DateOnly dueDate, DateOnly today) =>
-        cancelled ? Cancelled : realizedTransferId is not null ? Realized : dueDate < today ? Overdue : Planned;
+    public static string Of(bool cancelled, Guid? realizedTransferId, DateOnly dueDate, DateOnly today, bool superseded = false) =>
+        cancelled ? Cancelled : realizedTransferId is not null ? Realized : superseded ? Missed : dueDate < today ? Overdue : Planned;
 }
 
 /// <summary>Transferência realizada que poderia cumprir a previsão (mesmas contas, não cancelada, ainda sem previsão associada, até 7 dias de distância): a associação é decisão do usuário.</summary>
@@ -18,13 +18,29 @@ public sealed record PlannedTransferCandidateDto(Guid TransferId, DateOnly Trans
 
 public sealed record PlannedTransferDto(
     Guid Id, TransferAccountDto SourceAccount, TransferAccountDto DestinationAccount, decimal Amount, DateOnly DueDate, string Description, string Status,
-    Guid? RealizedTransferId, string? LinkOrigin, DateTimeOffset CreatedAt, DateTimeOffset? CancelledAt, IReadOnlyList<PlannedTransferCandidateDto> Candidates);
+    Guid? RealizedTransferId, string? LinkOrigin, DateTimeOffset CreatedAt, DateTimeOffset? CancelledAt, IReadOnlyList<PlannedTransferCandidateDto> Candidates,
+    Guid? RecurrenceId = null, Guid? PlanLineId = null);
 
-public sealed record PlannedTransferInput(Guid? SourceAccountId, Guid? DestinationAccountId, decimal? Amount, DateOnly? DueDate, string? Description);
+/// <summary>Regra mensal em vigor. <c>NextDate</c>: a próxima ocorrência ainda prevista.</summary>
+public sealed record PlannedTransferRecurrenceDto(Guid Id, TransferAccountDto SourceAccount, TransferAccountDto DestinationAccount, decimal Amount, DateOnly FirstDate, string Description, DateOnly? NextDate);
+
+public sealed record PlannedTransferInput(Guid? SourceAccountId, Guid? DestinationAccountId, decimal? Amount, DateOnly? DueDate, string? Description, bool RepeatsMonthly = false);
 
 public interface IFinancialPlannedTransferRepository
 {
-    Task AddAsync(FinancialPlannedTransfer planned, CancellationToken ct);
+    /// <summary>Falso quando um pedido igual e simultâneo já gravou.</summary>
+    Task<bool> AddAsync(FinancialPlannedTransfer planned, CancellationToken ct);
+    /// <summary>Grava a regra e as ocorrências dela até o horizonte; falso quando um pedido igual e simultâneo já gravou.</summary>
+    Task<bool> AddAsync(FinancialPlannedTransferRecurrence recurrence, CancellationToken ct);
+    /// <summary>Já há regra em vigor igual (contas, valor e dia do mês)?</summary>
+    Task<bool> HasSameRecurrenceAsync(Guid workspaceId, TransferDetails details, CancellationToken ct);
+    /// <summary>Já há previsão ou transferência realizada igual (contas e valor) no mês da data?</summary>
+    Task<bool> HasSameInMonthAsync(Guid workspaceId, TransferDetails details, CancellationToken ct);
+    /// <summary>Encerra a regra e cancela as ocorrências pendentes de hoje em diante; falso se ela não existir.</summary>
+    Task<bool> EndRecurrenceAsync(Guid workspaceId, Guid id, Guid userId, DateOnly today, DateTimeOffset now, CancellationToken ct);
+    Task<IReadOnlyList<PlannedTransferRecurrenceDto>> ListRecurrencesAsync(Guid workspaceId, DateOnly today, CancellationToken ct);
+    /// <summary>A linha de transferência do plano mensal, não arquivada.</summary>
+    Task<Saldo360.Domain.Planning.FinancialPlanLine?> FindPlanLineAsync(Guid workspaceId, Guid lineId, CancellationToken ct);
     Task<FinancialPlannedTransfer?> FindAsync(Guid workspaceId, Guid id, CancellationToken ct);
     Task SaveChangesAsync(CancellationToken ct);
     Task<IReadOnlyList<PlannedTransferDto>> ListAsync(Guid workspaceId, DateOnly from, DateOnly to, bool includeCancelled, DateOnly today, CancellationToken ct);
@@ -46,7 +62,23 @@ public sealed record PlannedTransferResult(PlannedTransferOutcome Outcome, Plann
 public sealed class FinancialPlannedTransferService(
     IFinancialWorkspaceRepository workspaces, IFinancialPlannedTransferRepository planned, IFinancialTransferRepository transfers, TimeProvider time)
 {
-    public async Task<PlannedTransferResult> CreateAsync(Guid workspaceId, Guid userId, PlannedTransferInput input, CancellationToken ct)
+    /// <summary>Cria a previsão da linha de transferência do plano mensal. A linha não muda, e a mesma linha não gera duas previsões ativas.</summary>
+    public async Task<PlannedTransferResult> CreateFromPlanLineAsync(Guid workspaceId, Guid userId, Guid lineId, CancellationToken ct)
+    {
+        if (await workspaces.GetOwnerRoleAsync(workspaceId, userId, ct) is null || await planned.FindPlanLineAsync(workspaceId, lineId, ct) is not { } line) return new(PlannedTransferOutcome.NotFound);
+        if (line.ExpectedDate is not { } date) return new(PlannedTransferOutcome.Conflict, Message: "Informe a data esperada da linha antes de criar a previsão.");
+        if (date < BusinessCalendar.Today(time.GetUtcNow())) return new(PlannedTransferOutcome.Conflict, Message: "A data esperada da linha já passou. Revise a data antes de criar a previsão.");
+        return await CreateAsync(workspaceId, userId, new(line.AccountId, line.DestinationAccountId, line.Amount, date, line.Description), ct, lineId);
+    }
+
+    public async Task<IReadOnlyList<PlannedTransferRecurrenceDto>?> ListRecurrencesAsync(Guid workspaceId, Guid userId, CancellationToken ct) =>
+        await workspaces.GetOwnerRoleAsync(workspaceId, userId, ct) is null ? null : await planned.ListRecurrencesAsync(workspaceId, BusinessCalendar.Today(time.GetUtcNow()), ct);
+
+    /// <summary>Encerra a regra mensal. O que já aconteceu e o que está atrasado ficam como estão. Idempotente.</summary>
+    public async Task<bool> EndRecurrenceAsync(Guid workspaceId, Guid userId, Guid id, CancellationToken ct) =>
+        await workspaces.GetOwnerRoleAsync(workspaceId, userId, ct) is not null && await planned.EndRecurrenceAsync(workspaceId, id, userId, BusinessCalendar.Today(time.GetUtcNow()), time.GetUtcNow(), ct);
+
+    public async Task<PlannedTransferResult> CreateAsync(Guid workspaceId, Guid userId, PlannedTransferInput input, CancellationToken ct, Guid? planLineId = null)
     {
         if (await workspaces.GetOwnerRoleAsync(workspaceId, userId, ct) is null) return new(PlannedTransferOutcome.NotFound);
         var today = BusinessCalendar.Today(time.GetUtcNow());
@@ -60,9 +92,20 @@ public sealed class FinancialPlannedTransferService(
             if (active is null) errors[field] = [$"Conta de {label} não encontrada."];
             else if (active == false) errors[field] = [$"A conta de {label} está inativa."];
         }
+        // Uma regra que começa no passado criaria vários meses atrasados de uma vez.
+        if (input.RepeatsMonthly && input.DueDate < new DateOnly(today.Year, today.Month, 1)) errors["dueDate"] = ["A repetição começa neste mês ou depois."];
         if (details is null || errors.Count > 0) return new(PlannedTransferOutcome.Invalid, Errors: errors);
-        var entity = FinancialPlannedTransfer.Create(workspaceId, details, userId, time.GetUtcNow());
-        await planned.AddAsync(entity, ct);
+        if (input.RepeatsMonthly)
+        {
+            var rule = FinancialPlannedTransferRecurrence.Create(workspaceId, details, userId, time.GetUtcNow());
+            if (await planned.HasSameRecurrenceAsync(workspaceId, details, ct) || !await planned.AddAsync(rule, ct))
+                return new(PlannedTransferOutcome.Conflict, Message: "Já existe uma transferência mensal com as mesmas contas, o mesmo valor e o mesmo dia.");
+            return new(PlannedTransferOutcome.Ok, (await planned.ListAsync(workspaceId, details.TransferDate, details.TransferDate, true, today, ct)).Single(p => p.RecurrenceId == rule.Id));
+        }
+        if (planLineId is not null && await planned.HasSameInMonthAsync(workspaceId, details, ct))
+            return new(PlannedTransferOutcome.Conflict, Message: "Este mês já tem uma transferência prevista ou realizada com as mesmas contas e o mesmo valor.");
+        var entity = FinancialPlannedTransfer.Create(workspaceId, details, userId, time.GetUtcNow(), planLineId);
+        if (!await planned.AddAsync(entity, ct)) return new(PlannedTransferOutcome.Conflict, Message: "Esta linha do plano já tem uma previsão.");
         return new(PlannedTransferOutcome.Ok, await planned.GetAsync(workspaceId, entity.Id, today, ct));
     }
 
