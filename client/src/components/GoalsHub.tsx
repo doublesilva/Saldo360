@@ -11,7 +11,7 @@ export function GoalsHub({ tab, onSelectTab, onRegisterDebt, ...goals }: Compone
   return <div className="goals-hub">
     <Tabs label="Seções de Objetivos" idPrefix="goals" items={tabs} value={tab} onChange={onSelectTab} />
     <TabPanel idPrefix="goals" value={tab}>
-      {tab === 'goals' ? <FinancialGoals key={goals.initialGoalId} {...goals} /> : <NetWorth workspaceId={goals.workspaceId} refreshKey={goals.refreshKey} onRegisterDebt={onRegisterDebt} />}
+      {tab === 'goals' ? <FinancialGoals key={goals.initialGoalId} {...goals} /> : <NetWorth workspaceId={goals.workspaceId} refreshKey={goals.refreshKey} onRegisterDebt={onRegisterDebt} onChooseCategories={goals.onChooseEssentials} />}
     </TabPanel>
   </div>
 }

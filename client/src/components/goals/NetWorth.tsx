@@ -8,6 +8,7 @@ import { useLoad } from '../overview/useLoad'
 import { PageHeader } from '../ui/PageHeader'
 import { Tag } from '../ui/Tag'
 import { AssetPanel } from './AssetPanel'
+import { Independence } from './Independence'
 import { gapText, lineKind, lineSource, needsDebt } from './netWorthText'
 import '../../Goals.css'
 
@@ -15,7 +16,7 @@ import '../../Goals.css'
  * Patrimônio líquido (FINUX-66): o que se tem menos o que se deve, com data e origem em cada linha. Contas, cartões, dívidas e imposto entram sozinhos; só bens são cadastrados aqui,
  * para que nada seja contado duas vezes. Os totais vêm do servidor.
  */
-export function NetWorth({ workspaceId, refreshKey = 0, onRegisterDebt }: { workspaceId: string; refreshKey?: number; onRegisterDebt: () => void }) {
+export function NetWorth({ workspaceId, refreshKey = 0, onRegisterDebt, onChooseCategories }: { workspaceId: string; refreshKey?: number; onRegisterDebt: () => void; onChooseCategories?: () => void }) {
   const { load, previous, retry } = useLoad(`${workspaceId}|${refreshKey}`, useCallback((signal: AbortSignal) => getNetWorth(workspaceId, signal), [workspaceId]))
   const [panel, setPanel] = useState<string | null>(null) // null: fechado; 'new': cadastrar; um identificador: o bem aberto
   const close = useCallback(() => setPanel(null), [])
@@ -41,6 +42,7 @@ export function NetWorth({ workspaceId, refreshKey = 0, onRegisterDebt }: { work
       {current.gaps.some(needsDebt) && <button type="button" className="button--link" onClick={onRegisterDebt}>Abrir Dívidas</button>}</section>}
     {current && <div className="net-worth__sides"><Side title="O que você tem" lines={current.assetLines} empty="Nenhum saldo positivo nem bem avaliado." onOpen={setPanel} />
       <Side title="O que você deve" lines={current.liabilityLines} empty="Nenhuma fatura, dívida ou cheque especial em aberto." /></div>}
+    <Independence workspaceId={workspaceId} refreshKey={String(refreshKey)} onChooseCategories={onChooseCategories} />
     <section aria-labelledby="net-worth-history"><h3 id="net-worth-history">Mês a mês</h3>
       <p className="meta">O mês em andamento é recalculado a cada leitura. Quando ele termina, o resultado fica guardado e não muda mais. Meses anteriores ao início do acompanhamento não são estimados.</p>
       {current || history.length > 0 ? <ul className="net-worth__months">{[...(current ? [current] : []), ...history].map(month => <Month key={month.competence} month={month} />)}</ul> : <p>Nenhum mês guardado ainda.</p>}</section>

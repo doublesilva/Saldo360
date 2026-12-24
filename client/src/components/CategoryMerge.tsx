@@ -99,6 +99,9 @@ function PreviewDetails({ preview, goals, onGoals, name }: { preview: CategoryMe
       {source.isEssential !== target.isEssential && (
         <p className="meta">“{target.label}” {target.isEssential ? 'é essencial: esses gastos passam a contar' : 'não é essencial: esses gastos deixam de contar'} na cobertura da reserva.</p>
       )}
+      {source.isIndependentIncome !== target.isIndependentIncome && (
+        <p className="meta">“{target.label}” {target.isIndependentIncome ? 'é renda independente do trabalho: essas entradas passam a contar' : 'não é renda independente do trabalho: essas entradas deixam de contar'} em Liberdade financeira.</p>
+      )}
       {preview.goalsChoiceRequired && (
         <fieldset>
           <legend>As duas têm meta. Qual continua valendo?</legend>

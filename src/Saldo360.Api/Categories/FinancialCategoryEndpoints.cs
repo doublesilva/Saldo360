@@ -221,7 +221,7 @@ public static class FinancialCategoryEndpoints
             return Results.Unauthorized();
         }
 
-        var result = await categories.UpdateAsync(workspaceId, categoryId, userId, request?.Name, request?.IsActive, cancellationToken, request?.ExcludedFromRevenue, request?.IsEssential);
+        var result = await categories.UpdateAsync(workspaceId, categoryId, userId, request?.Name, request?.IsActive, cancellationToken, request?.ExcludedFromRevenue, request?.IsEssential, request?.IsIndependentIncome);
         return ToResponse(result, Results.Ok);
     }
 
@@ -255,7 +255,7 @@ public sealed record CreateCategoryRequest(string? Name, string? Type, Guid? Par
 
 /// <summary>Edição: nome e situação. O tipo é imutável: enviá-lo (ou qualquer campo do servidor) dá 400.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record UpdateCategoryRequest(string? Name, bool? IsActive, bool? ExcludedFromRevenue = null, bool? IsEssential = null);
+public sealed record UpdateCategoryRequest(string? Name, bool? IsActive, bool? ExcludedFromRevenue = null, bool? IsEssential = null, bool? IsIndependentIncome = null);
 
 /// <summary>Fusão: destino, a meta que continua valendo quando as duas têm (<c>Source</c> ou <c>Target</c>) e o total de registros mostrado na prévia.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

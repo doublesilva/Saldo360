@@ -830,6 +830,10 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_essential");
 
+                    b.Property<bool>("IsIndependentIncome")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_independent_income");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)

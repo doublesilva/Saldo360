@@ -5,8 +5,8 @@ namespace Saldo360.Application.Categories;
 /// <summary>Qual meta continua valendo quando as duas categorias têm meta.</summary>
 public enum CategoryMergeGoals { Source, Target }
 
-/// <summary>Uma das categorias da fusão, com o que decide se elas podem ser juntadas. <c>ExcludedFromRevenue</c> e <c>IsEssential</c> são o efeito real (a principal vale para as subcategorias).</summary>
-public sealed record CategoryMergeSide(Guid Id, string Label, CategoryType Type, bool IsAvailable, int SubcategoryCount, bool ExcludedFromRevenue, bool IsEssential,
+/// <summary>Uma das categorias da fusão, com o que decide se elas podem ser juntadas. <c>ExcludedFromRevenue</c>, <c>IsEssential</c> e <c>IsIndependentIncome</c> são o efeito real (a principal vale para as subcategorias).</summary>
+public sealed record CategoryMergeSide(Guid Id, string Label, CategoryType Type, bool IsAvailable, int SubcategoryCount, bool ExcludedFromRevenue, bool IsEssential, bool IsIndependentIncome,
     bool AlreadyMerged, bool InFoodProvision, bool IsUnclassifiedMarker, bool HasGoals);
 
 /// <summary>

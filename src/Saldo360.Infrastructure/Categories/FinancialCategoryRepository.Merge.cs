@@ -158,7 +158,7 @@ internal sealed partial class FinancialCategoryRepository
         if (await GetAsync(workspaceId, categoryId, ct) is not { } category) return null;
         return new(category.Id, category.Path, category.Type, category.IsAvailable,
             await db.FinancialCategories.CountAsync(c => c.WorkspaceId == workspaceId && c.ParentCategoryId == categoryId, ct),
-            category.ExcludedFromRevenue, category.IsEssential, category.MergedIntoCategoryId is not null, await InFoodProvisionAsync(workspaceId, category, ct),
+            category.ExcludedFromRevenue, category.IsEssential, category.IsIndependentIncome, category.MergedIntoCategoryId is not null, await InFoodProvisionAsync(workspaceId, category, ct),
             FinancialCategoryMatching.Key(category.Name) == "outros", await HaveGoalsAsync(workspaceId, [categoryId], ct));
     }
 

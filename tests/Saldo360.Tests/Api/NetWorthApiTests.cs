@@ -192,4 +192,51 @@ public sealed class NetWorthApiTests(PostgresFixture postgres) : PostgresApiTest
 
     [Fact]
     public void TheSnapshotIsOffUnlessConfigured() => Assert.False(Factory.Services.GetRequiredService<NetWorthSnapshotOptions>().Enabled);
+
+    [Fact]
+    public async Task IndependenceReadsOnlyMarkedPersonalIncomeAndTheEssentialAverage()
+    {
+        var s = await ArrangeAsync("networth-independence");
+        Assert.Equal(["NoIndependentCategories"], Reasons(await GetAsync(s, "/independence"), "income"));
+
+        var personal = await AccountAsync(s, "1000.00");
+        var company = await AccountAsync(s, "7000.00", "PJ");
+        var market = await PostAsync(s, "categories", new { name = "Mercado", type = "Expense" });
+        var passive = await PostAsync(s, "categories", new { name = "Renda passiva", type = "Income" });
+        var rent = await PostAsync(s, "categories", new { name = "Aluguel", parentCategoryId = passive });
+        var salary = await PostAsync(s, "categories", new { name = "Salário extra", type = "Income" });
+        Task<Guid> MoveAsync(Guid account, Guid category, string type, string amount, int back) => PostAsync(s, "transactions",
+            new { accountId = account, categoryId = category, type, amount, transactionDate = Month.AddMonths(-back).AddDays(9), description = "Movimento" });
+        foreach (var back in new[] { 1, 2, 3 }) await MoveAsync(personal, market, "Expense", "200.00", back);
+        await MoveAsync(personal, rent, "Income", "300.00", 2);
+        await MoveAsync(personal, salary, "Income", "600.00", 2);
+        await MoveAsync(company, rent, "Income", "900.00", 2);
+        async Task MarkAsync(Guid id, string name, string flag) => Assert.Equal(HttpStatusCode.OK,
+            (await SendWithCsrfAsync(HttpMethod.Put, $"{s.Root}/categories/{id}", s.Session, new Dictionary<string, object> { ["name"] = name, ["isActive"] = true, [flag] = true })).StatusCode);
+        await MarkAsync(market, "Mercado", "isEssential");
+        await MarkAsync(passive, "Renda passiva", "isIndependentIncome");
+
+        var value = await GetAsync(s, "/independence");
+        var income = value.GetProperty("income");
+        Assert.Equal(("200.00", "100.00", "50.0", "100.00"), (value.GetProperty("essentialAverage").GetString(), income.GetProperty("monthlyAverage").GetString(),
+            income.GetProperty("coveragePercent").GetString(), income.GetProperty("monthlyGap").GetString()));
+        Assert.Equal("Renda passiva / Aluguel", income.GetProperty("sources")[0].GetProperty("name").GetString());
+        // 1.000 de saldo inicial − 600 de mercado + 900 de receitas; a conta PJ não entra.
+        Assert.Equal(("1300.00", "6.5"), (value.GetProperty("runway").GetProperty("available").GetString(), value.GetProperty("runway").GetProperty("months").GetString()));
+
+        // Deixar de contar como receita tira a categoria da renda independente, mesmo marcada.
+        await MarkAsync(passive, "Renda passiva", "excludedFromRevenue");
+        Assert.Equal(["NoIndependentCategories"], Reasons(await GetAsync(s, "/independence"), "income"));
+
+        static IEnumerable<string?> Reasons(JsonElement value, string part) => value.GetProperty(part).GetProperty("reasons").EnumerateArray().Select(r => r.GetString());
+    }
+
+    [Fact]
+    public async Task IndependenceIsHiddenFromSomeoneOutsideTheWorkspace()
+    {
+        var s = await ArrangeAsync("networth-independence-owner");
+        var outsider = await SignInAsync("networth-independence-outsider");
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, $"{s.NetWorth}/independence", outsider)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Client.GetAsync($"{s.NetWorth}/independence")).StatusCode);
+    }
 }

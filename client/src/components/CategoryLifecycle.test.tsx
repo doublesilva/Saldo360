@@ -322,6 +322,34 @@ describe('Categories: despesa essencial', () => {
   })
 })
 
+describe('Categories: renda independente do trabalho', () => {
+  const aluguel: FinancialCategory = { ...moradia, id: 'i1', name: 'Aluguel recebido', type: 'Income' }
+  const resgate: FinancialCategory = { ...moradia, id: 'i2', name: 'Resgate', type: 'Income', excludedFromRevenue: true }
+
+  it('marca sem perguntar e só oferece a marca em receitas que contam como receita', async () => {
+    const calls = mockApi({ categories: [moradia, aluguel, resgate], putResponse: () => Response.json({ ...aluguel, isIndependentIncome: true }) })
+    render(<Categories workspaceId="f1" />)
+
+    expect(actionsIn(await itemOf('Moradia'))).not.toContain('Marcar renda independente')
+    expect(actionsIn(await itemOf('Resgate'))).not.toContain('Marcar renda independente')
+    act(await itemOf('Aluguel recebido'), 'Marcar renda independente')
+
+    await waitFor(() => expect(writes(calls)).toHaveLength(1))
+    expect(JSON.parse(String(writes(calls)[0].init?.body))).toEqual({ name: 'Aluguel recebido', isActive: true, isIndependentIncome: true })
+  })
+
+  it('com a principal marcada, a subcategoria mostra o efeito herdado e não oferece a marca', async () => {
+    mockApi({ categories: [{ ...aluguel, isIndependentIncome: true }, { ...aluguel, id: 'i3', name: 'Sala', parentCategoryId: 'i1', parentName: aluguel.name, isIndependentIncome: true }] })
+    render(<Categories workspaceId="f1" />)
+
+    const item = await itemOf('Aluguel recebido')
+    await openSubs('Aluguel recebido')
+    expect(within(item).getAllByText(/não depende do seu trabalho/)).toHaveLength(2)
+    expect(actionsIn(item)).toContain('Desmarcar renda independente')
+    expect(actionsIn(screen.getByText('Sala').closest('li')!).filter((action) => /renda independente/.test(action))).toEqual([])
+  })
+})
+
 describe('Categories: sugestões de essenciais', () => {
   it('só lê ao abrir, mostra a evidência e marca apenas a categoria confirmada', async () => {
     let marked = false

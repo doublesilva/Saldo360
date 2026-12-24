@@ -9,7 +9,7 @@ export const pageHelp: Record<RouteSection, string> = {
   transfers: 'Registre movimentações já realizadas entre suas contas. A transferência reduz o saldo da origem e aumenta o do destino pelo mesmo valor. Para corrigir, cancele e registre de novo.',
   planning: 'Planeje receitas, despesas e transferências do mês e consulte as metas definidas no Orçamento. O planejamento não cria lançamentos, pagamentos ou transferências.',
   budgets: 'Compare os limites das metas com o consumo e o valor disponível. Você pode definir limites para despesas fixas, cartões ou categorias.',
-  goals: 'Acompanhe quanto já foi reservado para cada objetivo. O valor alocado permanece dentro do saldo realizado da conta. Na aba Patrimônio, veja o que você tem menos o que deve, com a data e a origem de cada valor.',
+  goals: 'Acompanhe quanto já foi reservado para cada objetivo. O valor alocado permanece dentro do saldo realizado da conta. Na aba Patrimônio, veja o que você tem menos o que deve, com a data e a origem de cada valor, e quanto das despesas essenciais é pago sem o seu trabalho.',
   planned: 'Previsões pendentes ficam fora do saldo realizado, inclusive as vencidas. Use Realizar para registrar o valor e a data efetivos e atualizar o saldo.',
   recurrences: 'Cadastre compromissos repetitivos e consulte suas ocorrências. Use a materialização para transformar as ocorrências em previsões.',
   debts: 'Acompanhe o principal, as parcelas e os pagamentos de dívidas e financiamentos.',

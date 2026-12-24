@@ -59,6 +59,8 @@ public interface INetWorthRepository
     Task<IReadOnlyList<AssetFact>> ListAssetsAsync(Guid workspaceId, CancellationToken ct);
     Task<FinancialAsset?> FindAssetAsync(Guid workspaceId, Guid assetId, CancellationToken ct);
     Task<IReadOnlyList<FinancialAssetValuation>> FindValuationsAsync(Guid workspaceId, Guid assetId, CancellationToken ct);
+    /// <summary>Entradas por categoria e mês nas contas pessoais (sem estornos nem canceladas), de <paramref name="from"/> até antes de <paramref name="until"/>, e os meses com algum lançamento nelas.</summary>
+    Task<(IReadOnlyList<IncomeFact> Income, IReadOnlySet<DateOnly> HistoryMonths)> ReadPersonalIncomeAsync(Guid workspaceId, DateOnly from, DateOnly until, CancellationToken ct);
     void Add(FinancialAsset asset);
     void Add(FinancialAssetValuation valuation);
     void Remove(FinancialAssetValuation valuation);

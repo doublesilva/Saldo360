@@ -102,11 +102,11 @@ public sealed class FinancialCategoryService(
             : null;
 
     /// <summary>
-    /// Renomeia, ativa/desativa e marca (só principal de receita) se é entrada que não é receita ou (só despesa) se é essencial. O tipo e a categoria principal não são editáveis. Desativar uma principal torna as subcategorias indisponíveis para novas
+    /// Renomeia, ativa/desativa e marca (só principal de receita) se é entrada que não é receita ou (só despesa) se é essencial ou (só receita) se não depende do trabalho. O tipo e a categoria principal não são editáveis. Desativar uma principal torna as subcategorias indisponíveis para novas
     /// classificações (sem alterá-las); registros já classificados continuam legíveis.
     /// </summary>
     public async Task<CategoryResult> UpdateAsync(
-        Guid workspaceId, Guid categoryId, Guid userId, string? name, bool? isActive, CancellationToken cancellationToken, bool? excludedFromRevenue = null, bool? isEssential = null)
+        Guid workspaceId, Guid categoryId, Guid userId, string? name, bool? isActive, CancellationToken cancellationToken, bool? excludedFromRevenue = null, bool? isEssential = null, bool? isIndependentIncome = null)
     {
         if (!await IsParticipantAsync(workspaceId, userId, cancellationToken)
             || await categories.FindAsync(workspaceId, categoryId, cancellationToken) is not { } category)
@@ -136,6 +136,15 @@ public sealed class FinancialCategoryService(
             errors["isEssential"] = ["Só uma categoria de despesa pode ser essencial."];
         }
 
+        if (isIndependentIncome is true && !category.CanBeIndependentIncome)
+        {
+            errors["isIndependentIncome"] = ["Só uma categoria de receita pode ser renda independente do trabalho."];
+        }
+        else if (isIndependentIncome is true && (excludedFromRevenue ?? (await categories.GetAsync(workspaceId, categoryId, cancellationToken))!.ExcludedFromRevenue))
+        {
+            errors["isIndependentIncome"] = ["Esta categoria não conta como receita, então não pode ser renda independente do trabalho."];
+        }
+
         if (excludedFromRevenue is true && !category.CanBeExcludedFromRevenue)
         {
             errors[ExcludedFromRevenueField] = [ExcludedFromRevenueError];
@@ -161,6 +170,7 @@ public sealed class FinancialCategoryService(
         // Nulo = mantém: o cliente antigo, que não conhece a opção, não a desliga sem querer.
         if (excludedFromRevenue is { } excluded) category.SetExcludedFromRevenue(excluded);
         if (isEssential is { } essential) category.SetEssential(essential);
+        if (isIndependentIncome is { } independent) category.SetIndependentIncome(independent);
         return await categories.TrySaveChangesAsync(cancellationToken)
             ? CategoryResult.Ok((await categories.GetAsync(workspaceId, category.Id, cancellationToken))!)
             : CategoryResult.Conflict;

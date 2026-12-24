@@ -11,7 +11,6 @@ import { money, shortMonth } from './overviewText'
 import { useLoad } from './useLoad'
 import { MissingRateNote } from './MissingRateNote'
 import { overdraftCostDetail, verdictText } from './decisionText'
-import { FinancialPosition } from '../FinancialPosition'
 import { balanceReason, essentialReason, liquidityReason, overdraftReason, commitmentCaveatsOf, commitmentReason } from './healthReasons'
 
 /** Meses com uma casa, já arredondados para baixo pelo servidor. */
@@ -84,7 +83,6 @@ export function OverviewFinancialHealth({ workspaceId, opened, data, shownAbove,
       <IncomeCommitmentCard commitment={data.incomeCommitment} />
       <NetWorthCard workspaceId={workspaceId} opened={opened} onNavigate={onNavigate} />
     </div>
-    <FinancialPosition asOf={data.asOf} />
     <button className="ov-link" type="button" onClick={() => onNavigate('planning', { planningTab: 'scenarios', competence: data.competence,
       planningScope: accountId ? { kind: 'account', accountId } : { kind: 'all' } })}>Simular cenários ›</button>
   </section>
@@ -99,7 +97,7 @@ function NetWorthCard({ workspaceId, opened, onNavigate }: { workspaceId: string
     {load.state === 'error' && <p className="ov-meta">Não foi possível carregar o patrimônio agora.</p>}
     {summary?.state === 'Partial' && <p className="ov-meta">Parcial: falta alguma informação para o total ser completo.</p>}
     {summary?.state === 'Unavailable' && <p className="ov-meta">Ainda não há conta com saldo nem bem avaliado.</p>}
-    <button className="ov-link" type="button" onClick={() => onNavigate('goals', { goalsTab: 'netWorth' })}>Ver patrimônio ›</button>
+    <button className="ov-link" type="button" onClick={() => onNavigate('goals', { goalsTab: 'netWorth' })}>Ver patrimônio e liberdade financeira ›</button>
   </article>
 }
 

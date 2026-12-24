@@ -13,7 +13,7 @@ const salario = category('c', 'Salário', { type: 'Income' })
 const antiga = category('d', 'Remédios', { isActive: false, isAvailable: false, mergedIntoCategoryId: 'b' })
 
 const preview: CategoryMergePreview = {
-  source: { id: 'a', label: 'Farmácia', isEssential: false }, target: { id: 'b', label: 'Saúde', isEssential: false },
+  source: { id: 'a', label: 'Farmácia', isEssential: false, isIndependentIncome: false }, target: { id: 'b', label: 'Saúde', isEssential: false, isIndependentIncome: false },
   changes: [{ source: 'transactions', label: 'Lançamentos', count: 7 }, { source: 'cardPurchases', label: 'Compras no cartão', count: 3 }],
   totalRecords: 10, officialInvoiceRecords: 0, goalsChoiceRequired: false, canKeepSourceGoals: true, blocker: null,
 }

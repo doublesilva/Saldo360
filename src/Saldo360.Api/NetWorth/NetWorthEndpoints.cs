@@ -12,6 +12,7 @@ public static class NetWorthEndpoints
         var group = app.MapGroup("/api/financial-workspaces/{workspaceId:guid}/net-worth").RequireAuthorization();
         group.MapGet("/", Get);
         group.MapGet("/summary", Summary);
+        group.MapGet("/independence", Independence);
         group.MapPost("/assets", Create).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapPut("/assets/{assetId:guid}", Update).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapDelete("/assets/{assetId:guid}", Archive).AddEndpointFilter<ValidateCsrfTokenFilter>();
@@ -25,6 +26,9 @@ public static class NetWorthEndpoints
 
     private static async Task<IResult> Summary(Guid workspaceId, CurrentUser user, NetWorthService service, CancellationToken ct) =>
         await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized() : await service.SummaryAsync(workspaceId, userId, ct) is { } value ? Results.Ok(value) : Results.NotFound();
+
+    private static async Task<IResult> Independence(Guid workspaceId, CurrentUser user, IndependenceService service, CancellationToken ct) =>
+        await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized() : await service.GetAsync(workspaceId, userId, ct) is { } value ? Results.Ok(value) : Results.NotFound();
 
     private static async Task<IResult> Create(Guid workspaceId, AssetRequest? request, CurrentUser user, NetWorthService service, CancellationToken ct) =>
         await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized()

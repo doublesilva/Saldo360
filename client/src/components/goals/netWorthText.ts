@@ -24,3 +24,20 @@ export function gapText({ reason, name }: NetWorthGap): string {
 }
 
 export const needsDebt = (gap: NetWorthGap) => gap.reason === 'DebtWithoutBalance' || gap.reason === 'FinancingWithoutDebt' || gap.reason === 'AssetWithoutDebt'
+
+/** Por que o indicador não tem valor, do que a pessoa resolve primeiro ao que depende do tempo. */
+const blockers: [string, string][] = [
+  ['NoIndependentCategories', 'Marque em Categorias quais receitas entram sem o seu trabalho.'],
+  ['NoPersonalAccount', 'Cadastre uma conta pessoal ativa.'],
+  ['NoEssentialCategories', 'Marque em Categorias quais despesas são essenciais.'],
+  ['InsufficientHistory', 'São necessários três meses fechados com lançamentos nas contas pessoais.'],
+  ['NoEssentialSpending', 'As categorias essenciais não tiveram gastos nos últimos três meses fechados.'],
+  ['AccountWithoutBalance', 'Nenhuma conta pessoal tem saldo calculado. Informe o saldo inicial.'],
+]
+const caveats: Record<string, string> = {
+  UncategorizedIncome: 'Há entradas sem categoria no período: a renda independente pode ser maior.',
+  UncategorizedExpenses: 'Há despesas sem categoria no período: a média essencial pode ser maior, e este resultado, menor.',
+  AccountWithoutBalance: 'Há conta pessoal sem saldo calculado: ela ficou fora da soma.',
+}
+export const independenceBlocker = (reasons: string[]) => blockers.find(([code]) => reasons.includes(code))?.[1] ?? 'Não foi possível ler as informações agora.'
+export const independenceCaveats = (reasons: string[]) => reasons.flatMap(reason => caveats[reason] ?? [])

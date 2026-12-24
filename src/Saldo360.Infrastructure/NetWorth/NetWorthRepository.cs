@@ -1,8 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Saldo360.Application.NetWorth;
+using Saldo360.Domain.Accounts;
+using Saldo360.Domain.Categories;
 using Saldo360.Domain.NetWorth;
+using Saldo360.Domain.Transactions;
 using Saldo360.Infrastructure.Persistence;
+using Saldo360.Infrastructure.Transactions;
 
 namespace Saldo360.Infrastructure.NetWorth;
 
@@ -21,6 +25,19 @@ internal sealed class NetWorthRepository(Saldo360DbContext db) : INetWorthReposi
 
     public async Task<IReadOnlyList<FinancialAssetValuation>> FindValuationsAsync(Guid workspaceId, Guid assetId, CancellationToken ct) =>
         await db.FinancialAssetValuations.Where(v => v.WorkspaceId == workspaceId && v.AssetId == assetId).ToListAsync(ct);
+
+    public async Task<(IReadOnlyList<IncomeFact> Income, IReadOnlySet<DateOnly> HistoryMonths)> ReadPersonalIncomeAsync(Guid workspaceId, DateOnly from, DateOnly until, CancellationToken ct)
+    {
+        var personal = db.FinancialAccounts.Where(a => a.WorkspaceId == workspaceId && a.Scope == FinancialScope.PF).Select(a => a.Id);
+        var nonRevenue = FinancialTransactionKpi.NonRevenueCategoryIds(db.FinancialCategories);
+        var rows = await db.FinancialTransactions.AsNoTracking()
+            .Where(t => t.WorkspaceId == workspaceId && !t.IsCancelled && t.TransactionDate >= from && t.TransactionDate < until && personal.Contains(t.AccountId))
+            .GroupBy(t => new { t.CategoryId, t.TransactionDate.Year, t.TransactionDate.Month })
+            .Select(g => new { g.Key.CategoryId, g.Key.Year, g.Key.Month,
+                Income = g.Sum(t => t.Type == CategoryType.Income && t.Origin != FinancialTransactionOrigin.PluggyRefund && (t.CategoryId == null || !nonRevenue.Contains(t.CategoryId)) ? t.Amount : 0m) })
+            .ToListAsync(ct);
+        return (rows.Where(r => r.Income > 0m).Select(r => new IncomeFact(r.CategoryId, new(r.Year, r.Month, 1), r.Income)).ToList(), rows.Select(r => new DateOnly(r.Year, r.Month, 1)).ToHashSet());
+    }
 
     public void Add(FinancialAsset asset) => db.FinancialAssets.Add(asset);
     public void Add(FinancialAssetValuation valuation) => db.FinancialAssetValuations.Add(valuation);

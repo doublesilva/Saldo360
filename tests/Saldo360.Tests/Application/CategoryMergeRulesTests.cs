@@ -10,7 +10,7 @@ namespace Saldo360.Tests.Application;
 [Trait("Area", "Categories")]
 public sealed class CategoryMergeRulesTests
 {
-    private static CategoryMergeSide Side(string label) => new(Guid.NewGuid(), label, CategoryType.Expense, true, 0, false, false, false, false, false, false);
+    private static CategoryMergeSide Side(string label) => new(Guid.NewGuid(), label, CategoryType.Expense, true, 0, false, false, false, false, false, false, false);
 
     [Fact]
     public void Blocker_AllowsEquivalentCategories_EvenWhenTheSourceIsInactive()

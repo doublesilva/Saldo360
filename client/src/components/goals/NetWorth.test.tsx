@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { NetWorth as NetWorthData, NetWorthLine, NetWorthMonth } from '../../api/netWorth'
+import type { Independence, NetWorth as NetWorthData, NetWorthLine, NetWorthMonth } from '../../api/netWorth'
 import { GoalsHub } from '../GoalsHub'
 
 vi.mock('../FinancialGoals', () => ({ FinancialGoals: () => <p>Lista de objetivos</p> }))
@@ -17,14 +17,24 @@ const asset = { id: 'a1', name: 'Carro', type: 'Vehicle' as const, isPaidOff: fa
 const full: NetWorthData = { asOf: '2026-10-15', state: 'Partial', current: month(), history: [month({ competence: '2026-09', referenceDate: '2026-09-30', isCurrent: false, state: 'Complete', net: '25000.00', gaps: [] })], assets: [asset] }
 const empty: NetWorthData = { asOf: '2026-10-15', state: 'Unavailable', current: null, history: [], assets: [] }
 
+const free: Independence = { asOf: '2026-10-15', from: '2026-07', through: '2026-09', essentialAverage: '2000.00',
+  income: { state: 'Partial', monthlyAverage: '900.00', coveragePercent: '45.0', monthlyGap: '1100.00', months: [{ competence: '2026-07', total: '900.00' }], sources: [{ name: 'Aluguel recebido', total: '2700.00' }], reasons: ['UncategorizedIncome'] },
+  runway: { state: 'Complete', available: '5000.00', months: '2.5', reasons: [] } }
+
+const noBase: Independence = { ...free, essentialAverage: null,
+  income: { state: 'Unavailable', monthlyAverage: null, coveragePercent: null, monthlyGap: null, months: [], sources: [], reasons: ['NoIndependentCategories'] },
+  runway: { state: 'Unavailable', available: null, months: null, reasons: ['NoPersonalAccount'] } }
+
 let data: NetWorthData
+let independence: Independence | null
 let calls: { method: string; url: string; body: unknown }[]
 let writeStatus: number
 beforeEach(() => {
-  data = full; calls = []; writeStatus = 200
+  data = full; independence = free; calls = []; writeStatus = 200
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined })
+    if (url.endsWith('/independence')) return independence ? Response.json(independence) : new Response('{}', { status: 500, headers: { 'Content-Type': 'application/json' } })
     const failed = method !== 'GET' && writeStatus !== 200
     return new Response(JSON.stringify(method === 'GET' ? data : failed ? { title: 'Avaliação já salva por outra tela.' } : { id: 'a1' }), { status: method === 'GET' ? 200 : writeStatus, headers: { 'Content-Type': 'application/json' } })
   }))
@@ -33,7 +43,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 const onRegisterDebt = vi.fn()
 const onSelectTab = vi.fn()
-const show = async (tab: 'goals' | 'netWorth' = 'netWorth') => { await act(async () => { render(<GoalsHub workspaceId="w" tab={tab} onSelectTab={onSelectTab} onRegisterDebt={onRegisterDebt} />) }) }
+const onChoose = vi.fn()
+const show = async (tab: 'goals' | 'netWorth' = 'netWorth') => { await act(async () => { render(<GoalsHub workspaceId="w" tab={tab} onSelectTab={onSelectTab} onRegisterDebt={onRegisterDebt} onChooseEssentials={onChoose} />) }) }
 const click = async (name: string | RegExp) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })) }) }
 const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const writes = () => calls.filter(call => call.method !== 'GET').map(({ method, url, body }) => [method, url.replace('/api/financial-workspaces/w/net-worth', ''), body])
@@ -62,6 +73,37 @@ describe('FINUX-66: patrimônio líquido', () => {
     expect(onRegisterDebt).toHaveBeenCalled()
   })
 
+  it('liberdade financeira: mostra cobertura, meses, base e premissas do servidor', async () => {
+    await show()
+    const income = text(screen.getByRole('region', { name: 'Essenciais pagas sem o seu trabalho' }))
+    expect(income).toContain('45,0%Parcial')
+    expect(income).toContain('Renda independente: R$ 900,00 por mês.')
+    expect(income).toContain('Faltam R$ 1.100,00 por mês')
+    expect(income).toContain('Há entradas sem categoria no período')
+    const runway = text(screen.getByRole('region', { name: 'Tempo que o seu dinheiro pagaria as essenciais' }))
+    expect(runway).toContain('2,5 meses')
+    expect(runway).toContain('em 15/10/2026: R$ 5.000,00')
+    expect(screen.getByText(/Julho de 2026 a Setembro de 2026/i)).toBeTruthy()
+    await click('Escolher as categorias que contam')
+    expect(onChoose).toHaveBeenCalled()
+  })
+
+  it('liberdade financeira: sem base fica Indisponível com o motivo, e saldo negativo é dito', async () => {
+    independence = { ...noBase, runway: { ...noBase.runway, available: '-300.00', reasons: ['NoEssentialCategories'] } }
+    await show()
+    expect(text(screen.getByRole('region', { name: 'Essenciais pagas sem o seu trabalho' }))).toContain('IndisponívelMarque em Categorias quais receitas')
+    const runway = text(screen.getByRole('region', { name: 'Tempo que o seu dinheiro pagaria as essenciais' }))
+    expect(runway).toContain('IndisponívelMarque em Categorias quais despesas são essenciais.')
+    expect(runway).toContain('o limite do cheque especial não conta')
+  })
+
+  it('liberdade financeira: a falha dela não esconde o patrimônio', async () => {
+    independence = null
+    await show()
+    expect(screen.getByText('Não foi possível carregar estes indicadores agora.')).toBeTruthy()
+    expect(text(document.querySelector('.net-worth__amount'))).toBe('R$ 26.700,00Parcial')
+  })
+
   it('separa o mês em andamento dos meses guardados', async () => {
     await show()
     const months = [...document.querySelectorAll('.net-worth__months summary')].map(text)
@@ -69,7 +111,7 @@ describe('FINUX-66: patrimônio líquido', () => {
   })
 
   it('sem base diz "Indisponível" e não mostra zero', async () => {
-    data = empty
+    independence = noBase; data = empty
     await show()
     expect(text(document.querySelector('.net-worth__amount'))).toBe('Indisponível')
     expect(document.body.textContent).not.toContain('R$')

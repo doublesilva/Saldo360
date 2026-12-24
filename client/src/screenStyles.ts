@@ -3,7 +3,6 @@
  * a aparência dependeria do caminho da pessoa pelo site. CSS novo de uma tela entra aqui também.
  */
 import './Entries.css'
-import './components/FinancialPosition.css'
 import './components/overview/OverviewSetup.css'
 import './Overview.css'
 import './components/budget/BudgetTracking.css'

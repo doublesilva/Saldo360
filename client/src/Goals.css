@@ -67,3 +67,9 @@
 .net-worth__lines .button--link { justify-content: flex-start; padding-inline: 0; text-align: start; }
 .goals__panel summary { min-height: var(--control-height); padding-block: var(--space-3); cursor: pointer; }
 .net-worth .net-worth__sides > .card { margin: 0; }
+/* Liberdade financeira (FINUX-66): dois indicadores lado a lado, um embaixo do outro no celular. */
+.independence { display: grid; justify-items: start; gap: var(--space-2); min-width: 0; }
+.independence > .net-worth__sides { width: 100%; }
+.independence p, .independence h4 { margin: 0; }
+.independence .card { display: grid; gap: var(--space-2); }
+.independence summary { min-height: var(--control-height); padding-block: var(--space-3); cursor: pointer; }

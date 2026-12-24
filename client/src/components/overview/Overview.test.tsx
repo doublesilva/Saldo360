@@ -165,7 +165,7 @@ describe('Visão Geral — composição do dashboard Folio', () => {
       'Vou conseguir pagar minhas contas?', 'Margem segura para gastar à vista', 'Compromissos restantes', 'Recuperação detalhada', 'Receitas e despesas por competência']) expect(screen.queryByText(legacy)).toBeNull()
     await screen.findByText('Ver valores em tabela') // a evolução chega depois da Visão Geral
     const details = [...document.querySelectorAll('details')]
-    expect(details.map(detail => text(detail.querySelector('summary')))).toEqual(expect.arrayContaining(['Consultar fluxo de caixa PF e PJ', 'Saúde financeira e disponibilidade', 'Base da disponibilidade', 'Premissas da recuperação', 'Planejar patrimônio e renda independente', 'Conciliação do caixa', 'Do saldo observado ao fechamento projetado', 'Entradas · previstas no mês' + 'R$ 2.450,00', 'Saídas · previstas no mês' + 'R$ 1.500,00', 'Ver valores em tabela']))
+    expect(details.map(detail => text(detail.querySelector('summary')))).toEqual(expect.arrayContaining(['Consultar fluxo de caixa PF e PJ', 'Saúde financeira e disponibilidade', 'Base da disponibilidade', 'Premissas da recuperação', 'Conciliação do caixa', 'Do saldo observado ao fechamento projetado', 'Entradas · previstas no mês' + 'R$ 2.450,00', 'Saídas · previstas no mês' + 'R$ 1.500,00', 'Ver valores em tabela']))
     expect(details.every(detail => !detail.open)).toBe(true) // o resumo é o topo; o resto começa recolhido
   })
 
@@ -177,7 +177,7 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     const card = screen.getByRole('heading', { name: 'Patrimônio líquido' }).closest('article')!
     await waitFor(() => expect(text(card)).toContain('R$ 26.700,00Parcial: falta alguma informação'))
     expect(calls.filter(url => url.includes('/net-worth'))).toHaveLength(1)
-    fireEvent.click(within(card).getByRole('button', { name: 'Ver patrimônio ›' }))
+    fireEvent.click(within(card).getByRole('button', { name: 'Ver patrimônio e liberdade financeira ›' }))
     expect(navigations.at(-1)).toEqual({ section: 'goals', context: { goalsTab: 'netWorth' } })
   })
 

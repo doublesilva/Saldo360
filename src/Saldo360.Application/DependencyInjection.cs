@@ -70,6 +70,7 @@ public static class DependencyInjection
         services.AddScoped<FinancialGoalService>();
         services.AddScoped<FinancialGoalAllocationService>();
         services.AddScoped<NetWorth.NetWorthService>();
+        services.AddScoped<NetWorth.IndependenceService>();
         return services;
     }
 }

@@ -19,6 +19,13 @@ export interface Asset { id: string; name: string; type: AssetType; isPaidOff: b
 /** `current` é calculado na leitura e nulo sem base; `history` são os meses encerrados, do mais novo ao mais antigo. */
 export interface NetWorth { asOf: string; state: NetWorthState; current: NetWorthMonth | null; history: NetWorthMonth[]; assets: Asset[] }
 export interface NetWorthSummary { asOf: string; state: NetWorthState; net: string | null }
+/** Liberdade financeira: sem base, o valor é nulo e o motivo vem em `reasons`. `coveragePercent` e `months` têm uma casa, arredondados para baixo. */
+export type IndependenceState = NetWorthState
+export interface Independence {
+  asOf: string; from: string; through: string; essentialAverage: string | null
+  income: { state: IndependenceState; monthlyAverage: string | null; coveragePercent: string | null; monthlyGap: string | null; months: { competence: string; total: string }[]; sources: { name: string; total: string }[]; reasons: string[] }
+  runway: { state: IndependenceState; available: string | null; months: string | null; reasons: string[] }
+}
 export interface AssetInput { name: string; type: AssetType; isPaidOff: boolean }
 export interface ValuationInput { amount: string; referenceDate: string }
 
@@ -31,6 +38,7 @@ const write = async (url: string, method: 'POST' | 'PUT' | 'DELETE', body?: unkn
 
 export const getNetWorth = (workspaceId: string, signal?: AbortSignal) => requestJson<NetWorth>(root(workspaceId), { signal, headers }, { fallback: 'Falha ao carregar o patrimônio.' })
 export const getNetWorthSummary = (workspaceId: string, signal?: AbortSignal) => requestJson<NetWorthSummary>(`${root(workspaceId)}/summary`, { signal, headers }, { fallback: 'Falha ao carregar o patrimônio.' })
+export const getIndependence = (workspaceId: string, signal?: AbortSignal) => requestJson<Independence>(`${root(workspaceId)}/independence`, { signal, headers }, { fallback: 'Falha ao carregar os indicadores.' })
 export const createAsset = (workspaceId: string, body: AssetInput & ValuationInput) => write(`${root(workspaceId)}/assets`, 'POST', body)
 export const updateAsset = (workspaceId: string, id: string, body: AssetInput) => write(asset(workspaceId, id), 'PUT', body)
 export const archiveAsset = (workspaceId: string, id: string) => write(asset(workspaceId, id), 'DELETE')

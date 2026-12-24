@@ -7,6 +7,7 @@ import {
   listCategories,
   updateCategory,
   setCategoryEssential,
+  setCategoryIndependentIncome,
   setCategoryExcludedFromRevenue,
   type CategoryImpact,
   type CategoryMerge,
@@ -218,11 +219,12 @@ function CategorySection({
     }
   }
 
-  // Sem confirmação: só muda a cobertura da reserva e se desfaz no mesmo botão.
-  const handleEssentialToggle = async (category: FinancialCategory) => {
+  // Sem confirmação: as duas marcas só mudam indicadores (cobertura da reserva e liberdade financeira) e se desfazem no mesmo botão.
+  const handleMarkToggle = async (category: FinancialCategory) => {
     setFeedback(null)
     try {
-      const result = await setCategoryEssential(workspaceId, category, !category.isEssential)
+      const result = category.type === 'Expense' ? await setCategoryEssential(workspaceId, category, !category.isEssential)
+        : await setCategoryIndependentIncome(workspaceId, category, !category.isIndependentIncome)
       if (!result.ok) setFeedback({ text: firstError(result.errors) })
       onChanged()
     } catch (failure: unknown) {
@@ -320,7 +322,7 @@ function CategorySection({
               setRenamingId={setRenamingId}
               onToggle={handleToggle}
               onRevenueToggle={handleRevenueToggle}
-              onEssentialToggle={handleEssentialToggle}
+              onMarkToggle={handleMarkToggle}
               onDelete={handleDelete}
               onChanged={onChanged}
               onMerged={onMerged}
@@ -362,7 +364,7 @@ function CategoryGroupItem({
   setRenamingId,
   onToggle,
   onRevenueToggle,
-  onEssentialToggle,
+  onMarkToggle,
   onDelete,
   onChanged,
   onMerged,
@@ -380,7 +382,7 @@ function CategoryGroupItem({
   setRenamingId: (id: string | null) => void
   onToggle: (category: FinancialCategory, hasSubcategories?: boolean) => Promise<void>
   onRevenueToggle: (category: FinancialCategory) => Promise<void>
-  onEssentialToggle: (category: FinancialCategory) => Promise<void>
+  onMarkToggle: (category: FinancialCategory) => Promise<void>
   onDelete: (category: FinancialCategory, hasSubcategories?: boolean) => Promise<void>
   onChanged: () => void
   onMerged: (merge: CategoryMerge) => void
@@ -398,7 +400,9 @@ function CategoryGroupItem({
     if (!isSub && category.isActive) actions.push({ label: 'Nova subcategoria', onSelect: () => setAdding(true) })
     // A marca da principal vale para as subcategorias: enquanto ela existir, não há o que marcar em cada uma.
     if (category.type === 'Expense' && (!isSub || (main && !main.isEssential)))
-      actions.push({ label: category.isEssential ? 'Desmarcar essencial' : 'Marcar essencial', onSelect: () => void onEssentialToggle(category) })
+      actions.push({ label: category.isEssential ? 'Desmarcar essencial' : 'Marcar essencial', onSelect: () => void onMarkToggle(category) })
+    if (category.type === 'Income' && !category.excludedFromRevenue && (!isSub || (main && !main.isIndependentIncome)))
+      actions.push({ label: category.isIndependentIncome ? 'Desmarcar renda independente' : 'Marcar renda independente', onSelect: () => void onMarkToggle(category) })
     if (!isSub && category.type === 'Income')
       actions.push({ label: category.excludedFromRevenue ? 'Contar como receita' : 'Não é receita', onSelect: () => void onRevenueToggle(category) })
     actions.push({ label: 'Juntar com outra', onSelect: () => setMergingId(category.id) })
@@ -428,6 +432,7 @@ function CategoryGroupItem({
           )}
           {category.excludedFromRevenue && <span className="meta"> (não é receita: fica no saldo, fora de Receitas)</span>}
           {category.isEssential && <span className="meta"> (essencial)</span>}
+          {category.isIndependentIncome && <span className="meta"> (não depende do seu trabalho)</span>}
         </span>
         {!category.mergedIntoCategoryId && <ActionMenu label={category.name} actions={actionsOf(category, isSub)} />}
       </>

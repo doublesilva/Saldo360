@@ -25,6 +25,8 @@ export interface FinancialCategory {
   excludedFromRevenue?: boolean
   /** Despesa essencial, usada só na cobertura da reserva. Marcada na principal ou numa subcategoria; a marca da principal vale para as subcategorias. */
   isEssential?: boolean
+  /** Receita que entra sem o trabalho da pessoa, usada só em Liberdade financeira. A marca da principal vale para as subcategorias. */
+  isIndependentIncome?: boolean
   /** "Categoria / Subcategoria", ou só o nome numa categoria principal. */
   path?: string
   /** Foi juntada a outra categoria: fica inativa e só volta a ser usada se a fusão for desfeita. */
@@ -138,6 +140,11 @@ export function setCategoryEssential(workspaceId: string, category: Pick<Financi
   return send('PUT', categoriesUrl(workspaceId, category.id), { name: category.name, isActive: category.isActive, isEssential }, 200)
 }
 
+/** Marca (ou desmarca) uma categoria de receita como renda que não depende do trabalho. Não altera saldo, orçamento nem lançamentos. */
+export function setCategoryIndependentIncome(workspaceId: string, category: Pick<FinancialCategory, 'id' | 'name' | 'isActive'>, isIndependentIncome: boolean): Promise<SaveCategoryResult> {
+  return send('PUT', categoriesUrl(workspaceId, category.id), { name: category.name, isActive: category.isActive, isIndependentIncome }, 200)
+}
+
 export interface EssentialSuggestion {
   categoryId: string
   name: string
@@ -194,6 +201,7 @@ export interface CategoryMergeSide {
   id: string
   label: string
   isEssential: boolean
+  isIndependentIncome: boolean
 }
 
 /** O que juntar `source` em `target` mudaria. `blocker` = por que não é possível. */

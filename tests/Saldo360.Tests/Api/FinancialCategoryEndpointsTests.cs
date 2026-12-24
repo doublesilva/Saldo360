@@ -292,7 +292,7 @@ public sealed class FinancialCategoryEndpointsTests(PostgresFixture postgres) : 
         var body = await (await SendAsync(HttpMethod.Get, CategoriesUrl, _owner)).Content.ReadAsStringAsync();
 
         using var document = JsonDocument.Parse(body);
-        Assert.Equal(["id", "name", "type", "isActive", "createdAt", "parentCategoryId", "parentName", "isAvailable", "excludedFromRevenue", "isEssential", "mergedIntoCategoryId", "path"], document.RootElement[0].EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["id", "name", "type", "isActive", "createdAt", "parentCategoryId", "parentName", "isAvailable", "excludedFromRevenue", "isEssential", "isIndependentIncome", "mergedIntoCategoryId", "path"], document.RootElement[0].EnumerateObject().Select(p => p.Name));
     }
 
     [Fact]
@@ -321,6 +321,28 @@ public sealed class FinancialCategoryEndpointsTests(PostgresFixture postgres) : 
         // Renomear sem enviar a opção não a desliga.
         Assert.Equal(HttpStatusCode.OK, (await Put(home.Id, new { name = "Moradia essencial", isActive = true })).StatusCode);
         Assert.Equal((true, true), ((await Row(home.Id)).GetProperty("isEssential").GetBoolean(), (await Row(sub.Id)).GetProperty("isEssential").GetBoolean()));
+    }
+
+    [Fact]
+    public async Task OnlyRevenueCategoriesCanBeIndependentIncome_AndRenamingKeepsTheMark()
+    {
+        await ArrangeAsync();
+        Task<HttpResponseMessage> Put(Guid id, object body) => SendWithCsrfAsync(HttpMethod.Put, $"{CategoriesUrl}/{id}", _owner, body);
+        async Task<bool> Marked(Guid id)
+        {
+            using var document = JsonDocument.Parse(await (await SendAsync(HttpMethod.Get, $"{CategoriesUrl}/{id}", _owner)).Content.ReadAsStringAsync());
+            return document.RootElement.GetProperty("isIndependentIncome").GetBoolean();
+        }
+
+        var expense = await CreateAsync(_owner, "Mercado do bairro", "Expense");
+        await AssertValidationErrorAsync(await Put(expense.Id, new { name = "Mercado do bairro", isActive = true, isIndependentIncome = true }), "isIndependentIncome");
+        var rent = await CreateAsync(_owner, "Aluguel recebido", "Income");
+        await AssertValidationErrorAsync(await Put(rent.Id, new { name = "Aluguel recebido", isActive = true, excludedFromRevenue = true, isIndependentIncome = true }), "isIndependentIncome");
+        Assert.False(await Marked(rent.Id));
+
+        Assert.Equal(HttpStatusCode.OK, (await Put(rent.Id, new { name = "Aluguel recebido", isActive = true, isIndependentIncome = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Put(rent.Id, new { name = "Aluguéis", isActive = true })).StatusCode);
+        Assert.True(await Marked(rent.Id));
     }
 
     [Fact]

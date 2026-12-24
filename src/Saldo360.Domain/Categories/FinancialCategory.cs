@@ -49,6 +49,14 @@ public sealed class FinancialCategory : Entity
 
     public bool CanBeEssential => Type == CategoryType.Expense;
 
+    /// <summary>
+    /// FINUX-66: receita que continuaria entrando sem o trabalho da pessoa (aluguel, rendimentos, aposentadoria). Escolha dela, nunca deduzida do nome. Pode ser marcada na principal (vale para as
+    /// subcategorias) ou só numa subcategoria. Serve apenas aos indicadores de liberdade financeira: não altera saldo, orçamento nem classificação.
+    /// </summary>
+    public bool IsIndependentIncome { get; private set; }
+
+    public bool CanBeIndependentIncome => Type == CategoryType.Income;
+
     public DateTimeOffset CreatedAt { get; private init; }
 
     public Guid CreatedByUserId { get; private init; }
@@ -99,6 +107,12 @@ public sealed class FinancialCategory : Entity
     {
         if (essential && !CanBeEssential) throw new InvalidOperationException("Só uma categoria de despesa pode ser essencial.");
         IsEssential = essential;
+    }
+
+    public void SetIndependentIncome(bool independent)
+    {
+        if (independent && !CanBeIndependentIncome) throw new InvalidOperationException("Só uma categoria de receita pode ser renda independente do trabalho.");
+        IsIndependentIncome = independent;
     }
 
     /// <summary>
