@@ -26,23 +26,20 @@ public sealed class FinancialDebtInstallmentService(IFinancialWorkspaceRepositor
   for(var n=0;n<4;n++)if(fields[n].Item2 is not null&&TryMoney(fields[n].Item2,out var pv,e,fields[n].Item1,false))vals[n]=pv;
   if(e.Count>0)return new(DebtInstallmentAccess.Invalid,null,e);
   var now=time.GetUtcNow();var paymentDate=input.PaymentDate??BusinessCalendar.Today(now);var accountId=input.FinancialAccountId!.Value;
-  if(await repo.FindPaymentByOperationAsync(f,operationId!,ct) is { } existing)
-   return await repo.PaymentPayloadMatchesAsync(f,operationId!,d,i,accountId,paymentDate,amount,vals[0],vals[1],vals[2],vals[3],ct)
+  // A mesma operação já gravada devolve o pagamento dela; com conteúdo diferente, conflito.
+  async Task<PaymentResult?> ReplayAsync()=>await repo.FindPaymentByOperationAsync(f,operationId!,ct) is not { } existing?null
+   :await repo.PaymentPayloadMatchesAsync(f,operationId!,d,i,accountId,paymentDate,amount,vals[0],vals[1],vals[2],vals[3],ct)
     ?new(DebtInstallmentAccess.Allowed,await repo.GetPaymentAsync(f,existing.Id,ct),null)
     :new(DebtInstallmentAccess.Conflict,null,null,"OperationId já utilizado com conteúdo diferente.");
+  if(await ReplayAsync() is { } replay)return replay;
   var account=await refs.GetAccountStateAsync(f,accountId,ct);if(account is null||!account.IsActive)return Invalid("financialAccountId","Conta inválida ou inativa.");
-  var paid=(await repo.ListPaymentsAsync(f,i,ct)).Where(x=>!x.IsCancelled).Sum(x=>x.Amount);if(paid+amount>inst.ScheduledAmount)return Invalid("amount","Pagamento excede o saldo da parcela.");
+  var paid=(await repo.ListPaymentsAsync(f,i,ct)).Where(x=>!x.IsCancelled).Sum(x=>x.Amount);
+  // O pedido idêntico simultâneo pode ter sido gravado entre a busca acima e esta soma: nesse caso o excesso é o próprio pagamento.
+  if(paid+amount>inst.ScheduledAmount)return await ReplayAsync()??Invalid("amount","Pagamento excede o saldo da parcela.");
   var t=FinancialTransaction.CreateDebtInstallmentPayment(f,accountId,$"Pagamento parcela {inst.InstallmentNumber} - {debt.Name}",amount,paymentDate,u,now);
   var p=FinancialDebtPayment.Create(f,d,i,accountId,new(operationId!,paymentDate,amount,vals[0],vals[1],vals[2],vals[3]),t.Id,now);
   try{await repo.AddPaymentAsync(p,t,ct);}
-  catch(Exception)
-  {
-   if(await repo.FindPaymentByOperationAsync(f,operationId!,ct) is { } idem)
-    return await repo.PaymentPayloadMatchesAsync(f,operationId!,d,i,accountId,paymentDate,amount,vals[0],vals[1],vals[2],vals[3],ct)
-     ?new(DebtInstallmentAccess.Allowed,await repo.GetPaymentAsync(f,idem.Id,ct),null)
-     :new(DebtInstallmentAccess.Conflict,null,null,"OperationId já utilizado com conteúdo diferente.");
-   return new(DebtInstallmentAccess.Conflict,null,null,"Operação concorrente ou inválida.");
-  }
+  catch(Exception){return await ReplayAsync()??new(DebtInstallmentAccess.Conflict,null,null,"Operação concorrente ou inválida.");}
   return new(DebtInstallmentAccess.Allowed,await repo.GetPaymentAsync(f,p.Id,ct),null);
  }
  public async Task<bool> CancelAsync(Guid f,Guid d,Guid i,Guid p,Guid u,CancellationToken ct)=>await workspaces.GetOwnerRoleAsync(f,u,ct) is not null&&await repo.CancelPaymentAsync(f,p,u,time.GetUtcNow(),ct);
