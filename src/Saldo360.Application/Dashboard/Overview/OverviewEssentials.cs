@@ -1,6 +1,8 @@
 using System.Globalization;
+using Saldo360.Application.Accounts;
 using Saldo360.Application.Budgets;
 using Saldo360.Application.Categories;
+using Saldo360.Application.CreditCards;
 using Saldo360.Application.Dashboard.PlanActual;
 using Saldo360.Domain.Accounts;
 using Saldo360.Domain.Categories;
@@ -68,35 +70,62 @@ public static class EssentialCoverageCalculator
     private static bool InMonth(BudgetFact fact, DateOnly month) => fact.Date.Year == month.Year && fact.Date.Month == month.Month;
 }
 
-public sealed partial class DashboardOverviewService
-{
-    private sealed record EssentialBase(DateOnly First, IReadOnlyList<BudgetFact> Facts, IReadOnlyDictionary<Guid, string> CategoryPaths, IReadOnlySet<Guid> Essential,
-        IReadOnlyDictionary<Guid, Guid> Payers, IReadOnlySet<Guid> PfAccounts);
+/// <summary>O que a média essencial lê: os gastos dos três últimos meses fechados e o que diz quais contam.</summary>
+public sealed record EssentialBase(DateOnly First, IReadOnlyList<BudgetFact> Facts, IReadOnlyDictionary<Guid, string> CategoryPaths, IReadOnlySet<Guid> Essential,
+    IReadOnlyDictionary<Guid, Guid> Payers, IReadOnlySet<Guid> PfAccounts);
 
-    /// <summary>O que a cobertura lê; nulo sem categoria essencial marcada.</summary>
-    private async Task<EssentialBase?> ReadEssentialBaseAsync(Guid workspaceId, Guid userId, DateOnly today, CancellationToken ct)
+/// <summary>Leitura única da média essencial, usada pela Saúde financeira e pela meta da reserva em meses (FINUX-64): as duas telas partem da mesma base.</summary>
+public sealed class EssentialSpendingService(IFinancialCategoryRepository categories, IFinancialBudgetExecutionRepository budgetFacts, FinancialAccountService accounts,
+    IFinancialCreditCardRepository cards)
+{
+    private (Guid Workspace, DateOnly Today, EssentialBase? Base)? _read;
+
+    /// <summary>Nulo sem categoria essencial marcada (e então nenhum lançamento é lido). Uma leitura por requisição: cada objetivo e a Saúde financeira pedem a mesma base.</summary>
+    public async Task<EssentialBase?> ReadAsync(Guid workspaceId, Guid userId, DateOnly today, CancellationToken ct)
     {
-        var essential = (await categoryRepository.ListAsync(workspaceId, includeInactive: true, ct)).Where(c => c.Type == CategoryType.Expense && c.IsEssential).Select(c => c.Id).ToHashSet();
-        if (essential.Count == 0) return null;
-        var current = new DateOnly(today.Year, today.Month, 1);
-        var first = current.AddMonths(-EssentialCoverageCalculator.WindowMonths);
-        var (facts, paths) = await budgetFacts.ReadFactsAsync(workspaceId, first, current, ct);
-        var pf = (await accountService.ListAsync(workspaceId, userId, includeInactive: true, ct) ?? []).Where(a => a.FinancialScope == FinancialScope.PF).Select(a => a.Id).ToHashSet();
-        return new(first, facts, paths, essential, await CardPayersAsync(workspaceId, ct), pf);
+        if (_read is { } done && done.Workspace == workspaceId && done.Today == today) return done.Base;
+        var read = await LoadAsync(workspaceId, userId, today, ct);
+        _read = (workspaceId, today, read);
+        return read;
     }
 
-    /// <summary>Vale para todas as contas PF e parte de hoje, não da competência nem da conta escolhidas. Sem categoria marcada, nenhum lançamento é lido.</summary>
-    private async Task<OverviewEssentialsDto> BuildEssentialsAsync(Guid workspaceId, Guid userId, DateOnly today, OverviewGoalsDto goals, CancellationToken ct)
+    /// <summary>A média sem a cobertura: não supõe que exista reserva. Falha de leitura vira indisponível com o motivo.</summary>
+    public async Task<OverviewEssentialsDto> MonthlyBaseAsync(Guid workspaceId, Guid userId, DateOnly today, CancellationToken ct)
+    {
+        var result = await BuildAsync(workspaceId, userId, today, null, ct);
+        return result with { Reasons = result.Reasons.Where(r => r != EssentialCoverageCalculator.Reasons.NoEmergencyFund).ToList() };
+    }
+
+    public async Task<OverviewEssentialsDto> BuildAsync(Guid workspaceId, Guid userId, DateOnly today, decimal? reserve, CancellationToken ct)
     {
         try
         {
-            if (await ReadEssentialBaseAsync(workspaceId, userId, today, ct) is not { } read) return EssentialCoverageCalculator.Unavailable(EssentialCoverageCalculator.Reasons.NoEssentialCategories);
-            decimal? reserve = goals.EmergencyFund is { } fund ? decimal.Parse(fund.Allocated, CultureInfo.InvariantCulture) : null;
-            return EssentialCoverageCalculator.Build(read.First, read.Facts, read.Essential, read.Payers, read.PfAccounts, reserve);
+            return await ReadAsync(workspaceId, userId, today, ct) is { } read
+                ? EssentialCoverageCalculator.Build(read.First, read.Facts, read.Essential, read.Payers, read.PfAccounts, reserve)
+                : EssentialCoverageCalculator.Unavailable(EssentialCoverageCalculator.Reasons.NoEssentialCategories);
         }
         catch (Exception) when (!ct.IsCancellationRequested)
         {
             return EssentialCoverageCalculator.Unavailable(EssentialCoverageCalculator.Reasons.ReadFailed);
         }
     }
+
+    private async Task<EssentialBase?> LoadAsync(Guid workspaceId, Guid userId, DateOnly today, CancellationToken ct)
+    {
+        var essential = (await categories.ListAsync(workspaceId, includeInactive: true, ct)).Where(c => c.Type == CategoryType.Expense && c.IsEssential).Select(c => c.Id).ToHashSet();
+        if (essential.Count == 0) return null;
+        var current = new DateOnly(today.Year, today.Month, 1);
+        var first = current.AddMonths(-EssentialCoverageCalculator.WindowMonths);
+        var (facts, paths) = await budgetFacts.ReadFactsAsync(workspaceId, first, current, ct);
+        var pf = (await accounts.ListAsync(workspaceId, userId, includeInactive: true, ct) ?? []).Where(a => a.FinancialScope == FinancialScope.PF).Select(a => a.Id).ToHashSet();
+        var payers = (await cards.ListAsync(workspaceId, includeArchived: true, ct)).Where(c => c.DefaultPaymentAccountId is not null).ToDictionary(c => c.Id, c => c.DefaultPaymentAccountId!.Value);
+        return new(first, facts, paths, essential, payers, pf);
+    }
+}
+
+public sealed partial class DashboardOverviewService
+{
+    /// <summary>Vale para todas as contas PF e parte de hoje, não da competência nem da conta escolhidas.</summary>
+    private Task<OverviewEssentialsDto> BuildEssentialsAsync(Guid workspaceId, Guid userId, DateOnly today, OverviewGoalsDto goals, CancellationToken ct) =>
+        essentialSpending.BuildAsync(workspaceId, userId, today, goals.EmergencyFund is { } fund ? decimal.Parse(fund.Allocated, CultureInfo.InvariantCulture) : null, ct);
 }

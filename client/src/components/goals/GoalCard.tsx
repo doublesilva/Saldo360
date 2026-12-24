@@ -1,7 +1,8 @@
-import type { FinancialGoal, GoalProgress } from '../../api/goals'
+import type { FinancialGoal, GoalProgress, ReserveBase } from '../../api/goals'
 import { Tag } from '../ui/Tag'
 import { formatBrlDecimal } from '../../money'
-import { barPercent, deadlineInfo, goalStanding, goalStatusLabels, goalTypeLabels, percentLabel, priorityLabels, standingLabels } from './goalText'
+import { barPercent, deadlineInfo, goalStanding, goalStatusLabels, goalTypeLabels, percentLabel, priorityLabels, standingLabels, type CreditCost } from './goalText'
+import { CreditCostNote, ReserveBasisLine } from './ReserveFacts'
 
 /** Barra de progresso com o percentual E os valores em texto; a barra para em 100%, o texto não. */
 export function GoalProgressBar({ name, progress }: { name: string; progress: GoalProgress | null }) {
@@ -23,7 +24,9 @@ export function GoalProgressBar({ name, progress }: { name: string; progress: Go
  * Um objetivo de acumulação: alvo, alocado, restante, prazo e estado. O alocado é a soma dos aportes ativos menos as retiradas ativas deste objetivo (a lista
  * está no detalhe); não é saldo bancário nem limite de orçamento.
  */
-export function GoalCard({ goal, progress, today, selected, onOpen }: { goal: FinancialGoal; progress: GoalProgress | null; today: string; selected: boolean; onOpen: () => void }) {
+export function GoalCard({ goal, progress, today, selected, base = null, creditCost = null, onOpen }: {
+  goal: FinancialGoal; progress: GoalProgress | null; today: string; selected: boolean; base?: ReserveBase | null; creditCost?: CreditCost; onOpen: () => void
+}) {
   const deadline = deadlineInfo(goal, progress?.isFunded ?? false, today)
   return <li className={`goal-card goal-card--${goal.status.toLowerCase()}`} aria-label={`Objetivo ${goal.name}`}>
     <div className="goal-card__head">
@@ -40,6 +43,8 @@ export function GoalCard({ goal, progress, today, selected, onOpen }: { goal: Fi
       {progress?.monthlyToTarget != null && progress.monthsLeft != null && <div><dt>Mensal necessário</dt>
         <dd>{formatBrlDecimal(progress.monthlyToTarget)}<small> {progress.monthsLeft === 1 ? 'neste mês' : `por ${progress.monthsLeft} meses`}</small></dd></div>}
     </dl>
+    <ReserveBasisLine goal={goal} base={base} />
+    {goal.goalType === 'EmergencyFund' && goal.status === 'Active' && <CreditCostNote cost={creditCost} />}
     {goal.status === 'Paused' && <p className="meta">Objetivo pausado: novas alocações ficam bloqueadas até retomar. Os valores já alocados continuam contando.</p>}
     {goal.status === 'Completed' && <p className="meta">Objetivo concluído: o histórico e os valores alocados foram preservados.</p>}
     <button type="button" onClick={onOpen} aria-label={`Ver detalhe de ${goal.name}`}>{selected ? 'Detalhe aberto' : 'Ver detalhe'}</button>

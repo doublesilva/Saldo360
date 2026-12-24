@@ -24,7 +24,7 @@ export interface OverviewCardPayments { state: BlockState; total: string; overdu
 export interface OverviewCommitments { state: BlockState; asOf: string; horizonThrough: string; horizonDays: number; overdue: OverviewCommitmentGroup; upcoming: OverviewCommitmentGroup; cardPayments?: OverviewCardPayments | null }
 
 export interface OverviewGoal { goalId: string; name: string; priority: string; target: string; allocated: string; remaining: string; progressPercent: string; targetDate: string | null; funded: boolean }
-export interface OverviewGoals { state: BlockState; activeCount: number; completedCount: number; items: OverviewGoal[]; emergencyFund?: { goalId: string; name: string; allocated: string; target: string } | null }
+export interface OverviewGoals { state: BlockState; activeCount: number; completedCount: number; items: OverviewGoal[]; emergencyFund?: { goalId: string; name: string; allocated: string; target: string; targetMonths?: number | null; targetBasis?: 'Current' | 'Saved' | null } | null }
 
 /**
  * Cobertura das despesas essenciais pela reserva de emergência: média dos três últimos meses fechados das categorias marcadas, em todas as contas PF.

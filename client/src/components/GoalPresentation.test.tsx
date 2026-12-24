@@ -5,11 +5,13 @@ import { barPercent, deadlineInfo, goalStanding, percentLabel } from './goals/go
 
 const api = vi.hoisted(() => ({
   listGoals: vi.fn(), getGoalSummary: vi.fn(), getGoalAvailability: vi.fn(), getProgress: vi.fn(), listAllocations: vi.fn(),
-  createContribution: vi.fn(), createWithdrawal: vi.fn(), createGoal: vi.fn(), archiveGoal: vi.fn(), cancelAllocation: vi.fn(), changeGoal: vi.fn(),
+  createContribution: vi.fn(), createWithdrawal: vi.fn(), createGoal: vi.fn(), updateGoal: vi.fn(), getReserveBase: vi.fn(), archiveGoal: vi.fn(), cancelAllocation: vi.fn(), changeGoal: vi.fn(),
 }))
 const accountApi = vi.hoisted(() => ({ listAccounts: vi.fn() }))
 vi.mock('../api/goals', () => api)
 vi.mock('../api/accounts', () => accountApi)
+const itemsApi = vi.hoisted(() => ({ getCompositionItems: vi.fn() }))
+vi.mock('../api/overview', () => itemsApi)
 
 const goal = (overrides: Record<string, unknown>) => ({ id: 'g', workspaceId: 'w', name: 'Objetivo', description: null, goalType: 'Travel', targetAmount: '1000.00', targetDate: null, priority: 'High', status: 'Active', currency: 'BRL', createdAt: '', updatedAt: '', completedAt: null, archivedAt: null, ...overrides })
 const progress = (goalId: string, allocated: string, remaining: string, percent: string, funded = false) => ({ goalId, targetAmount: '1000.00', allocatedAmount: allocated, remainingToTarget: remaining, progressPercentage: percent, isFunded: funded })
@@ -17,6 +19,8 @@ const text = (element: Element | null) => (element?.textContent ?? '').replace(/
 
 beforeEach(() => {
   vi.clearAllMocks()
+  api.getReserveBase.mockResolvedValue({ state: 'Unavailable', monthlyAverage: null, months: [], reasons: ['NoEssentialCategories'] })
+  itemsApi.getCompositionItems.mockResolvedValue({ official: null, items: [] })
   api.getGoalSummary.mockResolvedValue({ allocatedToGoals: '400.00', realizedBalance: '5000.00', unallocatedRealizedBalance: '4600.00', activeGoals: 2, completedGoals: 1, pausedGoals: 1, coverageComplete: true, accounts: [] })
   api.getGoalAvailability.mockResolvedValue([{ financialAccountId: 'a1', realizedBalance: '5000.00', allocatedAmount: '400.00', unallocatedBalance: '4600.00' }])
   accountApi.listAccounts.mockResolvedValue([{ id: 'a1', name: 'Itaú corrente', isActive: true }])

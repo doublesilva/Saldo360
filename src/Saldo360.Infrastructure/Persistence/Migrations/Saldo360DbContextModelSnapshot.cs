@@ -2944,6 +2944,10 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("target_date");
 
+                    b.Property<int?>("TargetMonths")
+                        .HasColumnType("integer")
+                        .HasColumnName("target_months");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -2968,6 +2972,8 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_financial_goals_completed", "status <> 2 OR completed_at IS NOT NULL");
 
                             t.HasCheckConstraint("ck_financial_goals_target_amount", "target_amount > 0");
+
+                            t.HasCheckConstraint("ck_financial_goals_target_months", "target_months IS NULL OR (target_months BETWEEN 1 AND 36 AND goal_type = 0)");
                         });
                 });
 

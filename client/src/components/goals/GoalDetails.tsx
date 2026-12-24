@@ -1,10 +1,11 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { cancelAllocation, changeGoal, createContribution, createWithdrawal, listAllocations, type FinancialGoal, type GoalAllocation, type GoalProgress } from '../../api/goals'
+import { cancelAllocation, changeGoal, createContribution, createWithdrawal, listAllocations, type FinancialGoal, type GoalAllocation, type GoalProgress, type ReserveBase } from '../../api/goals'
 import type { FinancialAccount } from '../../api/accounts'
 import { normalizeRequestError } from '../../api/apiErrors'
-import { formatBrlDecimal, formatBrlExact, formatDate } from '../../money'
+import { formatBrlDecimal, formatBrlExact, formatDate, parseAmount } from '../../money'
 import { todayInSaoPaulo } from '../../dates'
 import { GoalProgressBar } from './GoalCard'
+import { ReserveBaseDetails } from './ReserveFacts'
 import { deadlineInfo, goalStatusLabels, goalTypeLabels } from './goalText'
 
 const newOperation = () => ({ id: crypto.randomUUID(), fingerprint: '' })
@@ -13,12 +14,14 @@ const newOperation = () => ({ id: crypto.randomUUID(), fingerprint: '' })
  * Detalhe de um objetivo: progresso, ações do ciclo de vida, registro de aporte/retirada e a lista das alocações que EXPLICAM o progresso. Alocar não cria
  * receita, despesa nem transferência e não mexe no saldo bancário: só reserva parte do saldo de uma conta para este objetivo.
  */
-export function GoalDetails({ workspaceId, goal, progress, allocations, accounts, busy, onAction, onReload, onArchive }: {
+export function GoalDetails({ workspaceId, goal, progress, allocations, accounts, busy, base = null, onAction, onReload, onArchive, onEdit, onChooseEssentials }: {
   workspaceId: string; goal: FinancialGoal; progress: GoalProgress | null; allocations: GoalAllocation[]; accounts: FinancialAccount[]; busy: boolean
   onAction: (action: () => Promise<unknown>) => void; onReload: () => void; onArchive: () => void
+  base?: ReserveBase | null; onEdit: () => void; onChooseEssentials?: () => void
 }) {
   const [account, setAccount] = useState(accounts[0]?.id ?? '')
   const [amount, setAmount] = useState('')
+  const [amountError, setAmountError] = useState<string | null>(null)
   const [mode, setMode] = useState<'Contribution' | 'Withdrawal'>('Contribution')
   const operation = useRef(newOperation())
   const accountName = (id: string) => accounts.find(item => item.id === id)?.name ?? 'Conta removida'
@@ -26,12 +29,15 @@ export function GoalDetails({ workspaceId, goal, progress, allocations, accounts
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    const parsed = parseAmount(amount)
+    if (parsed.kind !== 'ok') { setAmountError(parsed.kind === 'invalid' ? parsed.message : 'Informe o valor.'); return }
+    setAmountError(null)
     const effectiveDate = new Date().toISOString().slice(0, 10)
-    const fingerprint = `${mode}|${account}|${amount}|${effectiveDate}`
+    const fingerprint = `${mode}|${account}|${parsed.text}|${effectiveDate}`
     if (operation.current.fingerprint && operation.current.fingerprint !== fingerprint) operation.current = newOperation()
     operation.current.fingerprint = fingerprint
     const currentOperationId = operation.current.id
-    const body = { operationId: currentOperationId, financialAccountId: account, amount, effectiveDate, description: null }
+    const body = { operationId: currentOperationId, financialAccountId: account, amount: parsed.text, effectiveDate, description: null }
     onAction(async () => {
       try {
         if (mode === 'Contribution') await createContribution(workspaceId, goal.id, body)
@@ -82,6 +88,7 @@ export function GoalDetails({ workspaceId, goal, progress, allocations, accounts
     <GoalProgressBar name={goal.name} progress={progress} />
     <p>Meta: {formatBrlDecimal(goal.targetAmount)} · Alocado: {progress ? formatBrlDecimal(progress.allocatedAmount) : 'Carregando…'} · Restante: {progress ? formatBrlDecimal(progress.remainingToTarget) : '—'}</p>
     <div className="form__actions">
+      <button disabled={busy} onClick={onEdit}>Editar</button>
       {goal.status === 'Active' && <button disabled={busy} onClick={() => onAction(() => changeGoal(workspaceId, goal.id, 'pause'))}>Pausar</button>}
       {goal.status === 'Paused' && <button disabled={busy} onClick={() => onAction(() => changeGoal(workspaceId, goal.id, 'resume'))}>Retomar</button>}
       {(goal.status === 'Active' || goal.status === 'Paused') && <button disabled={busy} onClick={() => {
@@ -89,6 +96,7 @@ export function GoalDetails({ workspaceId, goal, progress, allocations, accounts
       }}>Concluir</button>}
       <button disabled={busy} onClick={() => { if (window.confirm(`Arquivar o objetivo “${goal.name}”? Ele sairá da lista ativa, mas seu histórico permanecerá disponível.`)) onArchive() }}>Arquivar</button>
     </div>
+    <ReserveBaseDetails goal={goal} base={base} onChooseEssentials={onChooseEssentials} />
     <form className="form" onSubmit={submit} aria-busy={busy}>
       <label htmlFor="allocation-mode">Operação</label>
       <select id="allocation-mode" value={mode} onChange={event => setMode(event.target.value as 'Contribution' | 'Withdrawal')}><option value="Contribution">Aporte</option><option value="Withdrawal">Retirada</option></select>
@@ -96,6 +104,7 @@ export function GoalDetails({ workspaceId, goal, progress, allocations, accounts
       <select id="allocation-account" value={account} onChange={event => setAccount(event.target.value)}>{accounts.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
       <label htmlFor="allocation-amount">Valor</label>
       <input id="allocation-amount" value={amount} onChange={event => setAmount(event.target.value)} inputMode="decimal" required />
+      {amountError && <p className="field-error" role="alert">{amountError}</p>}
       <button type="submit" disabled={busy || goal.status !== 'Active'}>{busy ? 'Registrando operação…' : 'Registrar'}</button>
       {goal.status !== 'Active' && <p className="meta">Só objetivos ativos recebem aportes e retiradas.</p>}
     </form>

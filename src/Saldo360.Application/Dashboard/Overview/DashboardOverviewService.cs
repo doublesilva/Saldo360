@@ -45,7 +45,7 @@ public sealed record OverviewGoalDto(Guid GoalId, string Name, string Priority, 
 
 public sealed record OverviewGoalsDto(string State, int ActiveCount, int CompletedCount, IReadOnlyList<OverviewGoalDto> Items, OverviewEmergencyFundDto? EmergencyFund = null);
 
-public sealed record OverviewEmergencyFundDto(Guid GoalId, string Name, string Allocated, string Target);
+public sealed record OverviewEmergencyFundDto(Guid GoalId, string Name, string Allocated, string Target, int? TargetMonths = null, string? TargetBasis = null);
 
 /// <summary>
 /// Uma meta do mês e o que ela consumiu (R03). <c>Group</c> = Category, FixedExpenses ou AllCards. Cada meta é lida separadamente: as perspectivas
@@ -122,6 +122,7 @@ public sealed partial class DashboardOverviewService(
     IAccountListSharing accountLists,
     Saldo360.Application.MonthlyPlan.IIncomeForecastSharing incomeForecasts,
     IRequestReadSharing repeatedReads,
+    EssentialSpendingService essentialSpending,
     TimeProvider time,
     RequestTimings? requestTimings = null,
     ICalendarSnapshotSharing? calendarSnapshots = null,
@@ -535,13 +536,13 @@ public sealed partial class DashboardOverviewService(
             {
                 var progress = await allocationService.ProgressAsync(workspaceId, goal.Id, userId, ct);
                 if (progress is null) continue;
-                if (goal.Id == emergencyGoal?.Id) emergency = new(goal.Id, goal.Name, Money.Format(progress.AllocatedAmount), Money.Format(progress.TargetAmount));
+                if (goal.Id == emergencyGoal?.Id) emergency = new(goal.Id, goal.Name, Money.Format(progress.AllocatedAmount), Money.Format(progress.TargetAmount), goal.TargetMonths, goal.TargetBasis);
                 visible.Add(new(goal.Id, goal.Name, goal.Priority.ToString(), Money.Format(progress.TargetAmount), Money.Format(progress.AllocatedAmount), Money.Format(progress.RemainingToTarget),
                     progress.ProgressPercentage.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), goal.TargetDate, progress.IsFunded));
             }
             if (emergencyGoal is not null && !ordered.Take(MaxGoals).Any(g => g.Id == emergencyGoal.Id)
                 && await allocationService.ProgressAsync(workspaceId, emergencyGoal.Id, userId, ct) is { } emergencyProgress)
-                emergency = new(emergencyGoal.Id, emergencyGoal.Name, Money.Format(emergencyProgress.AllocatedAmount), Money.Format(emergencyProgress.TargetAmount));
+                emergency = new(emergencyGoal.Id, emergencyGoal.Name, Money.Format(emergencyProgress.AllocatedAmount), Money.Format(emergencyProgress.TargetAmount), emergencyGoal.TargetMonths, emergencyGoal.TargetBasis);
             return new("Complete", active.Count, items.Count(g => g.Status == FinancialGoalStatus.Completed), visible, emergency);
         }
         catch (Exception) when (!ct.IsCancellationRequested)

@@ -67,7 +67,8 @@ export function OverviewFinancialHealth({ data, shownAbove, onNavigate }: { data
         {accountId && <button className="ov-link" type="button" onClick={() => onNavigate('planning', { planningTab: 'projection', competence: data.competence, recoveryScope: { kind: 'account', accountId } })}>Ver trajetória ›</button>}
       </article>
       <article><h5>Reserva e proteção</h5>
-        {reserve && <><p className="ov-meta">{reserve.name} · Valor alocado no orçamento pessoal</p><FinancialAmount className="ov-mono" value={reserve.allocated} /><p className="ov-meta">Objetivo: {money(reserve.target)}</p></>}
+        {reserve && <><p className="ov-meta">{reserve.name} · Valor alocado no orçamento pessoal</p><FinancialAmount className="ov-mono" value={reserve.allocated} /><p className="ov-meta">{reserve.targetMonths ? `Meta de ${reserve.targetMonths} ${reserve.targetMonths === 1 ? 'mês' : 'meses'} de despesa essencial` : 'Objetivo'}: {money(reserve.target)}</p>
+          {reserve.targetBasis === 'Saved' && <p className="ov-meta">A média essencial está indisponível: a meta usa o último valor salvo.</p>}</>}
         <p className="ov-meta">Despesas essenciais cobertas pela reserva</p>
         <p className="financial-amount ov-mono" data-unavailable={essentials?.coverageMonths == null || undefined}>{coverageText(essentials?.coverageMonths ?? null)}</p>
         {essentials?.coverageMonths == null && <p className="ov-meta">{essentialReason(essentials)}</p>}
@@ -79,7 +80,7 @@ export function OverviewFinancialHealth({ data, shownAbove, onNavigate }: { data
       </article>
       <IncomeCommitmentCard commitment={data.incomeCommitment} />
     </div>
-    <FinancialPosition allocated={reserve?.allocated} asOf={data.asOf} />
+    <FinancialPosition asOf={data.asOf} />
     <button className="ov-link" type="button" onClick={() => onNavigate('planning', { planningTab: 'scenarios', competence: data.competence,
       planningScope: accountId ? { kind: 'account', accountId } : { kind: 'all' } })}>Simular cenários ›</button>
   </section>

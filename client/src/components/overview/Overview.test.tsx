@@ -164,7 +164,7 @@ describe('Visão Geral — composição do dashboard Folio', () => {
       'Vou conseguir pagar minhas contas?', 'Margem segura para gastar à vista', 'Compromissos restantes', 'Recuperação detalhada', 'Receitas e despesas por competência']) expect(screen.queryByText(legacy)).toBeNull()
     await screen.findByText('Ver valores em tabela') // a evolução chega depois da Visão Geral
     const details = [...document.querySelectorAll('details')]
-    expect(details.map(detail => text(detail.querySelector('summary')))).toEqual(expect.arrayContaining(['Consultar fluxo de caixa PF e PJ', 'Saúde financeira e disponibilidade', 'Base da disponibilidade', 'Premissas da recuperação', 'Planejar patrimônio, reserva e renda independente', 'Conciliação do caixa', 'Do saldo observado ao fechamento projetado', 'Entradas · previstas no mês' + 'R$ 2.450,00', 'Saídas · previstas no mês' + 'R$ 1.500,00', 'Ver valores em tabela']))
+    expect(details.map(detail => text(detail.querySelector('summary')))).toEqual(expect.arrayContaining(['Consultar fluxo de caixa PF e PJ', 'Saúde financeira e disponibilidade', 'Base da disponibilidade', 'Premissas da recuperação', 'Planejar patrimônio e renda independente', 'Conciliação do caixa', 'Do saldo observado ao fechamento projetado', 'Entradas · previstas no mês' + 'R$ 2.450,00', 'Saídas · previstas no mês' + 'R$ 1.500,00', 'Ver valores em tabela']))
     expect(details.every(detail => !detail.open)).toBe(true) // o resumo é o topo; o resto começa recolhido
   })
 
@@ -213,6 +213,14 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     expect(text(reserve)).toContain('Há despesas sem categoria no período')
     fireEvent.click(within(reserve).getByText('Escolher despesas essenciais ›'))
     expect(navigations.at(-1)).toMatchObject({ section: 'categories' })
+  })
+
+  it('a Saúde financeira mostra a meta da reserva em meses e avisa quando vale o último valor salvo (FINUX-64)', async () => {
+    const base = withSummary({})
+    mockApi({ overview: { ...base, goals: { ...base.goals, emergencyFund: { goalId: 'g1', name: 'Reserva', allocated: '3000.00', target: '12000.00', targetMonths: 6, targetBasis: 'Saved' } } } }); renderPage()
+    const reserve = (await screen.findByRole('heading', { name: 'Reserva e proteção', hidden: true })).closest('article')!
+    expect(text(reserve)).toContain('Meta de 6 meses de despesa essencial: R$ 12.000,00')
+    expect(text(reserve)).toContain('a meta usa o último valor salvo')
   })
 
   const commitment: OverviewIncomeCommitment = { state: 'Partial', percent: '32.5', committed: '1300.00', debts: '150.00', financing: '1000.00', cardInstallments: '150.00', monthlyIncome: '4000.00',

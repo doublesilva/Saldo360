@@ -241,7 +241,7 @@ public sealed partial class DashboardOverviewService
 
     private async Task<IndicatorItems> EssentialSpendingItemsAsync(IndicatorScope s, CancellationToken ct)
     {
-        if (await ReadEssentialBaseAsync(s.WorkspaceId, s.UserId, s.Today, ct) is not { } read) return IndicatorItems.None;
+        if (await essentialSpending.ReadAsync(s.WorkspaceId, s.UserId, s.Today, ct) is not { } read) return IndicatorItems.None;
         var months = EssentialCoverageCalculator.Build(read.First, read.Facts, read.Essential, read.Payers, read.PfAccounts, null).Months;
         if (months.Count == 0) return IndicatorItems.None;
         var items = EssentialCoverageCalculator.EssentialFacts(read.Facts, read.Essential, read.Payers, read.PfAccounts).Where(f => f.Amount != 0m).Select(f => FactItem(f, read.CategoryPaths)).ToList();

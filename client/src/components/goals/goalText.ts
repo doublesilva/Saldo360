@@ -1,10 +1,19 @@
 import { formatDate } from '../../money'
 import type { FinancialGoal, GoalProgress } from '../../api/goals'
+import type { CompositionItems } from '../../api/overview'
 
 export const goalStatusLabels: Record<string, string> = { Active: 'Ativo', Paused: 'Pausado', Completed: 'Concluído', Archived: 'Arquivado' }
 export const goalTypeLabels: Record<string, string> = {
   EmergencyFund: 'Reserva de emergência', Purchase: 'Compra', Travel: 'Viagem', Education: 'Educação', DebtRepayment: 'Quitação de dívida', Other: 'Outro',
 }
+const reserveReasons: Record<string, string> = {
+  NoEssentialCategories: 'Nenhuma categoria está marcada como essencial.',
+  InsufficientHistory: 'São necessários três meses fechados com gastos registrados.',
+  NoEssentialSpending: 'As categorias essenciais não tiveram gastos nos três últimos meses fechados.',
+}
+/** Por que não há média essencial (códigos do servidor). */
+export const reserveReason = (code: string | null | undefined): string => reserveReasons[code ?? ''] ?? 'A média das despesas essenciais não pôde ser lida agora.'
+
 export const priorityLabels: Record<string, string> = { Low: 'Prioridade baixa', Medium: 'Prioridade média', High: 'Prioridade alta' }
 
 const PERCENT = /^-?\d+(\.\d+)?$/
@@ -52,4 +61,12 @@ export function deadlineInfo(goal: Pick<FinancialGoal, 'targetDate' | 'status'>,
   if (days < 0) return { text: `Prazo vencido em ${date} (há ${-days} ${-days === 1 ? 'dia' : 'dias'})`, overdue: true }
   if (days === 0) return { text: `Prazo: ${date} (hoje)`, overdue: false }
   return { text: `Prazo: ${date} (em ${days} ${days === 1 ? 'dia' : 'dias'})`, overdue: false }
+}
+
+/** Custo do cheque especial no mês, o mesmo número da Visão Geral; `unknown`: a conta principal está negativa e o custo não pôde ser calculado. */
+export type CreditCost = { total: string; accounts: string[] } | 'unknown' | null
+
+export function creditCostFrom(items: CompositionItems | null, usingCredit: boolean): CreditCost {
+  if (items?.official && /[1-9]/.test(items.official)) return { total: items.official, accounts: [...new Set(items.items.flatMap(item => item.account ?? []))] }
+  return usingCredit && !items?.official ? 'unknown' : null
 }

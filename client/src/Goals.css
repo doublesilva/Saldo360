@@ -29,3 +29,12 @@
 .goals__panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 30; width: min(26rem, 100vw); overflow-y: auto; padding: 1.25rem;
   background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow-overlay); }
 .goal-card__facts dd small { color: var(--muted); font-weight: 400; }
+
+/* Base da meta em meses de despesa essencial (FINUX-64). */
+.goal-reserve-base ul { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .35rem; max-width: 24rem; }
+.goal-reserve-base li { display: flex; justify-content: space-between; gap: 1rem; font-variant-numeric: tabular-nums; }
+.goals__panel .segmented { justify-self: start; }
+/* Quatro ações não cabem numa linha no celular: quebram em vez de espremer o texto. */
+.goal-details .form__actions { flex-wrap: wrap; }
+.goal-details .form__actions button { flex: 1 0 auto; }
+.goal-reserve-base { margin-block: 1rem; }

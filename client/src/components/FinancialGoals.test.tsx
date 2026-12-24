@@ -5,11 +5,13 @@ import { FinancialGoals } from './FinancialGoals'
 
 const api = vi.hoisted(() => ({
   listGoals: vi.fn(), getGoalSummary: vi.fn(), getGoalAvailability: vi.fn(), getProgress: vi.fn(), listAllocations: vi.fn(),
-  createContribution: vi.fn(), createWithdrawal: vi.fn(), createGoal: vi.fn(), archiveGoal: vi.fn(), cancelAllocation: vi.fn(), changeGoal: vi.fn(),
+  createContribution: vi.fn(), createWithdrawal: vi.fn(), createGoal: vi.fn(), updateGoal: vi.fn(), getReserveBase: vi.fn(), archiveGoal: vi.fn(), cancelAllocation: vi.fn(), changeGoal: vi.fn(),
 }))
 const accountApi = vi.hoisted(() => ({ listAccounts: vi.fn() }))
 vi.mock('../api/goals', () => api)
 vi.mock('../api/accounts', () => accountApi)
+const itemsApi = vi.hoisted(() => ({ getCompositionItems: vi.fn() }))
+vi.mock('../api/overview', () => itemsApi)
 
 const goal = { id:'goal-1', workspaceId:'family-1', name:'Reserva', description:null, goalType:'EmergencyFund', targetAmount:'1000.00', targetDate:null, priority:'High', status:'Active', currency:'BRL', createdAt:'', updatedAt:'', completedAt:null, archivedAt:null }
 
@@ -17,6 +19,8 @@ describe('FinancialGoals', () => {
   afterEach(cleanup)
   beforeEach(() => {
     vi.clearAllMocks()
+  api.getReserveBase.mockResolvedValue({ state: 'Unavailable', monthlyAverage: null, months: [], reasons: ['NoEssentialCategories'] })
+  itemsApi.getCompositionItems.mockResolvedValue({ official: null, items: [] })
     api.listGoals.mockResolvedValue([goal])
     api.getGoalSummary.mockResolvedValue({ allocatedToGoals:'0.00', realizedBalance:'5000.00', unallocatedRealizedBalance:'5000.00', activeGoals:1, completedGoals:0, pausedGoals:0, coverageComplete:true, accounts:[] })
     api.getGoalAvailability.mockResolvedValue([])

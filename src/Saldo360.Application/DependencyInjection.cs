@@ -65,6 +65,8 @@ public static class DependencyInjection
         services.AddScoped<FinancialPlanningScenarioProjectionService>();
         services.AddScoped<FinancialDebtService>();
         services.AddScoped<FinancialDebtInstallmentService>();
+        services.AddScoped<Saldo360.Application.Dashboard.Overview.EssentialSpendingService>();
+        services.AddScoped<ReserveTargetService>();
         services.AddScoped<FinancialGoalService>();
         services.AddScoped<FinancialGoalAllocationService>();
         return services;
