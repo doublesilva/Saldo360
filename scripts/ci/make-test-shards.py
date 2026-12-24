@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gera scripts/ci/test-shards.json a partir dos .trx de execucoes completas (balanceamento por duracao medida).
 
-Uso (na raiz do repositorio): python3 scripts/ci/make-test-shards.py 8 EXECUCAO [EXECUCAO...] > scripts/ci/test-shards.json
+Uso (na raiz do repositorio): python3 scripts/ci/make-test-shards.py 10 EXECUCAO [EXECUCAO...] > scripts/ci/test-shards.json
 Cada EXECUCAO e um .trx completo ou a pasta com os .trx das fatias de uma mesma execucao da CI; com mais de uma, usa a media.
 
 O tempo de uma fatia NAO e a soma dos testes: cada colecao do xUnit ([Collection(...)]) executa um teste por vez, e as colecoes correm em paralelo. A fatia dura

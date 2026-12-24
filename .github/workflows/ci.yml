@@ -121,12 +121,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
-    # FULL e fatiado em 8 jobs paralelos balanceados por duracao medida (scripts/ci/test-shards.json): cada fatia executa seu proprio subconjunto do MESMO conjunto completo e o
+    # FULL e fatiado em 10 jobs paralelos balanceados por duracao medida (scripts/ci/test-shards.json): cada fatia executa seu proprio subconjunto do MESMO conjunto completo e o
     # job `ci-success`/`ci-full-success` exige que todas passem; a ultima fatia tambem executa qualquer teste nao listado (nada fica sem fatia). Fora do FULL, so a fatia 1 (FAST).
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.changes.outputs.full == 'true' && '[1,2,3,4,5,6,7,8]' || '[1]') }}
+        shard: ${{ fromJSON(needs.changes.outputs.full == 'true' && '[1,2,3,4,5,6,7,8,9,10]' || '[1]') }}
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -153,7 +153,7 @@ jobs:
       - name: Test FAST (critical contracts and real PostgreSQL sentinels)
         if: needs.changes.outputs.full != 'true'
         run: dotnet test tests/Saldo360.Tests/Saldo360.Tests.csproj --configuration Release --no-build --no-restore --filter "Profile=FAST" --logger "trx;LogFileName=fast.trx" --results-directory TestResults -- RunConfiguration.TreatNoTestsAsError=true
-      - name: Test FULL shard ${{ matrix.shard }}/8 (all legitimate tests, PostgreSQL and migrations)
+      - name: Test FULL shard ${{ matrix.shard }}/10 (all legitimate tests, PostgreSQL and migrations)
         if: needs.changes.outputs.full == 'true'
         timeout-minutes: 8
         run: |
