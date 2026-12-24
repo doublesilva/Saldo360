@@ -28,6 +28,10 @@ export type PlanningTabKey = keyof typeof planningTabParams
 export const settingsTabParams = { calculation: 'calculo', days: 'dias-uteis', family: 'familia', reset: 'apagar-dados' } as const
 export type SettingsTabKey = keyof typeof settingsTabParams
 
+/** Objetivos tem duas abas: os alvos de acumulação e o patrimônio (FINUX-66). */
+export const goalsTabParams = { goals: 'objetivos', netWorth: 'patrimonio' } as const
+export type GoalsTabKey = keyof typeof goalsTabParams
+
 const COMPETENCE = /^\d{4}-(0[1-9]|1[0-2])$/
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const isCompetence = (value: string | null | undefined): value is string => value != null && COMPETENCE.test(value)
@@ -74,6 +78,7 @@ export function parseRoute(location: { pathname: string; search: string }): AppR
     if (value !== null && !valid(value)) problems.push(name)
   }
   if (section === 'settings') take('aba', value => Object.values(settingsTabParams).includes(value as never))
+  else if (section === 'goals') take('aba', value => Object.values(goalsTabParams).includes(value as never))
   else if (section !== 'planning' && path !== COMMITMENTS_PATH) reportInvalidWhenPresent('aba', value => Object.values(planningTabParams).includes(value as never))
   // Cada destino aceita somente o seu contrato de URL. Assim, trocar de tela não
   // transporta filtros que tenham outro significado no novo módulo.
@@ -112,6 +117,8 @@ export function settingsTabFromParams(params: URLSearchParams): SettingsTabKey {
   const value = params.get('aba')
   return (Object.entries(settingsTabParams).find(([, param]) => param === value)?.[0] as SettingsTabKey | undefined) ?? 'calculation'
 }
+
+export const goalsTabFromParams = (params: URLSearchParams): GoalsTabKey => params.get('aba') === goalsTabParams.netWorth ? 'netWorth' : 'goals'
 
 export const problemNotice = 'Parte do link não era válida e foi ajustada para o padrão. Os dados abaixo correspondem aos filtros exibidos.'
 export const unavailableAccountNotice = 'A conta do link não está disponível. Os dados abaixo correspondem ao padrão exibido.'

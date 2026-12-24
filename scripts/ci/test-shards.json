@@ -85,6 +85,8 @@
   },
   {
    "include": [
+    "Saldo360.Tests.Api.NetWorthApiTests",
+    "Saldo360.Tests.Application.NetWorthCalculatorTests",
     "Saldo360.Tests.Api.AccountBalanceEndpointsTests",
     "Saldo360.Tests.Api.AuthEndpointsTests",
     "Saldo360.Tests.Api.BudgetBootstrapExtensionsTests",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accountFromParams, accountToParam, loginReturnUrl, parseRoute, planningTabFromParams, settingsTabFromParams, routeUrl } from './routing'
+import { accountFromParams, accountToParam, goalsTabFromParams, loginReturnUrl, parseRoute, planningTabFromParams, settingsTabFromParams, routeUrl } from './routing'
 
 const ACCOUNT = '3f2b8c1e-5a47-4d0e-9b61-0c7d2a9e4f10'
 const at = (pathname: string, search = '') => parseRoute({ pathname, search })
@@ -66,6 +66,15 @@ describe('rotas do shell autenticado', () => {
     expect(settingsTabFromParams(old.params)).toBe('days')
     expect(settingsTabFromParams(at('/configuracoes').params)).toBe('calculation')
     expect(at('/configuracoes', '?aba=projecao').problems).toEqual(['aba'])
+  })
+
+  it('Objetivos tem a aba Patrimônio; sem "aba" abre os objetivos e uma aba de outra tela é recusada (FINUX-66)', () => {
+    const tab = at('/objetivos', '?aba=patrimonio')
+    expect([tab.section, tab.problems, goalsTabFromParams(tab.params)]).toEqual(['goals', [], 'netWorth'])
+    expect(routeUrl(tab.section, tab.params)).toBe('/objetivos?aba=patrimonio')
+    expect(goalsTabFromParams(at('/objetivos').params)).toBe('goals')
+    expect(at('/objetivos', '?aba=projecao').problems).toEqual(['aba'])
+    expect(at('/configuracoes', '?aba=patrimonio').problems).toEqual(['aba'])
   })
 
   it('a URL nunca carrega nome, saldo ou valor: só os parâmetros conhecidos', () => {

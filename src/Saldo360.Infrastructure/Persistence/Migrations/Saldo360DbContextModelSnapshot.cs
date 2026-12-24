@@ -3047,6 +3047,153 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Saldo360.Domain.NetWorth.FinancialAsset", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("archived_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsPaidOff")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_paid_off");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_financial_assets");
+
+                    b.HasAlternateKey("WorkspaceId", "Id")
+                        .HasName("ak_financial_assets_workspace_id_id");
+
+                    b.ToTable("financial_assets", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_financial_assets_name_not_blank", "btrim(name) <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("Saldo360.Domain.NetWorth.FinancialAssetValuation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<DateOnly>("ReferenceDate")
+                        .HasColumnType("date")
+                        .HasColumnName("reference_date");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_financial_asset_valuations");
+
+                    b.HasIndex("WorkspaceId", "AssetId", "ReferenceDate")
+                        .IsUnique()
+                        .HasDatabaseName("ix_financial_asset_valuations_workspace_id_asset_id_reference_");
+
+                    b.ToTable("financial_asset_valuations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_financial_asset_valuations_amount", "amount >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Saldo360.Domain.NetWorth.FinancialNetWorthSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Assets")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("assets");
+
+                    b.Property<DateOnly>("Competence")
+                        .HasColumnType("date")
+                        .HasColumnName("competence");
+
+                    b.Property<decimal>("Liabilities")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("liabilities");
+
+                    b.Property<string>("Lines")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("lines");
+
+                    b.Property<string>("Reasons")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("reasons");
+
+                    b.Property<DateOnly>("ReferenceDate")
+                        .HasColumnType("date")
+                        .HasColumnName("reference_date");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("workspace_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_financial_net_worth_snapshots");
+
+                    b.HasIndex("WorkspaceId", "Competence")
+                        .IsUnique()
+                        .HasDatabaseName("ix_financial_net_worth_snapshots_workspace_id_competence");
+
+                    b.ToTable("financial_net_worth_snapshots", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_financial_net_worth_snapshots_amounts", "assets >= 0 AND liabilities >= 0");
+
+                            t.HasCheckConstraint("ck_financial_net_worth_snapshots_month", "competence = date_trunc('month', reference_date)::date");
+                        });
+                });
+
             modelBuilder.Entity("Saldo360.Domain.Notifications.TelegramSummaryDelivery", b =>
                 {
                     b.Property<Guid>("Id")
@@ -7284,6 +7431,37 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_financial_goal_allocations_financial_goals_workspace_id_goa");
+                });
+
+            modelBuilder.Entity("Saldo360.Domain.NetWorth.FinancialAsset", b =>
+                {
+                    b.HasOne("Saldo360.Domain.Workspaces.FinancialWorkspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_financial_assets_financial_workspaces_workspace_id");
+                });
+
+            modelBuilder.Entity("Saldo360.Domain.NetWorth.FinancialAssetValuation", b =>
+                {
+                    b.HasOne("Saldo360.Domain.NetWorth.FinancialAsset", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId", "AssetId")
+                        .HasPrincipalKey("WorkspaceId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_financial_asset_valuations_asset_same_workspace");
+                });
+
+            modelBuilder.Entity("Saldo360.Domain.NetWorth.FinancialNetWorthSnapshot", b =>
+                {
+                    b.HasOne("Saldo360.Domain.Workspaces.FinancialWorkspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_financial_net_worth_snapshots_financial_workspaces_workspac");
                 });
 
             modelBuilder.Entity("Saldo360.Domain.Notifications.TelegramSummaryDelivery", b =>

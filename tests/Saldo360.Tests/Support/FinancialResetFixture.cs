@@ -114,7 +114,11 @@ internal static class FinancialResetFixture
         var categoryMergeItem = FinancialCategoryMergeItem.Create(categoryMerge, "transactions", Guid.NewGuid());
         var telegram = TelegramSummarySubscription.Create(w, u, new(TelegramSummaryFrequency.Daily, null, null, 480), Guid.NewGuid().ToString("N"), now.AddMinutes(10), now);
         var telegramDelivery = TelegramSummaryDelivery.Queue(telegram, now, 1, now);
-        db.AddRange(mergedCategory, categoryMerge, categoryMergeItem, telegram, telegramDelivery, recoverySnapshot, exitPlan, confirmationEvent, account, destination, category, realized, recurring, invoicePlanned, debtPlanned, transaction, refundTransaction, bankRefund, transfer, plannedTransfer,
+        var asset = Saldo360.Domain.NetWorth.FinancialAsset.Create(w, new("Synthetic", Saldo360.Domain.NetWorth.AssetType.Vehicle, false), now);
+        var valuation = Saldo360.Domain.NetWorth.FinancialAssetValuation.Create(w, asset.Id, date, 100m, now);
+        var netWorth = Saldo360.Domain.NetWorth.FinancialNetWorthSnapshot.Create(w, new DateOnly(date.Year, date.Month, 1));
+        netWorth.Record(date, 100m, 0m, """{"Assets":[],"Liabilities":[]}""", "[]", now);
+        db.AddRange(asset, valuation, netWorth, mergedCategory, categoryMerge, categoryMergeItem, telegram, telegramDelivery, recoverySnapshot, exitPlan, confirmationEvent, account, destination, category, realized, recurring, invoicePlanned, debtPlanned, transaction, refundTransaction, bankRefund, transfer, plannedTransfer,
             recurrence, materialization, settlement, budget, target, aggregateTarget, ruleChange, provenance, card, invoice, purchase, adjustment, batch,
             imported, reconciliation, debt, installment, debtTx, debtPayment, debtReconciliation, goal, allocation,
             scenario, parameter, document, binding, checkpoint, service, identifier, pluggyLink, pluggyRun, pluggyTransaction, pluggyTransaction2, pluggyChange, pluggyAccountLink, pluggyPosting, pluggyPosting2, pluggyRejection, pluggyBill, pluggyBillPayment, balanceAnchor, pluggySyncState, automationSettings, categorizationRun, cardTarget, planLine, planHistory, nonWorkingDay, incomeForecast, incomeForecastMonth, foodProvision);

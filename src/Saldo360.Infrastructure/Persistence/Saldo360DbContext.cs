@@ -105,6 +105,9 @@ public sealed class Saldo360DbContext(DbContextOptions<Saldo360DbContext> option
     public DbSet<Saldo360.Domain.Pluggy.PluggyCardBillPayment> PluggyCardBillPayments => Set<Saldo360.Domain.Pluggy.PluggyCardBillPayment>();
     public DbSet<Saldo360.Domain.Accounts.FinancialAccountBalanceAnchor> FinancialAccountBalanceAnchors => Set<Saldo360.Domain.Accounts.FinancialAccountBalanceAnchor>();
     public DbSet<FinancialGoalAllocation> FinancialGoalAllocations => Set<FinancialGoalAllocation>();
+    public DbSet<Saldo360.Domain.NetWorth.FinancialAsset> FinancialAssets => Set<Saldo360.Domain.NetWorth.FinancialAsset>();
+    public DbSet<Saldo360.Domain.NetWorth.FinancialAssetValuation> FinancialAssetValuations => Set<Saldo360.Domain.NetWorth.FinancialAssetValuation>();
+    public DbSet<Saldo360.Domain.NetWorth.FinancialNetWorthSnapshot> FinancialNetWorthSnapshots => Set<Saldo360.Domain.NetWorth.FinancialNetWorthSnapshot>();
     public DbSet<Saldo360.Domain.Notifications.TelegramSummarySubscription> TelegramSummarySubscriptions => Set<Saldo360.Domain.Notifications.TelegramSummarySubscription>();
     public DbSet<Saldo360.Domain.Notifications.TelegramSummaryDelivery> TelegramSummaryDeliveries => Set<Saldo360.Domain.Notifications.TelegramSummaryDelivery>();
 

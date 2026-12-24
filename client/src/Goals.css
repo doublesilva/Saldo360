@@ -38,3 +38,32 @@
 .goal-details .form__actions { flex-wrap: wrap; }
 .goal-details .form__actions button { flex: 1 0 auto; }
 .goal-reserve-base { margin-block: 1rem; }
+
+/* Patrimônio líquido (FINUX-66): total, duas colunas (tem e deve) que viram uma no celular e os meses guardados. */
+.goals-hub > .tabs { margin-bottom: var(--space-4); }
+.net-worth { display: grid; gap: var(--space-4); min-width: 0; }
+.net-worth .page-header { margin-bottom: 0; }
+.net-worth h2, .net-worth h3 { margin: 0; }
+.net-worth__total p { margin: 0; }
+.net-worth__total { display: grid; gap: var(--space-2); }
+.net-worth__amount { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-xl); font-weight: 700; }
+.net-worth__total dl { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; }
+.net-worth__total dt { color: var(--muted); font-size: var(--text-sm); }
+.net-worth__total dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.net-worth__sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--space-4); align-items: start; }
+.net-worth__lines, .net-worth__months, .asset-valuations { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+.net-worth__lines > li { display: flex; justify-content: space-between; align-items: start; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--border); }
+.net-worth__lines > li > div { display: grid; justify-items: start; min-width: 0; overflow-wrap: anywhere; }
+.net-worth__lines small { color: var(--muted); }
+.net-worth__value { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.net-worth__months > li { border-top: 1px solid var(--border); }
+.net-worth__months summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); min-height: var(--control-height); cursor: pointer; }
+.net-worth__months summary::before { content: '▸'; color: var(--muted); }
+.net-worth__months details[open] > summary::before { content: '▾'; }
+.net-worth__months summary > span:first-of-type { flex: 1 1 10rem; }
+.asset-valuations li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--control-height); font-variant-numeric: tabular-nums; border-top: 1px solid var(--border); }
+.goals__panel .asset-paid-off { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-height); }
+.goals__panel .asset-paid-off input { width: auto; min-height: 0; }
+.net-worth__lines .button--link { justify-content: flex-start; padding-inline: 0; text-align: start; }
+.goals__panel summary { min-height: var(--control-height); padding-block: var(--space-3); cursor: pointer; }
+.net-worth .net-worth__sides > .card { margin: 0; }

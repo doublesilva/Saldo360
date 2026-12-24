@@ -1,3 +1,5 @@
+import { useCallback } from 'react'
+import { getNetWorthSummary } from '../../api/netWorth'
 import type { DashboardOverview } from '../../api/overview'
 import { formatDate } from '../../money'
 import { IndicatorItems } from './IndicatorItems'
@@ -6,6 +8,7 @@ import type { Go } from './Overview'
 import { FinancialAmount } from '../FinancialAmount'
 import { SourceLine } from './OverviewProvenance'
 import { money, shortMonth } from './overviewText'
+import { useLoad } from './useLoad'
 import { MissingRateNote } from './MissingRateNote'
 import { overdraftCostDetail, verdictText } from './decisionText'
 import { FinancialPosition } from '../FinancialPosition'
@@ -15,7 +18,7 @@ import { balanceReason, essentialReason, liquidityReason, overdraftReason, commi
 const coverageText = (months: string | null) => months === null ? 'Indisponível' : `${months.replace('.', ',')} ${months === '1.0' ? 'mês' : 'meses'}`
 
 /** `shownAbove`: o veredito, o menor saldo, o disponível e o custo do cheque especial já estão no topo da página; aqui ficam só a base e os detalhes. */
-export function OverviewFinancialHealth({ data, shownAbove, onNavigate }: { data: DashboardOverview; shownAbove: boolean; onNavigate: Go }) {
+export function OverviewFinancialHealth({ workspaceId, opened, data, shownAbove, onNavigate }: { workspaceId: string; opened: boolean; data: DashboardOverview; shownAbove: boolean; onNavigate: Go }) {
   const decision = data.decision ?? null
   const essentials = data.essentials
   const coverage = decision?.coverage
@@ -79,11 +82,25 @@ export function OverviewFinancialHealth({ data, shownAbove, onNavigate }: { data
         <button className="ov-link" type="button" onClick={() => onNavigate('goals', reserve ? { goalId: reserve.goalId } : undefined)}>Ver objetivos e reservas ›</button>
       </article>
       <IncomeCommitmentCard commitment={data.incomeCommitment} />
+      <NetWorthCard workspaceId={workspaceId} opened={opened} onNavigate={onNavigate} />
     </div>
     <FinancialPosition asOf={data.asOf} />
     <button className="ov-link" type="button" onClick={() => onNavigate('planning', { planningTab: 'scenarios', competence: data.competence,
       planningScope: accountId ? { kind: 'account', accountId } : { kind: 'all' } })}>Simular cenários ›</button>
   </section>
+}
+
+/** FINUX-66: só o total e o atalho; a composição fica em Objetivos. É lido quando a pessoa abre a Saúde financeira, para não pesar na abertura da página. */
+function NetWorthCard({ workspaceId, opened, onNavigate }: { workspaceId: string; opened: boolean; onNavigate: Go }) {
+  const { load } = useLoad(workspaceId, useCallback((signal: AbortSignal) => getNetWorthSummary(workspaceId, signal), [workspaceId]), opened)
+  const summary = load.state === 'loaded' ? load.data : null
+  return <article><h5>Patrimônio líquido</h5><p className="ov-meta">O que você tem menos o que deve, em todas as contas</p>
+    {load.state === 'loading' ? <p className="ov-meta" role="status">Carregando…</p> : <FinancialAmount className="ov-mono" value={summary?.net ?? null} />}
+    {load.state === 'error' && <p className="ov-meta">Não foi possível carregar o patrimônio agora.</p>}
+    {summary?.state === 'Partial' && <p className="ov-meta">Parcial: falta alguma informação para o total ser completo.</p>}
+    {summary?.state === 'Unavailable' && <p className="ov-meta">Ainda não há conta com saldo nem bem avaliado.</p>}
+    <button className="ov-link" type="button" onClick={() => onNavigate('goals', { goalsTab: 'netWorth' })}>Ver patrimônio ›</button>
+  </article>
 }
 
 const sourceName = { PjIncome: 'Recebimentos da PJ, antes dos impostos', Repasse: 'Repasse da PJ', Payer: 'Outra receita' }

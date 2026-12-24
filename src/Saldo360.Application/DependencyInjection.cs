@@ -69,6 +69,7 @@ public static class DependencyInjection
         services.AddScoped<ReserveTargetService>();
         services.AddScoped<FinancialGoalService>();
         services.AddScoped<FinancialGoalAllocationService>();
+        services.AddScoped<NetWorth.NetWorthService>();
         return services;
     }
 }

@@ -57,6 +57,9 @@ public sealed record IncomeForecastView(IncomeForecastSettings? Settings, IReadO
     /// <summary>Tributos da conta PJ no mês (pagos e cadastrados a pagar). Saem da reserva de 11% do mês, nunca somados a ela.</summary>
     public IReadOnlyDictionary<DateOnly, decimal>? TaxPaidByMonth { get; init; }
 
+    /// <summary>Só os tributos já pagos (sem os cadastrados a pagar): o que ainda não saiu da conta continua devido.</summary>
+    public IReadOnlyDictionary<DateOnly, decimal>? TaxSettledByMonth { get; init; }
+
     public decimal TaxPaidFor(DateOnly month) => TaxPaidByMonth?.GetValueOrDefault(month) ?? 0m;
 
     /// <summary>O que falta pagar da reserva do mês: reserva − tributos já pagos ou cadastrados (nunca negativo).</summary>

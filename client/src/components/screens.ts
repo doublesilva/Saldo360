@@ -11,7 +11,7 @@ const cards = screen(() => import('./FinancialCreditCards').then(module => modul
 const transfers = screen(() => import('./Transfers').then(module => module.Transfers))
 const planning = screen(() => import('./PlanningHub').then(module => module.PlanningHub))
 const budgets = screen(() => import('./FinancialBudgets').then(module => module.FinancialBudgetsPage))
-const goals = screen(() => import('./FinancialGoals').then(module => module.FinancialGoals))
+const goals = screen(() => import('./GoalsHub').then(module => module.GoalsHub))
 const planned = screen(() => import('./Planned').then(module => module.Planned))
 const recurrences = screen(() => import('./FinancialRecurrences').then(module => module.FinancialRecurrences))
 const debts = screen(() => import('./FinancialDebts').then(module => module.FinancialDebts))
@@ -26,7 +26,7 @@ export const FinancialCreditCardsPage = cards.View
 export const Transfers = transfers.View
 export const PlanningHub = planning.View
 export const FinancialBudgetsPage = budgets.View
-export const FinancialGoals = goals.View
+export const GoalsHub = goals.View
 export const Planned = planned.View
 export const FinancialRecurrences = recurrences.View
 export const FinancialDebts = debts.View

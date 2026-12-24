@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { GoalsTabKey } from '../../routing'
 import { getPlanActual, type PlanActualDashboard, type PlanActualScopeChoice } from '../../api/planActual'
 import { getDashboardOverview } from '../../api/overview'
 import type { BudgetGroup } from '../budget/budgetText'
@@ -43,7 +44,7 @@ const compactMedia = '(max-width: 42rem)'
 
 export type OverviewSection = 'accounts' | 'cards' | 'goals' | 'budgets' | 'calendar' | 'transactions' | 'transfers' | 'automation' | 'planning' | 'categories'
 /** Contexto levado ao detalhe: o mês da Agenda, a competência do orçamento ou o recorte da lista de lançamentos. */
-export interface OverviewNavigation { planningTab?: 'projection' | 'scenarios'; planningScope?: PlanActualScopeChoice; recoveryScope?: PlanActualScopeChoice; month?: string; calendarAccount?: string; competence?: string; budgetGroup?: BudgetGroup; transactions?: { from: string; to: string; accountId: string | null; expenseNature?: ExpenseNature; type?: 'Transfer' | 'Income' | 'Expense'; categoryId?: string }; newTransaction?: boolean; goalId?: string; automationTab?: 'connections' | 'automations' | 'decisions' | 'history'; connectionIds?: string[]; review?: { kind: 'nature' | 'category'; from?: string; to?: string } }
+export interface OverviewNavigation { planningTab?: 'projection' | 'scenarios'; planningScope?: PlanActualScopeChoice; recoveryScope?: PlanActualScopeChoice; month?: string; calendarAccount?: string; competence?: string; budgetGroup?: BudgetGroup; transactions?: { from: string; to: string; accountId: string | null; expenseNature?: ExpenseNature; type?: 'Transfer' | 'Income' | 'Expense'; categoryId?: string }; newTransaction?: boolean; goalId?: string; goalsTab?: GoalsTabKey; automationTab?: 'connections' | 'automations' | 'decisions' | 'history'; connectionIds?: string[]; review?: { kind: 'nature' | 'category'; from?: string; to?: string } }
 
 export interface OverviewSelection { competence: string; scope: PlanActualScopeChoice }
 
@@ -113,6 +114,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
   const covered = ['total-over', ...(compact ? [] : ['coverage']), ...(coveredKey ? [coveredKey] : [])]
   const [contextOpen, setContextOpen] = useState(false)
   const [bellOpen, setBellOpen] = useState(false)
+  const [healthOpened, setHealthOpened] = useState(false)
   const [qualityOpen, setQualityOpen] = useState(false)
   const openAutomation = (connectionIds: string[]) => onNavigate('automation', { automationTab: 'connections', connectionIds })
   const setCompetence = (value: string) => { if (/^\d{4}-\d{2}$/.test(value)) onSelectionChange({ competence: value, scope }) }
@@ -228,7 +230,7 @@ export function Overview({ workspaceId, refreshKey = 0, selection, onSelectionCh
     {/* Nível "Investigar" (diretriz, princípio 4): conferências detalhadas ficam no fim, recolhidas; o selo do cabeçalho resume a qualidade dos dados. */}
     <section className="ov-investigate" aria-labelledby="ov-investigate-title">
       <h3 id="ov-investigate-title">Investigar</h3>
-      {data && <details className="ov-details ov-more"><summary>Saúde financeira e disponibilidade</summary><OverviewFinancialHealth data={data} shownAbove={verdictOnTop} onNavigate={onNavigate} /></details>}
+      {data && <details className="ov-details ov-more" onToggle={event => { if (event.currentTarget.open) setHealthOpened(true) }}><summary>Saúde financeira e disponibilidade</summary><OverviewFinancialHealth workspaceId={workspaceId} opened={healthOpened} data={data} shownAbove={verdictOnTop} onNavigate={onNavigate} /></details>}
       <details className="ov-details ov-more"><summary>Consultar fluxo de caixa PF e PJ</summary><OverviewMonthlyCash {...monthlyCashProps} /></details>
 
       <details className="ov-details ov-more">

@@ -130,6 +130,9 @@ public static class DependencyInjection
         services.AddScoped<IFinancialDebtInstallmentRepository, FinancialDebtInstallmentRepository>();
         services.AddScoped<IFinancialGoalRepository, FinancialGoalRepository>();
         services.AddScoped<IFinancialGoalAllocationRepository, FinancialGoalAllocationRepository>();
+        services.AddScoped<Saldo360.Application.NetWorth.INetWorthRepository, Saldo360.Infrastructure.NetWorth.NetWorthRepository>();
+        services.AddSingleton(configuration.GetSection(Saldo360.Infrastructure.NetWorth.NetWorthSnapshotOptions.SectionName).Get<Saldo360.Infrastructure.NetWorth.NetWorthSnapshotOptions>() ?? new());
+        services.AddHostedService<Saldo360.Infrastructure.NetWorth.NetWorthSnapshotHostedService>();
         // Agente de IA (único cliente OpenAI): serve à classificação de lançamentos. A seção é AiAgent (ver AiAgentOptions).
         var aiAgent = configuration.GetSection(AiAgentOptions.SectionName).Get<AiAgentOptions>() ?? new AiAgentOptions();
         services.AddSingleton(aiAgent);

@@ -96,6 +96,7 @@ app.MapFinancialDebtEndpoints();
 app.MapFinancialDebtInstallmentEndpoints();
 app.MapFinancialGoalEndpoints();
 app.MapFinancialGoalAllocationEndpoints();
+Saldo360.Api.NetWorth.NetWorthEndpoints.MapNetWorthEndpoints(app);
 app.MapPlanActualEndpoints();
 app.MapFinancialEntriesEndpoints();
 app.MapMonthlyPlanEndpoints();

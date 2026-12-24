@@ -4,7 +4,7 @@ import '../screenStyles' // antes das telas: define a ordem do CSS
 import { todayInSaoPaulo } from '../dates'
 import { useValuesHidden } from '../privacy'
 import { listAccounts } from '../api/accounts'
-import { accountFromParams, accountToParam, isCommitmentSection, isCompetence, parseRoute, planningTabFromParams, planningTabParams, problemNotice, routeUrl, sectionPaths, settingsTabFromParams, settingsTabParams, type SettingsTabKey, unavailableAccountNotice, type AppRoute, type PlanningTabKey, type RouteSection } from '../routing'
+import { accountFromParams, accountToParam, goalsTabFromParams, goalsTabParams, type GoalsTabKey, isCommitmentSection, isCompetence, parseRoute, planningTabFromParams, planningTabParams, problemNotice, routeUrl, sectionPaths, settingsTabFromParams, settingsTabParams, type SettingsTabKey, unavailableAccountNotice, type AppRoute, type PlanningTabKey, type RouteSection } from '../routing'
 import type { CategoryType } from '../api/categories'
 import type { EntriesFilters } from '../api/financialEntries'
 import type { PlanActualScopeChoice } from '../api/planActual'
@@ -14,7 +14,7 @@ import { Overview, type OverviewNavigation, type OverviewSection, type OverviewS
 import type { CalendarFilters } from './FinancialCalendar'
 import type { PlanningState } from './PlanningHub'
 import type { AutomationEntry } from './AutomationCenter'
-import { Accounts, AutomationCenter, Categories, FinancialBudgetsPage, FinancialCalendarPage, FinancialCreditCardsPage, FinancialDebts, FinancialGoals, FinancialRecurrences, Planned, PlanningHub, preloadScreens, Transactions, Transfers, WorkspaceSettings } from './screens'
+import { Accounts, AutomationCenter, Categories, FinancialBudgetsPage, FinancialCalendarPage, FinancialCreditCardsPage, FinancialDebts, FinancialRecurrences, GoalsHub, Planned, PlanningHub, preloadScreens, Transactions, Transfers, WorkspaceSettings } from './screens'
 import { ScreenBoundary } from './ScreenBoundary'
 import { Commitments } from './Commitments'
 import { SettingsNavigation } from './SettingsLink'
@@ -156,6 +156,8 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
   const [goalId, setGoalId] = useState<string | undefined>()
   const [automationEntry, setAutomationEntry] = useState<AutomationEntry | undefined>()
   const reviewClassification = (range: { from: string; to: string }) => { setAutomationEntry({ key: Date.now(), tab: 'automations', review: { kind: 'nature', ...range } }); go('automation') }
+  const goalsParams = (tab: GoalsTabKey) => tab === 'netWorth' ? new URLSearchParams({ aba: goalsTabParams[tab] }) : undefined
+  const selectGoalsTab = (tab: GoalsTabKey) => go('goals', goalsParams(tab))
   // Resumo → detalhe: leva a conta, a competência ou a data da Visão Geral para a página de destino.
   const openFromOverview = (target: OverviewSection, context?: OverviewNavigation) => {
     setCompetence(target === 'budgets' ? context?.competence : undefined)
@@ -176,6 +178,7 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
       if (context.transactions.type) params.set('tipo', context.transactions.type)
       else if (context.transactions.expenseNature) params.set('tipo', 'Expense')
     }
+    if (target === 'goals' && context?.goalsTab) params = goalsParams(context.goalsTab)
     if (target === 'planning') {
       params = new URLSearchParams({ aba: planningTabParams[context?.planningTab ?? 'monthly'] })
       if (context?.competence) params.set('competencia', context.competence)
@@ -243,7 +246,7 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
     {section === 'planning' && (awaitingAccount ? waiting : <PlanningHub key={routeKey} initialTab={planningTab} initialCompetence={route.params.get('competencia') ?? undefined} initialScope={planningAccount}
       recoveryScope={route.params.get('recuperacao') && planningAccount?.kind === 'account' ? planningAccount : undefined} notice={notice} onStateChange={reportPlanning} onNavigateToBudgets={budgets} onNavigateToAgenda={(month, account) => go('calendar', new URLSearchParams({ competencia: month, conta: account }))} workspaceId={workspaceId} refreshKey={version} onChanged={changed} />)}
     {section === 'debts' && <FinancialDebts workspaceId={workspaceId} refreshKey={version} onChanged={changed} />}
-    {section === 'goals' && <FinancialGoals key={goalId} initialGoalId={goalId} workspaceId={workspaceId} refreshKey={version} onChanged={changed} onNavigateToPlanning={() => go('planning')} onChooseEssentials={() => go('categories')} />}
+    {section === 'goals' && <GoalsHub tab={goalsTabFromParams(route.params)} onSelectTab={selectGoalsTab} onRegisterDebt={() => go('debts')} initialGoalId={goalId} workspaceId={workspaceId} refreshKey={version} onChanged={changed} onNavigateToPlanning={() => go('planning')} onChooseEssentials={() => go('categories')} />}
     {section === 'accounts' && <Accounts workspaceId={workspaceId} members={[{ userId: workspace.ownerUserId, displayName: 'Você', isCurrentUser: true }]} balanceVersion={version} onOpenStatement={(filters) => { setTransactionContext({ key: Date.now(), filters: { from: filters.from, to: filters.to, accountId: filters.accountId, type: filters.type } }); const params = new URLSearchParams({ competencia: filters.from.slice(0, 7), conta: filters.accountId, tipo: filters.type }); go('transactions', params) }} />}
     {section === 'categories' && <Categories workspaceId={workspaceId} />}
     {section === 'transactions' && (awaitingAccount ? waiting : <Transactions key={`${routeKey}:${transactionContext?.key ?? ''}`} workspaceId={workspaceId} onChanged={changed} refreshKey={version} initialFilters={transactionInitial} startWithForm={transactionContext?.newTransaction} onNavigate={navigate} onFiltersChange={reportTransactions} />)}

@@ -15,6 +15,7 @@ export const resetGroups: readonly { title: string; items: Readonly<Record<strin
     categories: 'Categorias', categoryMerges: 'Fusões de categorias', categoryMergeItems: 'Registros de fusões de categorias', budgets: 'Orçamentos mensais', budgetTargets: 'Metas por categoria', budgetRuleChanges: 'Alterações de metas', monthlyAggregateTargets: 'Metas mensais agregadas',
     goals: 'Objetivos', goalAllocations: 'Valores reservados para objetivos',
   } },
+  { title: 'Patrimônio', items: { assets: 'Bens', assetValuations: 'Avaliações de bens', netWorthSnapshots: 'Histórico mensal do patrimônio' } },
   { title: 'Planejamento e parâmetros de cálculo', items: {
     planLines: 'Linhas do plano mensal', planHistory: 'Histórico do plano', nonWorkingDays: 'Dias não trabalhados', incomeForecasts: 'Previsão de receita PJ', incomeForecastMonths: 'Ajustes da receita PJ',
     foodProvisions: 'Provisão de alimentação', planningScenarios: 'Cenários', planningMonthlyParameters: 'Parâmetros mensais dos cenários', overdraftRecoverySnapshots: 'Histórico do cheque especial',

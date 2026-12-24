@@ -85,6 +85,14 @@ public sealed class ProductionDeploymentContractTests
     }
 
     [Fact]
+    public void ProductionKeepsTheMonthlyNetWorthHistory()
+    {
+        var compose = File.ReadAllText(Path.Combine(RepositoryRoot, "docker-compose.production.yml"));
+        var api = compose[compose.IndexOf("  api:", StringComparison.Ordinal)..compose.IndexOf("  web:", StringComparison.Ordinal)];
+        Assert.Contains("NetWorthSnapshot__Enabled: ${NET_WORTH_SNAPSHOT_ENABLED:-true}", api, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void PluggyConfigurationReachesTheApiDisabledByDefaultWithoutAnyCredentialInTheRepository()
     {
         var compose = File.ReadAllText(Path.Combine(RepositoryRoot, "docker-compose.production.yml"));

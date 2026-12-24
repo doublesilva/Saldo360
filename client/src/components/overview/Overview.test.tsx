@@ -55,6 +55,7 @@ function mockApi(overrides: Overrides = {}) {
     calls.push(init?.method && init.method !== 'GET' ? `${init.method} ${url}` : url)
     if (url === '/auth/csrf') return answer({ token: 'csrf' })
     if (url.endsWith('/categories')) return answer([{ id: 'c-sal', name: 'Salário', type: 'Income', isActive: true, parentId: null }, { id: 'c-mer', name: 'Mercado', type: 'Expense', isActive: true, parentId: null }])
+    if (url.endsWith('/net-worth/summary')) return answer({ asOf: '2026-10-15', state: 'Partial', net: '26700.00' })
     if (url.includes('/transactions/') && url.endsWith('/category') && init?.method === 'PUT') return overrides.classify ?? answer({ id: 'r2' })
     if (url.includes('/financial-dashboard/plan-actual')) return answer(overrides.plan ?? planActual)
     if (url.includes('/financial-dashboard/overview')) return answer(overrides.overview ?? overview)
@@ -168,6 +169,18 @@ describe('Visão Geral — composição do dashboard Folio', () => {
     expect(details.every(detail => !detail.open)).toBe(true) // o resumo é o topo; o resto começa recolhido
   })
 
+  it('FINUX-66: o patrimônio só é lido quando a Saúde financeira abre, mostra o total do servidor e leva à aba Patrimônio', async () => {
+    mockApi(); renderPage()
+    await loaded()
+    expect(calls.some(url => url.includes('/net-worth'))).toBe(false)
+    fireEvent.click(screen.getByText('Saúde financeira e disponibilidade'))
+    const card = screen.getByRole('heading', { name: 'Patrimônio líquido' }).closest('article')!
+    await waitFor(() => expect(text(card)).toContain('R$ 26.700,00Parcial: falta alguma informação'))
+    expect(calls.filter(url => url.includes('/net-worth'))).toHaveLength(1)
+    fireEvent.click(within(card).getByRole('button', { name: 'Ver patrimônio ›' }))
+    expect(navigations.at(-1)).toEqual({ section: 'goals', context: { goalsTab: 'netWorth' } })
+  })
+
   it('FINUX-34/54: a situação do mês, no topo do computador, usa o veredito do servidor, inclusive a dependência da receita estimada e a qualidade', async () => {
     mockApi({ overview: withDecision({ verdict: verdict({ state: 'CoveredWithCredit', cause: 'DependsOnInferredIncome', quality: 'Preliminary', withoutInferredState: 'Insufficient',
       withoutInferredCriticalDate: '2026-11-25', withoutInferredDeficit: '300.00' }) }) }); renderPage()
@@ -251,9 +264,10 @@ describe('Visão Geral — composição do dashboard Folio', () => {
       recovery: { ...base.recovery, state: 'NotApplicable', reason: 'ConsolidatedScope', expectedClosingUsed: null } }, monthlyResult: { ...monthlyResult, periodKind: 'Past' } }) }); renderPage('2026-09')
     await loaded()
     const dimensions = [...document.querySelectorAll('.ov-financial-health__dimensions article')]
-    expect(dimensions.map(d => text(d.querySelector('h5')))).toEqual(['Liquidez', 'Equilíbrio de caixa', 'Endividamento', 'Reserva e proteção', 'Comprometimento da renda'])
+    expect(dimensions.map(d => text(d.querySelector('h5')))).toEqual(['Liquidez', 'Equilíbrio de caixa', 'Endividamento', 'Reserva e proteção', 'Comprometimento da renda', 'Patrimônio líquido'])
     const reasons = ['O saldo projetado não pôde ser calculado.', 'O saldo projetado não pôde ser calculado.', 'Calculado por conta: escolha uma conta para ver.', 'Marque em Categorias quais despesas são essenciais.', 'Os dados desta parte não puderam ser lidos agora.']
-    dimensions.forEach((d, index) => { expect(text(d)).toContain('Indisponível'); expect(text(d)).toContain(reasons[index]) })
+    // O patrimônio, a sexta, tem leitura própria ao abrir e teste próprio (FINUX-66).
+    dimensions.slice(0, 5).forEach((d, index) => { expect(text(d)).toContain('Indisponível'); expect(text(d)).toContain(reasons[index]) })
   })
 
   it('FINUX-54: mês encerrado não mostra a situação do mês; a saúde financeira guarda os números', async () => {
