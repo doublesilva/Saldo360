@@ -104,4 +104,18 @@ public sealed class NetWorthCalculatorTests
         Assert.Equal(200m, NetWorthCalculator.TaxOwed(forecast, Today));
         Assert.Equal(0m, NetWorthCalculator.TaxOwed(IncomeForecastView.None, Today));
     }
+
+    [Theory]
+    [InlineData(20, 80, 80, 30)]   // até o vencimento ainda pode faltar uma guia: a reserva continua valendo
+    [InlineData(21, 80, 80, 0)]    // vencido e pago: a sobra da reserva não é dívida
+    [InlineData(21, 80, 95, 15)]   // vencido e pago, com outra guia cadastrada a pagar
+    [InlineData(21, 0, 0, 110)]    // vencido sem nenhum pagamento: a reserva continua devida
+    public void AfterTheDueDateThePaidTaxReplacesTheReserve(int day, int settled, int registered, int expected)
+    {
+        var month = new DateOnly(2026, 11, 1);
+        var forecast = new IncomeForecastView(new(Guid.NewGuid(), 0m, 0m, 10, 1, 11m, 0m, true), [], new HashSet<DateOnly>(), ActualTaxReservesByMonth: new Dictionary<DateOnly, decimal> { [month] = 110m })
+            { TaxSettledByMonth = new Dictionary<DateOnly, decimal> { [month] = settled }, TaxPaidByMonth = new Dictionary<DateOnly, decimal> { [month] = registered } };
+
+        Assert.Equal(expected, NetWorthCalculator.TaxOwed(forecast, new(2026, 11, day)));
+    }
 }

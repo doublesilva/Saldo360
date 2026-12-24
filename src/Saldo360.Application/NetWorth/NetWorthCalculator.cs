@@ -83,11 +83,18 @@ public static class NetWorthCalculator
 
     /// <summary>
     /// Imposto devido pela receita que já entrou: o do mês (sobre o mês passado) e o do próximo (sobre o que entrou neste), menos o que já foi pago. O imposto só cadastrado continua devido.
+    /// A reserva é uma estimativa: passado o vencimento do mês com imposto pago, vale o valor real, e a sobra da reserva não é dívida (resta só o que estiver cadastrado a pagar).
     /// </summary>
     public static decimal TaxOwed(IncomeForecastView forecast, DateOnly today)
     {
         if (!forecast.Effective) return 0m;
         var month = new DateOnly(today.Year, today.Month, 1);
-        return new[] { month, month.AddMonths(1) }.Sum(m => Math.Max(0m, (forecast.ActualTaxReservesByMonth?.GetValueOrDefault(m) ?? 0m) - (forecast.TaxSettledByMonth?.GetValueOrDefault(m) ?? 0m)));
+        return new[] { month, month.AddMonths(1) }.Sum(m =>
+        {
+            var settled = forecast.TaxSettledByMonth?.GetValueOrDefault(m) ?? 0m;
+            var closed = settled > 0m && today > IncomeForecastView.TaxDueDate(m);
+            var charged = closed ? forecast.TaxPaidFor(m) : forecast.ActualTaxReservesByMonth?.GetValueOrDefault(m) ?? 0m;
+            return Math.Max(0m, charged - settled);
+        });
     }
 }
