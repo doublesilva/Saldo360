@@ -891,8 +891,6 @@ public sealed class PluggyCategorizationIntegrationTests(PostgresFixture postgre
         Assert.Equal(0, Ai.Calls);
         Assert.Equal("AiUnavailable", run.GetProperty("aiStoppedBecause").GetString());
         Assert.Equal(PluggyCategorySource.Pluggy, (await CategoriesByImportedAsync(c.Workspace))["g1"].Source); // a etapa local continua funcionando
-        var overview = await JsonOf(await Send(c.Client, HttpMethod.Get, $"{Integration(c.Workspace)}/categorization", c.Session));
-        Assert.False(overview.GetProperty("ai").GetProperty("available").GetBoolean());
     }
 
     [Fact]
@@ -921,17 +919,15 @@ public sealed class PluggyCategorizationIntegrationTests(PostgresFixture postgre
     }
 
     [Fact]
-    public async Task OnlyTheWorkspaceOwnerCanRunOrReadTheCategorization()
+    public async Task OnlyTheWorkspaceOwnerCanRunTheCategorization()
     {
         var c = await ArrangeAsync("t931-owner");
         var stranger = await SignInAsync("t931-stranger");
 
         var run = await Send(c.Client, HttpMethod.Post, $"{Integration(c.Workspace)}/categorization/run", stranger, new { });
-        var overview = await Send(c.Client, HttpMethod.Get, $"{Integration(c.Workspace)}/categorization", stranger);
         var unknownField = await PostAsync(c, $"{Integration(c.Workspace)}/categorization/run", new { workspaceId = Guid.NewGuid() });
 
         Assert.Equal(HttpStatusCode.NotFound, run.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, overview.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, unknownField.StatusCode);
         Assert.Equal(0, Ai.Calls);
     }

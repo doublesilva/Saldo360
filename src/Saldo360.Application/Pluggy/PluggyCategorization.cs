@@ -87,10 +87,6 @@ public interface IPluggyCategorizationRepository
 
 public sealed record PluggyCategorizationRequest(bool UseAi, bool ConfirmExternal, bool Force);
 
-public sealed record PluggyCategorizationAiStatus(bool Available, string? Model, string? Reason);
-
-public sealed record PluggyCategorizationOverview(PluggyCategorizationCounts Counts, PluggyCategorizationAiStatus Ai);
-
 public sealed record PluggyCategorizationResult(int Considered, int Manual, int Pluggy, int Rule, int Ai, int Unresolved, int CategoriesCreated, int SkippedChanged,
     int AiItemsSent, int AiCalls, int InputTokens, int OutputTokens, decimal EstimatedCostUsd, string? AiStoppedBecause, string? AiFailure, string? Model,
     PluggyCategorizationCounts Counts, int Inherited = 0, int Series = 0);
@@ -101,7 +97,7 @@ public sealed record PluggyCategorizationOutcomeResult(PluggyCategorizationOutco
 
 public interface IPluggyCategorizationService
 {
-    Task<PluggyCategorizationOverview> GetOverviewAsync(Guid workspaceId, CancellationToken ct);
+    Task<PluggyCategorizationCounts> CountAsync(Guid workspaceId, CancellationToken ct);
     Task<int> ApplyLearnedMerchantsAsync(Guid workspaceId, Guid userId, DateTimeOffset now, CancellationToken ct);
     Task<PluggyCategorizationOutcomeResult> RunAsync(Guid workspaceId, Guid userId, PluggyCategorizationRequest request, DateTimeOffset now, CancellationToken ct);
 }
@@ -116,8 +112,7 @@ public sealed class PluggyCategorizationService(IPluggyCategorizationRepository 
     /// <summary>Início do motivo gravado quando o banco informou uma categoria que o orçamento não tem; o que vem depois é a indicação do banco.</summary>
     internal const string UnmatchedSourcePrefix = "Categoria de origem sem correspondente local ativa: ";
 
-    public async Task<PluggyCategorizationOverview> GetOverviewAsync(Guid workspaceId, CancellationToken ct) =>
-        new(await repository.CountAsync(workspaceId, ct), new(model.IsAvailable, model.IsAvailable ? model.ModelName : null, model.IsAvailable ? null : "AiNotConfigured"));
+    public Task<PluggyCategorizationCounts> CountAsync(Guid workspaceId, CancellationToken ct) => repository.CountAsync(workspaceId, ct);
 
     public async Task<int> ApplyLearnedMerchantsAsync(Guid workspaceId, Guid userId, DateTimeOffset now, CancellationToken ct)
     {

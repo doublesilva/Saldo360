@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Tag } from './ui/Tag'
 import { locatePage } from './decisionQueue/queueModel'
 import {
-  applyCardScheduleSuggestion, applyOpeningBalanceSuggestion, confirmRefund, confirmTransfer, getCategorizationOverview, getLinkDetail, listReview, previewRecovery, rejectTransfer,
-  reprocessImported, resolveReview, runCategorization,
-  type AccountLink, type AccountLinkDetail, type CategorizationOverview, type CategorizationResult, type RecoveryPreview, type ReviewPage, type Resolution,
+  applyCardScheduleSuggestion, applyOpeningBalanceSuggestion, confirmRefund, confirmTransfer, getLinkDetail, listReview, previewRecovery, rejectTransfer,
+  reprocessImported, resolveReview,
+  type AccountLink, type AccountLinkDetail, type RecoveryPreview, type ReviewPage, type Resolution,
 } from '../api/pluggyIntegration'
 import { PluggyCardsPreview } from './PluggyCardsPreview'
 import { formatBrlDecimal, formatDate, isNegativeDecimal } from '../money'
-import { aiStopLabels, billCycleLabels, billPaymentLabels, billReconciliationLabels, billReconciliationReasonLabels, candidateBlockLabels, dateTime, refundBlockLabels, recoveryEffectLabels, scheduleReasonLabels, linkStatusLabels, money, NOT_INFORMED, resolutionLabels, reviewReason, unavailableReasonLabels } from '../pluggyFormat'
+import { billCycleLabels, billPaymentLabels, billReconciliationLabels, billReconciliationReasonLabels, candidateBlockLabels, dateTime, refundBlockLabels, recoveryEffectLabels, scheduleReasonLabels, linkStatusLabels, money, NOT_INFORMED, resolutionLabels, reviewReason, unavailableReasonLabels } from '../pluggyFormat'
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Falha inesperada.')
 
@@ -149,70 +149,6 @@ function LazyDetails({ summary, children }: { summary: string; children: ReactNo
     <summary>{summary}</summary>
     {open && children}
   </details>
-}
-
-const AI_CONFIRMATION = 'Enviar à OpenAI, para sugerir categorias, a descrição saneada dos lançamentos que continuarem sem categoria? '
-  + 'Antes do envio são removidos CPF/CNPJ, números de conta e cartão, chaves Pix, e-mails, telefones e identificadores; '
-  + 'transferências e descrições que parecem nomes de pessoas nunca são enviadas. Valores, datas e contas não são enviados. '
-  + 'A IA relaciona cada lançamento a uma das suas categorias existentes ou sugere uma nova categoria genérica, que só é criada depois de validada e nunca duplica uma equivalente.'
-
-/**
- * Categorização automática dos lançamentos importados: a etapa local (regras do domínio e categoria da Pluggy) não envia nada; a IA é o último
- * recurso, só roda com a sua confirmação explícita e pode estar indisponível sem afetar o resto. A categoria que você escolhe nunca é substituída.
- */
-export function PluggyCategorizationPanel({ workspaceId, refreshKey, onChanged }: { workspaceId: string; refreshKey: string; onChanged?: () => void }) {
-  const [overview, setOverview] = useState<CategorizationOverview | null>(null)
-  const [result, setResult] = useState<CategorizationResult | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [version, setVersion] = useState(0)
-  useEffect(() => {
-    const controller = new AbortController()
-    getCategorizationOverview(workspaceId, controller.signal).then(setOverview).catch(() => undefined)
-    return () => controller.abort()
-  }, [workspaceId, refreshKey, version])
-
-  const run = useCallback(async (useAi: boolean) => {
-    if (useAi && !window.confirm(AI_CONFIRMATION)) return
-    setBusy(true); setError(null)
-    try {
-      setResult(await runCategorization(workspaceId, { useAi, confirmExternal: useAi }))
-      setVersion(value => value + 1); onChanged?.()
-    } catch (cause) { setError(errorText(cause)) }
-    finally { setBusy(false) }
-  }, [workspaceId, onChanged])
-
-  if (!overview) return null
-  const { counts, ai } = overview
-  return <section aria-labelledby="pluggy-categorization-title">
-    <h3 id="pluggy-categorization-title">Categorização dos lançamentos importados</h3>
-    <p className="meta">
-      Ordem: sua escolha → regras do domínio (pagamento de fatura e transferências não são consumo) → categoria informada pelo banco → IA, somente para o que sobrar.
-    </p>
-    <ul className="meta" aria-label="Lançamentos por origem da categoria">
-      <li>Pela Pluggy: {counts.pluggy}</li>
-      <li>Por regras (inclui o que não é consumo): {counts.rule}</li>
-      <li>Pela IA: {counts.ai}</li>
-      <li>Escolhidas por você: {counts.manual}</li>
-      <li>Sem categoria segura (precisam de revisão): {counts.needsReview}</li>
-      <li>Ainda não avaliados: {counts.notEvaluated}</li>
-    </ul>
-    {error && <p role="alert" className="notice notice--error">{error}</p>}
-    <div className="form__actions">
-      <button type="button" disabled={busy} onClick={() => void run(false)}>Categorizar automaticamente</button>
-      <button type="button" disabled={busy || !ai.available} onClick={() => void run(true)}>Categorizar também com IA…</button>
-    </div>
-    {!ai.available && <p className="meta">A classificação por IA não está disponível neste ambiente. A categorização local continua funcionando.</p>}
-    {result && <div role="status" className="notice">
-      <p>
-        Categorizados agora: {result.pluggy} pela Pluggy, {result.rule} por regras, {result.ai} pela IA. Sem categoria segura: {result.unresolved}.
-        {result.categoriesCreated > 0 ? ` Categorias criadas: ${result.categoriesCreated}.` : ''}
-        {result.skippedChanged > 0 ? ` ${result.skippedChanged} alterado(s) por você durante a execução foram preservados.` : ''}
-      </p>
-      {result.aiCalls > 0 && <p className="meta">IA ({result.model}): {result.aiItemsSent} lançamento(s) enviados, {result.inputTokens} tokens de entrada e {result.outputTokens} de saída, custo estimado US$ {result.estimatedCostUsd.toFixed(4)}.</p>}
-      {(result.aiStoppedBecause || result.aiFailure) && <p className="meta">{aiStopLabels[result.aiStoppedBecause ?? 'ProviderFailure'] ?? 'A execução da IA foi interrompida.'}</p>}
-    </div>}
-  </section>
 }
 
 /**

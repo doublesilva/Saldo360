@@ -46,7 +46,6 @@ public static class PluggyFinancialEndpoints
         group.MapPost("/recovery/preview", RecoveryPreview).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapPut("/recovery/jobs/{jobId:guid}", ExecuteRecoveryJob).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapGet("/recovery/jobs/{jobId:guid}", GetRecoveryJob);
-        group.MapGet("/categorization", CategorizationOverview);
         group.MapPost("/categorization/run", RunCategorization).AddEndpointFilter<ValidateCsrfTokenFilter>();
         // R04: central de automação (preferências, estado e histórico). A leitura nunca dispara execução.
         group.MapGet("/automation", AutomationOverview);
@@ -132,11 +131,6 @@ public static class PluggyFinancialEndpoints
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["page"] = ["Paginação inválida."] });
         return PluggyPocEndpoints.Map(await service.ListAsync(workspaceId, userId, linkId, page ?? 1, pageSize ?? 25, ct), Results.Ok);
     }
-
-    private static async Task<IResult> CategorizationOverview(Guid workspaceId, CurrentUser user, PluggyAccountLinkService access, IPluggyCategorizationService service, CancellationToken ct) =>
-        await user.GetUserIdAsync(ct) is not { } userId ? Results.Unauthorized()
-        : !await access.CanAccessAsync(workspaceId, userId, ct) ? Results.NotFound()
-        : Results.Ok(await service.GetOverviewAsync(workspaceId, ct));
 
     /// <summary>
     /// Categoriza sob demanda os lançamentos gerados pela Pluggy. A etapa local (regras e categoria da Pluggy) não exige confirmação; usar a IA

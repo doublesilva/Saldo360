@@ -186,6 +186,25 @@ describe('Central de automação', () => {
     await waitFor(() => expect(calls.some(call => call.method === 'PUT' && call.body === JSON.stringify({ categorizeAfterSync: true, confirmExternal: true }))).toBe(true))
   })
 
+  it('categorizar agora: com IA só depois da confirmação; sem IA roda direto', async () => {
+    const calls = mockApi(); render(<AutomationCenter workspaceId="w" />)
+    fireEvent.click(await screen.findByRole('tab', { name: 'Automações' }))
+    const card = await screen.findByRole('region', { name: 'Categorização com IA' })
+    const runs = () => calls.filter(call => call.method === 'POST' && call.url.endsWith('/categorization/run')).map(call => call.body)
+
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    fireEvent.click(within(card).getByRole('button', { name: 'Categorizar com IA…' }))
+    expect(confirm.mock.calls[0][0]).toMatch(/CPF\/CNPJ/)
+    expect(runs()).toEqual([])
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Categorizar com IA…' }))
+    await waitFor(() => expect(runs()).toEqual([JSON.stringify({ useAi: true, confirmExternal: true })]))
+    await waitFor(() => expect((within(card).getByRole('button', { name: 'Categorizar sem IA' }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(within(card).getByRole('button', { name: 'Categorizar sem IA' }))
+    await waitFor(() => expect(runs()[1]).toBe(JSON.stringify({ useAi: false, confirmExternal: false })))
+    expect(confirm).toHaveBeenCalledTimes(2)
+  })
+
   it('com o agente de IA indisponível, diz por quê, desabilita a IA e mantém a categorização local', async () => {
     const base = overview()
     mockApi({ overview: overview({ server: { ...base.server, ai: { enabled: false, available: false, model: null, reason: 'AiNotConfigured', status: 'NotConfigured', lastFailureCode: null } }, categorization: { ...base.categorization, state: 'AiUnavailable' } }) })

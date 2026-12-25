@@ -628,7 +628,7 @@ public sealed partial class DashboardOverviewService(
     {
         try
         {
-            var counts = (await categorization.GetOverviewAsync(workspaceId, ct)).Counts;
+            var counts = await categorization.CountAsync(workspaceId, ct);
             return new("Complete", counts.NeedsReview, counts.NotEvaluated);
         }
         catch (Exception) when (!ct.IsCancellationRequested)
