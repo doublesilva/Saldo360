@@ -74,6 +74,27 @@ it('cancela com um clique e muda o horário', async () => {
   expect(await screen.findByText(/Nenhuma mensagem será enviada/)).toBeTruthy()
 })
 
+it('envia agora, acompanha até sair e mostra a recusa', async () => {
+  const delivery = { dueAt: '2026-12-22T16:00:00Z', diagnostic: null, withValues: true }
+  let refuse = false
+  const server = api(active, {
+    'POST /send': () => {
+      if (refuse) return new Response(JSON.stringify({ status: 409, detail: 'Um aviso acabou de sair.' }), { status: 409 })
+      server.state = { ...active, lastDelivery: { ...delivery, status: 'Sent' } }
+      return new Response(JSON.stringify({ ...active, lastDelivery: { ...delivery, status: 'Pending', withValues: false } }))
+    },
+  })
+  render(<TelegramSummarySettings workspaceId="w" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Enviar agora' }))
+  expect(await screen.findByText(/22\/12\/2026 às 13:00: na fila, sai em instantes/)).toBeTruthy()
+  expect((screen.getByRole('button', { name: 'Enviar agora' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(await screen.findByText(/enviado, com o resumo/, {}, { timeout: 5000 })).toBeTruthy()
+  expect(server.calls).toHaveLength(1)
+  refuse = true
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar agora' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('Um aviso acabou de sair.')
+}, 10_000)
+
 it('some sem o bot no servidor, mas deixa cancelar um aviso ativo', async () => {
   api({ ...base, available: false })
   const { container, unmount } = render(<TelegramSummarySettings workspaceId="w" />)
@@ -83,6 +104,7 @@ it('some sem o bot no servidor, mas deixa cancelar um aviso ativo', async () => 
   render(<TelegramSummarySettings workspaceId="w" />)
   expect(await screen.findByRole('button', { name: 'Cancelar aviso' })).toBeTruthy()
   expect(screen.getByText(/envio está desligado/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Enviar agora' })).toBeNull()
   await act(async () => {})
 })
 

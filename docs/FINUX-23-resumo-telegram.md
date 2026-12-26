@@ -13,7 +13,7 @@ Estados de uma entrega: só limite de envio e conexão que nem se abriu são ten
 
 Como a parte 2 funciona: com o aviso ativo, a pessoa escolhe as seções, vê a mensagem com os dados de agora e autoriza. O consentimento registra as seções, a conta principal e a versão (`TelegramSummaryContent.ValuesVersion`). Se a conta principal ou a versão mudar, o resumo fica suspenso até nova autorização e o aviso simples segue. Parar de enviar o resumo não cancela o aviso; cancelar o aviso apaga também essa autorização.
 
-**Versão 2 da mensagem (implementada localmente em 26/12/2026).** Troca os quatro valores soltos por cinco seções, com saudação, primeiro nome e data de Brasília. Quem autorizou a versão 1 recebe o aviso simples até aceitar a nova.
+**Versão 2 da mensagem (em produção desde 26/12/2026).** Troca os quatro valores soltos por cinco seções, com saudação, primeiro nome e data de Brasília. Quem autorizou a versão 1 recebe o aviso simples até aceitar a nova.
 
 | Seção | Origem na Visão Geral | Leitura |
 | --- | --- | --- |
@@ -24,6 +24,8 @@ Como a parte 2 funciona: com o aviso ativo, a pessoa escolhe as seções, vê a 
 | Atenção para hoje | `decision.commitments` e `commitments` | Vencidos e a próxima data entre contas e faturas |
 
 Botões: "Ver pendências" (Agenda, só com vencidos) e "Abrir Saldo360". O endereço tem só a origem e um caminho fixo. `/parar` continua valendo; a instrução fica na tela e no aviso simples.
+
+**Enviar agora (implementado localmente em 26/12/2026).** Com o aviso ativo, o botão em Configurações põe uma entrega na fila e acorda o envio; a tela acompanha até sair. Vale o mesmo consentimento, conteúdo e tratamento de falha do envio programado, e a agenda não muda. Com uma entrega na fila, ou menos de um minuto depois da última, o pedido é recusado, para não repetir a mensagem.
 
 Regras do conteúdo (`TelegramValuesComposer`):
 

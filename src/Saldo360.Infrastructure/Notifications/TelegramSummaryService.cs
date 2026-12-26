@@ -30,9 +30,10 @@ internal sealed class TelegramSecrets(IDataProtectionProvider protection)
     public static string HashCode(Guid subscriptionId, string code) => Hash($"{subscriptionId:N}:{code}");
 }
 
-internal sealed class TelegramSummaryService(Saldo360DbContext db, IFinancialWorkspaceRepository workspaces, TelegramOptions options, TelegramConnection connection, TelegramValuesComposer composer, TimeProvider clock) : ITelegramSummaryService
+internal sealed class TelegramSummaryService(Saldo360DbContext db, IFinancialWorkspaceRepository workspaces, TelegramOptions options, TelegramConnection connection, TelegramValuesComposer composer, TelegramDeliverySignal signal, TimeProvider clock) : ITelegramSummaryService
 {
     public static readonly TimeSpan ChallengeLifetime = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan SendNowInterval = TimeSpan.FromMinutes(1);
 
     public async Task<TelegramSummaryResult<TelegramSummaryDto>> GetAsync(Guid workspaceId, Guid userId, CancellationToken ct) =>
         await OwnsAsync(workspaceId, userId, ct) ? new(TelegramSummaryOutcome.Ok, await DescribeAsync(workspaceId, ct)) : new(TelegramSummaryOutcome.NotFound);
@@ -74,6 +75,26 @@ internal sealed class TelegramSummaryService(Saldo360DbContext db, IFinancialWor
         if (subscription?.Status != TelegramSummaryStatus.Active) return new(TelegramSummaryOutcome.NotActive);
         subscription.Reschedule(schedule, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
+        return new(TelegramSummaryOutcome.Ok, await DescribeAsync(workspaceId, ct));
+    }
+
+    /// <summary>
+    /// Põe na fila uma entrega para agora, com as mesmas conferências da programada (consentimento, valores, nada em dobro). A agenda não muda.
+    /// </summary>
+    public async Task<TelegramSummaryResult<TelegramSummaryDto>> SendNowAsync(Guid workspaceId, Guid userId, CancellationToken ct)
+    {
+        if (!await OwnsAsync(workspaceId, userId, ct)) return new(TelegramSummaryOutcome.NotFound);
+        if (await connection.GetAsync(ct) is null) return new(TelegramSummaryOutcome.Unavailable);
+        var subscription = await FindAsync(workspaceId, ct);
+        if (subscription?.Status != TelegramSummaryStatus.Active) return new(TelegramSummaryOutcome.NotActive);
+        var now = clock.GetUtcNow();
+        var recent = now - SendNowInterval;
+        // Uma entrega aberta já vai sair; e um segundo clique logo depois não manda a mensagem de novo.
+        if (await db.TelegramSummaryDeliveries.AnyAsync(d => d.SubscriptionId == subscription.Id
+            && (d.Status == TelegramDeliveryStatus.Pending || d.Status == TelegramDeliveryStatus.Sending || d.CreatedAt > recent), ct)) return new(TelegramSummaryOutcome.SentRecently);
+        db.TelegramSummaryDeliveries.Add(TelegramSummaryDelivery.Queue(subscription, now, TelegramSummaryContent.Version, now));
+        await db.SaveChangesAsync(ct);
+        signal.Wake();
         return new(TelegramSummaryOutcome.Ok, await DescribeAsync(workspaceId, ct));
     }
 

@@ -185,6 +185,44 @@ public sealed class TelegramSummaryTests(PostgresFixture postgres) : PostgresApi
     }
 
     [Fact]
+    public async Task SendNow_GoesOutOnce_AndKeepsTheSchedule()
+    {
+        var (session, w) = await OwnerAsync("tg-agora");
+        Task<HttpResponseMessage> SendNowAsync(string who) => SendWithCsrfAsync(HttpMethod.Post, Path(w, "/send"), who);
+        Assert.Equal(HttpStatusCode.Conflict, (await SendNowAsync(session)).StatusCode); // sem vínculo ativo
+        await ReceiveAsync($"/start {await ChallengeAsync(session, w)}");
+        Assert.Equal(HttpStatusCode.OK, (await ApproveAsync(session, w, LastCode())).StatusCode);
+        _bot.Sent.Clear();
+        Assert.Equal(HttpStatusCode.NotFound, (await SendNowAsync(await SignInAsync("tg-agora-outra"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendJsonAsync(HttpMethod.Post, Path(w, "/send"), session, null, null)).StatusCode); // sem CSRF
+
+        var state = await ReadAsync<JsonElement>(await SendNowAsync(session));
+        Assert.Equal("Pending", state.GetProperty("lastDelivery").GetProperty("status").GetString());
+        Assert.Equal(FirstRun, state.GetProperty("nextRunAt").GetDateTimeOffset());
+        Assert.Equal(HttpStatusCode.Conflict, (await SendNowAsync(session)).StatusCode); // na fila
+        _clock.Now = Start.AddMinutes(1);
+        Assert.Equal(new TelegramDeliverySummary(0, 1, 0, 0, 0), await Runner().RunDueAsync(default));
+        Assert.Equal((Chat, TelegramSummaryContent.Notice("https://app.example.test")), Assert.Single(_bot.Sent));
+        Assert.Equal(HttpStatusCode.Conflict, (await SendNowAsync(session)).StatusCode); // acabou de sair
+
+        _clock.Now = FirstRun;
+        Assert.Equal(new TelegramDeliverySummary(1, 1, 0, 0, 0), await Runner().RunDueAsync(default)); // o programado segue
+    }
+
+    [Fact]
+    public async Task SendNowSignal_WakesTheQueue_OnceForSeveralRequests()
+    {
+        using var signal = new TelegramDeliverySignal();
+        signal.Wake();
+        signal.Wake();
+        await signal.WaitAsync(TimeSpan.FromMinutes(5), default).WaitAsync(TimeSpan.FromSeconds(5));
+        var idle = signal.WaitAsync(TimeSpan.FromMinutes(5), default);
+        Assert.False(idle.IsCompleted);
+        signal.Wake();
+        await idle.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
     public async Task ARetryThatWaitedTooLong_IsNotSent()
     {
         await ActiveAsync("tg-atrasada");

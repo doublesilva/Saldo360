@@ -6,7 +6,7 @@ namespace Saldo360.Infrastructure.Notifications;
 
 /// <summary>Envio periódico. Só registra contagens: nunca conversa, conteúdo, orçamento ou credencial.</summary>
 internal sealed class TelegramDeliveryHostedService(
-    TelegramSummaryRunner runner, TelegramConnection connection, TelegramOptions options, TimeProvider clock, ILogger<TelegramDeliveryHostedService> logger) : BackgroundService
+    TelegramSummaryRunner runner, TelegramConnection connection, TelegramOptions options, TelegramDeliverySignal signal, ILogger<TelegramDeliveryHostedService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -15,7 +15,7 @@ internal sealed class TelegramDeliveryHostedService(
         {
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(options.DeliveryPollSeconds, 5, 3600)), clock, stoppingToken);
+                await signal.WaitAsync(TimeSpan.FromSeconds(Math.Clamp(options.DeliveryPollSeconds, 5, 3600)), stoppingToken);
                 if (await connection.GetAsync(stoppingToken) is null) continue;
                 var summary = await runner.RunDueAsync(stoppingToken);
                 if (summary != new TelegramDeliverySummary(0, 0, 0, 0, 0))

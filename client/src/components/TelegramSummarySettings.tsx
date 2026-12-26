@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { toUserMessage } from '../api/apiErrors'
 import {
-  approveTelegram, getTelegramSummary, rescheduleTelegram, revokeTelegram, startTelegramLink,
+  approveTelegram, getTelegramSummary, rescheduleTelegram, revokeTelegram, sendTelegramNow, startTelegramLink,
   type TelegramFrequency, type TelegramLink, type TelegramSchedule, type TelegramSummary,
 } from '../api/telegramSummary'
 import { OperationalError, OperationalLoading } from './OperationalFeedback'
@@ -13,6 +13,8 @@ const dateTime = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo
 const when = (value: string) => dateTime.format(new Date(value)).replace(', ', ' às ')
 const defaultSchedule: TelegramSchedule = { frequency: 'Weekly', weekday: 1, dayOfMonth: null, time: '08:00' }
 const pollMs = 3000
+/** Depois de "Enviar agora", a tela acompanha a entrega por até um minuto. */
+const sendChecks = 20
 
 function scheduleText({ frequency, weekday, dayOfMonth, time }: TelegramSchedule): string {
   if (frequency === 'Daily') return `todos os dias, às ${time}`
@@ -28,6 +30,11 @@ const revokedText: Record<NonNullable<TelegramSummary['revokedReason']>, string>
 const deliveryText: Record<NonNullable<TelegramSummary['lastDelivery']>['status'], string> = {
   Pending: 'aguardando nova tentativa', Sending: 'em envio', Sent: 'enviado', Failed: 'não enviado', Cancelled: 'não enviado',
   Uncertain: 'sem confirmação do Telegram; não será repetido, para você não receber em dobro',
+}
+
+function deliveryStatus({ status, diagnostic, withValues }: NonNullable<TelegramSummary['lastDelivery']>): string {
+  if (status === 'Pending' && diagnostic === null) return 'na fila, sai em instantes'
+  return status === 'Sent' ? `enviado, ${withValues ? 'com o resumo' : 'sem o resumo'}` : deliveryText[status]
 }
 
 /**
@@ -58,12 +65,21 @@ export function TelegramSummarySettings({ workspaceId }: { workspaceId: string }
     return () => clearInterval(timer)
   }, [waiting])
 
+  const [checks, setChecks] = useState(0)
+  const inQueue = summary?.lastDelivery?.status === 'Pending' || summary?.lastDelivery?.status === 'Sending'
+  useEffect(() => {
+    if (checks === 0 || !inQueue) return
+    const timer = setTimeout(() => { setChecks(value => value - 1); setReload(value => value + 1) }, pollMs)
+    return () => clearTimeout(timer)
+  }, [checks, inQueue])
+
   const run = async (action: () => Promise<void>) => {
     if (busy) return
     setBusy(true); setError(null)
     try { await action() } catch (cause: unknown) { setError(toUserMessage(cause)); setReload(value => value + 1) } finally { setBusy(false) }
   }
   const start = (schedule: TelegramSchedule) => run(async () => { setLink(await startTelegramLink(workspaceId, schedule)); setSummary(await getTelegramSummary(workspaceId)) })
+  const sendNow = () => run(async () => { setSummary(await sendTelegramNow(workspaceId)); setChecks(sendChecks) })
   const cancel = () => run(async () => { setSummary(await revokeTelegram(workspaceId)); setLink(null); setEditing(false) })
 
   if (summary && !summary.available && summary.status !== 'Active') return null
@@ -94,12 +110,13 @@ export function TelegramSummarySettings({ workspaceId }: { workspaceId: string }
       {status === 'Active' && <>
         <p><strong>Ativo:</strong> {summary.schedule && scheduleText(summary.schedule)}, no horário de Brasília.</p>
         {summary.available ? summary.nextRunAt && <p>Próximo aviso: {when(summary.nextRunAt)}.</p> : <p role="note">O envio está desligado neste servidor. Você ainda pode cancelar o aviso.</p>}
-        {summary.lastDelivery && <p className="meta">Último aviso, de {when(summary.lastDelivery.dueAt)}: {deliveryText[summary.lastDelivery.status]}{summary.lastDelivery.status === 'Sent' && (summary.lastDelivery.withValues ? ', com o resumo' : ', sem valores')}.</p>}
+        {summary.lastDelivery && <p className="meta" role="status">Último aviso, de {when(summary.lastDelivery.dueAt)}: {deliveryStatus(summary.lastDelivery)}.</p>}
         {editing ? <>
           <FormTitle as="h4">Mudar o horário</FormTitle>
           <ScheduleForm initial={summary.schedule ?? defaultSchedule} submit="Salvar horário" busy={busy} onCancel={() => setEditing(false)}
             onSubmit={schedule => run(async () => { setSummary(await rescheduleTelegram(workspaceId, schedule)); setEditing(false) })} />
-        </> : <div className="form__actions">
+        </> : <div className="form__actions settings-integration__actions">
+          {summary.available && <button type="button" disabled={busy || inQueue} onClick={() => void sendNow()}>Enviar agora</button>}
           <button type="button" disabled={busy} onClick={() => setEditing(true)}>Mudar o horário</button>
           <button type="button" disabled={busy} onClick={() => void cancel()}>Cancelar aviso</button>
         </div>}

@@ -40,6 +40,7 @@ export const startTelegramLink = (workspaceId: string, schedule: TelegramSchedul
 export const approveTelegram = (workspaceId: string, code: string, consentVersion: number) =>
   send<TelegramSummary>('POST', path(workspaceId, '/approve'), 'Falha ao ativar o aviso.', { code, consentVersion })
 export const rescheduleTelegram = (workspaceId: string, schedule: TelegramSchedule) => send<TelegramSummary>('PUT', path(workspaceId, '/schedule'), 'Falha ao mudar o horário.', schedule)
+export const sendTelegramNow = (workspaceId: string) => send<TelegramSummary>('POST', path(workspaceId, '/send'), 'Falha ao enviar agora.')
 export const previewTelegramValues = (workspaceId: string, indicators: TelegramIndicator[]) =>
   requestJson<TelegramValuesPreview>(path(workspaceId, `/values/preview?${indicators.map(indicator => `indicators=${indicator}`).join('&')}`),
     { cache: 'no-store', headers: { Accept: 'application/json' } }, { fallback: 'Falha ao montar a prévia.' })

@@ -61,7 +61,7 @@ public sealed record TelegramSummaryDto(bool Available, string? Status, Telegram
 
 public sealed record TelegramLinkDto(string Url, DateTimeOffset ExpiresAt);
 
-public enum TelegramSummaryOutcome { Ok, NotFound, Unavailable, InvalidSchedule, ConsentRequired, AlreadyActive, NotAwaitingApproval, WrongCode, TooManyAttempts, NotActive, InvalidIndicators, ValuesUnavailable }
+public enum TelegramSummaryOutcome { Ok, NotFound, Unavailable, InvalidSchedule, ConsentRequired, AlreadyActive, NotAwaitingApproval, WrongCode, TooManyAttempts, NotActive, InvalidIndicators, ValuesUnavailable, SentRecently }
 public sealed record TelegramSummaryResult<T>(TelegramSummaryOutcome Outcome, T? Value = default);
 
 public interface ITelegramSummaryService
@@ -70,6 +70,7 @@ public interface ITelegramSummaryService
     Task<TelegramSummaryResult<TelegramLinkDto>> StartLinkAsync(Guid workspaceId, Guid userId, TelegramSummarySchedule? schedule, CancellationToken ct);
     Task<TelegramSummaryResult<TelegramSummaryDto>> ApproveAsync(Guid workspaceId, Guid userId, string? code, int? consentVersion, CancellationToken ct);
     Task<TelegramSummaryResult<TelegramSummaryDto>> RescheduleAsync(Guid workspaceId, Guid userId, TelegramSummarySchedule? schedule, CancellationToken ct);
+    Task<TelegramSummaryResult<TelegramSummaryDto>> SendNowAsync(Guid workspaceId, Guid userId, CancellationToken ct);
     Task<TelegramSummaryResult<TelegramValuesPreviewDto>> PreviewValuesAsync(Guid workspaceId, Guid userId, IReadOnlyList<TelegramIndicator>? indicators, CancellationToken ct);
     Task<TelegramSummaryResult<TelegramSummaryDto>> AllowValuesAsync(Guid workspaceId, Guid userId, IReadOnlyList<TelegramIndicator>? indicators, Guid? accountId, int? consentVersion, CancellationToken ct);
     Task<TelegramSummaryResult<TelegramSummaryDto>> RemoveValuesAsync(Guid workspaceId, Guid userId, CancellationToken ct);

@@ -25,6 +25,8 @@ public static class TelegramSummaryEndpoints
             Run(user, ct, id => service.ApproveAsync(workspaceId, id, body.Code, body.ConsentVersion, ct))).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapPut("/schedule", (Guid workspaceId, ScheduleRequest body, CurrentUser user, ITelegramSummaryService service, CancellationToken ct) =>
             Run(user, ct, id => service.RescheduleAsync(workspaceId, id, Schedule(body), ct))).AddEndpointFilter<ValidateCsrfTokenFilter>();
+        group.MapPost("/send", (Guid workspaceId, CurrentUser user, ITelegramSummaryService service, CancellationToken ct) =>
+            Run(user, ct, id => service.SendNowAsync(workspaceId, id, ct))).AddEndpointFilter<ValidateCsrfTokenFilter>();
         group.MapGet("/values/preview", (Guid workspaceId, string[]? indicators, CurrentUser user, ITelegramSummaryService service, CancellationToken ct) =>
             Run(user, ct, id => service.PreviewValuesAsync(workspaceId, id, Indicators(indicators), ct)));
         group.MapPut("/values", (Guid workspaceId, ValuesRequest body, CurrentUser user, ITelegramSummaryService service, CancellationToken ct) =>
@@ -65,6 +67,7 @@ public static class TelegramSummaryEndpoints
             TelegramSummaryOutcome.WrongCode => Invalid("code", "Código incorreto. Confira a mensagem que o bot enviou."),
             TelegramSummaryOutcome.TooManyAttempts => Invalid("code", "Muitas tentativas incorretas. Gere um novo link para recomeçar."),
             TelegramSummaryOutcome.Unavailable => ApiProblems.Conflict("O aviso pelo Telegram não está configurado neste servidor.", "TELEGRAM_UNAVAILABLE"),
+            TelegramSummaryOutcome.SentRecently => ApiProblems.Conflict("Um aviso acabou de sair ou ainda está na fila. Aguarde um minuto para enviar outro.", "TELEGRAM_SENT_RECENTLY"),
             TelegramSummaryOutcome.AlreadyActive => ApiProblems.Conflict("O aviso já está ativo. Cancele-o antes de vincular outra conversa.", "TELEGRAM_ALREADY_ACTIVE"),
             TelegramSummaryOutcome.NotAwaitingApproval => ApiProblems.Conflict("O pedido venceu ou ainda não foi aberto no Telegram.", "TELEGRAM_NOT_AWAITING"),
             _ => ApiProblems.Conflict("O aviso não está ativo.", "TELEGRAM_NOT_ACTIVE"),
