@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 import { resetGroups, resetLosses } from '../src/components/resetGroups.ts'
 
 /** Tabelas que não são de um orçamento: o reset não as toca. */
-const outside = ['FinancialWorkspaces', 'ServiceAccounts', 'ServiceAccountIdentifiers', 'UserSessions', 'DataProtectionKeys', 'Users', 'Families', 'FamilyMembers', 'FamilyInvitations']
+const outside = ['FinancialWorkspaces', 'ServiceAccounts', 'ServiceAccountIdentifiers', 'UserSessions', 'DataProtectionKeys', 'Users', 'Families', 'FamilyMembers', 'FamilyInvitations', 'IntegrationCredentials']
 
 // O servidor apaga toda tabela com WorkspaceId e devolve a contagem pelo nome dela. Sem um nome legível, a tela não diria o que será perdido (FINUX-60).
 it('toda tabela que o reset apaga tem um nome legível, em um só assunto', () => {
