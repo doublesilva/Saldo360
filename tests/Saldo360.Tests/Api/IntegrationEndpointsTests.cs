@@ -47,6 +47,10 @@ public sealed class IntegrationEndpointsTests(PostgresFixture postgres) : Postgr
         Assert.Equal(HttpStatusCode.OK, (await SaveAsync(admin, TokenA)).StatusCode);
         var other = await SignInAsync("int-outra");
         await CreateWorkspaceAsync(other); // dono de um orçamento não é administrador da instalação
+        async Task<bool> AccessAsync(string session) => (await ReadAsync<JsonElement>(await SendAsync(HttpMethod.Get, "/api/integrations/access", session))).GetProperty("administrator").GetBoolean();
+        Assert.True(await AccessAsync(admin));
+        Assert.False(await AccessAsync(other));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Client.GetAsync("/api/integrations/access")).StatusCode);
         var calls = _telegram.Calls;
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, "/api/integrations", other)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await SaveAsync(other, TokenB)).StatusCode);
@@ -62,6 +66,7 @@ public sealed class IntegrationEndpointsTests(PostgresFixture postgres) : Postgr
 
         Get<IntegrationOptions>().Administrators = ""; // sem administrador indicado, ninguém entra
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, "/api/integrations", admin)).StatusCode);
+        Assert.False(await AccessAsync(admin));
     }
 
     [Fact]

@@ -163,6 +163,16 @@
 .settings .card :is(button:not(.button--link), select, input:not([type="checkbox"])) { min-height: var(--control-height); box-sizing: border-box; }
 .settings .proj-food, .settings .monthly-plan__forecast { margin: 0; padding: 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none; }
 .settings :is(.proj-food, .monthly-plan__forecast) > summary { display: flow-root list-item; min-height: var(--control-height); padding-block: var(--space-3); box-sizing: border-box; }
+.settings-integration__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.settings-integration__head h3 { margin: 0; }
+.settings-integration__account { display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
+.settings-integration__field { display: grid; gap: var(--space-1); }
+.settings-integration__field p { margin: 0; }
+/* A largura segue o texto: em colunas iguais, três botões quebravam a palavra no celular. */
+.settings .settings-integration__actions { display: flex; flex-wrap: wrap; }
+.settings .settings-integration__actions > button { flex: 0 1 auto; white-space: nowrap; }
+@media (max-width: 40rem) { .settings .settings-integration__actions > button { flex-grow: 1; } }
+.settings-integration__message:empty { margin: 0; }
 .settings-reset summary { min-height: var(--control-height); padding-block: var(--space-3); box-sizing: border-box; cursor: pointer; }
 .settings-reset dl { display: grid; gap: var(--space-1); max-width: 28rem; margin: 0; }
 .settings-reset dl > div { display: flex; justify-content: space-between; gap: var(--space-3); }

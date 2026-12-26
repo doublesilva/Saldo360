@@ -19,10 +19,16 @@ Contrato para o Saldo360 usar serviços de terceiros com credenciais informadas 
 
 | Rota | Efeito |
 | --- | --- |
+| `GET /access` | Diz se a pessoa é administradora; só decide se a aba aparece |
 | `GET /` | Integrações disponíveis, campos, estado (`NotConfigured`, `Configured`, `Unreadable`) e se há chave-mestra |
 | `PUT /{integração}/credential` | Confere no terceiro e salva |
 | `POST /{integração}/test` | Confere a credencial salva, sem enviar nada |
 | `DELETE /{integração}/credential` | Apaga o segredo; mantém o identificador público da conta |
+
+## Tela
+
+Configurações → **Integrações**, só para o administrador; para os demais, o link direto abre a primeira aba. Os campos vêm do contrato, então uma integração nova não exige
+tela própria. A credencial digitada some ao salvar. Remover pede confirmação na própria tela.
 
 ## Como acrescentar uma integração
 
@@ -39,5 +45,5 @@ Outra credencial do mesmo bot mantém os vínculos. Um bot diferente cancela tod
 
 ## Entrega
 
-- **Parte 1:** cofre, administrador, contrato, API e Telegram lendo do cofre.
-- **Parte 2 (pendente):** aba "Integrações" em Configurações.
+- **Parte 1 (em produção desde 26/12/2026):** cofre, administrador, contrato, API e Telegram lendo do cofre.
+- **Parte 2 (implementada localmente em 26/12/2026):** aba "Integrações" em Configurações. Falta o teste com o Telegram real.

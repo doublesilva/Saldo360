@@ -65,6 +65,7 @@ describe('rotas do shell autenticado', () => {
     expect(routeUrl(old.section, old.params)).toBe('/configuracoes?aba=dias-uteis&competencia=2026-11')
     expect(settingsTabFromParams(old.params)).toBe('days')
     expect(settingsTabFromParams(at('/configuracoes').params)).toBe('calculation')
+    expect(settingsTabFromParams(at('/configuracoes', '?aba=integracoes').params)).toBe('integrations')
     expect(at('/configuracoes', '?aba=projecao').problems).toEqual(['aba'])
   })
 

@@ -314,7 +314,7 @@ Guarde a chave separada das cópias do banco: juntas, elas abrem as credenciais.
 
 ## Aviso pelo Telegram em produção
 
-Não envia nada até o administrador cadastrar um bot pela administração de integrações (FINUX-23; ver "Credenciais de integrações"). Cadastrar, trocar ou remover vale sem
+Não envia nada até o administrador cadastrar um bot em Configurações → Integrações (FINUX-23; ver "Credenciais de integrações"). Cadastrar, trocar ou remover vale sem
 deploy. O servidor precisa de saída para `api.telegram.org`; nenhuma porta de entrada é aberta. Use um bot só do Saldo360:
 dois programas lendo o mesmo bot perdem mensagens um do outro. Cadastrar o bot não envia nada: cada pessoa ainda precisa vincular a conversa e consentir. Com
 `TELEGRAM_ENABLED=false` (chave geral, exige deploy) nada é enviado, mas o cancelamento no aplicativo continua funcionando.

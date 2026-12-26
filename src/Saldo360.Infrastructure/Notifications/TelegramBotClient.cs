@@ -19,12 +19,15 @@ internal sealed class TelegramBotClient(IHttpClientFactory clients, TelegramConn
     public async Task<TelegramIdentity> IdentifyAsync(string token, CancellationToken ct)
     {
         if (!TelegramBot.TokenFormat().IsMatch(token)) return new(TelegramIdentityStatus.Refused);
+        // Quem administra está esperando na tela: bem menos que a espera longa usada para receber mensagens.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(10));
         try
         {
-            using var response = await clients.CreateClient(ClientName).GetAsync(Endpoint(token, "getMe"), ct);
+            using var response = await clients.CreateClient(ClientName).GetAsync(Endpoint(token, "getMe"), limit.Token);
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.NotFound) return new(TelegramIdentityStatus.Refused);
             if (!response.IsSuccessStatusCode) return new(TelegramIdentityStatus.Unreachable);
-            using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(limit.Token), cancellationToken: limit.Token);
             var bot = body.RootElement.GetProperty("result");
             var (id, username) = (bot.GetProperty("id").GetInt64(), bot.GetProperty("username").GetString());
             return username is not null && TelegramBot.UsernameFormat().IsMatch(username) ? new(TelegramIdentityStatus.Known, id.ToString(CultureInfo.InvariantCulture), username) : new(TelegramIdentityStatus.Unreachable);

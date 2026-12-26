@@ -25,7 +25,7 @@ const LEGACY_SIX_MONTHS = 'seis-meses'
 export type PlanningTabKey = keyof typeof planningTabParams
 
 /** Abas de Configurações (FINUX-60). "Dias úteis" era aba do Planejamento: o link salvo continua valendo. */
-export const settingsTabParams = { calculation: 'calculo', days: 'dias-uteis', family: 'familia', reset: 'apagar-dados' } as const
+export const settingsTabParams = { calculation: 'calculo', days: 'dias-uteis', family: 'familia', integrations: 'integracoes', reset: 'apagar-dados' } as const
 export type SettingsTabKey = keyof typeof settingsTabParams
 
 /** Objetivos tem duas abas: os alvos de acumulação e o patrimônio (FINUX-66). */

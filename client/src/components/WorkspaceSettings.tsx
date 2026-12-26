@@ -1,32 +1,47 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ResetResult } from '../api/financialReset'
+import { getIntegrationsAccess } from '../api/integrations'
 import type { SettingsTabKey } from '../routing'
 import { CompetenceInput } from './CompetenceInput'
 import { Families } from './Families'
 import { FinancialReset } from './FinancialReset'
 import { FoodProvisionSettings } from './FoodProvisionSettings'
 import { IncomeForecastEditor } from './IncomeForecastEditor'
+import { IntegrationSettings } from './IntegrationSettings'
+import { OperationalError, OperationalLoading } from './OperationalFeedback'
 import { OverdraftTermsSettings } from './OverdraftTermsSettings'
 import { SettingsLink } from './SettingsLink'
 import { TelegramSummarySettings } from './TelegramSummarySettings'
 import { Tabs, TabPanel, type Choice } from './ui/Tabs'
 import { WorkingCalendarView } from './WorkingCalendarView'
 
-const tabs: readonly Choice<SettingsTabKey>[] = [['calculation', 'Cálculo'], ['days', 'Dias úteis'], ['family', 'Família e avisos'], ['reset', 'Apagar dados']]
+const tabs: readonly Choice<SettingsTabKey>[] = [['calculation', 'Cálculo'], ['days', 'Dias úteis'], ['family', 'Família e avisos'], ['integrations', 'Integrações'], ['reset', 'Apagar dados']]
 export type SettingsDestination = 'budgets' | 'categories' | 'automation'
 
 /**
  * Configurações (FINUX-60): todo parâmetro que altera uma projeção é definido aqui, e as telas que o usam têm uma ligação para cá (SettingsLink). Metas continuam só no
+ * Integrações só aparece para quem administra a instalação. Metas continuam só no
  * Orçamento (decisão D1) e Automação é uma tela própria do mesmo destino do menu: daqui há atalhos. Apagar os dados fica sozinho na última aba.
  */
-export function WorkspaceSettings({ workspaceId, tab, competence, onSelect, onNavigate, automation = false, onChanged, onReset }: {
+export function WorkspaceSettings({ workspaceId, tab: requested, competence, onSelect, onNavigate, automation = false, onChanged, onReset }: {
   workspaceId: string; tab: SettingsTabKey; competence: string; onSelect: (tab: SettingsTabKey, competence: string) => void
   onNavigate: (target: SettingsDestination) => void; automation?: boolean; onChanged?: () => void; onReset: (result: ResetResult) => void
 }) {
   const [familiesOpen, setFamiliesOpen] = useState(false)
+  const [access, setAccess] = useState<boolean | { error: unknown } | null>(null)
+  const [accessReload, setAccessReload] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    getIntegrationsAccess(controller.signal).then(value => { if (!controller.signal.aborted) setAccess(value) })
+      .catch((error: unknown) => { if (!controller.signal.aborted) setAccess({ error }) })
+    return () => controller.abort()
+  }, [accessReload])
+  // O link direto espera a resposta; sem permissão, abre a primeira aba, como qualquer aba que não existe.
+  const tab = requested === 'integrations' && access === false ? 'calculation' : requested
+  const visibleTabs = tabs.filter(([key]) => key !== 'integrations' || access === true || tab === 'integrations')
   const month = <label className="settings-month">Mês<CompetenceInput value={competence} onChange={value => onSelect(tab, value)} /></label>
   return <div className="settings">
-    <Tabs label="Seções das configurações" idPrefix="settings" items={tabs} value={tab} onChange={next => onSelect(next, competence)} />
+    <Tabs label="Seções das configurações" idPrefix="settings" items={visibleTabs} value={tab} onChange={next => onSelect(next, competence)} />
     <TabPanel idPrefix="settings" value={tab}>
       {tab === 'calculation' && <div className="settings-panel">
         <OverdraftTermsSettings workspaceId={workspaceId} onSaved={() => onChanged?.()} />
@@ -55,6 +70,8 @@ export function WorkspaceSettings({ workspaceId, tab, competence, onSelect, onNa
         </section>
         <TelegramSummarySettings workspaceId={workspaceId} />
       </div>}
+      {tab === 'integrations' && (access === true ? <IntegrationSettings /> : access === null || access === false ? <OperationalLoading>Conferindo o acesso…</OperationalLoading>
+        : <OperationalError error={access.error} onRetry={() => { setAccess(null); setAccessReload(value => value + 1) }} />)}
       {tab === 'reset' && <FinancialReset workspaceId={workspaceId} onReset={onReset} />}
     </TabPanel>
   </div>
