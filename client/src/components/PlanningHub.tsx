@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Tabs, TabPanel } from './ui/Tabs'
 import type { PlanScopeChoice } from '../api/monthlyPlan'
 import type { PlanActualScope } from '../api/planActual'
@@ -45,9 +45,10 @@ export function PlanningHub({ workspaceId, refreshKey = 0, onChanged, initialTab
   const filters = tab === 'monthly' || tab === 'scenarios'
   const recovery = tab === 'projection' && recoveryScope?.kind === 'account' && scope.kind === 'account' && scope.accountId === recoveryScope.accountId
   const report = useRef(onStateChange)
-  useEffect(() => { report.current = onStateChange })
+  // Efeito de layout: o endereço fica pronto junto com a tela. Num efeito comum, um clique no menu antes dele seria desfeito.
+  useLayoutEffect(() => { report.current = onStateChange })
   const reported = useRef(false)
-  useEffect(() => {
+  useLayoutEffect(() => {
     report.current?.({ tab, competence, scope, recovery }, reported.current ? 'push' : 'replace')
     reported.current = true
   }, [tab, competence, scope, recovery])

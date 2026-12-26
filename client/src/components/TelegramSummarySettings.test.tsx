@@ -37,7 +37,7 @@ it('leva do horário ao código e só ativa com o consentimento marcado', async 
 
   server.state = { ...base, status: 'AwaitingApproval', schedule } // a conversa abriu o link
   const code = await screen.findByLabelText('Código do Telegram', {}, { timeout: 5000 })
-  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Confirme o vínculo' }))
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Confirme o vínculo' })))
   expect(screen.getByText(base.preview)).toBeTruthy()
   const activate = screen.getByRole('button', { name: 'Ativar aviso' }) as HTMLButtonElement
   fireEvent.change(code, { target: { value: '12 34 56' } })

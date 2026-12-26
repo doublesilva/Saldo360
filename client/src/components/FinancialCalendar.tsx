@@ -1,5 +1,5 @@
 import { SettingsLink } from './SettingsLink'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { MonthNavigator } from './ui/MonthNavigator'
 import { PageHeader } from './ui/PageHeader'
 import { Tag } from './ui/Tag'
@@ -131,9 +131,10 @@ function FinancialCalendarPageContent({ workspaceId, onChanged, initialMonth, on
 
   // Os filtros confirmados vão para a URL (a primeira chamada só normaliza a entrada atual do histórico).
   const reportFilters = useRef(onFiltersChange)
-  useEffect(() => { reportFilters.current = onFiltersChange })
+  // Efeito de layout: o endereço fica pronto junto com a tela. Num efeito comum, um clique no menu antes dele seria desfeito.
+  useLayoutEffect(() => { reportFilters.current = onFiltersChange })
   const reported = useRef(false)
-  useEffect(() => {
+  useLayoutEffect(() => {
     reportFilters.current?.({ month: month.slice(0, 7), account: accountChosen.current ? accountId || 'todas' : undefined, type }, reported.current ? 'push' : 'replace')
     reported.current = true
   }, [month, accountId, type])

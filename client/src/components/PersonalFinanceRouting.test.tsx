@@ -107,6 +107,23 @@ describe('rotas — a tela e os filtros ficam na URL', () => {
     expect(screen.getByRole('button', { name: 'Área Ajustes' }).getAttribute('aria-current')).toBe('location')
   })
 
+  it.each([['Planejamento', '/planejamento?aba=projecao&competencia=2026-11', '.planning-hub'], ['Agenda', '/agenda?competencia=2026-11', '.financial-calendar']])('clicar no menu no instante em que a tela aparece não perde o clique (%s)', async (_name, url, selector) => {
+    mockApi(); open(url)
+    let clicked = false
+    // Roda logo depois de a tela entrar no documento, antes dos efeitos que o React deixa para depois da pintura.
+    const observer = new MutationObserver(() => {
+      if (clicked || !document.querySelector(selector)) return
+      clicked = true
+      ;[...document.querySelectorAll<HTMLButtonElement>('.app-sidebar button')].find(button => button.textContent?.trim() === 'Objetivos')!.click()
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+    render(<PersonalFinance />)
+    await waitFor(() => expect(clicked).toBe(true))
+    observer.disconnect()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Objetivos' })).toBeTruthy()
+    expect(path()).toMatch(/^\/objetivos/)
+  })
+
   it('Compromissos: o endereço antigo abre a aba certa sem aviso, as abas trocam a tela e o foco, e há um só botão principal (FINUX-57)', async () => {
     mockApi(); open('/previsoes')
     const before = window.history.length

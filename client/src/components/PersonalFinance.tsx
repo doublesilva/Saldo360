@@ -94,11 +94,10 @@ function WorkspaceArea({ workspace, onReset, userArea }: { workspace: PersonalWo
     }
   }
 
-  // Normaliza uma URL aberta com caminho ou parâmetros inválidos (substitui a entrada: não cria histórico).
+  // Normaliza uma URL aberta com caminho ou parâmetros inválidos (substitui a entrada: não cria histórico). Lê o endereço de agora: a tela aberta pode já tê-lo corrigido.
   useEffect(() => {
-    if (route.problems.length || route.legacy) window.history.replaceState(null, '', routeUrl(route.section, route.params))
-    // Só na abertura.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const opened = parseRoute(window.location)
+    if (opened.problems.length || opened.legacy) window.history.replaceState(null, '', routeUrl(opened.section, opened.params))
   }, [])
   useEffect(() => {
     const onPop = () => {
