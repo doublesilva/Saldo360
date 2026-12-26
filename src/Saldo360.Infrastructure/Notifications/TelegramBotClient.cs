@@ -39,14 +39,15 @@ internal sealed class TelegramBotClient(IHttpClientFactory clients, TelegramConn
         }
     }
 
-    public async Task<TelegramSendResult> SendMessageAsync(long chatId, string text, CancellationToken ct)
+    public async Task<TelegramSendResult> SendMessageAsync(long chatId, string text, IReadOnlyList<TelegramButton> buttons, CancellationToken ct)
     {
         // Credencial removida depois de a entrega ser reservada: é certo que nada saiu.
         if (await connection.GetAsync(ct) is not { } bot) return new(TelegramSendStatus.Transient, "NotConfigured");
         try
         {
-            using var response = await clients.CreateClient(ClientName).PostAsJsonAsync(Endpoint(bot.Token, "sendMessage"),
-                new { chat_id = chatId, text, link_preview_options = new { is_disabled = true } }, ct);
+            var body = new Dictionary<string, object> { ["chat_id"] = chatId, ["text"] = text, ["link_preview_options"] = new { is_disabled = true } };
+            if (buttons.Count > 0) body["reply_markup"] = new { inline_keyboard = new[] { buttons.Select(b => new { text = b.Label, url = b.Url }) } };
+            using var response = await clients.CreateClient(ClientName).PostAsJsonAsync(Endpoint(bot.Token, "sendMessage"), body, ct);
             if (response.IsSuccessStatusCode) return new(TelegramSendStatus.Sent);
             var code = $"Http{(int)response.StatusCode}";
             return response.StatusCode switch

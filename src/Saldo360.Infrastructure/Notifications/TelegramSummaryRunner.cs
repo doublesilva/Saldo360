@@ -38,7 +38,8 @@ internal sealed class TelegramSummaryRunner(IServiceScopeFactory scopes, ITelegr
             (long Chat, bool WithValues)? reserved = null;
             if (!await InScopeAsync(workspace, async db => { reserved = await ReserveAsync(db, id, values, now, ct); return true; })) continue; // outra instância reservou primeiro
             if (reserved is not { } target) { notSent++; continue; }
-            var result = await bot.SendMessageAsync(target.Chat, target.WithValues ? values!.Message.Text : TelegramSummaryContent.Notice(options.SafeAppUrl), ct);
+            var result = await bot.SendMessageAsync(target.Chat, target.WithValues ? values!.Message.Text : TelegramSummaryContent.Notice(options.SafeAppUrl),
+                target.WithValues ? values!.Message.Buttons : [], ct);
             var status = TelegramDeliveryStatus.Pending;
             // O resultado é gravado mesmo se o servidor estiver encerrando: a mensagem já saiu.
             await ChangeAsync(id, workspace, (_, delivery) => { Record(delivery, result, clock.GetUtcNow()); status = delivery.Status; }, CancellationToken.None);
@@ -75,7 +76,8 @@ internal sealed class TelegramSummaryRunner(IServiceScopeFactory scopes, ITelegr
         if (subscription is not { Status: TelegramSummaryStatus.Active, ValuesIndicators: { } indicators, ValuesConsentVersion: TelegramSummaryContent.ValuesVersion }) return null;
         try
         {
-            var message = await scope.ServiceProvider.GetRequiredService<TelegramValuesComposer>().ComposeAsync(subscription.WorkspaceId, subscription.UserId, subscription.Indicators, ct);
+            var name = await db.Users.Where(u => u.Id == subscription.UserId).Select(u => u.DisplayName).SingleOrDefaultAsync(ct);
+            var message = await scope.ServiceProvider.GetRequiredService<TelegramValuesComposer>().ComposeAsync(subscription.WorkspaceId, subscription.UserId, name, subscription.Indicators, ct);
             return message is not null && message.AccountId == subscription.ValuesAccountId ? new(indicators, message) : null;
         }
         catch (Exception) when (!ct.IsCancellationRequested) { return null; } // sem registrar a causa: ela poderia citar valores

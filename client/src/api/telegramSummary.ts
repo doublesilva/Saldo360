@@ -5,9 +5,9 @@ export type TelegramFrequency = 'Daily' | 'Weekly' | 'Monthly'
 export interface TelegramSchedule { frequency: TelegramFrequency; weekday: number | null; dayOfMonth: number | null; time: string }
 export type TelegramStatus = 'AwaitingChat' | 'AwaitingApproval' | 'Expired' | 'Active' | 'Revoked'
 /** Na ordem da mensagem. */
-export const telegramIndicators = ['BankBalance', 'MinimumBalance', 'ProjectedClosing', 'OwnFunds'] as const
+export const telegramIndicators = ['FinancialHealth', 'Budget', 'MonthClosing', 'OverdraftExit', 'Attention'] as const
 export type TelegramIndicator = typeof telegramIndicators[number]
-export interface TelegramValuesPreview { text: string; accountId: string; version: number; omitted: TelegramIndicator[] }
+export interface TelegramValuesPreview { text: string; accountId: string; version: number; omitted: TelegramIndicator[]; buttons: string[] }
 export interface TelegramSummary {
   available: boolean
   status: TelegramStatus | null

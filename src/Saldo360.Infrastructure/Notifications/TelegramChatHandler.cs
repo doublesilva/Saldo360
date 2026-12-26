@@ -41,7 +41,7 @@ internal sealed class TelegramChatHandler(IServiceScopeFactory scopes, ITelegram
                 linked = true;
             }
         }
-        await bot.SendMessageAsync(chatId, linked ? TelegramSummaryContent.Code(code) : TelegramSummaryContent.InvalidLink, ct);
+        await bot.SendMessageAsync(chatId, linked ? TelegramSummaryContent.Code(code) : TelegramSummaryContent.InvalidLink, [], ct);
     }
 
     private async Task StopAsync(long chatId, CancellationToken ct)
@@ -61,6 +61,6 @@ internal sealed class TelegramChatHandler(IServiceScopeFactory scopes, ITelegram
             if (await db.TelegramSummarySubscriptions.SingleOrDefaultAsync(s => s.Id == target.Id, ct) is { } subscription)
                 await TelegramSummaryService.RevokeAsync(db, subscription, TelegramRevocationReason.Chat, clock.GetUtcNow(), ct);
         }
-        if (targets.Count > 0) await bot.SendMessageAsync(chatId, TelegramSummaryContent.Stopped, ct);
+        if (targets.Count > 0) await bot.SendMessageAsync(chatId, TelegramSummaryContent.Stopped, [], ct);
     }
 }

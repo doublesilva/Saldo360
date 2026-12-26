@@ -153,7 +153,7 @@ public sealed class IntegrationEndpointsTests(PostgresFixture postgres) : Postgr
         Assert.Equal(HttpStatusCode.OK, (await SendWithCsrfAsync(HttpMethod.Delete, Credential, admin)).StatusCode);
         Assert.False((await StateAsync()).GetProperty("available").GetBoolean());
         await using (var db = Db()) Assert.Null((await db.IntegrationCredentials.AsNoTracking().SingleAsync()).ProtectedValues);
-        Assert.Equal(new(TelegramSendStatus.Transient, "NotConfigured"), await Get<ITelegramBotClient>().SendMessageAsync(1, "x", default));
+        Assert.Equal(new(TelegramSendStatus.Transient, "NotConfigured"), await Get<ITelegramBotClient>().SendMessageAsync(1, "x", [], default));
 
         Assert.Equal(HttpStatusCode.OK, (await SaveAsync(admin, TokenB)).StatusCode); // outro bot, mesmo depois de remover
         var changed = await StateAsync();

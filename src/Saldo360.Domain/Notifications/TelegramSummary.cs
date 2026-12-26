@@ -7,8 +7,8 @@ public enum TelegramSummaryFrequency { Daily, Weekly, Monthly }
 public enum TelegramRevocationReason { User, Chat, ChatBlocked, TooManyAttempts, BotChanged }
 public enum TelegramDeliveryStatus { Pending, Sending, Sent, Failed, Uncertain, Cancelled }
 
-/// <summary>Indicadores da Visão Geral que a pessoa pode autorizar na mensagem. A ordem é a da mensagem.</summary>
-public enum TelegramIndicator { BankBalance, MinimumBalance, ProjectedClosing, OwnFunds }
+/// <summary>Seções do resumo que a pessoa pode autorizar. A ordem é a da mensagem. Gravadas pelo nome.</summary>
+public enum TelegramIndicator { FinancialHealth, Budget, MonthClosing, OverdraftExit, Attention }
 
 /// <summary>Quando enviar, no horário de Brasília. O dia do mês vai até 28 para existir em todos os meses.</summary>
 public sealed record TelegramSummarySchedule(TelegramSummaryFrequency Frequency, int? Weekday, int? DayOfMonth, int MinuteOfDay)
@@ -77,7 +77,9 @@ public sealed class TelegramSummarySubscription : Entity
 
     public TelegramSummarySchedule Schedule => new(Frequency, Weekday, DayOfMonth, MinuteOfDay);
 
-    public IReadOnlyList<TelegramIndicator> Indicators => ValuesIndicators is null ? [] : ValuesIndicators.Split(',').Select(Enum.Parse<TelegramIndicator>).ToList();
+    /// <summary>Um nome de uma versão anterior do conteúdo é ignorado: ela já está suspensa até novo consentimento.</summary>
+    public IReadOnlyList<TelegramIndicator> Indicators => ValuesIndicators is null ? []
+        : ValuesIndicators.Split(',').Where(name => Enum.IsDefined(typeof(TelegramIndicator), name)).Select(Enum.Parse<TelegramIndicator>).ToList();
 
     public static TelegramSummarySubscription Create(Guid workspaceId, Guid userId, TelegramSummarySchedule schedule, string challengeHash, DateTimeOffset expiresAt, DateTimeOffset now)
     {

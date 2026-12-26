@@ -83,8 +83,9 @@ internal sealed class TelegramSummaryService(Saldo360DbContext db, IFinancialWor
         if (!await OwnsAsync(workspaceId, userId, ct)) return new(TelegramSummaryOutcome.NotFound);
         if (indicators is not { Count: > 0 }) return new(TelegramSummaryOutcome.InvalidIndicators);
         if ((await FindAsync(workspaceId, ct))?.Status != TelegramSummaryStatus.Active) return new(TelegramSummaryOutcome.NotActive);
-        return await composer.ComposeAsync(workspaceId, userId, indicators, ct) is { } message
-            ? new(TelegramSummaryOutcome.Ok, new(message.Text, message.AccountId, TelegramSummaryContent.ValuesVersion, message.Omitted)) : new(TelegramSummaryOutcome.ValuesUnavailable);
+        var name = await db.Users.Where(u => u.Id == userId).Select(u => u.DisplayName).SingleOrDefaultAsync(ct);
+        return await composer.ComposeAsync(workspaceId, userId, name, indicators, ct) is { } message
+            ? new(TelegramSummaryOutcome.Ok, new(message.Text, message.AccountId, TelegramSummaryContent.ValuesVersion, message.Omitted, [.. message.Buttons.Select(b => b.Label)])) : new(TelegramSummaryOutcome.ValuesUnavailable);
     }
 
     public async Task<TelegramSummaryResult<TelegramSummaryDto>> AllowValuesAsync(Guid workspaceId, Guid userId, IReadOnlyList<TelegramIndicator>? indicators, Guid? accountId, int? consentVersion, CancellationToken ct)

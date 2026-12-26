@@ -87,32 +87,34 @@ it('some sem o bot no servidor, mas deixa cancelar um aviso ativo', async () => 
 })
 
 it('só inclui valores depois da prévia e do consentimento próprio', async () => {
-  const allowed: TelegramSummary = { ...active, values: { indicators: ['BankBalance', 'OwnFunds'], consentedAt: '2026-12-22T15:00:00Z', paused: false } }
-  const preview = () => new Response(JSON.stringify({ text: 'Saldo no banco: R$ 10,00', accountId: 'conta', version: 1, omitted: [] }))
+  const allowed: TelegramSummary = { ...active, values: { indicators: ['FinancialHealth', 'Attention'], consentedAt: '2026-12-22T15:00:00Z', paused: false } }
+  const preview = () => new Response(JSON.stringify({ text: 'Bom dia, Teste!', accountId: 'conta', version: 2, omitted: [], buttons: ['Ver pendências', 'Abrir Saldo360'] }))
   const server = api(active, {
-    'GET /values/preview?indicators=BankBalance': preview, 'GET /values/preview?indicators=BankBalance&indicators=OwnFunds': preview,
+    'GET /values/preview?indicators=FinancialHealth&indicators=Budget&indicators=MonthClosing&indicators=OverdraftExit&indicators=Attention': preview,
+    'GET /values/preview?indicators=FinancialHealth&indicators=Attention': preview,
     'PUT /values': () => new Response(JSON.stringify(allowed)), 'DELETE /values': () => new Response(JSON.stringify(active)),
   })
   render(<TelegramSummarySettings workspaceId="w" />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Incluir valores' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Incluir o resumo' }))
   fireEvent.click(screen.getByRole('button', { name: 'Ver prévia' }))
-  fireEvent.click(await screen.findByLabelText(/Autorizo enviar estes valores/))
-  fireEvent.click(screen.getByLabelText('Disponível para gastar à vista'))
-  expect(screen.queryByText('Saldo no banco: R$ 10,00')).toBeNull() // outra escolha pede outra prévia
+  expect(await screen.findByText('Botões abaixo da mensagem: Ver pendências e Abrir Saldo360.')).toBeTruthy()
+  fireEvent.click(screen.getByLabelText(/Autorizo enviar este resumo/))
+  for (const name of ['Orçamento mensal', 'Fechamento projetado', 'Saída do cheque especial']) fireEvent.click(screen.getByLabelText(name))
+  expect(screen.queryByText('Bom dia, Teste!')).toBeNull() // outra escolha pede outra prévia
   fireEvent.click(screen.getByRole('button', { name: 'Ver prévia' }))
-  expect((await screen.findByRole('button', { name: 'Enviar com valores' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((await screen.findByRole('button', { name: 'Receber este resumo' }) as HTMLButtonElement).disabled).toBe(true)
   expect(server.calls).toEqual([])
-  fireEvent.click(screen.getByLabelText(/Autorizo enviar estes valores/))
-  fireEvent.click(screen.getByRole('button', { name: 'Enviar com valores' }))
-  expect(await screen.findByText(/saldo no banco, disponível para gastar à vista/)).toBeTruthy()
-  expect(server.calls[0].body).toEqual({ indicators: ['BankBalance', 'OwnFunds'], accountId: 'conta', consentVersion: 1 })
-  fireEvent.click(screen.getByRole('button', { name: 'Parar de enviar valores' }))
-  expect(await screen.findByText('Hoje a mensagem não leva valores.')).toBeTruthy()
+  fireEvent.click(screen.getByLabelText(/Autorizo enviar este resumo/))
+  fireEvent.click(screen.getByRole('button', { name: 'Receber este resumo' }))
+  expect(await screen.findByText(/saúde financeira, atenção para hoje/)).toBeTruthy()
+  expect(server.calls[0].body).toEqual({ indicators: ['FinancialHealth', 'Attention'], accountId: 'conta', consentVersion: 2 })
+  fireEvent.click(screen.getByRole('button', { name: 'Parar de enviar o resumo' }))
+  expect(await screen.findByText('Hoje a mensagem só avisa que o resumo está disponível.')).toBeTruthy()
 })
 
 it('avisa quando os valores estão suspensos', async () => {
-  api({ ...active, values: { indicators: ['BankBalance'], consentedAt: '2026-12-22T15:00:00Z', paused: true } })
+  api({ ...active, values: { indicators: [], consentedAt: '2026-12-22T15:00:00Z', paused: true } })
   render(<TelegramSummarySettings workspaceId="w" />)
-  expect(await screen.findByText(/Os valores estão suspensos/)).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Rever os valores' })).toBeTruthy()
+  expect(await screen.findByText(/O resumo está suspenso/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Rever o resumo' })).toBeTruthy()
 })

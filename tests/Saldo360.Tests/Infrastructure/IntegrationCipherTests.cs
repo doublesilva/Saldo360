@@ -92,7 +92,7 @@ public sealed class IntegrationCipherTests : IDisposable
             while (!Asked.Contains(expected)) await Task.Delay(5, limit.Token);
         }
         public Task<TelegramIdentity> IdentifyAsync(string token, CancellationToken ct) => throw new NotSupportedException();
-        public Task<TelegramSendResult> SendMessageAsync(long chatId, string text, CancellationToken ct) => throw new NotSupportedException();
+        public Task<TelegramSendResult> SendMessageAsync(long chatId, string text, IReadOnlyList<TelegramButton> buttons, CancellationToken ct) => throw new NotSupportedException();
         public async Task<IReadOnlyList<TelegramUpdate>> GetUpdatesAsync(TelegramBot bot, long offset, CancellationToken ct)
         {
             Asked.Enqueue((bot.Token, offset));

@@ -300,34 +300,35 @@ public sealed class TelegramSummaryTests(PostgresFixture postgres) : PostgresApi
     }
 
     private Task<HttpResponseMessage> AllowValuesAsync(string session, Guid w, Guid? account, int? version = TelegramSummaryContent.ValuesVersion, params string[] indicators) =>
-        SendWithCsrfAsync(HttpMethod.Put, Path(w, "/values"), session, new { indicators = indicators.Length == 0 ? ["OwnFunds", "BankBalance"] : indicators, accountId = account, consentVersion = version });
+        SendWithCsrfAsync(HttpMethod.Put, Path(w, "/values"), session, new { indicators = indicators.Length == 0 ? ["Attention", "FinancialHealth"] : indicators, accountId = account, consentVersion = version });
 
     [Fact]
     public async Task Values_NeedTheirOwnConsent_ForTheAccountAndVersionShown()
     {
         var (session, w) = await ActiveAsync("tg-valores");
-        const string preview = "/values/preview?indicators=BankBalance&indicators=OwnFunds";
+        const string preview = "/values/preview?indicators=FinancialHealth&indicators=Attention";
         Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(HttpMethod.Get, Path(w, preview), session)).StatusCode); // sem conta principal
         var account = await PrimaryAccountAsync(session, w, "Conta Sigilosa");
 
         var shown = await SendAsync(HttpMethod.Get, Path(w, preview), session);
         var body = await ReadAsync<JsonElement>(shown);
-        Assert.Equal((account, 1), (body.GetProperty("accountId").GetGuid(), body.GetProperty("version").GetInt32()));
+        Assert.Equal((account, TelegramSummaryContent.ValuesVersion), (body.GetProperty("accountId").GetGuid(), body.GetProperty("version").GetInt32()));
         Assert.DoesNotContain("Sigilosa", body.GetProperty("text").GetString());
+        Assert.Equal(["Abrir Saldo360"], body.GetProperty("buttons").EnumerateArray().Select(b => b.GetString()!));
         Assert.True(shown.Headers.CacheControl!.NoStore);
         Assert.Equal(JsonValueKind.Null, (await StateAsync(session, w)).GetProperty("values").ValueKind); // ver a prévia não autoriza nada
 
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(HttpMethod.Get, Path(w, "/values/preview"), session)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await AllowValuesAsync(session, w, account, version: null)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await AllowValuesAsync(session, w, Guid.NewGuid())).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await AllowValuesAsync(session, w, account, 1, "BankBalance", "Transactions")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await AllowValuesAsync(session, w, account, TelegramSummaryContent.ValuesVersion, "BankBalance")).StatusCode);
         var other = await SignInAsync("tg-valores-outra");
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, Path(w, preview), other)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await AllowValuesAsync(other, w, account)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await SendWithCsrfAsync(HttpMethod.Delete, Path(w, "/values"), other)).StatusCode);
 
         var allowed = (await ReadAsync<JsonElement>(await AllowValuesAsync(session, w, account))).GetProperty("values");
-        Assert.Equal(["BankBalance", "OwnFunds"], allowed.GetProperty("indicators").EnumerateArray().Select(i => i.GetString()!));
+        Assert.Equal(["FinancialHealth", "Attention"], allowed.GetProperty("indicators").EnumerateArray().Select(i => i.GetString()!));
         Assert.False(allowed.GetProperty("paused").GetBoolean());
 
         await PrimaryAccountAsync(session, w, "Outra conta");
@@ -351,6 +352,7 @@ public sealed class TelegramSummaryTests(PostgresFixture postgres) : PostgresApi
         _clock.Now = FirstRun;
         await Runner().RunDueAsync(default);
         Assert.Contains("Fora desta mensagem", Assert.Single(_bot.Sent).Text); // autorizado, mas sem dado do banco
+        Assert.Equal([new TelegramButton("Abrir Saldo360", "https://app.example.test")], _bot.LastButtons);
         Assert.Null((await DeliveryAsync()).ValuesVersion);
         _bot.Sent.Clear();
 
@@ -396,7 +398,7 @@ public sealed class TelegramSummaryTests(PostgresFixture postgres) : PostgresApi
         var options = Factory.Services.GetRequiredService<TelegramOptions>();
         options.BaseUrl = $"http://127.0.0.1:{port}";
         var client = Factory.Services.GetRequiredService<ITelegramBotClient>();
-        Assert.Equal(new(TelegramSendStatus.Transient, "ConnectionFailed"), await client.SendMessageAsync(Chat, "x", default));
+        Assert.Equal(new(TelegramSendStatus.Transient, "ConnectionFailed"), await client.SendMessageAsync(Chat, "x", [], default));
 
         using var server = new HttpListener();
         server.Prefixes.Add($"http://127.0.0.1:{port}/");
@@ -418,9 +420,25 @@ public sealed class TelegramSummaryTests(PostgresFixture postgres) : PostgresApi
         })
         {
             var answer = AnswerAsync(status, body);
-            Assert.Equal(expected, await client.SendMessageAsync(Chat, "x", default));
+            Assert.Equal(expected, await client.SendMessageAsync(Chat, "x", [], default));
             Assert.Equal($"/bot{Token}/sendMessage", await answer);
         }
+
+        async Task<string> BodyAsync()
+        {
+            var context = await server.GetContextAsync();
+            using var reader = new StreamReader(context.Request.InputStream);
+            var received = await reader.ReadToEndAsync();
+            await using (var writer = new StreamWriter(context.Response.OutputStream)) await writer.WriteAsync("{\"ok\":true}");
+            return received;
+        }
+        var plain = BodyAsync();
+        await client.SendMessageAsync(Chat, "x", [], default);
+        Assert.DoesNotContain("reply_markup", await plain);
+        var withButtons = BodyAsync();
+        await client.SendMessageAsync(Chat, "x", [new("Abrir", "https://app.example.test")], default);
+        var button = JsonDocument.Parse(await withButtons).RootElement.GetProperty("reply_markup").GetProperty("inline_keyboard")[0][0];
+        Assert.Equal(("Abrir", "https://app.example.test"), (button.GetProperty("text").GetString(), button.GetProperty("url").GetString()));
 
         var updates = AnswerAsync(200, """{"ok":true,"result":[{"update_id":5,"message":{"chat":{"id":9,"type":"private"},"text":"/parar"}},{"update_id":6,"message":{"chat":{"id":-1,"type":"group"}}},{"update_id":7}]}""");
         Assert.Equal([new(5, 9, true, "/parar"), new(6, -1, false, null), new(7, 0, false, null)], await client.GetUpdatesAsync(bot, 0, default));
@@ -434,11 +452,13 @@ public sealed class TelegramSummaryTests(PostgresFixture postgres) : PostgresApi
     private sealed class FakeBot : ITelegramBotClient
     {
         public List<(long Chat, string Text)> Sent { get; } = [];
+        public IReadOnlyList<TelegramButton> LastButtons { get; private set; } = [];
         public Queue<TelegramSendResult> Results { get; } = new();
         public bool Crash { get; set; }
 
-        public Task<TelegramSendResult> SendMessageAsync(long chatId, string text, CancellationToken ct)
+        public Task<TelegramSendResult> SendMessageAsync(long chatId, string text, IReadOnlyList<TelegramButton> buttons, CancellationToken ct)
         {
+            LastButtons = buttons;
             Sent.Add((chatId, text));
             if (Crash) throw new InvalidOperationException("queda simulada");
             return Task.FromResult(Results.TryDequeue(out var result) ? result : new(TelegramSendStatus.Sent));

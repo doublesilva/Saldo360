@@ -35,7 +35,7 @@ public static class TelegramSummaryContent
 {
     public const int Version = 1;
     /// <summary>Versão da mensagem com valores, com consentimento próprio (<see cref="TelegramValuesComposer"/>).</summary>
-    public const int ValuesVersion = 1;
+    public const int ValuesVersion = 2;
     public const string HowToCancel = "Para cancelar, envie /parar.";
 
     public static string OpenApp(string? appUrl) => appUrl is null ? "Abra o aplicativo para ver." : $"Abra o aplicativo para ver: {appUrl}";
@@ -53,7 +53,7 @@ public sealed record TelegramLastDeliveryDto(DateTimeOffset DueAt, TelegramDeliv
 public sealed record TelegramValuesDto(IReadOnlyList<TelegramIndicator> Indicators, DateTimeOffset ConsentedAt, bool Paused);
 
 /// <summary>Prévia com os valores de agora. O consentimento devolve <c>AccountId</c> e <c>Version</c>, para valer só para o que foi mostrado.</summary>
-public sealed record TelegramValuesPreviewDto(string Text, Guid AccountId, int Version, IReadOnlyList<TelegramIndicator> Omitted);
+public sealed record TelegramValuesPreviewDto(string Text, Guid AccountId, int Version, IReadOnlyList<TelegramIndicator> Omitted, IReadOnlyList<string> Buttons);
 
 /// <summary><c>Available</c> = o servidor tem o bot configurado. <c>Status</c> nulo = nunca vinculado; um pedido vencido aparece como <c>Expired</c>.</summary>
 public sealed record TelegramSummaryDto(bool Available, string? Status, TelegramScheduleDto? Schedule, DateTimeOffset? ExpiresAt, DateTimeOffset? ConsentedAt, DateTimeOffset? NextRunAt,
@@ -76,6 +76,9 @@ public interface ITelegramSummaryService
     Task<TelegramSummaryResult<TelegramSummaryDto>> RevokeAsync(Guid workspaceId, Guid userId, CancellationToken ct);
 }
 
+/// <summary>Botão que abre um endereço do aplicativo. Nunca leva dado financeiro no endereço.</summary>
+public sealed record TelegramButton(string Label, string Url);
+
 public sealed record TelegramUpdate(long UpdateId, long ChatId, bool IsPrivate, string? Text);
 
 public enum TelegramSendStatus { Sent, Transient, Blocked, Rejected, Uncertain }
@@ -96,6 +99,6 @@ public interface ITelegramBotClient
     Task<TelegramIdentity> IdentifyAsync(string token, CancellationToken ct);
 
     /// <summary>Não lança por falha do provedor: toda falha vira um resultado.</summary>
-    Task<TelegramSendResult> SendMessageAsync(long chatId, string text, CancellationToken ct);
+    Task<TelegramSendResult> SendMessageAsync(long chatId, string text, IReadOnlyList<TelegramButton> buttons, CancellationToken ct);
     Task<IReadOnlyList<TelegramUpdate>> GetUpdatesAsync(TelegramBot bot, long offset, CancellationToken ct);
 }
