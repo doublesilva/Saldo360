@@ -5,7 +5,7 @@
 - **Parte 1 (em produção desde 22/12/2026, desligada até configurar o bot):** vínculo com confirmação dos dois lados, agenda, cancelamento e aviso sem valores.
 - **Parte 2 (22/12/2026):** valores da Visão Geral, com prévia e consentimento separado.
 
-**Credencial do bot (26/12/2026):** sai do `.env` e passa ao cofre cifrado, cadastrada pelo administrador. Um bot serve a todos. Ver `docs/INTEGRACOES.md`. O cofre e a aba "Integrações" estão em produção. O vínculo real funcionou em 26/12/2026; falta conferir a primeira mensagem enviada.
+**Credencial do bot (26/12/2026):** sai do `.env` e passa ao cofre cifrado, cadastrada pelo administrador. Um bot serve a todos. Ver `docs/INTEGRACOES.md`. O cofre e a aba "Integrações" estão em produção. O vínculo e a primeira mensagem real funcionaram em 26/12/2026.
 
 Como a parte 1 funciona: em Configurações, a pessoa escolhe quando receber e abre um link de uso único, válido por 10 minutos. O bot envia um código à conversa privada; a pessoa o digita no aplicativo e consente com o texto mostrado. O cancelamento é feito em Configurações, com `/parar` na conversa ou ao bloquear o bot, e apaga o identificador da conversa. O servidor consulta o Telegram, então nenhum endereço do Saldo360 precisa ficar exposto.
 
@@ -25,7 +25,7 @@ Como a parte 2 funciona: com o aviso ativo, a pessoa escolhe as seções, vê a 
 
 Botões: "Ver pendências" (Agenda, só com vencidos) e "Abrir Saldo360". O endereço tem só a origem e um caminho fixo. `/parar` continua valendo; a instrução fica na tela e no aviso simples.
 
-**Enviar agora (implementado localmente em 26/12/2026).** Com o aviso ativo, o botão em Configurações põe uma entrega na fila e acorda o envio; a tela acompanha até sair. Vale o mesmo consentimento, conteúdo e tratamento de falha do envio programado, e a agenda não muda. Com uma entrega na fila, ou menos de um minuto depois da última, o pedido é recusado, para não repetir a mensagem.
+**Enviar agora (em produção desde 26/12/2026).** Com o aviso ativo, o botão em Configurações põe uma entrega na fila e acorda o envio; a tela acompanha até sair. Vale o mesmo consentimento, conteúdo e tratamento de falha do envio programado, e a agenda não muda. Com uma entrega na fila, ou menos de um minuto depois da última, o pedido é recusado, para não repetir a mensagem.
 
 Regras do conteúdo (`TelegramValuesComposer`):
 

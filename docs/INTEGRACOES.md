@@ -46,4 +46,4 @@ Outra credencial do mesmo bot mantém os vínculos. Um bot diferente cancela tod
 ## Entrega
 
 - **Parte 1 (em produção desde 26/12/2026):** cofre, administrador, contrato, API e Telegram lendo do cofre.
-- **Parte 2 (em produção desde 26/12/2026):** aba "Integrações" em Configurações. O vínculo real funcionou; falta conferir a primeira mensagem enviada.
+- **Parte 2 (em produção desde 26/12/2026):** aba "Integrações" em Configurações. O vínculo e a primeira mensagem real funcionaram em 26/12/2026.
