@@ -37,6 +37,8 @@ O seletor da Visão Geral só tem "principal", "todas" e uma conta. `TransferPer
 
 Não existe no modelo (verificado). Quando for criada, deve ser uma natureza/finalidade do lançamento bancário já existente, sem segunda contabilização, sem classificação fiscal e sem confundir entrada de caixa com faturamento. Não implementar antes da decisão de produto.
 
+**Decidido: não distinguir (26/12/2026, #52).** O dinheiro que sai da PJ para a conta pessoal continua sendo repasse: receita na conta PF e neutro no consolidado. A separação não mudaria saldo, projeção, orçamento nem reserva de impostos, o banco não a informa e ela dependeria de marcação manual. Retomar só se surgir um uso concreto, como o total anual por natureza.
+
 ## 5. Transferências previstas
 
 Em produção: previsão avulsa entre contas próprias, projeção nas duas pontas, Agenda, associação com a transferência realizada e itens da composição do fluxo de caixa (ver `docs/T16-transferencias-previstas.md`). Os dois extras que restavam estão descritos abaixo.
