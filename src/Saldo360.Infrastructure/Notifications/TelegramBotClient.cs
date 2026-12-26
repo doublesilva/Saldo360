@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -8,18 +9,40 @@ namespace Saldo360.Infrastructure.Notifications;
 /// <summary>
 /// Cliente do bot. A credencial faz parte do endereço da chamada: por isso o cliente HTTP não tem registros próprios e nenhuma exceção dele sai daqui, só códigos.
 /// </summary>
-internal sealed class TelegramBotClient(IHttpClientFactory clients, TelegramOptions options) : ITelegramBotClient
+internal sealed class TelegramBotClient(IHttpClientFactory clients, TelegramConnection connection, TelegramOptions options) : ITelegramBotClient
 {
     public const string ClientName = "telegram";
     public const int LongPollSeconds = 25;
 
-    private Uri Endpoint(string method) => new($"{options.BaseUrl.TrimEnd('/')}/bot{options.BotToken}/{method}");
+    private Uri Endpoint(string token, string method) => new($"{options.BaseUrl.TrimEnd('/')}/bot{token}/{method}");
+
+    public async Task<TelegramIdentity> IdentifyAsync(string token, CancellationToken ct)
+    {
+        if (!TelegramBot.TokenFormat().IsMatch(token)) return new(TelegramIdentityStatus.Refused);
+        try
+        {
+            using var response = await clients.CreateClient(ClientName).GetAsync(Endpoint(token, "getMe"), ct);
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.NotFound) return new(TelegramIdentityStatus.Refused);
+            if (!response.IsSuccessStatusCode) return new(TelegramIdentityStatus.Unreachable);
+            using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            var bot = body.RootElement.GetProperty("result");
+            var (id, username) = (bot.GetProperty("id").GetInt64(), bot.GetProperty("username").GetString());
+            return username is not null && TelegramBot.UsernameFormat().IsMatch(username) ? new(TelegramIdentityStatus.Known, id.ToString(CultureInfo.InvariantCulture), username) : new(TelegramIdentityStatus.Unreachable);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception error) when (error is HttpRequestException or OperationCanceledException or IOException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            return new(TelegramIdentityStatus.Unreachable);
+        }
+    }
 
     public async Task<TelegramSendResult> SendMessageAsync(long chatId, string text, CancellationToken ct)
     {
+        // Credencial removida depois de a entrega ser reservada: é certo que nada saiu.
+        if (await connection.GetAsync(ct) is not { } bot) return new(TelegramSendStatus.Transient, "NotConfigured");
         try
         {
-            using var response = await clients.CreateClient(ClientName).PostAsJsonAsync(Endpoint("sendMessage"),
+            using var response = await clients.CreateClient(ClientName).PostAsJsonAsync(Endpoint(bot.Token, "sendMessage"),
                 new { chat_id = chatId, text, link_preview_options = new { is_disabled = true } }, ct);
             if (response.IsSuccessStatusCode) return new(TelegramSendStatus.Sent);
             var code = $"Http{(int)response.StatusCode}";
@@ -41,11 +64,11 @@ internal sealed class TelegramBotClient(IHttpClientFactory clients, TelegramOpti
         }
     }
 
-    public async Task<IReadOnlyList<TelegramUpdate>> GetUpdatesAsync(long offset, CancellationToken ct)
+    public async Task<IReadOnlyList<TelegramUpdate>> GetUpdatesAsync(TelegramBot bot, long offset, CancellationToken ct)
     {
         try
         {
-            using var response = await clients.CreateClient(ClientName).PostAsJsonAsync(Endpoint("getUpdates"),
+            using var response = await clients.CreateClient(ClientName).PostAsJsonAsync(Endpoint(bot.Token, "getUpdates"),
                 new { offset, timeout = LongPollSeconds, allowed_updates = new[] { "message" } }, ct);
             if (!response.IsSuccessStatusCode) throw new TelegramUnavailableException($"Http{(int)response.StatusCode}");
             using var body = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);

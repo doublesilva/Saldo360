@@ -22,6 +22,7 @@ function scheduleText({ frequency, weekday, dayOfMonth, time }: TelegramSchedule
 const revokedText: Record<NonNullable<TelegramSummary['revokedReason']>, string> = {
   User: 'O aviso foi cancelado aqui.', Chat: 'O aviso foi cancelado pela conversa no Telegram.',
   ChatBlocked: 'O aviso foi cancelado porque o bot foi bloqueado no Telegram.', TooManyAttempts: 'O pedido foi encerrado depois de várias tentativas com código incorreto.',
+  BotChanged: 'O Saldo360 passou a usar outro bot. Vincule sua conversa de novo para voltar a receber.',
 }
 
 const deliveryText: Record<NonNullable<TelegramSummary['lastDelivery']>['status'], string> = {

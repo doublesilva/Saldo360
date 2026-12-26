@@ -3,26 +3,31 @@ using Saldo360.Domain.Notifications;
 
 namespace Saldo360.Application.Notifications;
 
-/// <summary>Aviso pelo Telegram (FINUX-23). Desligado por padrão; a credencial do bot vem só da configuração protegida do servidor.</summary>
-public sealed partial class TelegramOptions
+/// <summary>Aviso pelo Telegram (FINUX-23). A credencial do bot não fica aqui: vem do cofre de integrações.</summary>
+public sealed class TelegramOptions
 {
     public const string SectionName = "Telegram";
+    /// <summary>Chave geral do servidor: desligada, nada é consultado nem enviado, mesmo com credencial. Os serviços a leem só ao iniciar.</summary>
     public bool Enabled { get; set; }
-    public string BotToken { get; set; } = "";
-    /// <summary>Nome público do bot, sem @: usado no link de vínculo.</summary>
-    public string BotUsername { get; set; } = "";
     /// <summary>Endereço do aplicativo enviado na mensagem. Vazio = mensagem sem link.</summary>
     public string AppUrl { get; set; } = "";
     public string BaseUrl { get; set; } = "https://api.telegram.org";
     public int DeliveryPollSeconds { get; set; } = 60;
 
-    public bool IsReady => Enabled && TokenFormat().IsMatch(BotToken) && UsernameFormat().IsMatch(BotUsername);
-
     /// <summary>Só a origem de um endereço https: caminho e parâmetros nunca seguem na mensagem.</summary>
     public string? SafeAppUrl => Uri.TryCreate(AppUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps ? uri.GetLeftPart(UriPartial.Authority) : null;
+}
 
-    [GeneratedRegex("^[0-9]+:[A-Za-z0-9_-]+$")] private static partial Regex TokenFormat();
-    [GeneratedRegex("^[A-Za-z0-9_]{5,32}$")] private static partial Regex UsernameFormat();
+/// <summary>Bot em uso. É uma classe, e não um record, para a credencial não aparecer em ToString.</summary>
+public sealed partial class TelegramBot(string id, string username, string token)
+{
+    public string Id { get; } = id;
+    /// <summary>Nome público, sem @: usado no link de vínculo.</summary>
+    public string Username { get; } = username;
+    public string Token { get; } = token;
+
+    [GeneratedRegex(@"\A[0-9]{1,20}:[A-Za-z0-9_-]{1,200}\z")] public static partial Regex TokenFormat();
+    [GeneratedRegex(@"\A[A-Za-z0-9_]{5,32}\z")] public static partial Regex UsernameFormat();
 }
 
 /// <summary>Textos enviados. O aviso não leva valores, contas nem nomes. Mudar o conteúdo exige nova versão e, com ela, novo consentimento.</summary>
@@ -80,9 +85,17 @@ public sealed record TelegramSendResult(TelegramSendStatus Status, string? Code 
 
 public sealed class TelegramUnavailableException(string code) : Exception(code) { public string Code { get; } = code; }
 
+public enum TelegramIdentityStatus { Known, Refused, Unreachable }
+
+/// <summary>A quem pertence uma credencial, segundo o Telegram.</summary>
+public sealed record TelegramIdentity(TelegramIdentityStatus Status, string? Id = null, string? Username = null);
+
 public interface ITelegramBotClient
 {
+    /// <summary>Confere uma credencial ainda não salva. Só consulta: nenhuma mensagem é enviada.</summary>
+    Task<TelegramIdentity> IdentifyAsync(string token, CancellationToken ct);
+
     /// <summary>Não lança por falha do provedor: toda falha vira um resultado.</summary>
     Task<TelegramSendResult> SendMessageAsync(long chatId, string text, CancellationToken ct);
-    Task<IReadOnlyList<TelegramUpdate>> GetUpdatesAsync(long offset, CancellationToken ct);
+    Task<IReadOnlyList<TelegramUpdate>> GetUpdatesAsync(TelegramBot bot, long offset, CancellationToken ct);
 }

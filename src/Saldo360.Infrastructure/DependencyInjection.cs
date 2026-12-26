@@ -144,9 +144,19 @@ public static class DependencyInjection
         services.AddSingleton<IAiCompletionProvider, OpenAiCompletionProvider>();
 
         AddPluggyPoc(services, configuration);
+        AddIntegrations(services, configuration);
         AddTelegramSummary(services, configuration);
 
         return services;
+    }
+
+    /// <summary>Credenciais de terceiros, cifradas no banco. Cada integração se registra como <c>IIntegrationProvider</c>.</summary>
+    private static void AddIntegrations(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddSingleton(configuration.GetSection(Saldo360.Application.Integrations.IntegrationOptions.SectionName).Get<Saldo360.Application.Integrations.IntegrationOptions>() ?? new());
+        services.AddSingleton<Saldo360.Infrastructure.Integrations.IntegrationCipher>();
+        services.AddSingleton<Saldo360.Application.Integrations.IIntegrationCredentials, Saldo360.Infrastructure.Integrations.IntegrationCredentials>();
+        services.AddScoped<Saldo360.Application.Integrations.IIntegrationService, Saldo360.Infrastructure.Integrations.IntegrationService>();
     }
 
     /// <summary>Aviso pelo Telegram (FINUX-23), desligado por padrão. A credencial do bot faz parte do endereço da chamada: o cliente não pode ter registros de URL.</summary>
@@ -157,6 +167,8 @@ public static class DependencyInjection
                 client.Timeout = TimeSpan.FromSeconds(Saldo360.Infrastructure.Notifications.TelegramBotClient.LongPollSeconds + 15))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }).RemoveAllLoggers();
         services.AddSingleton<Saldo360.Application.Notifications.ITelegramBotClient, Saldo360.Infrastructure.Notifications.TelegramBotClient>();
+        services.AddSingleton<Saldo360.Infrastructure.Notifications.TelegramConnection>();
+        services.AddScoped<Saldo360.Application.Integrations.IIntegrationProvider, Saldo360.Infrastructure.Notifications.TelegramIntegration>();
         services.AddSingleton<Saldo360.Infrastructure.Notifications.TelegramSecrets>();
         services.AddSingleton<Saldo360.Infrastructure.Notifications.TelegramSummaryRunner>();
         services.AddSingleton<Saldo360.Infrastructure.Notifications.TelegramChatHandler>();

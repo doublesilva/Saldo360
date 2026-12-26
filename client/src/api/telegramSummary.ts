@@ -15,7 +15,7 @@ export interface TelegramSummary {
   expiresAt: string | null
   consentedAt: string | null
   nextRunAt: string | null
-  revokedReason: 'User' | 'Chat' | 'ChatBlocked' | 'TooManyAttempts' | null
+  revokedReason: 'User' | 'Chat' | 'ChatBlocked' | 'TooManyAttempts' | 'BotChanged' | null
   lastDelivery: { dueAt: string; status: 'Pending' | 'Sending' | 'Sent' | 'Failed' | 'Uncertain' | 'Cancelled'; diagnostic: string | null; withValues: boolean } | null
   contentVersion: number
   preview: string

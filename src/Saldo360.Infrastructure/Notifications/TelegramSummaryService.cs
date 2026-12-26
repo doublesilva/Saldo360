@@ -30,7 +30,7 @@ internal sealed class TelegramSecrets(IDataProtectionProvider protection)
     public static string HashCode(Guid subscriptionId, string code) => Hash($"{subscriptionId:N}:{code}");
 }
 
-internal sealed class TelegramSummaryService(Saldo360DbContext db, IFinancialWorkspaceRepository workspaces, TelegramOptions options, TelegramValuesComposer composer, TimeProvider clock) : ITelegramSummaryService
+internal sealed class TelegramSummaryService(Saldo360DbContext db, IFinancialWorkspaceRepository workspaces, TelegramOptions options, TelegramConnection connection, TelegramValuesComposer composer, TimeProvider clock) : ITelegramSummaryService
 {
     public static readonly TimeSpan ChallengeLifetime = TimeSpan.FromMinutes(10);
 
@@ -40,7 +40,7 @@ internal sealed class TelegramSummaryService(Saldo360DbContext db, IFinancialWor
     public async Task<TelegramSummaryResult<TelegramLinkDto>> StartLinkAsync(Guid workspaceId, Guid userId, TelegramSummarySchedule? schedule, CancellationToken ct)
     {
         if (!await OwnsAsync(workspaceId, userId, ct)) return new(TelegramSummaryOutcome.NotFound);
-        if (!options.IsReady) return new(TelegramSummaryOutcome.Unavailable);
+        if (await connection.GetAsync(ct) is not { } bot) return new(TelegramSummaryOutcome.Unavailable);
         if (schedule is not { IsValid: true }) return new(TelegramSummaryOutcome.InvalidSchedule);
         var subscription = await FindAsync(workspaceId, ct);
         if (subscription?.Status == TelegramSummaryStatus.Active) return new(TelegramSummaryOutcome.AlreadyActive);
@@ -49,13 +49,13 @@ internal sealed class TelegramSummaryService(Saldo360DbContext db, IFinancialWor
         if (subscription is null) db.TelegramSummarySubscriptions.Add(TelegramSummarySubscription.Create(workspaceId, userId, schedule, TelegramSecrets.Hash(challenge), expiresAt, now));
         else subscription.StartLink(userId, schedule, TelegramSecrets.Hash(challenge), expiresAt, now);
         await db.SaveChangesAsync(ct);
-        return new(TelegramSummaryOutcome.Ok, new($"https://t.me/{options.BotUsername}?start={challenge}", expiresAt));
+        return new(TelegramSummaryOutcome.Ok, new($"https://t.me/{bot.Username}?start={challenge}", expiresAt));
     }
 
     public async Task<TelegramSummaryResult<TelegramSummaryDto>> ApproveAsync(Guid workspaceId, Guid userId, string? code, int? consentVersion, CancellationToken ct)
     {
         if (!await OwnsAsync(workspaceId, userId, ct)) return new(TelegramSummaryOutcome.NotFound);
-        if (!options.IsReady) return new(TelegramSummaryOutcome.Unavailable);
+        if (await connection.GetAsync(ct) is null) return new(TelegramSummaryOutcome.Unavailable);
         if (consentVersion != TelegramSummaryContent.Version) return new(TelegramSummaryOutcome.ConsentRequired);
         var now = clock.GetUtcNow();
         var subscription = await FindAsync(workspaceId, ct);
@@ -90,7 +90,7 @@ internal sealed class TelegramSummaryService(Saldo360DbContext db, IFinancialWor
     public async Task<TelegramSummaryResult<TelegramSummaryDto>> AllowValuesAsync(Guid workspaceId, Guid userId, IReadOnlyList<TelegramIndicator>? indicators, Guid? accountId, int? consentVersion, CancellationToken ct)
     {
         if (!await OwnsAsync(workspaceId, userId, ct)) return new(TelegramSummaryOutcome.NotFound);
-        if (!options.IsReady) return new(TelegramSummaryOutcome.Unavailable);
+        if (await connection.GetAsync(ct) is null) return new(TelegramSummaryOutcome.Unavailable);
         if (indicators is not { Count: > 0 }) return new(TelegramSummaryOutcome.InvalidIndicators);
         // O consentimento vale para a conta e a versão mostradas na prévia: se algo mudou desde então, a pessoa vê outra antes de aceitar.
         if (consentVersion != TelegramSummaryContent.ValuesVersion || accountId is not { } account || !await IsPrimaryAsync(workspaceId, account, ct)) return new(TelegramSummaryOutcome.ConsentRequired);
@@ -138,15 +138,16 @@ internal sealed class TelegramSummaryService(Saldo360DbContext db, IFinancialWor
     private async Task<TelegramSummaryDto> DescribeAsync(Guid workspaceId, CancellationToken ct)
     {
         var preview = TelegramSummaryContent.Notice(options.SafeAppUrl);
+        var available = await connection.GetAsync(ct) is not null;
         var s = await db.TelegramSummarySubscriptions.AsNoTracking().SingleOrDefaultAsync(x => x.WorkspaceId == workspaceId, ct);
-        if (s is null) return new(options.IsReady, null, null, null, null, null, null, null, TelegramSummaryContent.Version, preview);
+        if (s is null) return new(available, null, null, null, null, null, null, null, TelegramSummaryContent.Version, preview);
         var last = await db.TelegramSummaryDeliveries.AsNoTracking().Where(d => d.SubscriptionId == s.Id).OrderByDescending(d => d.DueAt)
             .Select(d => new TelegramLastDeliveryDto(d.DueAt, d.Status, d.Diagnostic, d.ValuesVersion != null)).FirstOrDefaultAsync(ct);
         var expired = s.Status is TelegramSummaryStatus.AwaitingChat or TelegramSummaryStatus.AwaitingApproval && !s.ChallengeIsLive(clock.GetUtcNow());
         var time = $"{s.MinuteOfDay / 60:00}:{s.MinuteOfDay % 60:00}";
         var values = s is { ValuesConsentedAt: { } at, ValuesAccountId: { } account }
             ? new TelegramValuesDto(s.Indicators, at, s.ValuesConsentVersion != TelegramSummaryContent.ValuesVersion || !await IsPrimaryAsync(workspaceId, account, ct)) : null;
-        return new(options.IsReady, expired ? "Expired" : s.Status.ToString(), new(s.Frequency, s.Weekday, s.DayOfMonth, time), s.ChallengeExpiresAt, s.ConsentedAt, s.NextRunAt,
+        return new(available, expired ? "Expired" : s.Status.ToString(), new(s.Frequency, s.Weekday, s.DayOfMonth, time), s.ChallengeExpiresAt, s.ConsentedAt, s.NextRunAt,
             s.RevokedReason?.ToString(), last, TelegramSummaryContent.Version, preview, values);
     }
 }

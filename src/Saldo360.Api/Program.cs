@@ -103,5 +103,6 @@ app.MapMonthlyPlanEndpoints();
 app.MapPluggyPocEndpoints();
 app.MapPluggyFinancialEndpoints();
 app.MapTelegramSummaryEndpoints();
+Saldo360.Api.Integrations.IntegrationEndpoints.MapIntegrationEndpoints(app);
 
 app.Run();

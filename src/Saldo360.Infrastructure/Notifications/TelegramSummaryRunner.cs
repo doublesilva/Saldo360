@@ -92,7 +92,10 @@ internal sealed class TelegramSummaryRunner(IServiceScopeFactory scopes, ITelegr
         var subscription = await db.TelegramSummarySubscriptions.SingleAsync(s => s.Id == delivery.SubscriptionId, ct);
         var consented = subscription.Status == TelegramSummaryStatus.Active && subscription.ConsentVersion == delivery.ContentVersion && delivery.ContentVersion == TelegramSummaryContent.Version;
         var chat = consented ? secrets.Unprotect(subscription.ProtectedChatId) : null;
-        if (chat is null) delivery.Finish(TelegramDeliveryStatus.Cancelled, consented ? "ChatUnreadable" : "NoConsent", now);
+        // A nova tentativa pode ter esperado o bot voltar: um aviso muito atrasado não sai.
+        var missed = now - delivery.DueAt > LateTolerance;
+        if (missed) chat = null;
+        if (chat is null) delivery.Finish(TelegramDeliveryStatus.Cancelled, missed ? "WindowMissed" : consented ? "ChatUnreadable" : "NoConsent", now);
         var withValues = values is not null && subscription.ValuesIndicators == values.Indicators && subscription.ValuesAccountId == values.Message.AccountId
             && subscription.ValuesConsentVersion == TelegramSummaryContent.ValuesVersion;
         if (chat is not null) delivery.Start(withValues && values!.Message.Included.Count > 0 ? TelegramSummaryContent.ValuesVersion : null, now);

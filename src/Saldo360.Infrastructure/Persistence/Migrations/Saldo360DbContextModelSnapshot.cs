@@ -3051,6 +3051,59 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Saldo360.Domain.Integrations.IntegrationCredential", b =>
+                {
+                    b.Property<string>("Provider")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("AccountId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("account_id");
+
+                    b.Property<string>("AccountLabel")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("account_label");
+
+                    b.Property<string>("KeyId")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("key_id");
+
+                    b.Property<string>("ProtectedValues")
+                        .HasMaxLength(8000)
+                        .HasColumnType("character varying(8000)")
+                        .HasColumnName("protected_values");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Provider")
+                        .HasName("pk_integration_credentials");
+
+                    b.HasIndex("UpdatedByUserId")
+                        .HasDatabaseName("ix_integration_credentials_updated_by_user_id");
+
+                    b.ToTable("integration_credentials", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_integration_credentials_secret", "(protected_values IS NULL) = (key_id IS NULL) AND (protected_values IS NULL OR (account_id IS NOT NULL AND account_label IS NOT NULL))");
+                        });
+                });
+
             modelBuilder.Entity("Saldo360.Domain.NetWorth.FinancialAsset", b =>
                 {
                     b.Property<Guid>("Id")
@@ -7524,6 +7577,16 @@ namespace Saldo360.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_financial_goal_allocations_financial_goals_workspace_id_goa");
+                });
+
+            modelBuilder.Entity("Saldo360.Domain.Integrations.IntegrationCredential", b =>
+                {
+                    b.HasOne("Saldo360.Domain.Users.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_integration_credentials_application_users_updated_by_user_id");
                 });
 
             modelBuilder.Entity("Saldo360.Domain.NetWorth.FinancialAsset", b =>

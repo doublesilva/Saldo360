@@ -18,13 +18,16 @@ namespace Saldo360.Tests.Api;
 [Trait("Category", "CORE")]
 [Trait("Area", "Platform")]
 [Trait("Dependency", "PostgreSQL")]
-public sealed class TelegramSummaryTests(PostgresFixture postgres) : PostgresApiTestBase(postgres, new DateOnly(2026, 12, 22))
+public sealed class TelegramSummaryTests(PostgresFixture postgres) : PostgresApiTestBase(postgres, new DateOnly(2026, 12, 22)), IDisposable
 {
     private const string Token = "123456:segredo-do-bot-de-teste";
     private const long Chat = 987654321012;
     private static readonly DateTimeOffset Start = new(2026, 12, 22, 15, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset FirstRun = new(2026, 12, 23, 11, 0, 0, TimeSpan.Zero);
     private static readonly object Daily = new { frequency = "Daily", time = "08:00" };
+
+    private readonly IntegrationTestVault _vault = new();
+    public void Dispose() => _vault.Dispose();
 
     private readonly FakeBot _bot = new();
     private readonly MutableClock _clock = new(Start);
@@ -35,7 +38,7 @@ public sealed class TelegramSummaryTests(PostgresFixture postgres) : PostgresApi
     private void TurnOn()
     {
         var options = Factory.Services.GetRequiredService<TelegramOptions>();
-        (options.Enabled, options.BotToken, options.BotUsername, options.AppUrl) = (true, Token, "saldo_teste_bot", "https://app.example.test/x?y=1");
+        (options.Enabled, options.AppUrl) = (true, "https://app.example.test/x?y=1");
     }
 
     private TelegramSummaryRunner Runner() => new(Factory.Services.GetRequiredService<IServiceScopeFactory>(), _bot, Factory.Services.GetRequiredService<TelegramSecrets>(),
@@ -49,7 +52,10 @@ public sealed class TelegramSummaryTests(PostgresFixture postgres) : PostgresApi
     {
         TurnOn();
         var session = await SignInAsync(subject);
-        return (session, (await CreateWorkspaceAsync(session)).Id);
+        var workspace = await CreateWorkspaceAsync(session);
+        await using var db = Db();
+        await _vault.ConnectTelegramAsync(Factory.Services, db, workspace.OwnerUserId, Token, "saldo_teste_bot");
+        return (session, workspace.Id);
     }
 
     private async Task<string> ChallengeAsync(string session, Guid w)
@@ -179,6 +185,20 @@ public sealed class TelegramSummaryTests(PostgresFixture postgres) : PostgresApi
     }
 
     [Fact]
+    public async Task ARetryThatWaitedTooLong_IsNotSent()
+    {
+        await ActiveAsync("tg-atrasada");
+        _clock.Now = FirstRun;
+        _bot.Results.Enqueue(new(TelegramSendStatus.Transient, "NotConfigured", TimeSpan.FromMinutes(3)));
+        await Runner().RunDueAsync(default);
+        _bot.Sent.Clear();
+        _clock.Now = FirstRun.AddHours(13); // o bot só voltou depois do limite de atraso
+        await Runner().RunDueAsync(default);
+        Assert.Empty(_bot.Sent);
+        Assert.Equal((TelegramDeliveryStatus.Cancelled, "WindowMissed"), ((await DeliveryAsync()).Status, (await DeliveryAsync()).Diagnostic));
+    }
+
+    [Fact]
     public async Task StopInTheChat_RevokesOnlyThatChat()
     {
         var (a, wa) = await ActiveAsync("tg-parar-a");
@@ -265,7 +285,7 @@ public sealed class TelegramSummaryTests(PostgresFixture postgres) : PostgresApi
         var changed = await SendWithCsrfAsync(HttpMethod.Put, Path(w, "/schedule"), owner, new { frequency = "Weekly", weekday = 1, time = "09:30" });
         Assert.Equal(new DateTimeOffset(2026, 12, 28, 12, 30, 0, TimeSpan.Zero), (await ReadAsync<JsonElement>(changed)).GetProperty("nextRunAt").GetDateTimeOffset());
 
-        Factory.Services.GetRequiredService<TelegramOptions>().BotToken = "";
+        _vault.Rotate(); // a credencial guardada não abre mais
         var w2 = (await CreateWorkspaceAsync(other)).Id;
         Assert.Equal(HttpStatusCode.Conflict, (await SendWithCsrfAsync(HttpMethod.Post, Path(w2, "/link"), other, Daily)).StatusCode);
         Assert.False((await StateAsync(other, w2)).GetProperty("available").GetBoolean());
@@ -367,7 +387,8 @@ public sealed class TelegramSummaryTests(PostgresFixture postgres) : PostgresApi
     [Fact]
     public async Task RealClient_MapsEachAnswer_AndNeverLogsTheCredential()
     {
-        TurnOn();
+        await OwnerAsync("tg-cliente");
+        var bot = (await Factory.Services.GetRequiredService<TelegramConnection>().GetAsync(default))!;
         using var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
         probe.Start();
         var port = ((IPEndPoint)probe.LocalEndpoint).Port;
@@ -402,10 +423,10 @@ public sealed class TelegramSummaryTests(PostgresFixture postgres) : PostgresApi
         }
 
         var updates = AnswerAsync(200, """{"ok":true,"result":[{"update_id":5,"message":{"chat":{"id":9,"type":"private"},"text":"/parar"}},{"update_id":6,"message":{"chat":{"id":-1,"type":"group"}}},{"update_id":7}]}""");
-        Assert.Equal([new(5, 9, true, "/parar"), new(6, -1, false, null), new(7, 0, false, null)], await client.GetUpdatesAsync(0, default));
+        Assert.Equal([new(5, 9, true, "/parar"), new(6, -1, false, null), new(7, 0, false, null)], await client.GetUpdatesAsync(bot, 0, default));
         await updates;
         var broken = AnswerAsync(401, "{}");
-        Assert.Equal("Http401", (await Assert.ThrowsAsync<TelegramUnavailableException>(() => client.GetUpdatesAsync(0, default))).Code);
+        Assert.Equal("Http401", (await Assert.ThrowsAsync<TelegramUnavailableException>(() => client.GetUpdatesAsync(bot, 0, default))).Code);
         await broken;
         Assert.DoesNotContain(Factory.Logs.Entries, entry => entry.Contains(Token, StringComparison.Ordinal) || entry.Contains(Chat.ToString(), StringComparison.Ordinal));
     }
@@ -423,7 +444,8 @@ public sealed class TelegramSummaryTests(PostgresFixture postgres) : PostgresApi
             return Task.FromResult(Results.TryDequeue(out var result) ? result : new(TelegramSendStatus.Sent));
         }
 
-        public Task<IReadOnlyList<TelegramUpdate>> GetUpdatesAsync(long offset, CancellationToken ct) => Task.FromResult<IReadOnlyList<TelegramUpdate>>([]);
+        public Task<TelegramIdentity> IdentifyAsync(string token, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<TelegramUpdate>> GetUpdatesAsync(TelegramBot bot, long offset, CancellationToken ct) => Task.FromResult<IReadOnlyList<TelegramUpdate>>([]);
     }
 
     private sealed class MutableClock(DateTimeOffset now) : TimeProvider

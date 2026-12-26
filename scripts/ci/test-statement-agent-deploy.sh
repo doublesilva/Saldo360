@@ -27,6 +27,11 @@ assert e["Pluggy__Enabled"] == "false" and e["Pluggy__ImportEnabled"] == "false"
 assert e["Pluggy__AutoSync__Enabled"] == "false" and e["Pluggy__AutoSync__IntervalHours"] == "24"
 assert e["Pluggy__ClientId"] == "" and e["Pluggy__ClientSecret"] == ""
 print("PASS: Pluggy reaches the API disabled and without credentials by default")
+assert e["Integrations__MasterKeyFile"] == "/run/integrations/master-key" and e["Integrations__Administrators"] == ""
+assert not any(k in e for k in ("Telegram__BotToken", "Telegram__BotUsername"))
+vault=[(name,v) for name,s in c["services"].items() for v in s.get("volumes",[]) if v["target"] == "/run/integrations"]
+assert len(vault)==1 and vault[0][0] == "api" and vault[0][1]["read_only"]
+print("PASS: integration vault reaches only the API, read-only, without administrators or inline credentials by default")
 '
 export AI_AGENT_ENABLED=true AI_AGENT_MODEL=synthetic-model
 "${compose[@]}" config --format json | python3 -c '

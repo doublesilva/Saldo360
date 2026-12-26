@@ -292,19 +292,32 @@ credenciais no Git, na imagem, em logs ou em chat. Confirme o estado efetivo lis
 e flags booleanas, nunca `Pluggy__ClientSecret`. As variáveis antigas `CREDIT_CARD_STATEMENT_AGENT_*` não são
 lidas e podem ser removidas do `.env`; a IA usa `AI_AGENT_ENABLED` e `AI_AGENT_MODEL`.
 
-## Aviso pelo Telegram em produção
+## Credenciais de integrações
 
-Desligado por padrão (FINUX-23). Para ligar, crie o bot com o `@BotFather` e preencha somente no `.env` do servidor:
+As credenciais de terceiros ficam no banco, cifradas com AES-256-GCM. A chave-mestra fica num arquivo do servidor, fora do banco e das cópias `pg_dump`. Uma vez por servidor:
 
-```dotenv
-TELEGRAM_ENABLED=true
-TELEGRAM_BOT_TOKEN=<preencher somente no servidor>
-TELEGRAM_BOT_USERNAME=<nome do bot, sem @>
+```bash
+sudo install -d -o root -g 1654 -m 0750 /etc/saldo360/integrations
+sudo sh -c 'set -C; umask 0337; openssl rand -base64 32 > /etc/saldo360/integrations/master-key'
+sudo chown root:1654 /etc/saldo360/integrations/master-key
 ```
 
-Aplique pelo workflow **Deploy Saldo360**. O servidor precisa de saída para `api.telegram.org`; nenhuma porta de entrada é aberta. Use um bot só do Saldo360:
-dois programas lendo o mesmo bot perdem mensagens um do outro. Ligar não envia nada: cada pessoa ainda precisa vincular a conversa e consentir. Com
-`TELEGRAM_ENABLED=false` nada é enviado, mas o cancelamento no aplicativo continua funcionando.
+`set -C` impede sobrescrever uma chave existente. No `.env`, indique quem administra, pelo id interno do usuário (`application_users.id`), separando vários por vírgula, e
+aplique pelo workflow **Deploy Saldo360**:
+
+```dotenv
+INTEGRATIONS_ADMINISTRATORS=<id interno do usuário>
+```
+
+Sem a chave ou sem administrador, a API sobe normalmente, mas nenhuma credencial pode ser cadastrada. Quem perder ou trocar a chave precisa informar as credenciais de novo.
+Guarde a chave separada das cópias do banco: juntas, elas abrem as credenciais. Ver `docs/INTEGRACOES.md`.
+
+## Aviso pelo Telegram em produção
+
+Não envia nada até o administrador cadastrar um bot pela administração de integrações (FINUX-23; ver "Credenciais de integrações"). Cadastrar, trocar ou remover vale sem
+deploy. O servidor precisa de saída para `api.telegram.org`; nenhuma porta de entrada é aberta. Use um bot só do Saldo360:
+dois programas lendo o mesmo bot perdem mensagens um do outro. Cadastrar o bot não envia nada: cada pessoa ainda precisa vincular a conversa e consentir. Com
+`TELEGRAM_ENABLED=false` (chave geral, exige deploy) nada é enviado, mas o cancelamento no aplicativo continua funcionando.
 
 ## Primeiro deploy
 

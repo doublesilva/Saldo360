@@ -5,6 +5,8 @@
 - **Parte 1 (em produção desde 22/12/2026, desligada até configurar o bot):** vínculo com confirmação dos dois lados, agenda, cancelamento e aviso sem valores.
 - **Parte 2 (22/12/2026):** valores da Visão Geral, com prévia e consentimento separado.
 
+**Credencial do bot (26/12/2026, implementada localmente):** sai do `.env` e passa ao cofre cifrado, cadastrada pelo administrador. Um bot serve a todos. Ver `docs/INTEGRACOES.md`. Falta a tela (aba "Integrações") e o teste com o Telegram real.
+
 Como a parte 1 funciona: em Configurações, a pessoa escolhe quando receber e abre um link de uso único, válido por 10 minutos. O bot envia um código à conversa privada; a pessoa o digita no aplicativo e consente com o texto mostrado. O cancelamento é feito em Configurações, com `/parar` na conversa ou ao bloquear o bot, e apaga o identificador da conversa. O servidor consulta o Telegram, então nenhum endereço do Saldo360 precisa ficar exposto.
 
 Estados de uma entrega: só limite de envio e conexão que nem se abriu são tentados de novo, até 5 vezes. Entrega sem confirmação do Telegram fica registrada como incerta e não se repete. Uma janela perdida há mais de 12 horas não é enviada com atraso. Mudar o conteúdo exige nova versão e novo consentimento.

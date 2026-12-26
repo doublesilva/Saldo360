@@ -49,10 +49,11 @@ services:
       Pluggy__ClientSecret: ${PLUGGY_CLIENT_SECRET:-}
       Pluggy__AutoSync__Enabled: ${PLUGGY_AUTOSYNC_ENABLED:-false}
       Pluggy__AutoSync__IntervalHours: ${PLUGGY_AUTOSYNC_INTERVAL_HOURS:-24}
-      # FINUX-23: aviso pelo Telegram, desligado por padrão. A credencial do bot fica só no .env do servidor (0600).
-      Telegram__Enabled: ${TELEGRAM_ENABLED:-false}
-      Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-}
-      Telegram__BotUsername: ${TELEGRAM_BOT_USERNAME:-}
+      # Credenciais de integrações: cifradas no banco com uma chave-mestra que fica fora dele. Sem o arquivo ou sem administrador, nada pode ser cadastrado.
+      Integrations__MasterKeyFile: /run/integrations/master-key
+      Integrations__Administrators: ${INTEGRATIONS_ADMINISTRATORS:-}
+      # FINUX-23: aviso pelo Telegram. Só funciona depois que o administrador cadastra o bot; false é a chave geral para desligar.
+      Telegram__Enabled: ${TELEGRAM_ENABLED:-true}
       Telegram__AppUrl: https://${SALDO360_PUBLIC_HOST:?Defina SALDO360_PUBLIC_HOST no .env}
 
 
@@ -65,6 +66,8 @@ services:
     volumes:
       - /etc/saldo360/secrets/oidc-client-secret:/run/secrets/oidc-client-secret:ro
       - /etc/jarvis/secrets/openai-api-key:/run/secrets/openai-api-key:ro
+      # Pasta, e não arquivo: sem a chave, a API sobe com o cofre fechado em vez de falhar.
+      - /etc/saldo360/integrations:/run/integrations:ro
       - /etc/homeautomation/certs/caddy-local-root.crt:/usr/local/share/ca-certificates/caddy-local-root.crt:ro
     depends_on:
       postgres:

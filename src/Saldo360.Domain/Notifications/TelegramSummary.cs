@@ -4,7 +4,7 @@ namespace Saldo360.Domain.Notifications;
 
 public enum TelegramSummaryStatus { AwaitingChat, AwaitingApproval, Active, Revoked }
 public enum TelegramSummaryFrequency { Daily, Weekly, Monthly }
-public enum TelegramRevocationReason { User, Chat, ChatBlocked, TooManyAttempts }
+public enum TelegramRevocationReason { User, Chat, ChatBlocked, TooManyAttempts, BotChanged }
 public enum TelegramDeliveryStatus { Pending, Sending, Sent, Failed, Uncertain, Cancelled }
 
 /// <summary>Indicadores da Visão Geral que a pessoa pode autorizar na mensagem. A ordem é a da mensagem.</summary>
